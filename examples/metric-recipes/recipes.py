@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, NotRequired, TypedDict, cast
 
 from trialkit.core import (
     DecisionAnswer,
@@ -27,7 +27,6 @@ from trialkit.core import (
     TrialContext,
     from_decision_function,
     scorer,
-    wilson,
 )
 from trialkit.core.adapter import misuse
 from trialkit.core.util import (
@@ -49,7 +48,6 @@ from trialkit.judge import (
     ModelRequest,
     calibrate,
     from_function,
-    is_extraction_check_error,
     mcp_evidence,
     metric_judge,
     pairwise_judge,
@@ -118,8 +116,6 @@ PILOT_RECIPES = ("faithfulness", "citation-grounding", "context-sufficiency")
 """The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels."""
 HYBRID_RECIPES = ("faithfulness", "answer-relevance")
 """The recipes with a hybrid judge: the metrics with a built-in hybrid recipe."""
-_EXTRACTING_RECIPES = ("answer-relevance",)
-"""The hybrid recipes whose items an extractor selects; the others split sentences in code."""
 _PROVENANCE_KEYS = ("dataset", "revision", "license", "attribution", "group", "mapping")
 """The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings."""
 
@@ -131,17 +127,45 @@ Setup = dict[str, Any]
 Evidence = Callable[[EvalCase[Any, Any], Any], Mapping[str, object]]
 
 
+def _extracts_items(recipe_id: str, settings: Mapping[str, Any] | None) -> bool:
+    """True when an extractor supplies the items of a hybrid recipe: all but faithfulness with
+    `settings["items"] == "sentences"`."""
+    items = (settings or {}).get("items")
+    return recipe_id == "answer-relevance" or (recipe_id == "faithfulness" and items != "sentences")
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HybridClients:
-    """The two clients of a hybrid run: the extractor serves the recipes that extract, and the
-    decision client decides on the items of every hybrid recipe."""
+    """The clients of a hybrid run: the extractor serves the recipes that extract, the decision
+    client decides on the items of every hybrid recipe, and the optional fallback decides when it
+    fails."""
 
     extractor: ModelClient
     decisions: DecisionClient
+    fallback: ModelClient | None = None
 
 
 Client = ModelClient | DecisionClient | HybridClients
 """What a run supplies: a text model, a decision client, or the two clients of a hybrid judge."""
+
+
+class FallbackRecord(TypedDict):
+    """What a case records when the fallback model decided it: the model, and why the decision
+    client failed."""
+
+    model: str
+    error: dict[str, str]
+
+
+class DecisionResult(TypedDict):
+    """The breakdown of one scored case in `decisionResults` of a hybrid or decision report."""
+
+    caseId: str
+    questions: list[dict[str, Any]]
+    confidence: float
+    trials: NotRequired[list[dict[str, Any]]]
+    # Only a case that the fallback model decided has it, from `data["fallback"]` of the score.
+    fallback: NotRequired[FallbackRecord]
 
 
 class LoadedRecipe(TypedDict):
@@ -636,21 +660,31 @@ def recipe_judge(
 ) -> Judge:
     """The judge of a fixture: the metric of its recipe, with the rubric and the temperature.
 
-    A hybrid judge has neither: hybrid refuses both. It takes `settings["threshold"]` instead, and
-    only the recipes that extract take the extractor.
+    A hybrid judge has neither: hybrid refuses both. It takes `settings["threshold"]` instead (not
+    for claims) and, for faithfulness, `settings["items"]` and, for claims,
+    `settings["penalizeAmbiguousClaims"]`. Only the recipes that extract take the extractor.
     """
     recipe = recipe_of(fixture["id"])
     threshold = (settings or {}).get("threshold")
+    items = (settings or {}).get("items")
+    penalize = (settings or {}).get("penalizeAmbiguousClaims")
     if isinstance(model, HybridClients):
         if fixture["id"] not in HYBRID_RECIPES:
             raise TypeError(
                 f"{fixture['id']}: no hybrid path; use --fixtures with only supported recipes"
             )
-        extractor = model.extractor if fixture["id"] in _EXTRACTING_RECIPES else None
-        options = HybridOptions(decisions=model.decisions, extractor=extractor, threshold=threshold)
+        options = HybridOptions(
+            decisions=model.decisions,
+            extractor=model.extractor if _extracts_items(fixture["id"], settings) else None,
+            fallback=model.fallback,
+            items=items if fixture["id"] == "faithfulness" else None,
+            penalize_ambiguous_claims=penalize if fixture["id"] == "faithfulness" else None,
+            threshold=threshold,
+        )
         return recipe.judge({"hybrid": options, "name": fixture["id"]})
-    if threshold is not None:
-        raise TypeError("settings.threshold is for hybrid runs only: remove it from the module")
+    for key in ("threshold", "items", "penalizeAmbiguousClaims"):
+        if (settings or {}).get(key) is not None:
+            raise TypeError(f"settings.{key} is for hybrid runs only: remove it from the module")
     return recipe.judge(
         {
             **({"decisions": model} if hasattr(model, "decide") else {"model": model}),
@@ -907,11 +941,15 @@ async def check_decision_fixture(
 
 
 async def check_hybrid_fixture(
-    fixture: Fixture, settings: Mapping[str, Any] | None = None
+    fixture: Fixture, settings: Mapping[str, Any] | None = None, *, with_fallback: bool = False
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """Check the hybrid path locally, without calling the supplied clients."""
+    """Check the hybrid path locally, without calling the supplied clients.
+
+    `with_fallback` says that the run has a fallback model, which the judge identity records.
+    """
     recipe, labeled = _checked_cases(fixture)
-    return await _dry_run(recipe, fixture, labeled, settings, mode="hybrid")
+    mode: Literal["hybrid", "hybrid-fallback"] = "hybrid-fallback" if with_fallback else "hybrid"
+    return await _dry_run(recipe, fixture, labeled, settings, mode=mode)
 
 
 _SENTENCE = re.compile(r"[^.!?]+[.!?]*[ \t\r\n]*")
@@ -958,7 +996,7 @@ async def _dry_run(
     labeled: list[dict[str, Any]],
     settings: Mapping[str, Any] | None,
     *,
-    mode: Literal["model", "decisions", "hybrid"],
+    mode: Literal["model", "decisions", "hybrid", "hybrid-fallback"],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     wires: list[dict[str, Any]] = []
     labels = list(recipe.template.labels)
@@ -1007,11 +1045,18 @@ async def _dry_run(
         answer = json.loads(request.messages[1].content)["answer"]
         return ModelReply(text=json.dumps({"items": dry_items(answer)}), model="dry-run")
 
+    async def answer_yes(request: ModelRequest) -> ModelReply:
+        # A valid reply, though the check never fails the decision client: every question is yes.
+        questions = json.loads(request.messages[1].content)["questions"]
+        answers = [{"name": question["name"], "answer": "yes"} for question in questions]
+        return ModelReply(text=json.dumps({"answers": answers}), model="dry-run")
+
     client: Client
-    if mode == "hybrid":
+    if mode in ("hybrid", "hybrid-fallback"):
         client = HybridClients(
             extractor=from_function("dry-run", extract),
             decisions=from_decision_function("dry-run", decide),
+            fallback=from_function("dry-run", answer_yes) if mode == "hybrid-fallback" else None,
         )
     elif mode == "decisions":
         client = from_decision_function("dry-run", decide)
@@ -1032,7 +1077,7 @@ async def _dry_run(
                     for key in ("decisionSetVersion", "decisionSetHash", "questionsHash")
                 }
             )
-        if mode == "hybrid" and not identity:
+        if mode.startswith("hybrid") and not identity:
             record = result.data["judge"]
             identity.update(
                 {"hybridTemplate": record["template"], "hybridPromptHash": record["promptHash"]}
@@ -1044,8 +1089,8 @@ async def _dry_run(
         first = report.errors[0]
         raise ValueError(f"{fixture['id']}: {first.case_id}: {first.message}")
     # Without an error, each case made the calls of its judge, in the order of the cases
-    # (concurrency 1). A hybrid judge of answer relevance also calls its extractor.
-    extracts = mode == "hybrid" and fixture["id"] in _EXTRACTING_RECIPES
+    # (concurrency 1). A hybrid judge also calls its extractor when it extracts.
+    extracts = mode.startswith("hybrid") and _extracts_items(fixture["id"], settings)
     calls = recipe.calls * (2 if extracts else 1)
     if len(wires) != len(labeled) * calls:
         raise ValueError(f"{fixture['id']}: expected {calls} request(s) for each case")
@@ -1233,14 +1278,6 @@ def _voted_label(recipe: Recipe, labels: Sequence[bool | str | None]) -> bool | 
     return max(choices, key=lambda label: counts.get(label, 0))
 
 
-class _TrialsFailed(ValueError):
-    """Trials of a case failed: `errors` has each one's error, and the message names the first."""
-
-    def __init__(self, first: int, errors: list[Exception]) -> None:
-        super().__init__(f"trial {first}: {error_message(errors[0])}")
-        self.errors = errors
-
-
 async def _score_trials(
     judge: Judge,
     recipe: Recipe,
@@ -1273,7 +1310,7 @@ async def _score_trials(
             first = first or index + 1
             errors.append(error)
     if errors:
-        raise _TrialsFailed(first, errors) from errors[0]
+        raise ValueError(f"trial {first}: {error_message(errors[0])}") from errors[0]
     winner = _voted_label(recipe, labels)
     score = next(result for result in scores if _trial_label(recipe, result) == winner)
     if recipe.calls == 1 and not decision:
@@ -1292,10 +1329,7 @@ async def _score_trials(
 async def calibrate_recipe(
     fixture: Fixture, model: Client, settings: Mapping[str, Any], run: Run
 ) -> dict[str, Any]:
-    """Errors stay out of agreement. A hybrid case whose extraction check failed is unassessed.
-
-    The report is complete when every selected case was scored or left unassessed.
-    """
+    """Errors stay out of agreement. The report is complete when every selected case was scored."""
     trials = trial_count(run.trials)
     recipe = recipe_of(fixture["id"])
     rows = (
@@ -1329,42 +1363,41 @@ async def calibrate_recipe(
         observed = HybridClients(
             extractor=watched_model(model.extractor, extractor_reply_models),
             decisions=watched_decisions(model.decisions),
+            # The fallback's reply model joins the decision pin: it decided the cases that the
+            # client failed.
+            fallback=watched_model(model.fallback, reply_models) if model.fallback else None,
         )
     elif hasattr(model, "decide"):
         observed = watched_decisions(cast(DecisionClient, model))
     else:
         observed = watched_model(model, reply_models)
     judge = recipe_judge(fixture, observed, settings)
-    decision_results: dict[str, dict[str, Any]] = {}
+    decision_results: dict[str, DecisionResult] = {}
     trial_labels: dict[str, list[bool | str | None]] = {}
-    unassessed: set[str] = set()
 
     @scorer(name=judge.name, version=judge.version)
     async def recorded(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-        try:
-            if trials == 1:
-                result = judge.score(case, output, ctx)
-                if inspect.isawaitable(result):
-                    result = await result
-            else:
-                labels: list[bool | str | None] = [None] * trials
-                trial_labels[case.id] = labels
-                result = await _score_trials(
-                    judge, recipe, (case, output, ctx), labels, decision=decision
-                )
-        except Exception as error:
-            # A case is unassessed only when every trial that failed failed the extraction check.
-            failed = error.errors if isinstance(error, _TrialsFailed) else [error]
-            if all(is_extraction_check_error(item) for item in failed):
-                unassessed.add(case.id)
-            raise
+        if trials == 1:
+            result = judge.score(case, output, ctx)
+            if inspect.isawaitable(result):
+                result = await result
+        else:
+            labels: list[bool | str | None] = [None] * trials
+            trial_labels[case.id] = labels
+            result = await _score_trials(
+                judge, recipe, (case, output, ctx), labels, decision=decision
+            )
         if decision:
-            decision_results[case.id] = {
+            entry: DecisionResult = {
                 "caseId": case.id,
                 "questions": result.data["questions"],
                 "confidence": result.data["confidence"],
-                **({"trials": result.data["trials"]} if trials > 1 else {}),
             }
+            if trials > 1:
+                entry["trials"] = result.data["trials"]
+            if "fallback" in result.data:
+                entry["fallback"] = result.data["fallback"]
+            decision_results[case.id] = entry
         return result
 
     report = await calibrate(recorded, labeled, concurrency=run.concurrency)
@@ -1376,11 +1409,6 @@ async def calibrate_recipe(
         if trials > 1
         else 0
     )
-    unassessed_ids = [item.eval_case.id for item in labeled if item.eval_case.id in unassessed]
-    kept = replace(
-        report, errors=[item for item in report.errors if item.case_id not in unassessed]
-    )
-    interval = wilson(len(unassessed_ids), len(labeled))
     return {
         "id": fixture["id"],
         "replyModels": sorted(reply_models),
@@ -1389,9 +1417,7 @@ async def calibrate_recipe(
             if isinstance(model, HybridClients)
             else {}
         ),
-        "complete": report.n + len(unassessed_ids) == len(labeled)
-        and not kept.errors
-        and (not unassessed_ids or report.n > 0),
+        "complete": report.n == len(labeled) and not report.errors,
         **({"coverage": _coverage(rows, report)} if recipe.project else {}),
         **(
             {"decisionResults": [decision_results[item.case_id] for item in report.results]}
@@ -1418,17 +1444,5 @@ async def calibrate_recipe(
             if trials > 1
             else {}
         ),
-        **(
-            {
-                "unassessed": {
-                    "count": len(unassessed_ids),
-                    "selected": len(labeled),
-                    "interval": {"low": interval.low, "high": interval.high},
-                    "caseIds": unassessed_ids,
-                }
-            }
-            if isinstance(model, HybridClients)
-            else {}
-        ),
-        **report_json(kept),
+        **report_json(report),
     }

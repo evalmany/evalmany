@@ -462,8 +462,9 @@ def _sorted_scorer(scorer: ScorerRecord) -> ScorerRecord:
     }
     if "settingsHash" in judge:
         values["settingsHash"] = sorted(judge["settingsHash"], key=names_order)
-    if "promptSource" in judge:
-        values["promptSource"] = sorted(judge["promptSource"], key=names_order)
+    for optional in ("promptSource", "replyModel", "decisionReplyModel"):
+        if optional in judge:
+            values[optional] = sorted(judge[optional], key=names_order)
     return cast(
         "ScorerRecord",
         {

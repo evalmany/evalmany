@@ -90,7 +90,11 @@ def _require_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
 def _client_ids(model: Client) -> dict[str, str]:
     """The ids that a freeze records for the clients of a run."""
     if isinstance(model, HybridClients):
-        return {"extractor": model.extractor.id, "decisions": model.decisions.id}
+        return {
+            "extractor": model.extractor.id,
+            "decisions": model.decisions.id,
+            **({"fallback": model.fallback.id} if model.fallback is not None else {}),
+        }
     if hasattr(model, "decide"):
         return {"decisions": cast(DecisionClient, model).id}
     return {"model": model.id}
@@ -111,7 +115,9 @@ async def snapshot_of(
         fixture = item["fixture"]
         identity: dict[str, str] = {}
         if isinstance(model, HybridClients):
-            requests, identity = await check_hybrid_fixture(fixture, settings)
+            requests, identity = await check_hybrid_fixture(
+                fixture, settings, with_fallback=model.fallback is not None
+            )
         elif hasattr(model, "decide"):
             requests, identity = await check_decision_fixture(fixture, settings)
         else:
@@ -279,12 +285,11 @@ async def calibrate_recipes(
 
 # What a failed run says when a recipe has an unscored case or an error.
 _INCOMPLETE = (
-    "Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; "
-    "at least one assessed case; zero errors; inspect the saved report"
+    "Calibration is incomplete: require every case scored and zero errors; inspect the saved report"
 )
 
 TEXT_DECISIONS = "text-decisions:"
-"""The id prefix of a decision client that asks a text model: its probabilities are 1 or 0."""
+"""The id prefix of a decision client that asks a text model: its probabilities are 1, 0 or 0.5."""
 MAX_CONCURRENCY = 32
 """The most calls at the same time: more makes rate-limit errors likely, and a run needs none."""
 USAGE = (
@@ -467,26 +472,6 @@ def _span(low: float, high: float) -> str:
     return f"{fixed(low)} to {fixed(high)}"
 
 
-def _unassessed_lines(report: Mapping[str, Any]) -> list[str]:
-    """The lines of a hybrid report about the cases whose extraction check failed."""
-    unassessed = report.get("unassessed")
-    if unassessed is None:
-        return []
-    interval = unassessed["interval"]
-    lines = [
-        f"{report['id']}: unassessed {unassessed['count']}/{unassessed['selected']} "
-        f"({_span(interval['low'], interval['high'])})"
-    ]
-    if unassessed["count"] > 0:
-        lines.append(f"{report['id']}: unassessed cases: {', '.join(unassessed['caseIds'])}")
-    if 2 * report["n"] < unassessed["selected"]:
-        lines.append(
-            f"{report['id']}: warning: only {report['n']} of {unassessed['selected']} cases were "
-            "assessed; the agreement covers few cases"
-        )
-    return lines
-
-
 def summary_lines(report: Mapping[str, Any]) -> list[str]:
     """The three lines that a command prints for a recipe: the agreement, the rates, the usage."""
     recipe_id = report["id"]
@@ -515,12 +500,22 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
     usage = report["usage"]
     reasoning = "n/a" if usage.get("reasoningTokens") is None else usage["reasoningTokens"]
     cost = "n/a" if usage.get("cost") is None else f"${fixed(usage['cost'], 4)}"
+    fallback_ids = [
+        result["caseId"] for result in report.get("decisionResults", []) if "fallback" in result
+    ]
     return [
         f"{recipe_id}: {verdicts}",
         f"{recipe_id}: {', '.join(rates)}",
         f"{recipe_id}: tokens in {usage['inputTokens']}, out {usage['outputTokens']}, "
         f"reasoning {reasoning}, cost {cost}",
-        *_unassessed_lines(report),
+        *(
+            [
+                f"{recipe_id}: fallback decided {len(fallback_ids)} of {report['n']} cases",
+                f"{recipe_id}: fallback cases: {', '.join(fallback_ids)}",
+            ]
+            if fallback_ids
+            else []
+        ),
         *(
             [
                 f"{recipe_id}: trials {report['trials']}, "
@@ -553,7 +548,7 @@ def _print_summary(
     if "extractor" in snapshot and snapshot["decisions"].startswith(TEXT_DECISIONS):
         print(
             f"Hybrid wiring: extractor {snapshot['extractor']}, decisions {snapshot['decisions']}. "
-            "A text-model decision step gives probabilities of 1 or 0; "
+            "A text-model decision step gives probabilities of 1, 0 or 0.5; "
             "it is not a probability-calibrated decision model."
         )
     note = " This is smoke calibration, not accuracy validation." if smoke else ""
@@ -584,11 +579,20 @@ def _exports(supplied: ModuleType) -> tuple[Client, dict[str, Any]]:
             "The supplied module exports extractor with model; "
             "hybrid mode needs extractor and decisions"
         )
+    if hasattr(supplied, "fallback") and not hybrid:
+        raise TypeError(
+            "The supplied module exports fallback without extractor; fallback is for hybrid mode"
+        )
     if not hasattr(supplied, "settings"):
         raise TypeError("The supplied module must export settings")
     settings = settings_from(supplied.settings)
     if hybrid:
-        return HybridClients(extractor=supplied.extractor, decisions=supplied.decisions), settings
+        clients = HybridClients(
+            extractor=supplied.extractor,
+            decisions=supplied.decisions,
+            fallback=getattr(supplied, "fallback", None),
+        )
+        return clients, settings
     return (supplied.model if has_model else supplied.decisions), settings
 
 

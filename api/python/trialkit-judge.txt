@@ -11,7 +11,7 @@ from ._judge import classifier_judge as classifier_judge, rubric_judge as rubric
 from ._label_file import LabelExport as LabelExport, LabelFile as LabelFile, export_labels as export_labels
 from ._mcp import McpCall as McpCall, McpEvidence as McpEvidence, McpPrompt as McpPrompt, McpPromptArgument as McpPromptArgument, McpResource as McpResource, McpServer as McpServer, McpSpanValues as McpSpanValues, mcp_evidence as mcp_evidence, mcp_evidence_of as mcp_evidence_of
 from ._metric import metric_judge as metric_judge
-from ._metric_hybrid import HybridOptions as HybridOptions, is_extraction_check_error as is_extraction_check_error
+from ._metric_hybrid import HybridOptions as HybridOptions
 from ._model import JsonSchema as JsonSchema, ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest, anthropic_model as anthropic_model, from_function as from_function, openai_model as openai_model
 from ._openai_compatible import OpenAICompatibleModels as OpenAICompatibleModels, OpenAICompatiblePorts as OpenAICompatiblePorts, openai_compatible as openai_compatible
 from ._pairwise import PairwiseEvidence as PairwiseEvidence, PairwiseLabel as PairwiseLabel, pairwise_judge as pairwise_judge
@@ -21,7 +21,7 @@ from ._steps import ScoreBand as ScoreBand, conversation_steps_judge as conversa
 from ._templates import JudgeTemplate as JudgeTemplate, Metric as Metric, Tool as Tool, classifier_v1 as classifier_v1, classifier_v2 as classifier_v2, conversation_steps_v1 as conversation_steps_v1, dag_choice_v1 as dag_choice_v1, dag_verdict_v1 as dag_verdict_v1, load_template as load_template, preference_v1 as preference_v1, rubric_v1 as rubric_v1, rubric_v2 as rubric_v2, steps_v1 as steps_v1, trajectory_v1 as trajectory_v1
 from trialkit.core import Scorer as Scorer
 
-__all__ = ['Scorer', 'CalibrationError', 'CalibrationReport', 'CalibrationResult', 'Disagreement', 'JudgeIdentity', 'LabeledOutput', 'Stability', 'StabilityError', 'UnstableCase', 'calibrate', 'Conversation', 'ConversationTurn', 'DagPathEntry', 'DagTurnWindow', 'conversation_dag_judge', 'dag_judge', 'DagJudgmentNode', 'DagNode', 'DagTaskNode', 'DagVerdictNode', 'DecisionJudgeQuestion', 'decision_judge', 'openai_decisions', 'typesafe_decisions', 'classifier_judge', 'rubric_judge', 'trajectory_judge', 'LabelExport', 'LabelFile', 'export_labels', 'McpCall', 'McpEvidence', 'McpPrompt', 'McpPromptArgument', 'McpResource', 'McpServer', 'McpSpanValues', 'mcp_evidence', 'mcp_evidence_of', 'metric_judge', 'HybridOptions', 'is_extraction_check_error', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'anthropic_model', 'from_function', 'openai_model', 'OpenAICompatibleModels', 'OpenAICompatiblePorts', 'openai_compatible', 'PairwiseEvidence', 'PairwiseLabel', 'pairwise_judge', 'RetrievalTurn', 'ToolDecision', 'retrieval_turns', 'tool_decisions', 'simulate_user', 'ScoreBand', 'conversation_steps_judge', 'generate_steps', 'steps_judge', 'JudgeTemplate', 'Metric', 'Tool', 'classifier_v1', 'classifier_v2', 'conversation_steps_v1', 'dag_choice_v1', 'dag_verdict_v1', 'load_template', 'preference_v1', 'rubric_v1', 'rubric_v2', 'steps_v1', 'trajectory_v1']
+__all__ = ['Scorer', 'CalibrationError', 'CalibrationReport', 'CalibrationResult', 'Disagreement', 'JudgeIdentity', 'LabeledOutput', 'Stability', 'StabilityError', 'UnstableCase', 'calibrate', 'Conversation', 'ConversationTurn', 'DagPathEntry', 'DagTurnWindow', 'conversation_dag_judge', 'dag_judge', 'DagJudgmentNode', 'DagNode', 'DagTaskNode', 'DagVerdictNode', 'DecisionJudgeQuestion', 'decision_judge', 'openai_decisions', 'typesafe_decisions', 'classifier_judge', 'rubric_judge', 'trajectory_judge', 'LabelExport', 'LabelFile', 'export_labels', 'McpCall', 'McpEvidence', 'McpPrompt', 'McpPromptArgument', 'McpResource', 'McpServer', 'McpSpanValues', 'mcp_evidence', 'mcp_evidence_of', 'metric_judge', 'HybridOptions', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'anthropic_model', 'from_function', 'openai_model', 'OpenAICompatibleModels', 'OpenAICompatiblePorts', 'openai_compatible', 'PairwiseEvidence', 'PairwiseLabel', 'pairwise_judge', 'RetrievalTurn', 'ToolDecision', 'retrieval_turns', 'tool_decisions', 'simulate_user', 'ScoreBand', 'conversation_steps_judge', 'generate_steps', 'steps_judge', 'JudgeTemplate', 'Metric', 'Tool', 'classifier_v1', 'classifier_v2', 'conversation_steps_v1', 'dag_choice_v1', 'dag_verdict_v1', 'load_template', 'preference_v1', 'rubric_v1', 'rubric_v2', 'steps_v1', 'trajectory_v1']
 
 === judge/_calibrate.pyi ===
 from ._judge import PromptSource as PromptSource, is_prompt_source as is_prompt_source
@@ -638,39 +638,57 @@ from ._decision_run import ask_decisions as ask_decisions, confidence_of as conf
 from ._evidence import EVIDENCE_RULE as EVIDENCE_RULE, EvidenceSelector as EvidenceSelector, decision_state as decision_state
 from ._frozen import freeze as freeze
 from ._metric_decisions import SETS as SETS
-from ._reply import is_model_client as is_model_client, loads_strict as loads_strict, reply_unreadable as reply_unreadable
+from ._reply import fields_problem as fields_problem, is_model_client as is_model_client, loads_strict as loads_strict, read_object as read_object, reply_unreadable as reply_unreadable
 from ._sentences import split_sentences as split_sentences
 from ._templates import GenerationTemplate as GenerationTemplate, JudgeTemplate as JudgeTemplate, render as render
 from ._text_response import ask_text_model as ask_text_model
 from dataclasses import dataclass
-from trialkit.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, EvalCase as EvalCase, InfrastructureError, ModelClient as ModelClient, ModelReply as ModelReply, Scorer as Scorer, TrialContext as TrialContext
-from typing import Any, NotRequired, TypedDict
-
-class _ExtractionCheckError(InfrastructureError): ...
-
-def is_extraction_check_error(error: object) -> bool: ...
+from trialkit.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, EvalCase as EvalCase, ModelClient, ModelReply as ModelReply, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any, Literal, NotRequired, TypedDict
 
 class _Patterns(TypedDict):
     item: str
-    extraction: str | None
+    sentence: str | None
     coverage: str | None
+
+class _Bands(TypedDict):
+    yesAbove: float
+    noBelow: float
 
 class _Recipe(TypedDict):
     version: str
+    extractor: str
+    fallback: str
     threshold: float
     maxItems: int
+    maxItemBytes: int
+    maxReplyBytes: int
+    allowEmpty: bool
     aggregation: str
     patterns: _Patterns
-    extractor: NotRequired[str]
-    maxItemBytes: NotRequired[int]
-    maxReplyBytes: NotRequired[int]
-    allowEmpty: NotRequired[bool]
+    scoreThreshold: NotRequired[float]
+    penalizeAmbiguousClaims: NotRequired[bool]
+    bands: NotRequired[_Bands]
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class HybridOptions:
     decisions: DecisionClient
     extractor: ModelClient | None = ...
+    fallback: ModelClient | None = ...
+    items: Literal['claims', 'sentences'] | None = ...
     threshold: float | None = ...
+    score_threshold: float | None = ...
+    penalize_ambiguous_claims: bool | None = ...
+
+class _Claims(TypedDict):
+    yesAbove: float
+    noBelow: float
+    penalize: bool
+    scoreThreshold: float
+
+class _Rule(TypedDict):
+    threshold: float
+    claims: NotRequired[_Claims]
 
 def metric_hybrid(template: JudgeTemplate, name: str, options: object, select: EvidenceSelector) -> Scorer[Any, Any, Any]: ...
 

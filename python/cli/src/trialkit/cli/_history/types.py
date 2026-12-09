@@ -105,6 +105,8 @@ class JudgeValues(TypedDict):
     promptHash: list[str]
     settingsHash: NotRequired[list[str]]
     promptSource: NotRequired[list[str]]
+    replyModel: NotRequired[list[str]]
+    decisionReplyModel: NotRequired[list[str]]
 
 
 class ScorerRecord(TypedDict):

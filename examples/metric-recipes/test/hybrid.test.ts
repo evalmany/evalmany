@@ -42,7 +42,7 @@ async function inFolder(body: (directory: string) => Promise<void>) {
 }
 
 /** A folder of real-form fixtures: 20 cases in each split, made from the shipped ones. */
-async function fixturesAt(directory: string, ids = HYBRID, uniqueAnswers = false) {
+async function fixturesAt(directory: string, ids = HYBRID) {
   const folder = join(directory, 'fixtures');
   await mkdir(folder);
   for (const id of ids) {
@@ -63,7 +63,6 @@ async function fixturesAt(directory: string, ids = HYBRID, uniqueAnswers = false
           group: row.evalCase.id,
           mapping: 'test@1',
         };
-        if (uniqueAnswers) row.output.answer = `Answer ${row.evalCase.id}.`;
         fixture.cases.push(row);
       }
     }
@@ -82,9 +81,8 @@ async function moduleAt(
   {
     priced = true,
     decisionId = 'fake:decision',
-    fail = [] as string[],
-    broken = [] as string[],
-    mixed = [] as string[],
+    fallback = false,
+    down = false,
     probability = 1,
     settings = { temperature: 0 } as Record<string, unknown>,
   } = {},
@@ -93,16 +91,22 @@ async function moduleAt(
   const usageOf = (cost: boolean) =>
     `usage: { inputTokens: 10, outputTokens: 2, reasoningTokens: 1, ${cost ? 'cost: 0.001' : ''} }`;
   const extractor = `
-const seen = {};
 export const extractor = {
   id: 'fake:extractor',
   async generate(request) {
     log('extractor', request);
     const { answer } = JSON.parse(request.messages[1].content);
-    seen[answer] = (seen[answer] ?? 0) + 1;
-    // A mixed case fails the extraction check in its first trial and the provider after that.
-    if (${JSON.stringify(broken)}.includes(answer) || (${JSON.stringify(mixed)}.includes(answer) && seen[answer] > 1)) throw new Error('provider down');
     return { text: JSON.stringify({ items: [answer] }), model: 'extractor-snapshot', ${usageOf(true)} };
+  },
+};`;
+  const fallbackClient = `
+export const fallback = {
+  id: 'fake:fallback',
+  async generate(request) {
+    log('fallback', request);
+    const { questions } = JSON.parse(request.messages[1].content);
+    const answers = questions.map(({ name }) => ({ name, answer: 'yes' }));
+    return { text: JSON.stringify({ answers }), model: 'fallback-snapshot', ${usageOf(true)} };
   },
 };`;
   const decisions = `
@@ -110,13 +114,13 @@ export const decisions = {
   id: '${decisionId}',
   async decide(request) {
     log('decisions', request);
-    const failing = ${JSON.stringify([...fail, ...mixed])}.includes(request.state.answer);
+    if (${down}) throw new Error('decision service down');
     return {
       model: 'decision-snapshot',
       answers: request.questions.map(q => ({
         kind: q.kind,
         name: q.name,
-        probability: q.name === 'extraction' && failing ? 0 : ${probability},
+        probability: ${probability},
       })),
       ${usageOf(priced)},
     };
@@ -137,6 +141,7 @@ function log(stage, request) {
 }
 ${exports.includes('hybrid') || exports.includes('extractor') ? extractor : ''}
 ${exports.includes('hybrid') || exports.includes('decisions') ? decisions : ''}
+${fallback ? fallbackClient : ''}
 ${exports.includes('model') ? 'export const model = { id: "fake:model", async generate() { throw new Error("no call"); } };' : ''}
 `,
   );
@@ -182,10 +187,9 @@ async function callsAt(directory: string) {
 
 /**
  * A complete run of the fake clients: 20 cases, one request per stage and case with 10 input
- * tokens per call. Faithfulness has no extractor stage.
+ * tokens per call. Faithfulness has no extractor stage with `items: 'sentences'`.
  */
-function expectCompleteRecipe(row: RecipeReport) {
-  const extracts = row.id === 'answer-relevance';
+function expectCompleteRecipe(row: RecipeReport, extracts = true) {
   const stages = extracts ? 2 : 1;
   expect(row.n).toBe(20);
   expect(row.errors).toEqual([]);
@@ -207,13 +211,10 @@ function expectCompleteRecipe(row: RecipeReport) {
 }
 
 /** The pins of one recipe after a complete development run. */
-function expectFrozenRow(row: Record<string, unknown>) {
+function expectFrozenRow(row: Record<string, unknown>, extracts = true) {
   expect(row['hybridTemplate']).toBe(`${row['id']}-hybrid@${HYBRID_VERSION[String(row['id'])]}`);
   expect(row['replyModels']).toEqual(['decision-snapshot']);
-  // Faithfulness splits the answer in code, so only answer relevance calls the extractor.
-  expect(row['extractorReplyModels']).toEqual(
-    row['id'] === 'answer-relevance' ? ['extractor-snapshot'] : [],
-  );
+  expect(row['extractorReplyModels']).toEqual(extracts ? ['extractor-snapshot'] : []);
   for (const field of ['hybridPromptHash', 'requestsHash', 'templateHash']) {
     expect(row[field]).toMatch(/^sha256:[a-f0-9]{64}$/);
   }
@@ -242,7 +243,7 @@ describe('hybrid recipe calibration', () => {
         for (const row of report.reports as RecipeReport[]) expectCompleteRecipe(row);
       }
       const calls = await callsAt(directory);
-      expect(calls).toHaveLength(120);
+      expect(calls).toHaveLength(160);
       // Calls overlap at concurrency 3, so find the first of each stage.
       const extraction = calls.find((call) => call.stage === 'extractor');
       const decision = calls.find((call) => call.stage === 'decisions');
@@ -266,7 +267,7 @@ describe('hybrid recipe calibration', () => {
       const development = runAt(directory, module, 'development', 'dev.json', fixtures);
       expect(development.status, development.stderr).toBe(0);
       expect(development.stdout).toContain(
-        'Hybrid wiring: extractor fake:extractor, decisions text-decisions:fake. A text-model decision step gives probabilities of 1 or 0; it is not a probability-calibrated decision model.',
+        'Hybrid wiring: extractor fake:extractor, decisions text-decisions:fake. A text-model decision step gives probabilities of 1, 0 or 0.5; it is not a probability-calibrated decision model.',
       );
     });
   });
@@ -280,8 +281,8 @@ describe('hybrid recipe calibration', () => {
       const report = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
       for (const row of report.reports) {
         expect(row.usage).toMatchObject({
-          inputTokens: row.id === 'answer-relevance' ? 400 : 200,
-          outputTokens: row.id === 'answer-relevance' ? 80 : 40,
+          inputTokens: 400,
+          outputTokens: 80,
         });
         expect(row.usage).not.toHaveProperty('cost');
       }
@@ -305,7 +306,7 @@ describe('hybrid recipe calibration', () => {
         expect(refused.status).not.toBe(0);
         expect(refused.stderr).toContain('do not tune on holdout');
         expect(existsSync(join(directory, 'holdout.json'))).toBe(false);
-        expect(await callsAt(directory)).toHaveLength(60);
+        expect(await callsAt(directory)).toHaveLength(80);
       });
     },
   );
@@ -338,26 +339,60 @@ describe('hybrid recipe calibration', () => {
         const name = 'dev.json';
         await rm(join(directory, name), { force: true });
         await rm(join(directory, 'freeze.json'), { force: true });
-        const module = await moduleAt(directory, 'hybrid', { probability: 0.6, settings });
+        const module = await moduleAt(directory, 'hybrid', { probability: 0.4, settings });
         const run = runAt(directory, module, 'development', name, fixtures);
         expect(run.status, run.stderr).toBe(0);
         const body = JSON.parse(await readFile(join(directory, name), 'utf8'));
         return (body.reports[0] as RecipeReport).results.map(({ judgeLabel }) => judgeLabel);
       };
-      // A yes probability of 0.6 fails the default threshold of 0.8 and passes 0.5.
-      expect(new Set(await verdicts({ temperature: 0 }))).toEqual(new Set([false]));
-      expect(new Set(await verdicts({ threshold: 0.5 }))).toEqual(new Set([true]));
+      // A yes probability of 0.4 fails the default threshold of 0.5 and passes 0.3.
+      const sentences = { items: 'sentences' };
+      expect(new Set(await verdicts(sentences))).toEqual(new Set([false]));
+      expect(new Set(await verdicts({ ...sentences, threshold: 0.3 }))).toEqual(new Set([true]));
       const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
-      expect(freeze.settings).toEqual({ threshold: 0.5 });
+      expect(freeze.settings).toEqual({ items: 'sentences', threshold: 0.3 });
       // A holdout with another threshold is another freeze.
       const module = await moduleAt(directory, 'hybrid', {
-        probability: 0.6,
-        settings: { threshold: 0.9 },
+        probability: 0.4,
+        settings: { items: 'sentences', threshold: 0.9 },
       });
       const refused = runAt(directory, module, 'holdout', 'holdout.json', fixtures);
       expect(refused.status).not.toBe(0);
       expect(refused.stderr).toContain('do not tune on holdout');
       expect(existsSync(join(directory, 'holdout.json'))).toBe(false);
+    });
+  });
+
+  it('judges claims by the band, and settings.penalizeAmbiguousClaims fails an idk claim', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const verdicts = async (settings: Record<string, unknown>) => {
+        await rm(join(directory, 'dev.json'), { force: true });
+        await rm(join(directory, 'freeze.json'), { force: true });
+        // A yes probability of 0.5 is between 0.35 and 0.65: the verdict idk.
+        const module = await moduleAt(directory, 'hybrid', { probability: 0.5, settings });
+        const run = runAt(directory, module, 'development', 'dev.json', fixtures);
+        expect(run.status, run.stderr).toBe(0);
+        const body = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
+        const [report] = body.reports as RecipeReport[];
+        expect(report?.decisionResults?.[0]?.questions[0]).toMatchObject({ verdict: 'idk' });
+        return new Set(report?.results.map(({ judgeLabel }) => judgeLabel));
+      };
+      expect(await verdicts({ temperature: 0 })).toEqual(new Set([true]));
+      expect(await verdicts({ penalizeAmbiguousClaims: true })).toEqual(new Set([false]));
+      const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(freeze.settings).toEqual({ penalizeAmbiguousClaims: true });
+    });
+  });
+
+  it('refuses settings.threshold for claims, before any call', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const module = await moduleAt(directory, 'hybrid', { settings: { threshold: 0.5 } });
+      const refused = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('hybrid.threshold is not available');
+      expect(await callsAt(directory)).toEqual([]);
     });
   });
 
@@ -444,7 +479,7 @@ describe('hybrid recipe calibration', () => {
       expect(changed.status).not.toBe(0);
       const failure = JSON.parse(await readFile(join(directory, 'holdout.json'), 'utf8'));
       expect(failure.error).toBe(
-        `Error: ${kind === 'extractor' ? 'answer-relevance' : 'faithfulness'}: frozen ${kind} reply models changed; do not tune on holdout`,
+        `Error: faithfulness: frozen ${kind} reply models changed; do not tune on holdout`,
       );
       const report = failure.completed.at(-1);
       expect(kind === 'extractor' ? report.extractorReplyModels : report.replyModels).toEqual([
@@ -456,14 +491,21 @@ describe('hybrid recipe calibration', () => {
   it('checks every shipped hybrid recipe locally with the fake extractor', async () => {
     for (const { fixture } of loaded.filter((entry) => HYBRID.includes(entry.fixture.id))) {
       const checked = await checkHybridFixture(withAnswers(fixture));
-      // One decision request for each case, and an extractor request too where the recipe extracts.
-      const stages = fixture.id === 'answer-relevance' ? 2 : 1;
-      expect(checked.requests).toHaveLength(fixture.cases.length * stages);
+      // One decision request and one extractor request for each case.
+      expect(checked.requests).toHaveLength(fixture.cases.length * 2);
       expect(checked.hybrid).toEqual({
         hybridTemplate: `${fixture.id}-hybrid@${HYBRID_VERSION[fixture.id]}`,
         hybridPromptHash: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
       });
     }
+  });
+
+  it("checks faithfulness with items 'sentences' without an extractor request", async () => {
+    const { fixture } = loaded.find(
+      (entry) => entry.fixture.id === 'faithfulness',
+    ) as (typeof loaded)[number];
+    const checked = await checkHybridFixture(withAnswers(fixture), { items: 'sentences' });
+    expect(checked.requests).toHaveLength(fixture.cases.length);
   });
 
   it('refuses an oversized decision request in preflight', async () => {
@@ -477,59 +519,111 @@ describe('hybrid recipe calibration', () => {
   });
 });
 
-describe('unassessed hybrid cases', () => {
-  const { selected, runs } = readSpec<{
-    selected: number;
-    runs: {
-      id: string;
-      trials?: number;
-      unassessed: number[];
-      mixedTrials?: number[];
-      extractorErrors: number[];
-      n: number;
-      errors: number[];
-      interval: { low: number; high: number };
-      warning: boolean;
-      complete: boolean;
-    }[];
-  }>('metric-recipes/hybrid-unassessed.json');
-  const caseId = (index: number) => `answer-relevance-development-${index}`;
+describe('hybrid items and fallback', () => {
+  const callsOf = async (directory: string, stage: string) =>
+    (await callsAt(directory)).filter((call) => call.stage === stage);
 
-  it.each(runs.map((run) => [run.id, run] as const))('%s', async (_name, run) => {
+  it("makes no extractor call for faithfulness with items 'sentences' and pins the setting", async () => {
     await inFolder(async (directory) => {
-      const fixtures = await fixturesAt(directory, ['answer-relevance'], true);
-      const answer = (index: number) => `Answer ${caseId(index)}.`;
-      const module = await moduleAt(directory, 'hybrid', {
-        fail: run.unassessed.map(answer),
-        broken: run.extractorErrors.map(answer),
-        mixed: (run.mixedTrials ?? []).map(answer),
-      });
-      const extra = run.trials === undefined ? [] : ['--trials', String(run.trials)];
-      const result = runAt(directory, module, 'development', 'dev.json', fixtures, extra);
-      expect(result.status === 0, result.stderr).toBe(run.complete);
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const module = await moduleAt(directory, 'hybrid', { settings: { items: 'sentences' } });
+      const run = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(run.status, run.stderr).toBe(0);
+      expect(await callsOf(directory, 'extractor')).toEqual([]);
+      expect(await callsOf(directory, 'decisions')).toHaveLength(20);
+      const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(freeze.settings).toEqual({ items: 'sentences' });
+      expectFrozenRow(freeze.recipes[0], false);
       const body = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
-      const report: RecipeReport & { unassessed: unknown } = (body.reports ?? body.completed)[0];
-      expect(report.complete).toBe(run.complete);
-      expect(report.n).toBe(run.n);
-      expect(report.errors.map((error) => error.caseId)).toEqual(run.errors.map(caseId));
-      expect(report.unassessed).toEqual({
-        count: run.unassessed.length,
-        selected,
-        interval: {
-          low: expect.closeTo(run.interval.low, 12),
-          high: expect.closeTo(run.interval.high, 12),
-        },
-        caseIds: run.unassessed.map(caseId),
-      });
-      const unassessed = new Set(run.unassessed.map(caseId));
-      expect(report.results.some((row) => unassessed.has(row.caseId))).toBe(false);
-      expect(report.decisionResults?.length).toBe(run.n);
-      if (run.complete) {
-        const count = run.unassessed.length;
-        expect(result.stdout).toContain(`answer-relevance: unassessed ${count}/${selected} (`);
-        expect(result.stdout.includes('answer-relevance: unassessed cases: ')).toBe(count > 0);
-        expect(result.stdout.includes('answer-relevance: warning: only ')).toBe(run.warning);
+      expectCompleteRecipe(body.reports[0], false);
+      // Another item rule is another freeze.
+      const claims = await moduleAt(directory, 'hybrid', { settings: { items: 'claims' } });
+      const refused = runAt(directory, claims, 'holdout', 'holdout.json', fixtures);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('do not tune on holdout');
+    });
+  });
+
+  it('refuses settings.items in a run that is not hybrid, before reservation', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const module = await moduleAt(directory, 'model', { settings: { items: 'claims' } });
+      const refused = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('settings.items is for hybrid runs only');
+      expect(existsSync(join(directory, 'dev.json'))).toBe(false);
+    });
+  });
+
+  it('records the fallback in the freeze and the identity, and calls it only when decisions fail', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const plain = await moduleAt(directory);
+      expect(runAt(directory, plain, 'development', 'dev.json', fixtures).status).toBe(0);
+      const without = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(without).not.toHaveProperty('fallback');
+      await rm(join(directory, 'freeze.json'));
+      await rm(join(directory, 'dev.json'));
+      await rm(join(directory, 'calls.jsonl'));
+      const module = await moduleAt(directory, 'hybrid', { fallback: true });
+      const run = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(run.status, run.stderr).toBe(0);
+      const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(freeze.fallback).toBe('fake:fallback');
+      // The fallback prompt is part of the judge identity, so another prompt hash is another freeze.
+      expect(freeze.recipes[0].hybridPromptHash).not.toBe(without.recipes[0].hybridPromptHash);
+      expect(await callsOf(directory, 'fallback')).toEqual([]);
+      const body = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
+      expect(body).toMatchObject({ fallback: 'fake:fallback' });
+    });
+  });
+
+  it('calibrates with the fallback deciding, pins its reply model and refuses a changed one', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const module = await moduleAt(directory, 'hybrid', { fallback: true, down: true });
+      const run = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(run.status, run.stderr).toBe(0);
+      const body = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
+      const [report] = body.reports as RecipeReport[];
+      expect(report).toMatchObject({ complete: true, n: 20, replyModels: ['fallback-snapshot'] });
+      expect(report?.errors).toEqual([]);
+      for (const result of report?.decisionResults ?? []) {
+        expect(result.fallback).toEqual({
+          model: 'fallback-snapshot',
+          error: {
+            name: 'InfrastructureError',
+            message: 'hybrid decisions: judge model call failed: decision service down',
+          },
+        });
       }
+      // Each case: one extractor call and one fallback call, 10 input tokens each.
+      expect(report?.usage).toMatchObject({ inputTokens: 400, outputTokens: 80 });
+      expect(await callsOf(directory, 'fallback')).toHaveLength(20);
+      expect(run.stdout).toContain('faithfulness: fallback decided 20 of 20 cases');
+      expect(run.stdout).toContain('faithfulness: fallback cases: faithfulness-development-0,');
+      const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+      expect(freeze.recipes[0].replyModels).toEqual(['fallback-snapshot']);
+      // A holdout whose fallback answers as another model is refused.
+      const source = await readFile(module, 'utf8');
+      await writeFile(module, source.replace("'fallback-snapshot'", "'another-snapshot'"));
+      const changed = runAt(directory, module, 'holdout', 'holdout.json', fixtures);
+      expect(changed.status).not.toBe(0);
+      const failure = JSON.parse(await readFile(join(directory, 'holdout.json'), 'utf8'));
+      expect(failure.error).toBe(
+        'Error: faithfulness: frozen decision reply models changed; do not tune on holdout',
+      );
+    });
+  });
+
+  it('refuses a fallback without an extractor, before reservation', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory, ['faithfulness']);
+      const module = await moduleAt(directory, 'decisions', { fallback: true });
+      const refused = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('exports fallback without extractor');
+      expect(existsSync(join(directory, 'dev.json'))).toBe(false);
     });
   });
 });

@@ -408,12 +408,12 @@ def test_the_hybrid_extractor_is_the_text_model_and_sends_the_temperature_of_set
     assert sent[0]["body"].get("temperature") == temperature
 
 
-def test_the_hybrid_decision_step_asks_the_text_model_once_and_reports_one_or_zero(
+def test_the_hybrid_decision_step_asks_the_text_model_once_and_reports_one_zero_or_a_half(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     body = chat_reply()
     body["choices"][0]["message"]["content"] = json.dumps(
-        {"answers": [{"name": "q2", "answer": False}, {"name": "q1", "answer": True}]}
+        {"answers": [{"name": "q2", "answer": "idk"}, {"name": "q1", "answer": "yes"}]}
     )
     sent = fake_urlopen(monkeypatch, body)
     module = load_hybrid(monkeypatch, tmp_path)
@@ -422,7 +422,7 @@ def test_the_hybrid_decision_step_asks_the_text_model_once_and_reports_one_or_ze
     assert reply.model == "deepseek/deepseek-v4.1-flash-1017 via DeepInfra"
     assert reply.answers == [
         {"kind": "yesNo", "name": "q1", "probability": 1},
-        {"kind": "yesNo", "name": "q2", "probability": 0},
+        {"kind": "yesNo", "name": "q2", "probability": 0.5},
     ]
     assert reply.usage == TokenUsage(
         input_tokens=200, output_tokens=80, reasoning_tokens=60, cost=0.0002
@@ -439,13 +439,13 @@ def test_the_hybrid_decision_step_asks_the_text_model_once_and_reports_one_or_ze
 @pytest.mark.parametrize(
     "answers",
     [
-        [{"name": "q1", "answer": True}],
-        [{"name": "q1", "answer": True}, {"name": "q2", "answer": "no"}],
-        [{"name": "q1", "answer": True}, {"name": "q2", "answer": None}],
+        [{"name": "q1", "answer": "yes"}],
+        [{"name": "q1", "answer": "yes"}, {"name": "q2", "answer": False}],
+        [{"name": "q1", "answer": "yes"}, {"name": "q2", "answer": None}],
     ],
-    ids=["unanswered", "a word", "null"],
+    ids=["unanswered", "a boolean", "null"],
 )
-def test_a_hybrid_reply_without_a_boolean_for_every_question_is_refused(
+def test_a_hybrid_reply_without_yes_no_or_idk_for_every_question_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answers: list[dict[str, Any]]
 ) -> None:
     body = chat_reply()

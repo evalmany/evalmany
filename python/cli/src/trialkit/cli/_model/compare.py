@@ -95,6 +95,8 @@ _JUDGE_NAMES = {
     "promptHash": "prompt hash",
     "settingsHash": "settings hash",
     "promptSource": "prompt source",
+    "replyModel": "reply model",
+    "decisionReplyModel": "decision reply model",
 }
 
 

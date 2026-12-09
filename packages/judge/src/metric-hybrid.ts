@@ -25,27 +25,48 @@ import { hybridRecipes } from './hybrid-recipes.js';
 import { metricDecisionSets } from './metric-decisions.js';
 import { askTextModel } from './model-reply.js';
 import { isModelClient } from './options.js';
-import { replyUnreadable } from './reply.js';
+import { fieldsProblem, readObject, replyUnreadable } from './reply.js';
 import { splitSentences } from './sentences.js';
 import { type GenerationTemplate, type JudgeTemplate, renderTemplate } from './template.js';
 
 /**
- * The clients of a hybrid judge, and the yes probability at which a check passes. Answer relevance
- * has an `extractor`; faithfulness splits the answer into sentences in code and refuses one.
+ * The clients and rules of a hybrid judge. Faithfulness judges the `claims` that its `extractor`
+ * returns (the default), or the `sentences` that code splits, and refuses an extractor for them.
+ * Answer relevance always has an `extractor` and has no `items`.
  */
 export interface HybridOptions {
+  /** Extracts the items of the answer: claims for faithfulness, statements for answer relevance. */
   extractor?: ModelClient;
   decisions: DecisionClient;
-  /** The yes probability at which each check passes, above 0 and at most 1. Default 0.8. */
+  /** Answers every question in one request when `decisions` fails. Default: none. */
+  fallback?: ModelClient;
+  /** Faithfulness only. What the judge scores: `'claims'` (default) or `'sentences'`. */
+  items?: 'claims' | 'sentences';
+  /**
+   * The yes probability at which a check passes, above 0 and at most 1. Default 0.5. Not for
+   * claims, which use the fixed band of the recipe.
+   */
   threshold?: number;
+  /** Claims only. The share of passing claims at which the verdict passes. Default 0.5. */
+  scoreThreshold?: number;
+  /** Claims only. A claim with the verdict `idk` fails too. Default false. */
+  penalizeAmbiguousClaims?: boolean;
 }
 
 type Entry = (typeof hybridRecipes)[keyof typeof hybridRecipes];
-type Extracting = Extract<Entry, { extractor: unknown }>;
-type ExtractingRecipe = Extracting['recipe'];
-const OPTIONS = optionNames<HybridOptions>({ extractor: true, decisions: true, threshold: true });
+type Recipe = Entry['recipe'];
+const OPTIONS = optionNames<HybridOptions>({
+  extractor: true,
+  decisions: true,
+  fallback: true,
+  items: true,
+  threshold: true,
+  scoreThreshold: true,
+  penalizeAmbiguousClaims: true,
+});
 const EXTRACTION = 'hybrid extraction';
 const DECISIONS = 'hybrid decisions';
+const FALLBACK = 'hybrid fallback';
 const ENCODER = new TextEncoder();
 const hash = async (value: unknown) => `sha256:${await sha256Hex(canonicalJson(value))}`;
 
@@ -53,15 +74,6 @@ const hash = async (value: unknown) => `sha256:${await sha256Hex(canonicalJson(v
 // cannot parse as its value. Match JSON whitespace only, including at the end.
 const MEMBER =
   /^[ \t\r\n]*\{[ \t\r\n]*("(?:[^"\\]|\\[\s\S])*")[ \t\r\n]*:([\s\S]*)\}[ \t\r\n]*(?![\s\S])/;
-
-// The errors of a failed extraction check. The metric-recipes calibration example reports such a case
-// as unassessed; `calibrate` itself lists it in `errors`.
-const EXTRACTION_CHECK_ERRORS = new WeakSet<object>();
-
-/** True for the error of a failed hybrid extraction check, and for no other error. */
-export function isExtractionCheckError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && EXTRACTION_CHECK_ERRORS.has(error);
-}
 
 function boundedUtf8(text: string, max: number): boolean {
   return text.length <= max && ENCODER.encode(text).length <= max;
@@ -71,34 +83,86 @@ function modelId(value: string): boolean {
   return value.isWellFormed() && trimText(value) !== '';
 }
 
-function checkHybrid(options: unknown, prefix: string, extracts: boolean) {
+function checkClient(value: unknown, option: string) {
+  if (!(isModelClient(value) && modelId(value.id)))
+    throw new TypeError(
+      `${option} must be a ModelClient with a nonblank Unicode id, got ${describeValue(value)}`,
+    );
+  return value;
+}
+
+function checkRate(value: unknown, option: string): number | undefined {
+  if (value !== undefined && !(typeof value === 'number' && value > 0 && value <= 1))
+    throw new TypeError(
+      `${option} must be a number above 0 and at most 1, got ${describeValue(value)}`,
+    );
+  return value;
+}
+
+/** Whether the judge sentences or claims: `items` only for a recipe that offers both. */
+function checkItems(options: Record<string, unknown>, prefix: string, chooses: boolean): boolean {
+  const items = options['items'];
+  if (items !== undefined && !(chooses && (items === 'claims' || items === 'sentences')))
+    throw new TypeError(
+      chooses
+        ? `${prefix}: hybrid.items must be 'claims' or 'sentences', got ${describeValue(items)}`
+        : `${prefix}: hybrid.items is not available: this recipe has one kind of item, got ${describeValue(items)}`,
+    );
+  return items === 'sentences';
+}
+
+/** The options of the claim rules: only claims have them, and claims have no `threshold`. */
+function checkClaimRules(options: Record<string, unknown>, prefix: string, claims: boolean) {
+  for (const option of ['scoreThreshold', 'penalizeAmbiguousClaims'] as const)
+    if (options[option] !== undefined && !claims)
+      throw new TypeError(
+        `${prefix}: hybrid.${option} is only for faithfulness with items 'claims', got ${describeValue(options[option])}`,
+      );
+  if (options['threshold'] !== undefined && claims)
+    throw new TypeError(
+      `${prefix}: hybrid.threshold is not available: items 'claims' decides by a fixed band, got ${describeValue(options['threshold'])}`,
+    );
+  const penalize = options['penalizeAmbiguousClaims'];
+  if (penalize !== undefined && typeof penalize !== 'boolean')
+    throw new TypeError(
+      `${prefix}: hybrid.penalizeAmbiguousClaims must be a boolean, got ${describeValue(penalize)}`,
+    );
+  return {
+    scoreThreshold: checkRate(options['scoreThreshold'], `${prefix}: hybrid.scoreThreshold`),
+    penalize,
+  };
+}
+
+function checkHybrid(options: unknown, prefix: string, recipe: Recipe) {
   if (!isPlainObject(options))
     throw new TypeError(`${prefix}: hybrid must be an object, got ${describeValue(options)}`);
   rejectUnknownKeys(`${prefix}: hybrid`, options, OPTIONS);
+  const chooses = recipe.patterns.sentence !== null;
+  const sentences = checkItems(options, prefix, chooses);
   const extractor = options['extractor'];
-  if (extracts ? !(isModelClient(extractor) && modelId(extractor.id)) : extractor !== undefined)
+  if (sentences && extractor !== undefined)
     throw new TypeError(
-      extracts
-        ? `${prefix}: hybrid.extractor must be a ModelClient with a nonblank Unicode id, got ${describeValue(extractor)}`
-        : `${prefix}: hybrid.extractor is not available: this recipe splits the answer into sentences, got ${describeValue(extractor)}`,
+      `${prefix}: hybrid.extractor is not available: items 'sentences' splits the answer into sentences, got ${describeValue(extractor)}`,
     );
+  const rules = checkClaimRules(options, prefix, chooses && !sentences);
+  const fallback = options['fallback'];
   const decisions = decisionClientOf(options['decisions'], `${prefix}: hybrid.decisions`);
   if (!modelId(decisions.id))
     throw new TypeError(
       `${prefix}: hybrid.decisions.id must be nonblank Unicode, got ${describeValue(decisions.id)}`,
     );
-  const threshold = options['threshold'];
-  if (
-    threshold !== undefined &&
-    !(typeof threshold === 'number' && threshold > 0 && threshold <= 1)
-  )
-    throw new TypeError(
-      `${prefix}: hybrid.threshold must be a number above 0 and at most 1, got ${describeValue(threshold)}`,
-    );
-  return { extractor: extractor as ModelClient | undefined, decisions, threshold };
+  return {
+    sentences,
+    extractor: sentences ? undefined : checkClient(extractor, `${prefix}: hybrid.extractor`),
+    decisions,
+    fallback:
+      fallback === undefined ? undefined : checkClient(fallback, `${prefix}: hybrid.fallback`),
+    threshold: checkRate(options['threshold'], `${prefix}: hybrid.threshold`),
+    ...rules,
+  };
 }
 
-function textItems(text: string, recipe: ExtractingRecipe): unknown {
+function textItems(text: string, recipe: Recipe): unknown {
   if (!(boundedUtf8(text, recipe.maxReplyBytes) && text.isWellFormed()))
     throw replyUnreadable(
       EXTRACTION,
@@ -121,21 +185,19 @@ function structuredItems(json: unknown): unknown {
   return Object.getOwnPropertyDescriptor(json, 'items')?.value;
 }
 
-function excerpts(raw: unknown, answer: string, recipe: ExtractingRecipe): string[] {
+function itemList(raw: unknown, recipe: Recipe): string[] {
   const count: unknown = Array.isArray(raw)
     ? Object.getOwnPropertyDescriptor(raw, 'length')?.value
     : undefined;
+  const min = recipe.allowEmpty ? 0 : 1;
   if (
     typeof count !== 'number' ||
     !Number.isInteger(count) ||
-    count < (recipe.allowEmpty ? 0 : 1) ||
+    count < min ||
     count > recipe.maxItems
   )
-    throw new TypeError(
-      `items must be an array of ${recipe.allowEmpty ? 0 : 1} to ${recipe.maxItems} excerpts`,
-    );
+    throw new TypeError(`items must be an array of ${min} to ${recipe.maxItems} strings`);
   const items: string[] = [];
-  let end = 0;
   for (let i = 0; i < count; i++) {
     const item: unknown = Object.getOwnPropertyDescriptor(raw, String(i))?.value;
     if (
@@ -147,25 +209,21 @@ function excerpts(raw: unknown, answer: string, recipe: ExtractingRecipe): strin
       throw new TypeError(
         `items[${i}] must be a nonblank Unicode string of at most ${recipe.maxItemBytes} UTF-8 bytes`,
       );
-    const start = answer.indexOf(item, end);
-    if (start < 0)
-      throw new TypeError(`items[${i}] must occur verbatim after the preceding excerpt`);
-    end = start + item.length;
     items.push(item);
   }
   return items;
 }
 
-function readItems(reply: ModelReply, answer: string, recipe: ExtractingRecipe): string[] {
+function readItems(reply: ModelReply, recipe: Recipe): string[] {
   const rawText = reply.text === '' ? undefined : textItems(reply.text, recipe);
   try {
     if (!modelId(reply.model)) throw new TypeError('reply model must be nonblank Unicode');
-    const text = reply.text === '' ? undefined : excerpts(rawText, answer, recipe);
+    const text = reply.text === '' ? undefined : itemList(rawText, recipe);
     if (reply.json == null) {
       if (text === undefined) throw new TypeError('missing items reply');
       return text;
     }
-    const items = excerpts(structuredItems(reply.json), answer, recipe);
+    const items = itemList(structuredItems(reply.json), recipe);
     if (!boundedUtf8(canonicalJson({ items }), recipe.maxReplyBytes))
       throw new TypeError(`structured reply exceeds ${recipe.maxReplyBytes} UTF-8 bytes`);
     if (
@@ -179,13 +237,52 @@ function readItems(reply: ModelReply, answer: string, recipe: ExtractingRecipe):
   }
 }
 
-async function extract(
+const VERDICT_PROBABILITY = { yes: 1, no: 0, idk: 0.5 } as const;
+
+/** The name and yes probability of one answer of the fallback, or what is wrong with it. */
+function readAnswer(entry: unknown, found: ReadonlyMap<string, number>): [string, number] {
+  const row = isPlainObject(entry) ? entry : {};
+  const { name, answer } = row;
+  const problem =
+    fieldsProblem(row, ['name', 'answer']) ??
+    (typeof name === 'string' && found.has(name)
+      ? 'answers must have distinct names'
+      : undefined) ??
+    (typeof answer === 'string' && Object.hasOwn(VERDICT_PROBABILITY, answer)
+      ? undefined
+      : `"answer" must be "yes", "no" or "idk", got ${describeValue(answer)}`);
+  if (problem !== undefined || typeof name !== 'string' || typeof answer !== 'string')
+    throw replyUnreadable(FALLBACK, problem ?? 'names must be strings');
+  return [name, VERDICT_PROBABILITY[answer as keyof typeof VERDICT_PROBABILITY]];
+}
+
+/** The yes probability of each question: the one answer for each name, as the fallback gave it. */
+function readAnswers(reply: ModelReply, questions: DecisionQuestion[]): Map<string, number> {
+  const object = readObject(reply.text, reply.json, FALLBACK);
+  const problem = fieldsProblem(object, ['answers']);
+  if (problem !== undefined) throw replyUnreadable(FALLBACK, problem);
+  const { answers } = object;
+  if (!Array.isArray(answers)) throw replyUnreadable(FALLBACK, '"answers" must be an array');
+  const found = new Map<string, number>();
+  for (const entry of answers as unknown[]) {
+    const [name, probability] = readAnswer(entry, found);
+    found.set(name, probability);
+  }
+  if (found.size !== questions.length || questions.some(({ name }) => !found.has(name)))
+    throw replyUnreadable(FALLBACK, 'every question must be answered exactly once');
+  if (!modelId(reply.model))
+    throw replyUnreadable(FALLBACK, 'reply model must be nonblank Unicode');
+  return found;
+}
+
+async function askTemplate(
   client: ModelClient,
   template: GenerationTemplate,
-  answer: string,
+  vars: Record<string, string>,
   ctx: TrialContext,
+  subject: string,
 ) {
-  const { system, user } = renderTemplate(template, { answer: canonicalJson({ answer }) });
+  const { system, user } = renderTemplate(template, vars);
   try {
     return await askTextModel(
       client,
@@ -197,7 +294,7 @@ async function extract(
         jsonSchema: { name: template.id, schema: template.schema },
       },
       ctx,
-      EXTRACTION,
+      subject,
       { usageFirst: true, beforePayload: ({ signal }) => signal.throwIfAborted() },
     );
   } finally {
@@ -205,12 +302,16 @@ async function extract(
   }
 }
 
-function questionsOf(recipe: Entry['recipe'], count: number): DecisionQuestion[] {
-  const { item, extraction, coverage } = recipe.patterns;
+function questionsOf(recipe: Recipe, sentences: boolean, count: number): DecisionQuestion[] {
+  const { item, sentence, coverage } = recipe.patterns;
+  const pattern = (sentences ? sentence : item) as string;
   const questions: DecisionQuestion[] = [];
   for (let n = 1; n <= count; n++)
-    questions.push({ kind: 'yesNo', name: `q${n}`, text: item.replace('{{number}}', String(n)) });
-  if (extraction !== null) questions.push({ kind: 'yesNo', name: 'extraction', text: extraction });
+    questions.push({
+      kind: 'yesNo',
+      name: `q${n}`,
+      text: pattern.replace('{{number}}', String(n)),
+    });
   if (coverage !== null) questions.push({ kind: 'yesNo', name: 'coverage', text: coverage });
   return questions;
 }
@@ -238,8 +339,48 @@ async function decide(
   }
 }
 
+/** One request with every question, because a provider that failed a batch may fail it again. */
+async function decideByFallback(
+  client: ModelClient,
+  template: GenerationTemplate,
+  state: JsonValue,
+  questions: DecisionQuestion[],
+  failure: Error,
+  ctx: TrialContext,
+) {
+  const listed = questions.map(({ name, text }) => ({ name, text }));
+  const reply = await askTemplate(
+    client,
+    template,
+    { decision: canonicalJson({ questions: listed, state }) },
+    ctx,
+    FALLBACK,
+  );
+  const probabilities = readAnswers(reply, questions);
+  const answers = new Map<string, DecisionAnswer>(
+    questions.map(({ name }) => [
+      name,
+      { kind: 'yesNo', name, probability: probabilities.get(name) as number },
+    ]),
+  );
+  const record = { model: reply.model, error: { name: failure.name, message: failure.message } };
+  return { answers, record };
+}
+
+/** How a judge decides: one yes line for every check, or the verdict band of a claim. */
+interface Rule {
+  threshold: number;
+  claims?: { yesAbove: number; noBelow: number; penalize: boolean; scoreThreshold: number };
+}
+
+/** `yes` above the band, `no` below it, and `idk` in it, edges included. */
+function verdictOf(p: number, { yesAbove, noBelow }: { yesAbove: number; noBelow: number }) {
+  if (p > yesAbove) return 'yes';
+  return p < noBelow ? 'no' : 'idk';
+}
+
 function grade(
-  threshold: number,
+  { threshold, claims }: Rule,
   count: number,
   questions: DecisionQuestion[],
   answers: ReadonlyMap<string, DecisionAnswer>,
@@ -249,24 +390,29 @@ function grade(
   let confidence = 1;
   let passedItems = 0;
   for (const { name } of questions) {
-    // The runner requires one matching yes/no answer per question before returning.
+    // Every question has one matching yes/no answer, from the decision client or the fallback.
     const answer = answers.get(name) as Extract<DecisionAnswer, { kind: 'yesNo' }>;
     const p = answer.probability;
-    const passed = p >= threshold;
-    if (!passed && name === 'extraction') {
-      const error = replyUnreadable(EXTRACTION, 'items do not cover the full answer');
-      EXTRACTION_CHECK_ERRORS.add(error);
-      throw error;
-    }
+    const verdict = claims && verdictOf(p, claims);
+    const passed = verdict
+      ? verdict === 'yes' || (verdict === 'idk' && !claims.penalize)
+      : p >= threshold;
     if (!passed) failed.push(name);
     else if (name.startsWith('q')) passedItems++;
     const certainty = confidenceOf(answer);
     confidence = Math.min(confidence, certainty);
-    rows.push({ name, probabilities: { yes: p, no: 1 - p }, confidence: certainty, passed });
+    rows.push({
+      name,
+      probabilities: { yes: p, no: 1 - p },
+      confidence: certainty,
+      passed,
+      ...(verdict && { verdict }),
+    });
   }
+  const value = count === 0 ? 1 : passedItems / count;
   return {
-    value: count === 0 ? 1 : passedItems / count,
-    pass: failed.length === 0,
+    value,
+    pass: claims === undefined ? failed.length === 0 : value >= claims.scoreThreshold,
     reason: `Hybrid: ${passedItems}/${count} items passed.${failed.length ? ` Failed: ${failed.join(', ')}.` : ''}`,
     data: { questions: rows, confidence },
   };
@@ -284,55 +430,75 @@ export function metricHybrid(
     throw new TypeError(`${prefix}: no built-in hybrid recipe`);
   const entry: Entry = hybridRecipes[key as keyof typeof hybridRecipes];
   const { recipe } = entry;
-  const extracting = 'extractor' in entry ? entry : undefined;
   if (canonicalJson(template) !== metricDecisionSets[key]?.templateCanonical)
     throw new TypeError(`${prefix}: hybrid requires the unchanged built-in template`);
-  const clients = checkHybrid(options, prefix, extracting !== undefined);
-  const threshold = clients.threshold ?? recipe.threshold;
+  const clients = checkHybrid(options, prefix, recipe);
+  const extracting = clients.sentences ? undefined : entry.extractor;
+  const rule: Rule = {
+    threshold: clients.threshold ?? recipe.threshold,
+    ...('bands' in recipe &&
+      !clients.sentences && {
+        claims: {
+          ...recipe.bands,
+          penalize: clients.penalize ?? recipe.penalizeAmbiguousClaims,
+          scoreThreshold: clients.scoreThreshold ?? recipe.scoreThreshold,
+        },
+      }),
+  };
   const extractorId = clients.extractor?.id;
   const decisionId = clients.decisions.id;
+  const fallbackId = clients.fallback?.id;
   let staticIdentity: ReturnType<typeof identity> | undefined;
   async function identity() {
     const templateHash = await hash({
       metric: template,
-      ...(extracting && { extractor: extracting.extractor }),
+      ...(extracting && { extractor: extracting }),
     });
-    const promptHash = await hash(
-      extracting
-        ? {
-            system: extracting.extractor.system,
-            user: extracting.extractor.user,
-            patterns: recipe.patterns,
-          }
-        : { patterns: recipe.patterns },
-    );
+    const promptHash = await hash({
+      ...(extracting && { system: extracting.system, user: extracting.user }),
+      patterns: recipe.patterns,
+      ...(fallbackId !== undefined && {
+        fallback: { system: entry.fallback.system, user: entry.fallback.user },
+      }),
+    });
     const settingsHash = await hash({
       mode: 'hybrid',
       evidence: EVIDENCE_RULE,
       templateHash,
       promptHash,
-      recipe: { ...recipe, threshold },
+      recipe: {
+        ...recipe,
+        threshold: rule.threshold,
+        ...(rule.claims && {
+          scoreThreshold: rule.claims.scoreThreshold,
+          penalizeAmbiguousClaims: rule.claims.penalize,
+        }),
+      },
+      ...(recipe.patterns.sentence !== null && {
+        items: clients.sentences ? 'sentences' : 'claims',
+      }),
       ...(extractorId !== undefined && { extractor: extractorId }),
       decisions: decisionId,
+      ...(fallbackId !== undefined && { fallback: fallbackId }),
     });
     return {
       template: recipe.version,
       model: extractorId ?? decisionId,
       decisions: decisionId,
+      ...(fallbackId !== undefined && { fallback: fallbackId }),
       promptSource: 'built-in',
       templateHash,
       promptHash,
       settingsHash,
     };
   }
-  async function record(decisionReplyModel: string, replyModel?: string) {
+  /** The identity of the configuration, and the models that answered this case. */
+  async function record(decisionReplyModel?: string, replyModel?: string) {
     staticIdentity ??= identity();
-    const base = await staticIdentity;
-    const snapshots = { ...(replyModel !== undefined && { replyModel }), decisionReplyModel };
     return {
-      ...base,
-      ...snapshots,
-      settingsHash: await hash({ settingsHash: base.settingsHash, ...snapshots }),
+      ...(await staticIdentity),
+      ...(replyModel !== undefined && { replyModel }),
+      ...(decisionReplyModel !== undefined && { decisionReplyModel }),
     };
   }
   async function itemsOf(answer: string, caseId: string, ctx: TrialContext) {
@@ -344,8 +510,30 @@ export function metricHybrid(
         );
       return { items: sentences };
     }
-    const reply = await extract(clients.extractor, extracting.extractor, answer, ctx);
-    return { items: readItems(reply, answer, extracting.recipe), replyModel: reply.model };
+    const reply = await askTemplate(
+      clients.extractor,
+      extracting,
+      { answer: canonicalJson({ answer }) },
+      ctx,
+      EXTRACTION,
+    );
+    return { items: readItems(reply, recipe), replyModel: reply.model };
+  }
+  async function decideItems(state: JsonValue, questions: DecisionQuestion[], ctx: TrialContext) {
+    try {
+      return { ...(await decide(clients.decisions, state, questions, ctx)), record: undefined };
+    } catch (failure) {
+      if (clients.fallback === undefined || ctx.signal.aborted) throw failure;
+      const { answers, record: fallbackRecord } = await decideByFallback(
+        clients.fallback,
+        entry.fallback,
+        state,
+        questions,
+        failure as Error,
+        ctx,
+      );
+      return { answers, model: undefined, record: fallbackRecord };
+    }
   }
   return {
     name,
@@ -372,17 +560,23 @@ export function metricHybrid(
       }
       const { items, replyModel } = await itemsOf(answer, evalCase.id, ctx);
       state['items'] = items.map((text, i) => ({ id: i + 1, text }));
-      const questions = questionsOf(recipe, items.length);
-      const { answers, model } = await decide(
-        clients.decisions,
-        state as JsonValue,
-        questions,
-        ctx,
-      );
-      const result = grade(threshold, items.length, questions, answers);
-      const judge = await record(model, replyModel);
+      const questions = questionsOf(recipe, clients.sentences, items.length);
+      // An answer with no claim has nothing to decide.
+      const decided =
+        questions.length === 0
+          ? { answers: new Map<string, DecisionAnswer>(), model: undefined, record: undefined }
+          : await decideItems(state as JsonValue, questions, ctx);
+      const result = grade(rule, items.length, questions, decided.answers);
+      const judge = await record(decided.model ?? decided.record?.model, replyModel);
       ctx.signal.throwIfAborted();
-      return { ...result, data: { ...result.data, judge } };
+      return {
+        ...result,
+        data: {
+          ...result.data,
+          ...(decided.record && { fallback: decided.record }),
+          judge,
+        },
+      };
     },
   };
 }

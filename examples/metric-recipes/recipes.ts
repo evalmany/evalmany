@@ -14,7 +14,6 @@ import type {
   ScoreArgs,
   ScoreValue,
 } from '@trialkit/core';
-import { wilson } from '@trialkit/core';
 import {
   canonicalJson,
   describeValue,
@@ -28,7 +27,6 @@ import {
   type Conversation,
   calibrate,
   type HybridOptions,
-  isExtractionCheckError,
   type JudgeTemplate,
   type LabeledOutput,
   type McpCall,
@@ -120,8 +118,9 @@ export const PILOT_CASES = 20;
 export const PILOT_RECIPES = ['faithfulness', 'citation-grounding', 'context-sufficiency'] as const;
 /** The recipes with a hybrid judge: the metrics with a built-in hybrid recipe. */
 export const HYBRID_RECIPES = ['faithfulness', 'answer-relevance'] as const;
-/** The hybrid recipes whose items an extractor selects; the others split the answer into sentences. */
-const EXTRACTING_RECIPES: readonly string[] = ['answer-relevance'];
+/** True when an extractor supplies the items of a hybrid recipe: all but faithfulness with `items: 'sentences'`. */
+const extractsItems = (id: string, { items }: Settings) =>
+  id === 'answer-relevance' || (id === 'faithfulness' && items !== 'sentences');
 /** The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings. */
 const PROVENANCE_KEYS = [
   'dataset',
@@ -132,21 +131,26 @@ const PROVENANCE_KEYS = [
   'mapping',
 ] as const;
 /**
- * Flat JSON that the person who runs the command supplies. `temperature` also goes to each judge,
- * and `threshold` (the yes probability at which a hybrid check passes) to each hybrid judge.
+ * Flat JSON that the person who runs the command supplies. `temperature` also goes to each judge.
+ * Each hybrid judge also takes `threshold` (the yes probability at which a check passes; not for
+ * claims) and, for faithfulness, `items` (`'claims'` or `'sentences'`) and, for claims,
+ * `penalizeAmbiguousClaims`.
  */
 export type Settings = Record<string, unknown> & {
   temperature?: number | null;
   threshold?: number | null;
+  items?: string | null;
+  penalizeAmbiguousClaims?: boolean | null;
 };
 
 /**
- * The two clients of a hybrid run: the extractor serves the recipes that extract, and the decision
- * client decides on the items of every hybrid recipe.
+ * The clients of a hybrid run: the extractor serves the recipes that extract, the decision client
+ * decides on the items of every hybrid recipe, and the optional fallback decides when it fails.
  */
 export interface HybridClients {
   extractor: ModelClient;
   decisions: DecisionClient;
+  fallback?: ModelClient;
 }
 
 /** What a run supplies: a text model, a decision client, or the two clients of a hybrid judge. */
@@ -647,7 +651,7 @@ export function recipeOf(id: string): Recipe {
  */
 export function recipeJudge(fixture: RecipeFixture, client: Client, settings: Settings = {}) {
   const recipe = recipeOf(fixture.id);
-  const { temperature, threshold } = settings;
+  const { temperature, threshold, items, penalizeAmbiguousClaims } = settings;
   if ('extractor' in client) {
     if (!HYBRID_RECIPES.some((id) => id === fixture.id)) {
       throw new TypeError(
@@ -657,14 +661,22 @@ export function recipeJudge(fixture: RecipeFixture, client: Client, settings: Se
     return recipe.judge({
       hybrid: {
         decisions: client.decisions,
-        ...(EXTRACTING_RECIPES.includes(fixture.id) && { extractor: client.extractor }),
+        ...(extractsItems(fixture.id, settings) && { extractor: client.extractor }),
+        ...(client.fallback && { fallback: client.fallback }),
+        ...(fixture.id === 'faithfulness' && items != null && { items: items as 'claims' }),
+        ...(fixture.id === 'faithfulness' &&
+          penalizeAmbiguousClaims != null && {
+            penalizeAmbiguousClaims: penalizeAmbiguousClaims as boolean,
+          }),
         ...(threshold != null && { threshold: threshold as number }),
       },
       name: fixture.id,
     });
   }
-  if (threshold != null) {
-    throw new TypeError('settings.threshold is for hybrid runs only: remove it from the module');
+  for (const name of ['threshold', 'items', 'penalizeAmbiguousClaims'] as const) {
+    if (settings[name] != null) {
+      throw new TypeError(`settings.${name} is for hybrid runs only: remove it from the module`);
+    }
   }
   return recipe.judge({
     ...('decide' in client ? { decisions: client } : { model: client }),
@@ -916,10 +928,17 @@ export interface HybridIdentity {
   hybridPromptHash: string;
 }
 
-/** Checks the hybrid path locally, without calling the supplied clients. */
-export async function checkHybridFixture(fixture: RecipeFixture, settings: Settings = {}) {
+/**
+ * Checks the hybrid path locally, without calling the supplied clients. `withFallback` says that
+ * the run has a fallback model, which the judge identity records.
+ */
+export async function checkHybridFixture(
+  fixture: RecipeFixture,
+  settings: Settings = {},
+  withFallback = false,
+) {
   const { recipe, labeled } = checkedCases(fixture);
-  return dryRun(recipe, fixture, labeled, settings, 'hybrid');
+  return dryRun(recipe, fixture, labeled, settings, withFallback ? 'hybrid-fallback' : 'hybrid');
 }
 
 const SENTENCE = /[^.!?]+[.!?]*[ \t\r\n]*/g;
@@ -960,7 +979,7 @@ async function dryRun(
   fixture: RecipeFixture,
   labeled: LabeledOutput[],
   settings: Settings,
-  mode: 'model' | 'decisions' | 'hybrid',
+  mode: 'model' | 'decisions' | 'hybrid' | 'hybrid-fallback',
 ): Promise<{
   requests: (ModelRequest | DecisionRequest)[];
   decisionSet?: DecisionSetIdentity;
@@ -1010,10 +1029,22 @@ async function dryRun(
       };
     },
   };
+  const fallback: ModelClient = {
+    id: 'dry-run',
+    async generate(request) {
+      // A valid reply, though the check never fails the decision client: every question is yes.
+      const { questions } = JSON.parse(request.messages[1]?.content as string) as {
+        questions: { name: string }[];
+      };
+      const answers = questions.map(({ name }) => ({ name, answer: 'yes' }));
+      return { text: JSON.stringify({ answers }), model: 'dry-run' };
+    },
+  };
   const clients: Record<typeof mode, Client> = {
     model,
     decisions,
     hybrid: { extractor, decisions },
+    'hybrid-fallback': { extractor, decisions, fallback },
   };
   const judge = recipeJudge(fixture, clients[mode], settings);
   let decisionSet: DecisionSetIdentity | undefined;
@@ -1028,7 +1059,7 @@ async function dryRun(
         const { decisionSetVersion, decisionSetHash, questionsHash } = data.judge;
         decisionSet = { decisionSetVersion, decisionSetHash, questionsHash };
       }
-      if (mode === 'hybrid' && hybrid === undefined) {
+      if (mode.startsWith('hybrid') && hybrid === undefined) {
         // Built-in hybrid scorers record their identity on every score.
         const data = result.data as { judge: { template: string; promptHash: string } };
         hybrid = { hybridTemplate: data.judge.template, hybridPromptHash: data.judge.promptHash };
@@ -1040,8 +1071,8 @@ async function dryRun(
   const [first] = errors;
   if (first) throw new Error(`${fixture.id}: ${first.caseId}: ${first.message}`);
   // Without an error, each case made the calls of its judge, in the order of the cases
-  // (concurrency 1). A hybrid judge of answer relevance also calls its extractor.
-  const extracts = mode === 'hybrid' && EXTRACTING_RECIPES.includes(fixture.id);
+  // (concurrency 1). A hybrid judge also calls its extractor when it extracts.
+  const extracts = mode.startsWith('hybrid') && extractsItems(fixture.id, settings);
   const calls = recipe.calls * (extracts ? 2 : 1);
   if (requests.length !== labeled.length * calls) {
     throw new Error(`${fixture.id}: expected ${calls} request(s) for each case`);
@@ -1071,23 +1102,11 @@ export interface Coverage {
   }[];
 }
 
-/** The hybrid cases without a verdict because the items failed the extraction check. */
-export interface Unassessed {
-  count: number;
-  /** The number of cases the run selected. */
-  selected: number;
-  /** `wilson(count, selected)`. */
-  interval: CalibrationReport['agreementInterval'];
-  caseIds: string[];
-}
-
 export interface RecipeReport extends CalibrationReport {
   id: string;
   replyModels: string[];
   /** Only a hybrid run has it: the models that answered the extractor. */
   extractorReplyModels?: string[];
-  /** Only a hybrid run has it: the cases whose extraction check failed, which `errors` leaves out. */
-  unassessed?: Unassessed;
   complete: boolean;
   coverage?: Coverage;
   decisionResults?: DecisionResult[];
@@ -1120,11 +1139,19 @@ export function trialCount(value: unknown = 1): number {
   return count;
 }
 
-interface DecisionResult {
+/** What a case records when the fallback model decided it: the model, and why the decision client failed. */
+export interface FallbackRecord {
+  model: string;
+  error: { name: string; message: string };
+}
+
+export interface DecisionResult {
   caseId: string;
   questions: Record<string, unknown>[];
   confidence: number;
   trials?: { questions: Record<string, unknown>[]; confidence: number }[];
+  /** Only a case that the fallback model decided has it, from `data.fallback` of the score. */
+  fallback?: FallbackRecord;
 }
 
 /** One verdict for each graded target: the label of the judge, or null for a target that errored. */
@@ -1215,7 +1242,6 @@ async function scoreTrials(
   args: ScoreArgs<unknown, unknown>,
   labels: (TrialLabel | null)[],
   decision: boolean,
-  failures: unknown[],
 ): Promise<ScoreValue> {
   const scores: ScoreValue[] = [];
   let failure: Error | undefined;
@@ -1240,7 +1266,6 @@ async function scoreTrials(
       identity = current;
     } catch (error) {
       args.ctx.signal.throwIfAborted();
-      failures.push(error);
       failure ??= new Error(`trial ${index + 1}: ${errorMessage(error)}`, { cause: error });
     }
   }
@@ -1298,6 +1323,8 @@ function observing(
     return {
       extractor: watchedModel(model.extractor, extractorReplyModels),
       decisions: watchedDecisions(model.decisions, replyModels),
+      // The fallback's reply model joins the decision pin: it decided the cases that the client failed.
+      ...(model.fallback && { fallback: watchedModel(model.fallback, replyModels) }),
     };
   }
   return 'decide' in model
@@ -1306,8 +1333,7 @@ function observing(
 }
 
 /**
- * Errors stay out of agreement. A hybrid case whose extraction check failed is unassessed, not an
- * error. The report is complete when the judge scored or left unassessed every selected case.
+ * Errors stay out of agreement. The report is complete when the judge scored every selected case.
  */
 export async function calibrateRecipe(
   fixture: RecipeFixture,
@@ -1328,36 +1354,31 @@ export async function calibrateRecipe(
   const judge = recipeJudge(fixture, observed, settings);
   const decisions = new Map<string, DecisionResult>();
   const trialLabels = new Map<string, (TrialLabel | null)[]>();
-  const unassessed = new Set<string>();
   const recorded: Scorer<unknown, unknown> = {
     ...judge,
     async score(args) {
       let result: ScoreValue;
-      const failed: unknown[] = [];
-      try {
-        if (trials === 1) {
-          result = await judge.score(args);
-        } else {
-          const labels: (TrialLabel | null)[] = Array.from({ length: trials }, () => null);
-          trialLabels.set(args.evalCase.id, labels);
-          result = await scoreTrials(judge, recipe, args, labels, usesDecisions(model), failed);
-        }
-      } catch (error) {
-        // A case is unassessed only when every trial that failed failed the extraction check.
-        if (trials === 1) failed.push(error);
-        if (failed.length > 0 && failed.every(isExtractionCheckError)) {
-          unassessed.add(args.evalCase.id);
-        }
-        throw error;
+      if (trials === 1) {
+        result = await judge.score(args);
+      } else {
+        const labels: (TrialLabel | null)[] = Array.from({ length: trials }, () => null);
+        trialLabels.set(args.evalCase.id, labels);
+        result = await scoreTrials(judge, recipe, args, labels, usesDecisions(model));
       }
       if (usesDecisions(model)) {
         // Built-in metric decision scorers return this breakdown on every successful score.
-        const { questions, confidence, trials: breakdowns } = result.data as DecisionResult;
+        const {
+          questions,
+          confidence,
+          trials: breakdowns,
+          fallback,
+        } = result.data as DecisionResult;
         decisions.set(args.evalCase.id, {
           caseId: args.evalCase.id,
           questions,
           confidence,
           ...(breakdowns && { trials: breakdowns }),
+          ...(fallback && { fallback }),
         });
       }
       return result;
@@ -1371,18 +1392,11 @@ export async function calibrateRecipe(
           const labels = trialLabels.get(caseId);
           return labels?.every((label) => label === labels[0]);
         }).length;
-  const unassessedIds = labeled
-    .map(({ evalCase }) => evalCase.id)
-    .filter((caseId) => unassessed.has(caseId));
-  const errors = report.errors.filter(({ caseId }) => !unassessed.has(caseId));
   return {
     id: fixture.id,
     replyModels: [...replyModels].sort(),
     ...('extractor' in model && { extractorReplyModels: [...extractorReplyModels].sort() }),
-    complete:
-      report.n + unassessedIds.length === labeled.length &&
-      errors.length === 0 &&
-      (unassessedIds.length === 0 || report.n > 0),
+    complete: report.n === labeled.length && report.errors.length === 0,
     ...(recipe.project && { coverage: coverageOf(items, report) }),
     ...(usesDecisions(model) && {
       decisionResults: report.results.map(({ caseId }) => decisions.get(caseId) as DecisionResult),
@@ -1400,15 +1414,6 @@ export async function calibrateRecipe(
         rate: report.n === 0 ? null : unanimous / report.n,
       },
     }),
-    ...('extractor' in model && {
-      unassessed: {
-        count: unassessedIds.length,
-        selected: labeled.length,
-        interval: wilson(unassessedIds.length, labeled.length),
-        caseIds: unassessedIds,
-      },
-    }),
     ...report,
-    errors,
   };
 }

@@ -61,7 +61,17 @@ export interface CheckRecord {
 }
 
 /** The fields of `data.judge` that decide whether two judges compare. */
-type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource';
+type JudgeField =
+  | 'template'
+  | 'model'
+  | 'promptHash'
+  | 'settingsHash'
+  | 'promptSource'
+  | 'replyModel'
+  | 'decisionReplyModel';
+
+/** The fields that a list leaves out when no score carried the field. */
+type OptionalJudgeField = Exclude<JudgeField, 'template' | 'model' | 'promptHash'>;
 
 export const JUDGE_FIELDS: readonly JudgeField[] = [
   'template',
@@ -69,6 +79,8 @@ export const JUDGE_FIELDS: readonly JudgeField[] = [
   'promptHash',
   'settingsHash',
   'promptSource',
+  'replyModel',
+  'decisionReplyModel',
 ];
 export const JUDGE_NAMES: Record<JudgeField, string> = {
   template: 'template',
@@ -76,6 +88,8 @@ export const JUDGE_NAMES: Record<JudgeField, string> = {
   promptHash: 'prompt hash',
   settingsHash: 'settings hash',
   promptSource: 'prompt source',
+  replyModel: 'reply model',
+  decisionReplyModel: 'decision reply model',
 };
 
 /**
@@ -131,12 +145,12 @@ export interface ScorerRecord {
   versions: string[];
   /**
    * The values of `data.judge` in the scores. A list is empty when no score has the field, except
-   * `settingsHash` and `promptSource`: they are absent when no score carried one.
+   * the optional fields (`settingsHash`, `promptSource`, `replyModel`, `decisionReplyModel`): they
+   * are absent when no score carried one. The two reply models list every model that answered, so
+   * a case that the fallback decided adds the fallback's model.
    */
-  judge: Record<Exclude<JudgeField, 'settingsHash' | 'promptSource'>, string[]> & {
-    settingsHash?: string[];
-    promptSource?: string[];
-  };
+  judge: Record<Exclude<JudgeField, OptionalJudgeField>, string[]> &
+    Partial<Record<OptionalJudgeField, string[]>>;
 }
 
 /** Pairwise verdict counts for one case or for all counted trials of a scorer. */

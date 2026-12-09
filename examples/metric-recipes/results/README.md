@@ -414,6 +414,8 @@ These are public-data numbers. The labels are human, but the labelers of EVOUNA 
 
 ### Hybrid faithfulness over sentences
 
+**History of earlier designs (2026-12-09).** The hybrid sections below measured two designs that the judge no longer has: faithfulness over sentences with a default threshold of 0.8, and an extractor design whose items had to be verbatim excerpts and whose extraction check could leave a case unassessed. The judge now has claims (the default), a fallback model and a default threshold of 0.5, and `unassessed` is gone from the calibration command. The numbers stay as they were published. The claims design is in calibration: the [calibration example](../README.md#calibrate-a-hybrid-judge) has the commands.
+
 Hybrid faithfulness (`faithfulness-hybrid@1`) splits the answer into sentences in code, with no extractor, and a decision client judges each sentence against the numbered sources. An answer passes when its smallest yes probability reaches `settings.threshold` (default 0.8), so no case is unassessed. It ran on RAGTruth (60 development and 300 holdout cases) and FRANK (20 and 100), each set with its own freeze, with DeepSeek and Haiku text decisions and with TypeSafe Jev (`jev-1.14.0`). **The text decision step is a hard yes/no, so the threshold changes nothing for it, and every number with it is hybrid wiring, not a probability-calibrated decision model.** Python has no run of this mode: the shared offline fixtures cover the parity of the two languages.
 
 Holdout, one run for each row with the freeze of its development run. Each cell is a percent with its 95% Wilson interval.

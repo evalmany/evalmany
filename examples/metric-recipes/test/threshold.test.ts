@@ -10,6 +10,7 @@ import { readSpec } from './support.ts';
 interface Spec {
   cases: {
     name: string;
+    items: 'sentences';
     passes: number[][];
     fails: number[][];
     expected: {
@@ -29,7 +30,11 @@ const spec = readSpec<Spec>('metric-recipes/threshold-pick.json');
 const script = fileURLToPath(new URL('../threshold.ts', import.meta.url));
 
 /** A development report of one recipe: each case lists the yes probability of each of its checks. */
-function reportOf(passes: number[][], fails: number[][]) {
+function reportOf(
+  passes: number[][],
+  fails: number[][],
+  items: 'sentences' | 'claims' = 'sentences',
+) {
   const rows = [
     ...passes.map((yes) => [true, yes] as const),
     ...fails.map((yes) => [false, yes] as const),
@@ -37,6 +42,7 @@ function reportOf(passes: number[][], fails: number[][]) {
   return {
     split: 'development',
     complete: true,
+    settings: { items },
     reports: [
       {
         id: 'faithfulness',
@@ -62,7 +68,7 @@ describe('the threshold pick', () => {
   });
 
   it.each(spec.cases.map((row) => [row.name, row] as const))('%s', (_name, row) => {
-    const result = pickThreshold(reportOf(row.passes, row.fails));
+    const result = pickThreshold(reportOf(row.passes, row.fails, row.items));
     expect(result.id).toBe('faithfulness');
     expect(result).toMatchObject({
       cases: row.expected.cases,
@@ -79,7 +85,7 @@ describe('the threshold pick', () => {
   it('prints the sweep and the pick', () => {
     const row = spec.cases.find(({ name }) => name === spec.printed.case);
     if (!row) throw new Error('missing case');
-    expect(thresholdLines(pickThreshold(reportOf(row.passes, row.fails)))).toEqual(
+    expect(thresholdLines(pickThreshold(reportOf(row.passes, row.fails, row.items)))).toEqual(
       spec.printed.lines,
     );
   });
@@ -106,9 +112,11 @@ describe('the threshold pick', () => {
 
   it('runs as a command that prints the pick and writes nothing', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'trialkit-threshold-'));
+    const printed = spec.cases.find(({ name }) => name === spec.printed.case);
+    if (!printed) throw new Error('missing case');
     try {
       const path = join(directory, 'development.json');
-      await writeFile(path, JSON.stringify(reportOf([[0.76], [0.9]], [[0.82], [0.95]])));
+      await writeFile(path, JSON.stringify(reportOf(printed.passes, printed.fails, printed.items)));
       const run = spawnSync(process.execPath, [script, path], { encoding: 'utf8' });
       expect(run.status, run.stderr).toBe(0);
       expect(run.stdout).toBe(`${spec.printed.lines.join('\n')}\n`);

@@ -1,0 +1,84 @@
+{
+  "description": "How compare reads the reply models of a judge: spec/cli.md and spec/decisions.md#identity. A run is a list of cases, each with the judge fields of its one score. A series reports the set of reply models across its cases, and compare reports a difference only when the sets differ. Both languages must give exactly these differences.",
+  "judge": {
+    "model": "fake:extractor",
+    "template": "faithfulness-hybrid@1",
+    "promptHash": "sha256:prompt",
+    "settingsHash": "sha256:settings"
+  },
+  "runs": {
+    "decided": [
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-1" },
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-1" }
+    ],
+    "decided again": [
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-1" },
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-1" }
+    ],
+    "another decision model": [
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-2" },
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-2" }
+    ],
+    "another extractor model": [
+      { "replyModel": "extractor-2", "decisionReplyModel": "decision-1" },
+      { "replyModel": "extractor-2", "decisionReplyModel": "decision-1" }
+    ],
+    "a case that the fallback decided": [
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-1" },
+      { "replyModel": "extractor-1", "decisionReplyModel": "fallback-1" }
+    ],
+    "a case with no claim": [
+      { "replyModel": "extractor-1", "decisionReplyModel": "decision-1" },
+      { "replyModel": "extractor-1" }
+    ],
+    "no reply model recorded": [{}, {}]
+  },
+  "comparisons": [
+    { "base": "decided", "head": "decided again", "differences": [] },
+    {
+      "base": "decided",
+      "head": "another decision model",
+      "differences": [
+        { "name": "faithfulness decision reply model", "base": "decision-1", "head": "decision-2" }
+      ]
+    },
+    {
+      "base": "decided",
+      "head": "another extractor model",
+      "differences": [
+        { "name": "faithfulness reply model", "base": "extractor-1", "head": "extractor-2" }
+      ]
+    },
+    {
+      "base": "decided",
+      "head": "a case that the fallback decided",
+      "differences": [
+        {
+          "name": "faithfulness decision reply model",
+          "base": "decision-1",
+          "head": "decision-1, fallback-1"
+        }
+      ]
+    },
+    {
+      "base": "a case that the fallback decided",
+      "head": "decided",
+      "differences": [
+        {
+          "name": "faithfulness decision reply model",
+          "base": "decision-1, fallback-1",
+          "head": "decision-1"
+        }
+      ]
+    },
+    { "base": "decided", "head": "a case with no claim", "differences": [] },
+    {
+      "base": "no reply model recorded",
+      "head": "decided",
+      "differences": [
+        { "name": "faithfulness reply model", "base": "-", "head": "extractor-1" },
+        { "name": "faithfulness decision reply model", "base": "-", "head": "decision-1" }
+      ]
+    }
+  ]
+}

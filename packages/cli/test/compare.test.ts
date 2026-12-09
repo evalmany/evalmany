@@ -403,6 +403,12 @@ describe('compareRuns', () => {
         base: promptHash(BASE_JUDGE.rubric),
         head: promptHash(HEAD_JUDGE.rubric),
       },
+      {
+        kind: 'judge',
+        name: 'tone reply model',
+        base: 'fake:judge-a-0813',
+        head: 'fake:judge-b-0813',
+      },
     ]);
     // A label that only one run has shows as `-` in the other. The model is the same in both runs.
     expect(differences.filter(({ kind }) => kind === 'label')).toEqual([
@@ -465,6 +471,7 @@ describe('compareRuns', () => {
       'judge tone model',
       'judge tone prompt hash',
       'judge tone prompt source',
+      'judge tone reply model',
     ]);
 
     // A scorer that only one run has is one difference, whatever its judge.

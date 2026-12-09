@@ -491,6 +491,7 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 
 === dist/cjs/index.d.ts ===
 export type { Conversation, ConversationTurn } from './conversation.js';
+export type { HybridOptions } from './metric-hybrid.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
 export { classifierV1, classifierV2, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricV1, rubricV2, stepsV1, trajectoryV1, } from './templates.js';
@@ -501,7 +502,6 @@ export { type ConversationStepsJudgeOptions, conversationStepsJudge, type StepsJ
 export { type DecisionJudgeOptions, type DecisionJudgeQuestion, decisionJudge, } from './decision.js';
 export { type ExportLabelsOptions, exportLabels, type LabelExport, type LabelFile, } from './label-file.js';
 export { type GenerateStepsOptions, generateSteps } from './steps-generation.js';
-export { type HybridOptions, isExtractionCheckError } from './metric-hybrid.js';
 export { type JudgeTemplate, loadTemplate, type Metric, type PromptText, type TemplateOutput, type Tool, } from './template.js';
 export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument, type McpResource, type McpServer, type McpSpanValues, mcpEvidence, mcpEvidenceOf, } from './mcp.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
@@ -632,9 +632,12 @@ import { type prepareEvidence } from './evidence.js';
 export interface HybridOptions {
     extractor?: ModelClient;
     decisions: DecisionClient;
+    fallback?: ModelClient;
+    items?: 'claims' | 'sentences';
     threshold?: number;
+    scoreThreshold?: number;
+    penalizeAmbiguousClaims?: boolean;
 }
-export declare function isExtractionCheckError(error: unknown): boolean;
 export declare function metricHybrid(template: JudgeTemplate, name: string, options: unknown, select: ReturnType<typeof prepareEvidence>): Scorer<unknown, unknown, unknown>;
 
 === dist/cjs/metric.d.ts ===
@@ -1821,6 +1824,7 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 
 === dist/esm/index.d.ts ===
 export type { Conversation, ConversationTurn } from './conversation.js';
+export type { HybridOptions } from './metric-hybrid.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
 export { classifierV1, classifierV2, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricV1, rubricV2, stepsV1, trajectoryV1, } from './templates.js';
@@ -1831,7 +1835,6 @@ export { type ConversationStepsJudgeOptions, conversationStepsJudge, type StepsJ
 export { type DecisionJudgeOptions, type DecisionJudgeQuestion, decisionJudge, } from './decision.js';
 export { type ExportLabelsOptions, exportLabels, type LabelExport, type LabelFile, } from './label-file.js';
 export { type GenerateStepsOptions, generateSteps } from './steps-generation.js';
-export { type HybridOptions, isExtractionCheckError } from './metric-hybrid.js';
 export { type JudgeTemplate, loadTemplate, type Metric, type PromptText, type TemplateOutput, type Tool, } from './template.js';
 export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument, type McpResource, type McpServer, type McpSpanValues, mcpEvidence, mcpEvidenceOf, } from './mcp.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
@@ -1962,9 +1965,12 @@ import { type prepareEvidence } from './evidence.js';
 export interface HybridOptions {
     extractor?: ModelClient;
     decisions: DecisionClient;
+    fallback?: ModelClient;
+    items?: 'claims' | 'sentences';
     threshold?: number;
+    scoreThreshold?: number;
+    penalizeAmbiguousClaims?: boolean;
 }
-export declare function isExtractionCheckError(error: unknown): boolean;
 export declare function metricHybrid(template: JudgeTemplate, name: string, options: unknown, select: ReturnType<typeof prepareEvidence>): Scorer<unknown, unknown, unknown>;
 
 === dist/esm/metric.d.ts ===

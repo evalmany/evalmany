@@ -69,6 +69,7 @@ export interface Snapshot {
   model?: string;
   extractor?: string;
   decisions?: string;
+  fallback?: string;
   settings: Settings;
   trials?: number;
   recipes: ({
@@ -85,7 +86,7 @@ export interface Snapshot {
 
 /** What a failed run says when a recipe has an unscored case or an error. */
 const INCOMPLETE =
-  'Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; at least one assessed case; zero errors; inspect the saved report';
+  'Calibration is incomplete: require every case scored and zero errors; inspect the saved report';
 
 const sha256 = async (text: string) => `sha256:${await sha256Hex(text)}`;
 
@@ -101,13 +102,23 @@ export async function requestsHashOf(fixture: RecipeFixture, settings: Settings)
 
 /** The local check of the decision or hybrid path of a fixture; a text model has none. */
 function checkedFixture(model: Client, fixture: RecipeFixture, settings: Settings) {
-  if ('extractor' in model) return checkHybridFixture(fixture, settings);
+  if ('extractor' in model) {
+    return checkHybridFixture(fixture, settings, model.fallback !== undefined);
+  }
   return 'decide' in model ? checkDecisionFixture(fixture, settings) : undefined;
 }
 
 /** The ids that a freeze records for the clients of a run. */
-function clientIds(model: Client): Pick<Snapshot, 'model' | 'extractor' | 'decisions'> {
-  if ('extractor' in model) return { extractor: model.extractor.id, decisions: model.decisions.id };
+function clientIds(
+  model: Client,
+): Pick<Snapshot, 'model' | 'extractor' | 'decisions' | 'fallback'> {
+  if ('extractor' in model) {
+    return {
+      extractor: model.extractor.id,
+      decisions: model.decisions.id,
+      ...(model.fallback && { fallback: model.fallback.id }),
+    };
+  }
   return 'decide' in model ? { decisions: model.id } : { model: model.id };
 }
 
@@ -292,7 +303,7 @@ export async function calibrateRecipes(
 
 // --- The command line --------------------------------------------------------------------------
 
-/** The id prefix of a decision client that asks a text model: its probabilities are 1 or 0. */
+/** The id prefix of a decision client that asks a text model: its probabilities are 1, 0 or 0.5. */
 const TEXT_DECISIONS = 'text-decisions:';
 
 /** The most calls at the same time: more makes rate-limit errors likely, and a run needs none. */
@@ -489,21 +500,17 @@ export function summaryLines(report: RecipeReport): string[] {
       : `balanced accuracy ${fixed(balanced.rate)} (${span(balanced.low, balanced.high)})`,
   );
   const cost = usage.cost === undefined ? 'n/a' : `$${fixed(usage.cost, 4)}`;
+  const fallbackIds = (report.decisionResults ?? [])
+    .filter(({ fallback }) => fallback !== undefined)
+    .map(({ caseId }) => caseId);
   return [
     `${id}: ${verdicts}`,
     `${id}: ${rates.join(', ')}`,
     `${id}: tokens in ${usage.inputTokens}, out ${usage.outputTokens}, reasoning ${usage.reasoningTokens ?? 'n/a'}, cost ${cost}`,
-    ...(report.unassessed
+    ...(fallbackIds.length > 0
       ? [
-          `${id}: unassessed ${report.unassessed.count}/${report.unassessed.selected} (${span(report.unassessed.interval.low, report.unassessed.interval.high)})`,
-          ...(report.unassessed.count > 0
-            ? [`${id}: unassessed cases: ${report.unassessed.caseIds.join(', ')}`]
-            : []),
-          ...(2 * n < report.unassessed.selected
-            ? [
-                `${id}: warning: only ${n} of ${report.unassessed.selected} cases were assessed; the agreement covers few cases`,
-              ]
-            : []),
+          `${id}: fallback decided ${fallbackIds.length} of ${n} cases`,
+          `${id}: fallback cases: ${fallbackIds.join(', ')}`,
         ]
       : []),
     ...(report.trialAgreement
@@ -531,7 +538,7 @@ function printSummary(
   }
   if (snapshot.extractor !== undefined && snapshot.decisions?.startsWith(TEXT_DECISIONS)) {
     process.stdout.write(
-      `Hybrid wiring: extractor ${snapshot.extractor}, decisions ${snapshot.decisions}. A text-model decision step gives probabilities of 1 or 0; it is not a probability-calibrated decision model.\n`,
+      `Hybrid wiring: extractor ${snapshot.extractor}, decisions ${snapshot.decisions}. A text-model decision step gives probabilities of 1, 0 or 0.5; it is not a probability-calibrated decision model.\n`,
     );
   }
   const note = smoke ? ' This is smoke calibration, not accuracy validation.' : '';
@@ -563,16 +570,23 @@ async function suppliedModule(modulePath: string): Promise<{ client: Client; set
       'The supplied module exports extractor with model; hybrid mode needs extractor and decisions',
     );
   }
+  if ('fallback' in imported && !hybrid) {
+    throw new TypeError(
+      'The supplied module exports fallback without extractor; fallback is for hybrid mode',
+    );
+  }
   if (!('settings' in imported)) throw new TypeError('The supplied module must export settings');
   const supplied = imported as {
     model: ModelClient;
     extractor: ModelClient;
     decisions: DecisionClient;
+    fallback?: ModelClient;
     settings: unknown;
   };
   const settings = settingsFrom(supplied.settings);
   if (hybrid) {
-    return { client: { extractor: supplied.extractor, decisions: supplied.decisions }, settings };
+    const { extractor, decisions, fallback } = supplied;
+    return { client: { extractor, decisions, ...(fallback && { fallback }) }, settings };
   }
   return { client: hasModel ? supplied.model : supplied.decisions, settings };
 }

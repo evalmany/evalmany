@@ -337,7 +337,7 @@ decisions.decide = async (...args) => ({
       expect(changed.status).not.toBe(0);
       const failure = JSON.parse(await readFile(join(directory, 'holdout.json'), 'utf8'));
       expect(failure.error).toBe(
-        'Error: faithfulness: frozen decision reply models changed; do not tune on holdout; Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; at least one assessed case; zero errors; inspect the saved report',
+        'Error: faithfulness: frozen decision reply models changed; do not tune on holdout; Calibration is incomplete: require every case scored and zero errors; inspect the saved report',
       );
       expect(failure.completed).toHaveLength(1);
       const report = failure.completed[0];
@@ -372,7 +372,7 @@ decisions.decide = async () => { throw new Error('decision service unavailable')
       expect(outage.status).not.toBe(0);
       const failure = JSON.parse(await readFile(join(directory, 'holdout.json'), 'utf8'));
       expect(failure.error).toBe(
-        'Error: Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; at least one assessed case; zero errors; inspect the saved report',
+        'Error: Calibration is incomplete: require every case scored and zero errors; inspect the saved report',
       );
       expect(failure.completed).toHaveLength(2);
       for (const report of failure.completed) {

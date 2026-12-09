@@ -22,8 +22,9 @@ GRID = (
     0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1,
 )  # fmt: skip
 """The thresholds that the sweep tries: 0.05 to 1.00 in steps of 0.05."""
-DEFAULT_STEP = GRID.index(0.8)
-"""The index of the default threshold of the judge, 0.8."""
+DEFAULT_STEP = GRID.index(0.5)
+"""The index of the default threshold of the judge, 0.5."""
+
 
 USAGE = "Usage: python examples/metric-recipes/threshold.py DEVELOPMENT_REPORT_JSON [--recipe ID]"
 
@@ -56,11 +57,9 @@ def _recipe_of(report: Mapping[str, Any], recipe: str | None) -> Mapping[str, An
     return named[ids.index(recipe)]
 
 
-def _smallest_yes(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]) -> float:
-    """The case passes at a threshold when its smallest yes probability reaches it."""
-    if not questions:
-        raise ValueError(f"{name}: case {case_id} has no decision questions")
-    smallest = 1.0
+def _yes_of(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]) -> list[float]:
+    """The yes probability of each check of a case."""
+    result: list[float] = []
     for question in questions:
         probabilities = question.get("probabilities")
         yes = probabilities.get("yes") if isinstance(probabilities, Mapping) else None
@@ -69,29 +68,32 @@ def _smallest_yes(name: str, case_id: str, questions: Sequence[Mapping[str, Any]
                 f"{name}: case {case_id} question {question.get('name')} "
                 "has no finite yes probability from 0 to 1"
             )
-        smallest = min(smallest, float(yes))
-    return smallest
+        result.append(float(yes))
+    return result
 
 
 def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict[str, Any]:
     """The sweep of the grid over a development report, and the threshold that it picks.
 
     A case passes at a threshold `t` when each of its yes/no checks has a yes probability of at
-    least `t`, which is what the judge does with that threshold. The pick maximizes balanced
-    accuracy. Among ties it takes the threshold nearest to 0.8 in grid steps, the higher on a tie.
+    least `t`, which is what the judge does with that threshold for `sentences`. Claims decide by
+    a fixed band, so a report of claims is refused. The pick maximizes balanced accuracy. Among
+    ties it takes the threshold nearest to 0.5 in grid steps, the higher on a tie.
     """
     chosen = _recipe_of(report, recipe)
     name = chosen["id"]
     if "trials" in chosen:
         raise ValueError(f"{name}: the report has trials; pick the threshold on a single-trial run")
     if name != "faithfulness":
+        raise ValueError(f"{name}: the threshold pick is for faithfulness only")
+    if report.get("settings", {}).get("items") != "sentences":
         raise ValueError(
-            f"{name}: the threshold pick is for faithfulness only; its sweep does not model "
-            "the extraction check of other hybrid recipes"
+            f'{name}: the threshold pick is for runs with settings.items "sentences"; '
+            "claims decide by a fixed band"
         )
     decided = {row["caseId"]: row["questions"] for row in chosen["decisionResults"]}
-    passes: list[float] = []
-    fails: list[float] = []
+    passes: list[list[float]] = []
+    fails: list[list[float]] = []
     for result in chosen["results"]:
         human = result["human"]
         if not isinstance(human, bool):
@@ -100,9 +102,10 @@ def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict
             )
         if result["caseId"] not in decided:
             raise ValueError(f"{name}: case {result['caseId']} has no decision result")
-        (passes if human else fails).append(
-            _smallest_yes(name, result["caseId"], decided[result["caseId"]])
-        )
+        questions = decided[result["caseId"]]
+        if not questions:
+            raise ValueError(f"{name}: case {result['caseId']} has no decision questions")
+        (passes if human else fails).append(_yes_of(name, result["caseId"], questions))
     if not passes or not fails:
         raise ValueError(
             f"{name}: the threshold needs at least one human pass and one human fail, "
@@ -111,8 +114,8 @@ def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict
     sweep: list[dict[str, Any]] = [
         {
             "threshold": threshold,
-            "truePasses": sum(value >= threshold for value in passes),
-            "trueFails": sum(value < threshold for value in fails),
+            "truePasses": sum(min(yes) >= threshold for yes in passes),
+            "trueFails": sum(min(yes) < threshold for yes in fails),
         }
         for threshold in GRID
     ]

@@ -264,20 +264,24 @@ function sourceOutputs({ source }, judge, generation) {
   ];
 }
 
-/** Ship the same versioned recipe data with both judges, bound to the generated extractors. */
+/** Ship the same versioned recipe data with both judges, bound to the generated templates. */
 function hybridOutputs({ hybridSpec, source, python }, sets, generation) {
   const text = readFileSync(hybridSpec, 'utf8');
   const recipes = Object.entries(JSON.parse(text));
   const imports = new Set();
+  const template = (key, recipe, field) => {
+    const data = generation.find(({ file }) => file === `${recipe[field]}.json`)?.data;
+    if (!data) throw new Error(`hybrid recipe ${key} must name an existing ${field}`);
+    const name = exportName(data);
+    imports.add(name);
+    return name;
+  };
   const entries = recipes.map(([key, recipe]) => {
     if (!Object.hasOwn(sets, key)) throw new Error(`hybrid recipe ${key} must name a metric`);
     const body = JSON.stringify(recipe, null, 2);
-    if (recipe.extractor === undefined) return `  ${JSON.stringify(key)}: { recipe: ${body} },`;
-    const extractor = generation.find(({ file }) => file === `${recipe.extractor}.json`)?.data;
-    if (!extractor) throw new Error(`hybrid recipe ${key} must name an existing extractor`);
-    const name = exportName(extractor);
-    imports.add(name);
-    return `  ${JSON.stringify(key)}: { recipe: ${body}, extractor: ${name} },`;
+    const extractor = template(key, recipe, 'extractor');
+    const fallback = template(key, recipe, 'fallback');
+    return `  ${JSON.stringify(key)}: { recipe: ${body}, extractor: ${extractor}, fallback: ${fallback} },`;
   });
   return [
     {

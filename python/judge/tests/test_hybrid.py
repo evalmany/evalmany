@@ -30,7 +30,6 @@ from trialkit.judge import (
     ModelRequest,
     calibrate,
     from_function,
-    is_extraction_check_error,
     metric_judge,
     openai_model,
     typesafe_decisions,
@@ -53,6 +52,11 @@ _EVIDENCE = {"request": "What?", "answer": "Alpha. Beta."}
 _GROUNDED = {**_EVIDENCE, "sources": ["Alpha. Beta."]}
 
 
+def _extractor_of(recipe: dict[str, Any]) -> dict[str, Any]:
+    path = _SPEC / f"generation-templates/{recipe['extractor']}.json"
+    return dict(json.loads(path.read_text(encoding="utf-8")))
+
+
 def _hash(data: object) -> str:
     return f"sha256:{sha256_hex(canonical_json(data))}"
 
@@ -68,13 +72,8 @@ def _forbidden(request: DecisionRequest) -> DecisionReply:
 @pytest.mark.parametrize("row", _FIXTURE["cases"], ids=lambda row: row["id"])
 def test_runs_recipe(row: dict[str, Any]) -> None:
     recipe = _RECIPES[row["metric"]]
-    template = (
-        json.loads(
-            (_SPEC / f"generation-templates/{recipe['extractor']}.json").read_text(encoding="utf-8")
-        )
-        if "extractor" in recipe
-        else None
-    )
+    sentences = row.get("mode") == "sentences"
+    template = None if sentences else _extractor_of(recipe)
     model_requests: list[ModelRequest] = []
     requests: list[DecisionRequest] = []
 
@@ -94,6 +93,8 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
     hybrid = HybridOptions(
         extractor=from_function("fake:judge", generate) if template else None,
         decisions=from_decision_function("fake:decisions", decide),
+        items="sentences" if sentences else None,
+        penalize_ambiguous_claims=True if row.get("penalize") else None,
     )
     names = list(row["probabilities"])
     judge = metric_judge(metric, hybrid=hybrid, evidence=lambda case, output: row)
@@ -101,28 +102,33 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
     ctx = trial_context()
     result = score_judge(judge, ctx=ctx, expected="private label")
     assert (result.value, result.passed) == (row["value"], row["pass"])
+    verdicts = row.get("verdicts", [None] * len(row["probabilities"]))
     rows = [
         {
             "name": name,
             "probabilities": {"yes": p, "no": 1 - p},
             "confidence": abs(2 * p - 1),
-            "passed": p >= 0.8,
+            "passed": p >= recipe["threshold"]
+            if verdict is None
+            else verdict == "yes" or (verdict == "idk" and not row.get("penalize")),
+            **({"verdict": verdict} if verdict is not None else {}),
         }
-        for name, p in row["probabilities"].items()
+        for (name, p), verdict in zip(row["probabilities"].items(), verdicts, strict=True)
     ]
     assert result.data["questions"] == rows
-    assert result.data["confidence"] == min(entry["confidence"] for entry in rows)
+    assert result.data["confidence"] == min([1, *(entry["confidence"] for entry in rows)])
     template_hash = _hash(
         {"metric": _as_data(metric.template), **({"extractor": template} if template else {})}
     )
     prompt_hash = _hash(
-        {"system": template["system"], "user": template["user"], "patterns": recipe["patterns"]}
-        if template
-        else {"patterns": recipe["patterns"]}
+        {
+            **({"system": template["system"], "user": template["user"]} if template else {}),
+            "patterns": recipe["patterns"],
+        }
     )
     snapshots = {
         **({"replyModel": "fake-model-1"} if template else {}),
-        "decisionReplyModel": "decision-snapshot",
+        **({"decisionReplyModel": "decision-snapshot"} if names else {}),
     }
     identity = result.data["judge"]
     assert identity["template"] == recipe["version"]
@@ -136,12 +142,16 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
             "evidence": "fields@1",
             "templateHash": template_hash,
             "promptHash": prompt_hash,
-            "recipe": recipe,
+            "recipe": {
+                **recipe,
+                **({"penalizeAmbiguousClaims": True} if row.get("penalize") else {}),
+            },
+            **({"items": row["mode"]} if row["metric"] == "faithfulness@1" else {}),
             **({"extractor": "fake:judge"} if template else {}),
             "decisions": "fake:decisions",
         }
     )
-    assert identity["settingsHash"] == _hash({"settingsHash": settings_hash, **snapshots})
+    assert identity["settingsHash"] == settings_hash
     if template is None:
         assert model_requests == []
     else:
@@ -151,6 +161,11 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
             ("user", canonical_json({"answer": row["answer"]})),
         ]
         assert extraction.json_schema == {"name": template["id"], "schema": template["schema"]}
+    if not names:
+        assert requests == []
+        assert all(item not in json.dumps(result.data) for item in row["items"])
+        assert ctx.usage == TokenUsage(2, 0)
+        return
     (decision,) = requests
     sources = (
         {"sources": [{"id": i, "text": text} for i, text in enumerate(row["sources"], 1)]}
@@ -163,12 +178,15 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
         **sources,
         "items": [{"id": i, "text": text} for i, text in enumerate(row["items"], 1)],
     }
+    patterns = recipe["patterns"]
+    item_pattern = patterns["sentence"] if sentences else patterns["item"]
     assert list(decision.questions) == [
         {
             "name": name,
             "kind": "yesNo",
-            "text": recipe["patterns"].get(name)
-            or recipe["patterns"]["item"].replace("{{number}}", name[1:]),
+            "text": patterns["coverage"]
+            if name == "coverage"
+            else item_pattern.replace("{{number}}", name[1:]),
         }
         for name in names
     ]
@@ -178,8 +196,13 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
     assert ctx.usage == (TokenUsage(2, 3) if template else TokenUsage(0, 3))
 
 
+@pytest.mark.parametrize("metric_key", ["answer-relevance@1", "faithfulness@1"])
 @pytest.mark.parametrize("row", _FIXTURE["extractionErrors"], ids=lambda row: row["id"])
-def test_rejects_extraction_before_decisions_and_keeps_usage(row: dict[str, Any]) -> None:
+def test_rejects_extraction_before_decisions_and_keeps_usage(
+    row: dict[str, Any], metric_key: str
+) -> None:
+    if metric_key == "faithfulness@1" and row["id"] == "relevance with zero items":
+        return
     model = from_function(
         "fake:extractor",
         lambda _: ModelReply(
@@ -188,14 +211,14 @@ def test_rejects_extraction_before_decisions_and_keeps_usage(row: dict[str, Any]
     )
     decisions = from_decision_function("fake:unused", _forbidden)
     judge = metric_judge(
-        answer_relevance_v1, hybrid=HybridOptions(extractor=model, decisions=decisions)
+        _METRICS[metric_key], hybrid=HybridOptions(extractor=model, decisions=decisions)
     )
     ctx = trial_context()
     redacted = row.get("redacted")
-    output = _EVIDENCE if redacted is None else {**_EVIDENCE, "answer": redacted}
+    base = _GROUNDED if metric_key == "faithfulness@1" else _EVIDENCE
+    output = base if redacted is None else {**base, "answer": redacted}
     with pytest.raises(InfrastructureError, match="hybrid extraction") as caught:
         score_judge(judge, output=output, ctx=ctx)
-    assert not is_extraction_check_error(caught.value)
     if redacted is not None:
         assert str(caught.value) == "hybrid extraction reply unreadable: invalid JSON"
         assert caught.value.__cause__ is None
@@ -204,7 +227,7 @@ def test_rejects_extraction_before_decisions_and_keeps_usage(row: dict[str, Any]
 
 
 @pytest.mark.parametrize(
-    "failure", ["extractor", "decisions", "missing name", "wrong kind", "bad number", "omission"]
+    "failure", ["extractor", "decisions", "missing name", "wrong kind", "bad number"]
 )
 def test_classifies_stage_errors_without_fallback(failure: str) -> None:
     calls: list[str] = []
@@ -222,7 +245,6 @@ def test_classifies_stage_errors_without_fallback(failure: str) -> None:
             raise MeteredResponseError("refused", usage)
         answers = [
             _answer("q1", 1.01 if failure == "bad number" else 1),
-            _answer("extraction", 0 if failure == "omission" else 1),
             _answer("coverage", 1),
         ]
         if failure == "missing name":
@@ -236,12 +258,9 @@ def test_classifies_stage_errors_without_fallback(failure: str) -> None:
         decisions=from_decision_function("fake:decisions", decide),
     )
     ctx = trial_context()
-    match = "hybrid extraction" if failure in {"extractor", "omission"} else "hybrid decisions"
-    with pytest.raises(InfrastructureError, match=match) as caught:
+    match = "hybrid extraction" if failure == "extractor" else "hybrid decisions"
+    with pytest.raises(InfrastructureError, match=match):
         score_judge(metric_judge(answer_relevance_v1, hybrid=options), output=_EVIDENCE, ctx=ctx)
-    assert is_extraction_check_error(caught.value) == (failure == "omission")
-    if failure == "omission":
-        assert str(caught.value) == _FIXTURE["extractionCheckMessage"]
     assert calls == (["extractor"] if failure == "extractor" else ["extractor", "decisions"])
     assert ctx.usage == (TokenUsage(2, 0) if failure == "extractor" else TokenUsage(2, 3))
 
@@ -269,7 +288,7 @@ def test_checks_options_and_evidence_before_calls() -> None:
 
     model = from_function("fake:extractor", generate)
     decisions = from_decision_function("fake:unused", _forbidden)
-    hybrid = HybridOptions(decisions=decisions)
+    hybrid = HybridOptions(decisions=decisions, items="sentences")
     modes: tuple[dict[str, Any], ...] = (
         {"hybrid": hybrid, "model": model},
         {"hybrid": hybrid, "decisions": decisions},
@@ -284,8 +303,36 @@ def test_checks_options_and_evidence_before_calls() -> None:
         unsupported: dict[str, Any] = {key: "override"}
         with pytest.raises(TypeError, match=key):
             metric_judge(faithfulness_v1, hybrid=hybrid, **unsupported)
-    with pytest.raises(TypeError, match="splits the answer into sentences"):
-        metric_judge(faithfulness_v1, hybrid=HybridOptions(extractor=model, decisions=decisions))
+    with pytest.raises(TypeError, match="items 'sentences' splits the answer into sentences"):
+        metric_judge(
+            faithfulness_v1,
+            hybrid=HybridOptions(extractor=model, decisions=decisions, items="sentences"),
+        )
+    with pytest.raises(TypeError, match=r"hybrid\.extractor must be a ModelClient"):
+        metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions))
+    for items in ("claim", 1):
+        with pytest.raises(TypeError, match=r"hybrid\.items must be 'claims' or 'sentences'"):
+            metric_judge(
+                faithfulness_v1,
+                hybrid=HybridOptions(extractor=model, decisions=decisions, items=items),  # type: ignore[arg-type]
+            )
+    with pytest.raises(TypeError, match=r"hybrid\.items is not available"):
+        metric_judge(
+            answer_relevance_v1,
+            hybrid=HybridOptions(extractor=model, decisions=decisions, items="claims"),
+        )
+    for fallback in (object(), from_function(" ", generate)):
+        with pytest.raises(
+            TypeError, match=r"hybrid\.fallback must be a ModelClient with a nonblank Unicode id"
+        ):
+            metric_judge(
+                faithfulness_v1,
+                hybrid=HybridOptions(
+                    decisions=decisions,
+                    items="sentences",
+                    fallback=fallback,  # type: ignore[arg-type]
+                ),
+            )
     with pytest.raises(TypeError, match=r"hybrid\.extractor must be a ModelClient"):
         metric_judge(answer_relevance_v1, hybrid=HybridOptions(decisions=decisions))
     judge = metric_judge(faithfulness_v1, hybrid=hybrid)
@@ -298,7 +345,7 @@ def test_checks_options_and_evidence_before_calls() -> None:
 
 
 @pytest.mark.parametrize("mode", ["extractor", "decisions", "stable"])
-def test_calibration_preserves_identity_across_different_item_counts(mode: str) -> None:
+def test_calibration_keeps_one_identity_and_the_reply_models_per_case(mode: str) -> None:
     def generate(request: ModelRequest) -> ModelReply:
         text = json.loads(request.messages[1].content)["answer"]
         model = f"extractor-{len(text)}" if mode == "extractor" else "extractor"
@@ -317,11 +364,12 @@ def test_calibration_preserves_identity_across_different_item_counts(mode: str) 
         LabeledOutput(EvalCase("one", None), _EVIDENCE, label=True),
         LabeledOutput(EvalCase("two", None), {**_EVIDENCE, "answer": "Alpha."}, label=True),
     ]
-    if mode == "stable":
-        assert asyncio.run(calibrate(judge, pairs)).agreement == 1
-    else:
-        with pytest.raises(TypeError, match="judge changed between cases"):
-            asyncio.run(calibrate(judge, pairs))
+    assert asyncio.run(calibrate(judge, pairs)).agreement == 1
+    first, second = (score_judge(judge, output=pair.output).data["judge"] for pair in pairs)
+    assert first["settingsHash"] == second["settingsHash"]
+    changed = {"extractor": "replyModel", "decisions": "decisionReplyModel"}.get(mode)
+    for field in ("replyModel", "decisionReplyModel"):
+        assert (first[field] == second[field]) is (field != changed)
 
 
 def test_reports_blank_answer_as_evidence_misuse_not_a_second_calibration_judge() -> None:
@@ -450,7 +498,7 @@ def test_openai_text_and_typesafe_decisions_over_fake_http() -> None:
                 "answer": "Alpha.",
                 "items": [{"id": 1, "text": "Alpha."}],
             }
-            assert list(body["questions"]) == ["q1", "extraction", "coverage"]
+            assert list(body["questions"]) == ["q1", "coverage"]
             data = _FIXTURE["http"]["decisions"]
         return HttpResponse(200, {}, json.dumps(data).encode())
 
@@ -475,11 +523,22 @@ def test_openai_text_and_typesafe_decisions_over_fake_http() -> None:
 @pytest.mark.parametrize("threshold", [0, -0.1, 1.01, float("nan"), float("inf"), "0.5", True])
 def test_rejects_a_threshold_out_of_range(threshold: Any) -> None:
     decisions = from_decision_function("fake:unused", _forbidden)
+    extractor = from_function("fake:extractor", lambda _: pytest.fail("unexpected call"))
     with pytest.raises(
         TypeError, match=r"hybrid\.threshold must be a number above 0 and at most 1"
     ):
         metric_judge(
-            faithfulness_v1, hybrid=HybridOptions(decisions=decisions, threshold=threshold)
+            faithfulness_v1,
+            hybrid=HybridOptions(decisions=decisions, items="sentences", threshold=threshold),
+        )
+    with pytest.raises(
+        TypeError, match=r"hybrid\.score_threshold must be a number above 0 and at most 1"
+    ):
+        metric_judge(
+            faithfulness_v1,
+            hybrid=HybridOptions(
+                decisions=decisions, extractor=extractor, score_threshold=threshold
+            ),
         )
 
 
@@ -501,7 +560,8 @@ def test_threshold_decides_each_sentence(
         ),
     )
     judge = metric_judge(
-        faithfulness_v1, hybrid=HybridOptions(decisions=decisions, threshold=threshold)
+        faithfulness_v1,
+        hybrid=HybridOptions(decisions=decisions, threshold=threshold, items="sentences"),
     )
     result = score_judge(judge, output=_GROUNDED)
     assert (result.passed, result.value) == (verdict == "pass", 1 if verdict == "pass" else 0)
@@ -512,11 +572,12 @@ def test_threshold_is_in_the_identity_only_when_it_differs_from_the_default() ->
 
     def settings(threshold: float | None) -> str:
         judge = metric_judge(
-            faithfulness_v1, hybrid=HybridOptions(decisions=decisions, threshold=threshold)
+            faithfulness_v1,
+            hybrid=HybridOptions(decisions=decisions, threshold=threshold, items="sentences"),
         )
         return str(score_judge(judge, output=_GROUNDED).data["judge"]["settingsHash"])
 
-    assert settings(0.8) == settings(None)
+    assert settings(0.5) == settings(None)
     assert settings(0.6) != settings(None)
 
 
@@ -529,7 +590,9 @@ def test_faithfulness_splits_the_answer_in_code_and_calls_no_extractor() -> None
 
     judge = metric_judge(
         faithfulness_v1,
-        hybrid=HybridOptions(decisions=from_decision_function("fake:decisions", decide)),
+        hybrid=HybridOptions(
+            decisions=from_decision_function("fake:decisions", decide), items="sentences"
+        ),
     )
     result = score_judge(judge, output=_GROUNDED)
     assert [q["name"] for q in requests[0].questions] == ["q1", "q2"]
@@ -540,7 +603,9 @@ def test_faithfulness_splits_the_answer_in_code_and_calls_no_extractor() -> None
 
 def test_faithfulness_accepts_40_sentences_and_refuses_41_as_misuse() -> None:
     decisions = from_decision_function("fake:decisions", _all_yes)
-    judge = metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions))
+    judge = metric_judge(
+        faithfulness_v1, hybrid=HybridOptions(decisions=decisions, items="sentences")
+    )
 
     def answer_of(count: int) -> dict[str, Any]:
         return {**_GROUNDED, "answer": " ".join(f"S{i}." for i in range(count))}
@@ -557,30 +622,338 @@ def test_faithfulness_accepts_40_sentences_and_refuses_41_as_misuse() -> None:
     assert ctx.usage is None
 
 
-def test_failed_extraction_check_of_answer_relevance_is_a_metered_trial_error() -> None:
+def _items_judge(items: list[str], decisions: Any = None, **options: Any) -> Any:
     extractor = from_function(
-        "fake:extractor",
-        lambda _: ModelReply('{"items":["Alpha."]}', "extractor", usage=TokenUsage(2)),
+        "fake:extractor", lambda _: ModelReply("", "extractor", {"items": items})
     )
-    decisions = from_decision_function(
-        "fake:decisions",
-        lambda _: DecisionReply(
-            "decisions",
-            [_answer("q1", 1), _answer("extraction", 0), _answer("coverage", 1)],
-            TokenUsage(output_tokens=3),
+    return metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            extractor=extractor,
+            decisions=decisions or from_decision_function("fake:decisions", _all_yes),
+            **options,
         ),
     )
+
+
+def test_takes_40_claims_and_refuses_41_and_takes_an_empty_claim_list_without_a_decision_call() -> (
+    None
+):
+    def claims(count: int) -> list[str]:
+        return [f"Claim {i}." for i in range(count)]
+
+    assert score_judge(_items_judge(claims(40)), output=_GROUNDED).passed
+    with pytest.raises(InfrastructureError, match="items must be an array of 0 to 40 strings"):
+        score_judge(_items_judge(claims(41)), output=_GROUNDED)
+    unused = from_decision_function("fake:unused", _forbidden)
+    result = score_judge(_items_judge([], unused), output=_GROUNDED)
+    assert (result.value, result.passed, result.reason) == (1, True, "Hybrid: 0/0 items passed.")
+
+
+def test_passes_a_claims_verdict_at_the_score_threshold_and_refuses_it_for_other_items() -> None:
+    decisions = from_decision_function(
+        "fake:decisions",
+        lambda request: DecisionReply(
+            "decisions",
+            [_answer(q["name"], 0 if q["name"] == "q2" else 1) for q in request.questions],
+        ),
+    )
+    items = ["A.", "B.", "C.", "D."]
+
+    def verdict(score_threshold: float | None = None) -> Any:
+        judge = _items_judge(items, decisions, score_threshold=score_threshold)
+        return score_judge(judge, output=_GROUNDED)
+
+    assert (verdict().value, verdict().passed) == (0.75, True)
+    assert verdict(0.75).passed
+    assert not verdict(0.76).passed
+    assert verdict(0.76).data["judge"]["settingsHash"] != verdict().data["judge"]["settingsHash"]
+    sentences = metric_judge(
+        faithfulness_v1, hybrid=HybridOptions(decisions=decisions, items="sentences")
+    )
+    result = score_judge(sentences, output=_GROUNDED)
+    assert (result.value, result.passed) == (0.5, False)
+    with pytest.raises(TypeError, match=r"hybrid\.score_threshold is only for faithfulness"):
+        metric_judge(
+            faithfulness_v1,
+            hybrid=HybridOptions(decisions=decisions, items="sentences", score_threshold=0.5),
+        )
+    extractor = from_function("fake:extractor", lambda _: pytest.fail("unexpected call"))
+    with pytest.raises(TypeError, match=r"hybrid\.score_threshold is only for faithfulness"):
+        metric_judge(
+            answer_relevance_v1,
+            hybrid=HybridOptions(decisions=decisions, extractor=extractor, score_threshold=0.5),
+        )
+
+
+def _failing_decisions(failure: dict[str, str]) -> Any:
+    def decide(request: DecisionRequest) -> DecisionReply:
+        usage = TokenUsage(output_tokens=3)
+        if "throws" in failure:
+            raise MeteredResponseError(failure["throws"], usage)
+        answers = [
+            _answer(q["name"], 1) for q in request.questions if q["name"] != failure["omits"]
+        ]
+        return DecisionReply("decisions", answers, usage)
+
+    return from_decision_function("fake:decisions", decide)
+
+
+def _fallback_model(replies: list[ModelReply | Exception]) -> tuple[Any, list[ModelRequest]]:
+    requests: list[ModelRequest] = []
+
+    def generate(request: ModelRequest) -> ModelReply:
+        requests.append(request)
+        reply = replies[len(requests) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    return from_function("fake:fallback", generate), requests
+
+
+def _question_text(row: dict[str, Any], name: str) -> str:
+    patterns = _RECIPES[row["metric"]]["patterns"]
+    if name == "coverage":
+        return str(patterns["coverage"])
+    pattern = patterns["sentence"] if row.get("mode") == "sentences" else patterns["item"]
+    return str(pattern).replace("{{number}}", name[1:])
+
+
+@pytest.mark.parametrize("row", _FIXTURE["fallback"]["cases"], ids=lambda row: row["id"])
+def test_decides_with_the_fallback_when_the_decision_call_fails(row: dict[str, Any]) -> None:
+    names = list(row["answers"])
+    reply = json.dumps(
+        {"answers": [{"name": name, "answer": row["answers"][name]} for name in reversed(names)]}
+    )
+    fallback, fallback_requests = _fallback_model(
+        [ModelReply(reply, _FIXTURE["fallback"]["model"], usage=TokenUsage(4))]
+    )
+    sentences = row.get("mode") == "sentences"
+    extractor = from_function(
+        "fake:extractor",
+        lambda _: ModelReply("", "extractor", {"items": row["items"]}, TokenUsage(2)),
+    )
     judge = metric_judge(
-        answer_relevance_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
+        _METRICS[row["metric"]],
+        hybrid=HybridOptions(
+            decisions=_failing_decisions(row["decisions"]),
+            fallback=fallback,
+            extractor=None if sentences else extractor,
+            items="sentences" if sentences else None,
+        ),
     )
-    definition = EvalDefinition(
-        name="hybrid",
-        dataset=Dataset(cases=[EvalCase("c", _EVIDENCE)]),
-        task=lambda value: value,
-        scorers=[judge],
+    ctx = trial_context()
+    output = {**_GROUNDED, "answer": " ".join(row["items"])} if sentences else _GROUNDED
+    result = score_judge(judge, output=output, ctx=ctx)
+    assert (result.value, result.passed) == (row["value"], row["pass"])
+    verdicts = row.get("verdicts", [None] * len(names))
+    assert result.data["questions"] == [
+        {
+            "name": name,
+            "probabilities": {"yes": p, "no": 1 - p},
+            "confidence": abs(2 * p - 1),
+            "passed": p >= 0.5 if verdict is None else verdict != "no",
+            **({"verdict": verdict} if verdict is not None else {}),
+        }
+        for name, verdict in zip(names, verdicts, strict=True)
+        for p in [row["probabilities"][name]]
+    ]
+    assert result.data["fallback"] == {
+        "model": _FIXTURE["fallback"]["model"],
+        "error": row["error"],
+    }
+    assert result.data["judge"]["fallback"] == "fake:fallback"
+    assert result.data["judge"]["decisionReplyModel"] == _FIXTURE["fallback"]["model"]
+    template = json.loads(
+        (_SPEC / f"generation-templates/{_RECIPES[row['metric']]['fallback']}.json").read_text(
+            encoding="utf-8"
+        )
     )
-    result = asyncio.run(run_eval(definition))
-    assert result.cases[0].outcome == "error"
-    assert result.cases[0].trials[0].error_class == "infrastructure"
-    assert result.summary.usage.input_tokens == 2
-    assert result.summary.usage.output_tokens == 3
+    (request,) = fallback_requests
+    state = {
+        "request": _GROUNDED["request"],
+        "answer": output["answer"],
+        **(
+            {"sources": [{"id": 1, "text": _GROUNDED["sources"][0]}]}
+            if row["metric"] == "faithfulness@1"
+            else {}
+        ),
+        "items": [{"id": i, "text": text} for i, text in enumerate(row["items"], 1)],
+    }
+    questions = [{"name": name, "text": _question_text(row, name)} for name in names]
+    assert [(msg.role, msg.content) for msg in request.messages] == [
+        ("system", template["system"]),
+        ("user", canonical_json({"questions": questions, "state": state})),
+    ]
+    assert request.json_schema == {"name": template["id"], "schema": template["schema"]}
+    assert ctx.usage == TokenUsage((0 if sentences else 2) + 4, 3)
+
+
+def test_puts_the_fallback_id_and_prompt_in_the_identity() -> None:
+    def identity(fallback: Any = None) -> dict[str, Any]:
+        judge = metric_judge(
+            faithfulness_v1,
+            hybrid=HybridOptions(
+                decisions=from_decision_function("fake:decisions", _all_yes),
+                items="sentences",
+                fallback=fallback,
+            ),
+        )
+        return dict(score_judge(judge, output=_GROUNDED).data["judge"])
+
+    none = identity()
+    one = identity(from_function("fake:one", lambda _: pytest.fail("unexpected call")))
+    two = identity(from_function("fake:two", lambda _: pytest.fail("unexpected call")))
+    assert "fallback" not in none
+    assert one["fallback"] == "fake:one"
+    assert len({none["settingsHash"], one["settingsHash"], two["settingsHash"]}) == 3
+    assert one["promptHash"] != none["promptHash"]
+
+
+@pytest.mark.parametrize("row", _FIXTURE["fallback"]["replyErrors"], ids=lambda row: row["id"])
+def test_ends_in_an_infrastructure_error_when_the_fallback_reply_is_bad(
+    row: dict[str, Any],
+) -> None:
+    fallback, _ = _fallback_model(
+        [
+            ModelReply(
+                row.get("text", ""), row.get("model", "fallback"), row.get("json"), TokenUsage(4)
+            )
+        ]
+    )
+    judge = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            decisions=_failing_decisions({"throws": "boom"}), fallback=fallback, items="sentences"
+        ),
+    )
+    ctx = trial_context()
+    with pytest.raises(InfrastructureError) as caught:
+        score_judge(judge, output=_GROUNDED, ctx=ctx)
+    assert str(caught.value) == row["message"]
+    assert ctx.usage == TokenUsage(4, 3)
+
+
+def test_ends_in_an_infrastructure_error_when_the_fallback_call_fails() -> None:
+    fallback, _ = _fallback_model([MeteredResponseError("down", TokenUsage(4))])
+    judge = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            decisions=_failing_decisions({"throws": "boom"}), fallback=fallback, items="sentences"
+        ),
+    )
+    with pytest.raises(InfrastructureError) as caught:
+        score_judge(judge, output=_GROUNDED)
+    assert str(caught.value) == "hybrid fallback model call failed: down"
+
+
+def test_never_falls_back_for_misuse_an_aborted_trial_or_a_decision_client_that_works() -> None:
+    fallback, fallback_requests = _fallback_model([])
+    working = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            decisions=from_decision_function("fake:decisions", _all_yes),
+            fallback=fallback,
+            items="sentences",
+        ),
+    )
+    score_judge(working, output=_GROUNDED)
+    failing = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            decisions=_failing_decisions({"throws": "boom"}), fallback=fallback, items="sentences"
+        ),
+    )
+    with pytest.raises(TypeError, match=r"evidence\.answer must be a nonblank string") as caught:
+        score_judge(failing, output={**_GROUNDED, "answer": _FIXTURE["blankAnswer"]})
+    assert not isinstance(caught.value, InfrastructureError)
+
+    async def aborting(request: DecisionRequest) -> DecisionReply:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel()
+        raise RuntimeError("late failure")
+
+    cancelled = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            decisions=from_decision_function("fake:decisions", aborting),
+            fallback=fallback,
+            items="sentences",
+        ),
+    )
+    with pytest.raises(asyncio.CancelledError):
+        score_judge(cancelled, output=_GROUNDED)
+    assert fallback_requests == []
+
+
+def test_refuses_the_options_of_another_item_rule_and_a_threshold_for_claims() -> None:
+    decisions = from_decision_function("fake:decisions", _all_yes)
+    extractor = from_function("fake:extractor", lambda _: pytest.fail("unexpected call"))
+    claims = HybridOptions(decisions=decisions, extractor=extractor, threshold=0.5)
+    with pytest.raises(
+        TypeError, match=r"hybrid\.threshold is not available: items 'claims' decides by a fixed"
+    ):
+        metric_judge(faithfulness_v1, hybrid=claims)
+    for penalize in ("yes", 1):
+        with pytest.raises(TypeError, match=r"hybrid\.penalize_ambiguous_claims must be a boolean"):
+            metric_judge(
+                faithfulness_v1,
+                hybrid=HybridOptions(
+                    decisions=decisions,
+                    extractor=extractor,
+                    penalize_ambiguous_claims=penalize,  # type: ignore[arg-type]
+                ),
+            )
+    others = (
+        (faithfulness_v1, HybridOptions(decisions=decisions, items="sentences")),
+        (answer_relevance_v1, HybridOptions(decisions=decisions, extractor=extractor)),
+    )
+    for metric, base in others:
+        options = HybridOptions(
+            decisions=base.decisions,
+            extractor=base.extractor,
+            items=base.items,
+            penalize_ambiguous_claims=True,
+        )
+        with pytest.raises(
+            TypeError,
+            match=r"hybrid\.penalize_ambiguous_claims is only for faithfulness with items 'claims'",
+        ):
+            metric_judge(metric, hybrid=options)
+
+
+def test_calibrates_a_run_that_mixes_decided_cases_with_a_fallback_case_and_a_no_claim_case() -> (
+    None
+):
+    def extract(request: ModelRequest) -> ModelReply:
+        text = json.loads(request.messages[1].content)["answer"]
+        return ModelReply("", "extractor", {"items": [] if text == "None." else [text]})
+
+    def decide(request: DecisionRequest) -> DecisionReply:
+        if request.state["answer"] == "Down.":
+            raise RuntimeError("boom")
+        return _all_yes(request)
+
+    reply = json.dumps({"answers": [{"name": "q1", "answer": "yes"}]})
+    fallback, _ = _fallback_model([ModelReply(reply, "fallback-snapshot")] * 4)
+    judge = metric_judge(
+        faithfulness_v1,
+        hybrid=HybridOptions(
+            extractor=from_function("fake:extractor", extract),
+            decisions=from_decision_function("fake:decisions", decide),
+            fallback=fallback,
+        ),
+    )
+    pairs = [
+        LabeledOutput(EvalCase(f"case-{index}", None), {**_GROUNDED, "answer": text}, label=True)
+        for index, text in enumerate(("Up.", "Down.", "None."))
+    ]
+    report = asyncio.run(calibrate(judge, pairs))
+    assert (report.n, report.agreement, report.errors) == (3, 1, [])
+    models = [
+        score_judge(judge, output=pair.output).data["judge"].get("decisionReplyModel")
+        for pair in pairs
+    ]
+    assert models == ["decisions", "fallback-snapshot", None]

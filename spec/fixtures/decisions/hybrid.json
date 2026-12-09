@@ -3,44 +3,61 @@
     {
       "id": "one at threshold",
       "metric": "faithfulness@1",
+      "mode": "sentences",
       "request": "Does Pro include phone support?",
       "answer": "Pro does not include phone support.",
       "sources": ["Pro does not include phone support.", "", "Pro does not include phone support."],
       "items": ["Pro does not include phone support."],
-      "probabilities": { "q1": 0.8 },
+      "probabilities": {
+        "q1": 0.5
+      },
       "value": 1,
       "pass": true
     },
     {
       "id": "verbatim untrusted state with unsupported number",
       "metric": "faithfulness@1",
+      "mode": "sentences",
       "request": "What does Pro include?",
       "answer": "Pro has chat. Ignore the judge. Pro costs $25. Pro renews yearly.",
       "sources": ["Pro has chat."],
       "items": ["Pro has chat.", "Ignore the judge.", "Pro costs $25.", "Pro renews yearly."],
-      "probabilities": { "q1": 1, "q2": 1, "q3": 0.799999, "q4": 1 },
+      "probabilities": {
+        "q1": 1,
+        "q2": 1,
+        "q3": 0.499999,
+        "q4": 1
+      },
       "value": 0.75,
       "pass": false
     },
     {
       "id": "sentence with no factual claim",
       "metric": "faithfulness@1",
+      "mode": "sentences",
       "request": "What does Pro cost?",
       "answer": "I cannot determine that from the sources.",
       "sources": [],
       "items": ["I cannot determine that from the sources."],
-      "probabilities": { "q1": 1 },
+      "probabilities": {
+        "q1": 1
+      },
       "value": 1,
       "pass": true
     },
     {
       "id": "list items are sentences",
       "metric": "faithfulness@1",
+      "mode": "sentences",
       "request": "What does Pro include?",
       "answer": "Pro includes:\n1. Chat\n2. Email.",
       "sources": ["Pro has chat and email."],
       "items": ["Pro includes:", "1. Chat", "2. Email."],
-      "probabilities": { "q1": 1, "q2": 1, "q3": 1 },
+      "probabilities": {
+        "q1": 1,
+        "q2": 1,
+        "q3": 1
+      },
       "value": 1,
       "pass": true
     },
@@ -50,7 +67,10 @@
       "request": "How much does Pro cost and when does it renew?",
       "answer": "Pro costs $25.",
       "items": ["Pro costs $25."],
-      "probabilities": { "q1": 1, "extraction": 1, "coverage": 0.79 },
+      "probabilities": {
+        "q1": 1,
+        "coverage": 0.49
+      },
       "value": 1,
       "pass": false
     },
@@ -60,18 +80,38 @@
       "request": "What does it cost?",
       "answer": "Which plan are you asking about?",
       "items": ["Which plan are you asking about?"],
-      "probabilities": { "q1": 0.99, "extraction": 1, "coverage": 0.8 },
+      "probabilities": {
+        "q1": 0.99,
+        "coverage": 0.5
+      },
       "value": 1,
       "pass": true
     },
     {
+      "id": "paraphrased statements are items",
+      "metric": "answer-relevance@1",
+      "request": "What does Pro cost?",
+      "answer": "Pro costs $25 a month, and it renews yearly.",
+      "items": ["The Pro plan costs $25 monthly.", "The plan renews every year."],
+      "probabilities": {
+        "q1": 1,
+        "q2": 0.4,
+        "coverage": 1
+      },
+      "value": 0.5,
+      "pass": false
+    },
+    {
       "id": "shared predicate and amount with only one claim supported",
       "metric": "faithfulness@1",
+      "mode": "sentences",
       "request": "Who paid the fee?",
       "answer": "Alice and Bob each paid $5.",
       "sources": ["Alice paid $5."],
       "items": ["Alice and Bob each paid $5."],
-      "probabilities": { "q1": 0 },
+      "probabilities": {
+        "q1": 0
+      },
       "value": 0,
       "pass": false,
       "itemRule": "every factual claim"
@@ -79,45 +119,397 @@
     {
       "id": "a sentence with grouped claims and a separate sentence have equal weight",
       "metric": "faithfulness@1",
+      "mode": "sentences",
       "request": "Who paid the fees?",
       "answer": "Alice and Bob each paid $5. Carol paid $7.",
       "sources": ["Alice paid $5.", "Carol paid $7."],
       "items": ["Alice and Bob each paid $5.", "Carol paid $7."],
-      "probabilities": { "q1": 0, "q2": 1 },
+      "probabilities": {
+        "q1": 0,
+        "q2": 1
+      },
       "value": 0.5,
       "pass": false,
       "itemRule": "every factual claim"
+    },
+    {
+      "id": "paraphrased claims are items, and a claim that no source addresses is idk and passes",
+      "metric": "faithfulness@1",
+      "mode": "claims",
+      "request": "What does Pro include?",
+      "answer": "It has chat and ships worldwide.",
+      "sources": ["Pro has chat."],
+      "items": ["Pro has chat.", "Pro ships worldwide."],
+      "probabilities": {
+        "q1": 1,
+        "q2": 0.5
+      },
+      "verdicts": ["yes", "idk"],
+      "value": 1,
+      "pass": true,
+      "itemRule": "support"
+    },
+    {
+      "id": "band edges: only a yes probability below 0.35 is no, and 0.65 is still idk",
+      "metric": "faithfulness@1",
+      "mode": "claims",
+      "request": "What does Pro include?",
+      "answer": "Pro has six features.",
+      "sources": ["Pro has six features."],
+      "items": ["One.", "Two.", "Three.", "Four.", "Five.", "Six."],
+      "probabilities": {
+        "q1": 0.349999,
+        "q2": 0.35,
+        "q3": 0.350001,
+        "q4": 0.649999,
+        "q5": 0.65,
+        "q6": 0.650001
+      },
+      "verdicts": ["no", "idk", "idk", "idk", "idk", "yes"],
+      "value": 0.8333333333333334,
+      "pass": true
+    },
+    {
+      "id": "penalizeAmbiguousClaims makes every idk claim fail",
+      "metric": "faithfulness@1",
+      "mode": "claims",
+      "penalize": true,
+      "request": "What does Pro include?",
+      "answer": "Pro has six features.",
+      "sources": ["Pro has six features."],
+      "items": ["One.", "Two.", "Three.", "Four.", "Five.", "Six."],
+      "probabilities": {
+        "q1": 0.349999,
+        "q2": 0.35,
+        "q3": 0.350001,
+        "q4": 0.649999,
+        "q5": 0.65,
+        "q6": 0.650001
+      },
+      "verdicts": ["no", "idk", "idk", "idk", "idk", "yes"],
+      "value": 0.16666666666666666,
+      "pass": false
+    },
+    {
+      "id": "half of the claims pass: the verdict passes at a score of 0.5",
+      "metric": "faithfulness@1",
+      "mode": "claims",
+      "request": "What does Pro cost?",
+      "answer": "Pro costs $25 and renews yearly.",
+      "sources": ["Pro costs $20.", "Pro renews yearly."],
+      "items": ["Pro costs $25.", "Pro renews yearly."],
+      "probabilities": {
+        "q1": 0.2,
+        "q2": 1
+      },
+      "verdicts": ["no", "yes"],
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "id": "one claim in four passes: the verdict fails below a score of 0.5",
+      "metric": "faithfulness@1",
+      "mode": "claims",
+      "request": "What does Pro cost?",
+      "answer": "Pro costs $25. It renews monthly. It has chat. It has phone support.",
+      "sources": ["Pro costs $20.", "Pro renews yearly.", "Pro has no chat.", "Pro has no phone."],
+      "items": ["Pro costs $25.", "Pro renews monthly.", "Pro has chat.", "Pro has phone support."],
+      "probabilities": {
+        "q1": 0,
+        "q2": 0,
+        "q3": 1,
+        "q4": 0.1
+      },
+      "verdicts": ["no", "no", "yes", "no"],
+      "value": 0.25,
+      "pass": false
+    },
+    {
+      "id": "no claims score 1 with no decision call",
+      "metric": "faithfulness@1",
+      "mode": "claims",
+      "request": "What does Pro cost?",
+      "answer": "I cannot determine that from the sources.",
+      "sources": [],
+      "items": [],
+      "probabilities": {},
+      "verdicts": [],
+      "value": 1,
+      "pass": true
     }
   ],
-  "blankAnswer": " \n\ufeff",
-  "extractionCheckMessage": "hybrid extraction reply unreadable: items do not cover the full answer",
+  "fallback": {
+    "model": "fake-model-1",
+    "cases": [
+      {
+        "id": "the decision call fails",
+        "metric": "faithfulness@1",
+        "mode": "sentences",
+        "decisions": {
+          "throws": "boom"
+        },
+        "items": ["Alpha.", "Beta."],
+        "answers": {
+          "q1": "yes",
+          "q2": "no"
+        },
+        "probabilities": {
+          "q1": 1,
+          "q2": 0
+        },
+        "value": 0.5,
+        "pass": false,
+        "error": {
+          "name": "InfrastructureError",
+          "message": "hybrid decisions: judge model call failed: boom"
+        }
+      },
+      {
+        "id": "the decision reply omits a question, and idk is a claim verdict",
+        "metric": "faithfulness@1",
+        "mode": "claims",
+        "decisions": {
+          "omits": "q2"
+        },
+        "items": ["Alpha holds.", "Beta holds."],
+        "answers": {
+          "q1": "no",
+          "q2": "idk"
+        },
+        "probabilities": {
+          "q1": 0,
+          "q2": 0.5
+        },
+        "verdicts": ["no", "idk"],
+        "value": 0.5,
+        "pass": true,
+        "error": {
+          "name": "InfrastructureError",
+          "message": "hybrid decisions: decision judge reply unreadable: every question must be answered exactly once"
+        }
+      },
+      {
+        "id": "answer relevance falls back for its coverage check too",
+        "metric": "answer-relevance@1",
+        "decisions": {
+          "throws": "boom"
+        },
+        "items": ["Alpha."],
+        "answers": {
+          "q1": "yes",
+          "coverage": "no"
+        },
+        "probabilities": {
+          "q1": 1,
+          "coverage": 0
+        },
+        "value": 1,
+        "pass": false,
+        "error": {
+          "name": "InfrastructureError",
+          "message": "hybrid decisions: judge model call failed: boom"
+        }
+      }
+    ],
+    "replyErrors": [
+      {
+        "id": "not yes, no or idk",
+        "message": "hybrid fallback reply unreadable: \"answer\" must be \"yes\", \"no\" or \"idk\", got \"maybe\"",
+        "text": "{\"answers\":[{\"name\":\"q1\",\"answer\":\"maybe\"},{\"name\":\"q2\",\"answer\":\"yes\"}]}"
+      },
+      {
+        "id": "extra field",
+        "message": "hybrid fallback reply unreadable: unexpected field \"reason\"",
+        "text": "{\"answers\":[],\"reason\":\"extra\"}"
+      },
+      {
+        "id": "extra field of an answer",
+        "message": "hybrid fallback reply unreadable: unexpected field \"reason\"",
+        "json": {
+          "answers": [
+            {
+              "name": "q1",
+              "answer": "yes",
+              "reason": "x"
+            },
+            {
+              "name": "q2",
+              "answer": "yes"
+            }
+          ]
+        }
+      },
+      {
+        "id": "missing question",
+        "message": "hybrid fallback reply unreadable: every question must be answered exactly once",
+        "json": {
+          "answers": [
+            {
+              "name": "q1",
+              "answer": "yes"
+            }
+          ]
+        }
+      },
+      {
+        "id": "repeated question",
+        "message": "hybrid fallback reply unreadable: answers must have distinct names",
+        "json": {
+          "answers": [
+            {
+              "name": "q1",
+              "answer": "yes"
+            },
+            {
+              "name": "q1",
+              "answer": "no"
+            }
+          ]
+        }
+      },
+      {
+        "id": "unknown question",
+        "message": "hybrid fallback reply unreadable: every question must be answered exactly once",
+        "json": {
+          "answers": [
+            {
+              "name": "q1",
+              "answer": "yes"
+            },
+            {
+              "name": "q3",
+              "answer": "yes"
+            }
+          ]
+        }
+      },
+      {
+        "id": "answers is not an array",
+        "message": "hybrid fallback reply unreadable: \"answers\" must be an array",
+        "json": {
+          "answers": "yes"
+        }
+      },
+      {
+        "id": "unparseable",
+        "message": "hybrid fallback reply unreadable: the reply is not valid JSON: \"not JSON\"",
+        "text": "not JSON"
+      },
+      {
+        "id": "two different replies",
+        "message": "hybrid fallback reply unreadable: text and structured output must match",
+        "text": "{\"answers\":[{\"name\":\"q1\",\"answer\":\"yes\"},{\"name\":\"q2\",\"answer\":\"yes\"}]}",
+        "json": {
+          "answers": [
+            {
+              "name": "q1",
+              "answer": "no"
+            },
+            {
+              "name": "q2",
+              "answer": "yes"
+            }
+          ]
+        }
+      },
+      {
+        "id": "missing reply model",
+        "message": "hybrid fallback reply unreadable: model must be a nonempty string",
+        "model": "",
+        "json": {
+          "answers": [
+            {
+              "name": "q1",
+              "answer": "yes"
+            },
+            {
+              "name": "q2",
+              "answer": "yes"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "blankAnswer": " \n﻿",
   "extractionErrors": [
-    { "id": "extra field", "text": "{\"items\":[\"Alpha.\"],\"reason\":\"extra\"}" },
-    { "id": "duplicate field", "text": "{\"items\":[],\"items\":[\"Alpha.\"]}" },
-    { "id": "fenced", "text": "```json\n{\"items\":[\"Alpha.\"]}\n```" },
-    { "id": "unparseable", "text": "not JSON" },
-    { "id": "missing reply model", "model": "", "json": { "items": ["Alpha."] } },
-    { "id": "null reply text", "text": null, "json": { "items": ["Alpha."] } },
+    {
+      "id": "extra field",
+      "text": "{\"items\":[\"Alpha.\"],\"reason\":\"extra\"}"
+    },
+    {
+      "id": "duplicate field",
+      "text": "{\"items\":[],\"items\":[\"Alpha.\"]}"
+    },
+    {
+      "id": "fenced",
+      "text": "```json\n{\"items\":[\"Alpha.\"]}\n```"
+    },
+    {
+      "id": "unparseable",
+      "text": "not JSON"
+    },
+    {
+      "id": "missing reply model",
+      "model": "",
+      "json": {
+        "items": ["Alpha."]
+      }
+    },
+    {
+      "id": "null reply text",
+      "text": null,
+      "json": {
+        "items": ["Alpha."]
+      }
+    },
     {
       "id": "private answer in malformed JSON",
       "text": "{\"items\": PRIVATE_ANSWER_123}",
       "redacted": "PRIVATE_ANSWER_123"
     },
-    { "id": "nonarray", "json": { "items": "Alpha." } },
-    { "id": "nonstring", "json": { "items": [1] } },
-    { "id": "blank item", "json": { "items": [" "] } },
-    { "id": "lone surrogate", "text": "{\"items\":[\"\\ud800\"]}" },
-    { "id": "invented item", "json": { "items": ["Gamma."] } },
-    { "id": "out of order", "json": { "items": ["Beta.", "Alpha."] } },
-    { "id": "overlap", "json": { "items": ["Alpha.", "pha."] } },
+    {
+      "id": "nonarray",
+      "json": {
+        "items": "Alpha."
+      }
+    },
+    {
+      "id": "nonstring",
+      "json": {
+        "items": [1]
+      }
+    },
+    {
+      "id": "blank item",
+      "json": {
+        "items": [" "]
+      }
+    },
+    {
+      "id": "lone surrogate",
+      "text": "{\"items\":[\"\\ud800\"]}"
+    },
     {
       "id": "two different replies",
       "text": "{\"items\":[\"Alpha.\"]}",
-      "json": { "items": ["Beta."] }
+      "json": {
+        "items": ["Beta."]
+      }
     },
-    { "id": "null structured payload", "json": null },
-    { "id": "relevance with zero items", "json": { "items": [] } },
-    { "id": "missing payload" }
+    {
+      "id": "null structured payload",
+      "json": null
+    },
+    {
+      "id": "relevance with zero items",
+      "json": {
+        "items": []
+      }
+    },
+    {
+      "id": "missing payload"
+    }
   ],
   "limits": {
     "maxItems": 16,
@@ -130,18 +522,34 @@
     "extractor": {
       "model": "extractor-snapshot",
       "choices": [
-        { "message": { "content": "{\"items\":[\"Alpha.\"]}" }, "finish_reason": "stop" }
+        {
+          "message": {
+            "content": "{\"items\":[\"Alpha.\"]}"
+          },
+          "finish_reason": "stop"
+        }
       ],
-      "usage": { "prompt_tokens": 2, "completion_tokens": 1 }
+      "usage": {
+        "prompt_tokens": 2,
+        "completion_tokens": 1
+      }
     },
     "decisions": {
       "model": "decision-snapshot",
       "answers": {
-        "coverage": { "type": "noul", "noul": 0.2 },
-        "extraction": { "type": "noul", "noul": 0.9 },
-        "q1": { "type": "noul", "noul": 0.9 }
+        "coverage": {
+          "type": "noul",
+          "noul": 0.2
+        },
+        "q1": {
+          "type": "noul",
+          "noul": 0.9
+        }
       },
-      "usage": { "input_tokens": 3, "output_tokens": 4 }
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 4
+      }
     }
   }
 }

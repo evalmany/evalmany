@@ -19,7 +19,15 @@ from trialkit.core import FileRuns, ReadEvent, read_runs
 from trialkit.core.internal import json_text, parse_time
 from trialkit.core.util import canonical_json, is_plain_object
 
-JUDGE_FIELDS = ("template", "model", "promptHash", "settingsHash", "promptSource")
+JUDGE_FIELDS = (
+    "template",
+    "model",
+    "promptHash",
+    "settingsHash",
+    "promptSource",
+    "replyModel",
+    "decisionReplyModel",
+)
 
 _CHECK_OUTCOMES = ("pass", "fail", "error", "skip")
 _TRIAL_OUTCOMES = ("pass", "fail", "error")

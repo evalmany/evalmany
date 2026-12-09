@@ -2,7 +2,8 @@
   "description": "The sweep and the pick of the threshold command: spec/calibration.md#choosing-the-threshold. A case lists the yes probabilities of the checks of each human pass and each human fail. The sweep rows are [threshold, true passes, true fails]. Both languages must give exactly these.",
   "cases": [
     {
-      "name": "separable data: every threshold from 0.55 to 0.85 is perfect and 0.8 is nearest",
+      "name": "separable data: every threshold from 0.55 to 0.85 is perfect and 0.55 is nearest to 0.5",
+      "items": "sentences",
       "passes": [[0.9], [0.85], [0.95]],
       "fails": [[0.3], [0.2], [0.5]],
       "expected": {
@@ -31,14 +32,15 @@
           [0.95, 1, 3],
           [1, 0, 3]
         ],
-        "picked": 0.8,
-        "balanced": 1.0
+        "picked": 0.55,
+        "balanced": 1
       }
     },
     {
       "name": "equally near thresholds: the higher wins",
-      "passes": [[0.76], [0.9]],
-      "fails": [[0.82], [0.95]],
+      "items": "sentences",
+      "passes": [[0.3], [0.45]],
+      "fails": [[0.4], [0.5]],
       "expected": {
         "cases": 4,
         "passes": 2,
@@ -50,27 +52,28 @@
           [0.2, 2, 0],
           [0.25, 2, 0],
           [0.3, 2, 0],
-          [0.35, 2, 0],
-          [0.4, 2, 0],
-          [0.45, 2, 0],
-          [0.5, 2, 0],
-          [0.55, 2, 0],
-          [0.6, 2, 0],
-          [0.65, 2, 0],
-          [0.7, 2, 0],
-          [0.75, 2, 0],
-          [0.8, 1, 0],
-          [0.85, 1, 1],
-          [0.9, 1, 1],
-          [0.95, 0, 1],
+          [0.35, 1, 0],
+          [0.4, 1, 0],
+          [0.45, 1, 1],
+          [0.5, 0, 1],
+          [0.55, 0, 2],
+          [0.6, 0, 2],
+          [0.65, 0, 2],
+          [0.7, 0, 2],
+          [0.75, 0, 2],
+          [0.8, 0, 2],
+          [0.85, 0, 2],
+          [0.9, 0, 2],
+          [0.95, 0, 2],
           [1, 0, 2]
         ],
-        "picked": 0.85,
+        "picked": 0.55,
         "balanced": 0.5
       }
     },
     {
       "name": "a yes probability equal to the threshold passes",
+      "items": "sentences",
       "passes": [[0.8]],
       "fails": [[0.79999]],
       "expected": {
@@ -100,11 +103,12 @@
           [1, 0, 1]
         ],
         "picked": 0.8,
-        "balanced": 1.0
+        "balanced": 1
       }
     },
     {
-      "name": "the best threshold is far from 0.8",
+      "name": "the best threshold is far from 0.5",
+      "items": "sentences",
       "passes": [[0.3], [0.2], [0.35]],
       "fails": [[0.1], [0.05], [0.12]],
       "expected": {
@@ -134,11 +138,12 @@
           [1, 0, 3]
         ],
         "picked": 0.2,
-        "balanced": 1.0
+        "balanced": 1
       }
     },
     {
       "name": "every threshold ties: the default wins",
+      "items": "sentences",
       "passes": [[1]],
       "fails": [[1]],
       "expected": {
@@ -167,12 +172,13 @@
           [0.95, 1, 0],
           [1, 1, 0]
         ],
-        "picked": 0.8,
+        "picked": 0.5,
         "balanced": 0.5
       }
     },
     {
       "name": "the smallest yes probability of the checks of a case decides it",
+      "items": "sentences",
       "passes": [[0.4, 0.95], [0.95, 0.9]],
       "fails": [[0.9, 0.9], [0.9, 0.95]],
       "expected": {
@@ -201,7 +207,7 @@
           [0.95, 0, 2],
           [1, 0, 2]
         ],
-        "picked": 0.95,
+        "picked": 0.4,
         "balanced": 0.5
       }
     }
@@ -216,22 +222,22 @@
       "faithfulness: threshold 0.20: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
       "faithfulness: threshold 0.25: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
       "faithfulness: threshold 0.30: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.35: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.40: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.45: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.50: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.55: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.60: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.65: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.70: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.75: TPR 2/2, TNR 0/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.80: TPR 1/2, TNR 0/2, balanced accuracy 0.250",
-      "faithfulness: threshold 0.85: TPR 1/2, TNR 1/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.90: TPR 1/2, TNR 1/2, balanced accuracy 0.500",
-      "faithfulness: threshold 0.95: TPR 0/2, TNR 1/2, balanced accuracy 0.250",
+      "faithfulness: threshold 0.35: TPR 1/2, TNR 0/2, balanced accuracy 0.250",
+      "faithfulness: threshold 0.40: TPR 1/2, TNR 0/2, balanced accuracy 0.250",
+      "faithfulness: threshold 0.45: TPR 1/2, TNR 1/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.50: TPR 0/2, TNR 1/2, balanced accuracy 0.250",
+      "faithfulness: threshold 0.55: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.60: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.65: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.70: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.75: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.80: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.85: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.90: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
+      "faithfulness: threshold 0.95: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
       "faithfulness: threshold 1.00: TPR 0/2, TNR 2/2, balanced accuracy 0.500",
-      "faithfulness: picked threshold 0.85 (balanced accuracy 0.500)",
-      "Set settings.threshold to 0.85 in the model module and run development again. Never pick a threshold from holdout data."
+      "faithfulness: picked threshold 0.55 (balanced accuracy 0.500)",
+      "Set settings.threshold to 0.55 in the model module and run development again. Never pick a threshold from holdout data."
     ]
   },
   "refusals": [
@@ -278,7 +284,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "The report is not a development report; pick the threshold on development data, never on holdout"
     },
@@ -325,7 +334,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "The report is not a development report; pick the threshold on development data, never on holdout"
     },
@@ -372,7 +384,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "The report is not complete; pick the threshold on the report of a complete development run"
     },
@@ -381,7 +396,10 @@
       "report": {
         "split": "development",
         "error": "Error: Calibration failed",
-        "completed": []
+        "completed": [],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "The report is not complete; pick the threshold on the report of a complete development run"
     },
@@ -465,7 +483,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "Name the recipe with --recipe; the report has 2 with decision results: faithfulness, answer-relevance"
     },
@@ -512,7 +533,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "toxicity: the report has no such recipe with decision results",
       "recipe": "toxicity"
@@ -536,7 +560,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "Name the recipe with --recipe; the report has 0 with decision results: none"
     },
@@ -584,7 +611,10 @@
             ],
             "trials": 3
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: the report has trials; pick the threshold on a single-trial run"
     },
@@ -631,7 +661,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: the threshold needs at least one human pass and one human fail, got 2 and 0"
     },
@@ -663,7 +696,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: the threshold needs at least one human pass and one human fail, got 0 and 1"
     },
@@ -710,7 +746,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: a verdict recipe has boolean human labels, got \"yes\""
     },
@@ -746,7 +785,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: case case-1 has no decision result"
     },
@@ -793,7 +835,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
     },
@@ -840,7 +885,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
     },
@@ -887,7 +935,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
     },
@@ -934,7 +985,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
     },
@@ -974,7 +1028,10 @@
               }
             ]
           }
-        ]
+        ],
+        "settings": {
+          "items": "sentences"
+        }
       },
       "message": "faithfulness: case case-0 has no decision questions"
     },
@@ -1021,9 +1078,62 @@
               }
             ]
           }
+        ],
+        "settings": {
+          "items": "sentences"
+        }
+      },
+      "message": "answer-relevance: the threshold pick is for faithfulness only"
+    },
+    {
+      "name": "a report of claims",
+      "report": {
+        "split": "development",
+        "complete": true,
+        "settings": {
+          "items": "claims"
+        },
+        "reports": [
+          {
+            "id": "faithfulness",
+            "results": [
+              {
+                "caseId": "case-0",
+                "human": true
+              },
+              {
+                "caseId": "case-1",
+                "human": false
+              }
+            ],
+            "decisionResults": [
+              {
+                "caseId": "case-0",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.9
+                    }
+                  }
+                ]
+              },
+              {
+                "caseId": "case-1",
+                "questions": [
+                  {
+                    "name": "q1",
+                    "probabilities": {
+                      "yes": 0.1
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         ]
       },
-      "message": "answer-relevance: the threshold pick is for faithfulness only; its sweep does not model the extraction check of other hybrid recipes"
+      "message": "faithfulness: the threshold pick is for runs with settings.items \"sentences\"; claims decide by a fixed band"
     }
   ]
 }

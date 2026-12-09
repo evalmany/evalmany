@@ -480,6 +480,14 @@ A run with two `CaseCompleted` results for the same case id is malformed.
 - Repeated `CheckCompleted` names still use the last result and warn.
 - `fixtures/read-runs/cli-duplicate-results.json` pins the duplicate rules.
 
+## Judge differences
+
+`compare` reports a difference of kind `judge` for each of these fields of `data.judge` whose values differ between the two series of a scorer: `template`, `model`, `promptHash`, `settingsHash`, `promptSource`, `replyModel` and `decisionReplyModel`. The names are `<scorer> template`, `<scorer> model`, `<scorer> prompt hash`, `<scorer> settings hash`, `<scorer> prompt source`, `<scorer> reply model` and `<scorer> decision reply model`.
+
+- A series has the sorted set of the values that its scores carry. Compare shows a set joined with `, `, and `-` for no value.
+- The two reply models are sets like the others: a series in which a fallback model decided some cases lists the fallback's model next to the decision client's, and a case that needed no decision adds none.
+- [`fixtures/cli/judge-reply-models.json`](fixtures/cli/judge-reply-models.json) pins this for both CLIs.
+
 ## Comparison gate
 
 A selected run with a `RunCompleted.summary.error` cannot be comparison evidence.

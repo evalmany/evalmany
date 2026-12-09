@@ -11,7 +11,7 @@ import {
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import OpenAI from 'openai';
 import { expect, it } from 'vitest';
-import { calibrate, isExtractionCheckError, metricJudge } from '../src/index.js';
+import { calibrate, metricJudge } from '../src/index.js';
 import { answerRelevanceV1, faithfulnessV1, toxicityV1 } from '../src/metrics.js';
 import { openaiModel } from '../src/openai.js';
 import { MeteredResponseError } from '../src/reply.js';
@@ -38,6 +38,22 @@ interface Case {
   value: number;
   pass: boolean;
   itemRule?: string;
+  mode?: 'claims' | 'sentences';
+  verdicts?: string[];
+  penalize?: boolean;
+}
+interface FallbackCase {
+  id: string;
+  metric: Key;
+  mode?: 'claims' | 'sentences';
+  decisions: { throws: string } | { omits: string };
+  items: string[];
+  answers: Record<string, 'yes' | 'no' | 'idk'>;
+  probabilities: Record<string, number>;
+  verdicts?: string[];
+  value: number;
+  pass: boolean;
+  error: { name: string; message: string };
 }
 
 function spec<T>(file: string): T {
@@ -46,7 +62,11 @@ function spec<T>(file: string): T {
 const fixture = spec<{
   cases: Case[];
   blankAnswer: string;
-  extractionCheckMessage: string;
+  fallback: {
+    model: string;
+    cases: FallbackCase[];
+    replyErrors: ({ id: string; message: string } & ReplyObject)[];
+  };
   extractionErrors: ({ id: string; redacted?: string } & ReplyObject)[];
   limits: {
     maxItems: number;
@@ -63,9 +83,11 @@ const recipes = spec<
     Key,
     {
       version: string;
-      extractor?: string;
+      extractor: string;
+      fallback: string;
       threshold: number;
-      patterns: { item: string; extraction: string | null; coverage: string | null };
+      scoreThreshold?: number;
+      patterns: { item: string; sentence: string | null; coverage: string | null };
     }
   >
 >('judge-templates/hybrid/recipes.v1.json');
@@ -79,14 +101,88 @@ function answer(name: string, probability: number): DecisionAnswer {
   return { name, kind: 'yesNo', probability };
 }
 
+const extractorOf = (recipe: { extractor: string }) =>
+  spec<{ id: string; system: string; user: string; schema: unknown }>(
+    `generation-templates/${recipe.extractor}.json`,
+  );
+
+function stateOf(row: Case) {
+  return {
+    answer: row.answer,
+    request: row.request,
+    ...(row.sources && { sources: row.sources.map((text, i) => ({ id: i + 1, text })) }),
+    items: row.items.map((text, i) => ({ id: i + 1, text })),
+  };
+}
+
+function questionsOf(row: Pick<Case, 'metric' | 'mode'>, names: string[]) {
+  const { item, sentence, coverage } = recipes[row.metric].patterns;
+  return names.map((name) => {
+    if (name === 'coverage') return { name, kind: 'yesNo', text: coverage };
+    const pattern = (row.mode === 'sentences' ? sentence : item) as string;
+    return { name, kind: 'yesNo', text: pattern.replace('{{number}}', name.slice(1)) };
+  });
+}
+
+function rowsOf(row: Case) {
+  const { threshold } = recipes[row.metric];
+  return Object.entries(row.probabilities).map(([name, p], index) => {
+    const verdict = row.verdicts?.[index];
+    return {
+      name,
+      probabilities: { yes: p, no: 1 - p },
+      confidence: Math.abs(2 * p - 1),
+      passed:
+        verdict === undefined
+          ? p >= threshold
+          : verdict === 'yes' || (verdict === 'idk' && !row.penalize),
+      ...(verdict !== undefined && { verdict }),
+    };
+  });
+}
+
+async function expectIdentity(
+  row: Case,
+  score: Awaited<ReturnType<ReturnType<typeof looseMetricJudge>['score']>>,
+  template: ReturnType<typeof extractorOf> | undefined,
+) {
+  const recipe = recipes[row.metric];
+  const templateHash = await hash({
+    metric: metrics[row.metric].template,
+    ...(template && { extractor: template }),
+  });
+  const promptHash = await hash({
+    ...(template && { system: template.system, user: template.user }),
+    patterns: recipe.patterns,
+  });
+  const settingsHash = await hash({
+    mode: 'hybrid',
+    evidence: 'fields@1',
+    templateHash,
+    promptHash,
+    recipe: { ...recipe, ...(row.penalize && { penalizeAmbiguousClaims: true }) },
+    ...(row.metric === 'faithfulness@1' && { items: row.mode }),
+    ...(template && { extractor: 'fake:judge' }),
+    decisions: 'fake:decisions',
+  });
+  const snapshots = {
+    ...(template && { replyModel: 'fake-model-1' }),
+    ...(Object.keys(row.probabilities).length > 0 && { decisionReplyModel: 'decision-snapshot' }),
+  };
+  expect(judgeData(score)).toMatchObject({
+    template: recipe.version,
+    model: template === undefined ? 'fake:decisions' : 'fake:judge',
+    promptSource: 'built-in',
+    promptHash,
+    templateHash,
+    settingsHash,
+    ...snapshots,
+  });
+}
+
 it.each(fixture.cases)('runs $id', async (row) => {
   const recipe = recipes[row.metric];
-  const template =
-    recipe.extractor === undefined
-      ? undefined
-      : spec<{ id: string; system: string; schema: unknown }>(
-          `generation-templates/${recipe.extractor}.json`,
-        );
+  const template = row.mode === 'sentences' ? undefined : extractorOf(recipe);
   const extractor = fakeModel([
     { text: JSON.stringify({ items: row.items }), usage: { inputTokens: 2 } },
   ]);
@@ -104,7 +200,10 @@ it.each(fixture.cases)('runs $id', async (row) => {
     };
   });
   const judge = looseMetricJudge(metrics[row.metric], {
-    hybrid: template === undefined ? { decisions } : { extractor, decisions },
+    hybrid:
+      template === undefined
+        ? { decisions, items: 'sentences' }
+        : { extractor, decisions, ...(row.penalize && { penalizeAmbiguousClaims: true }) },
     evidence: () => ({
       request: row.request,
       answer: row.answer,
@@ -115,55 +214,16 @@ it.each(fixture.cases)('runs $id', async (row) => {
   expect(judge.version).toBe(recipe.version);
   const score = await judge.score({ ...plain, ctx });
   const names = Object.keys(row.probabilities);
-  const rows = names.map((name) => {
-    const p = row.probabilities[name] as number;
-    return {
-      name,
-      probabilities: { yes: p, no: 1 - p },
-      confidence: Math.abs(2 * p - 1),
-      passed: p >= 0.8,
-    };
-  });
+  const rows = rowsOf(row);
   expect(score).toMatchObject({
     value: row.value,
     pass: row.pass,
     data: {
       questions: rows,
-      confidence: Math.min(...rows.map((r) => r.confidence)),
+      confidence: Math.min(1, ...rows.map((r) => r.confidence)),
     },
   });
-  const identity = judgeData(score);
-  const templateHash = await hash({
-    metric: metrics[row.metric].template,
-    ...(template && { extractor: template }),
-  });
-  const promptHash = await hash(
-    template === undefined
-      ? { patterns: recipe.patterns }
-      : { system: template.system, user: '{{answer}}', patterns: recipe.patterns },
-  );
-  const settingsHash = await hash({
-    mode: 'hybrid',
-    evidence: 'fields@1',
-    templateHash,
-    promptHash,
-    recipe,
-    ...(template && { extractor: 'fake:judge' }),
-    decisions: 'fake:decisions',
-  });
-  const snapshots = {
-    ...(template && { replyModel: 'fake-model-1' }),
-    decisionReplyModel: 'decision-snapshot',
-  };
-  expect(identity).toMatchObject({
-    template: recipe.version,
-    model: template === undefined ? 'fake:decisions' : 'fake:judge',
-    promptSource: 'built-in',
-    promptHash,
-    templateHash,
-    settingsHash: await hash({ settingsHash, ...snapshots }),
-    ...snapshots,
-  });
+  await expectIdentity(row, score, template);
   if (row.itemRule !== undefined) expect(requests[0]?.questions[0]?.text).toContain(row.itemRule);
   expect(extractor.requests).toEqual(
     template === undefined
@@ -179,45 +239,40 @@ it.each(fixture.cases)('runs $id', async (row) => {
         ],
   );
   expect(extractor.signals).toEqual(template === undefined ? [] : [ctx.signal]);
-  expect(requests).toEqual([
-    {
-      state: {
-        answer: row.answer,
-        request: row.request,
-        ...(row.sources && { sources: row.sources.map((text, i) => ({ id: i + 1, text })) }),
-        items: row.items.map((text, i) => ({ id: i + 1, text })),
-      },
-      questions: names.map((name) => {
-        const { extraction, coverage, item } = recipe.patterns;
-        if (name === 'extraction') return { name, kind: 'yesNo', text: extraction };
-        if (name === 'coverage') return { name, kind: 'yesNo', text: coverage };
-        return { name, kind: 'yesNo', text: item.replace('{{number}}', name.slice(1)) };
-      }),
-    },
-  ]);
-  for (const item of row.items) expect(JSON.stringify(score.data)).not.toContain(item);
-  expect(ctx.usage).toEqual(
-    template === undefined ? [{ outputTokens: 3 }] : [{ inputTokens: 2 }, { outputTokens: 3 }],
+  expect(requests).toEqual(
+    names.length === 0 ? [] : [{ state: stateOf(row), questions: questionsOf(row, names) }],
   );
+  for (const text of row.items) expect(JSON.stringify(score.data)).not.toContain(text);
+  expect(ctx.usage).toEqual([
+    ...(template ? [{ inputTokens: 2 }] : []),
+    ...(names.length > 0 ? [{ outputTokens: 3 }] : []),
+  ]);
 });
 
-it.each(fixture.extractionErrors)(
-  'rejects $id before decisions and keeps usage',
-  async ({ id, redacted, ...reply }) => {
-    const extractor = fakeModel([{ ...reply, usage: { inputTokens: 5 } }]);
-    const decisions = forbiddenDecisions();
-    const judge = metricJudge(answerRelevanceV1, { hybrid: { extractor, decisions } });
-    const ctx = fakeContext();
-    const output = redacted === undefined ? evidence : { ...evidence, answer: redacted };
-    const error = await rejection(Promise.resolve(judge.score({ ...plain, output, ctx })));
-    expect(error.message, id).toContain('hybrid extraction');
-    expect(isInfrastructureError(error)).toBe(true);
-    expect(isExtractionCheckError(error)).toBe(false);
-    if (redacted !== undefined) {
-      expect(error.message).toBe('hybrid extraction reply unreadable: invalid JSON');
-      expect(error.cause).toBeUndefined();
+it.each([
+  ['answer-relevance@1', answerRelevanceV1],
+  ['faithfulness@1', faithfulnessV1],
+] as const)(
+  'rejects extraction errors of %s before decisions and keeps usage',
+  async (key, metric) => {
+    for (const { id, redacted, ...reply } of fixture.extractionErrors) {
+      if (key === 'faithfulness@1' && id === 'relevance with zero items') continue;
+      const extractor = fakeModel([{ ...reply, usage: { inputTokens: 5 } }]);
+      const judge = looseMetricJudge(metric, {
+        hybrid: { extractor, decisions: forbiddenDecisions() },
+      });
+      const ctx = fakeContext();
+      const base = key === 'faithfulness@1' ? grounded : evidence;
+      const output = redacted === undefined ? base : { ...base, answer: redacted };
+      const error = await rejection(Promise.resolve(judge.score({ ...plain, output, ctx })));
+      expect(error.message, id).toContain('hybrid extraction');
+      expect(isInfrastructureError(error)).toBe(true);
+      if (redacted !== undefined) {
+        expect(error.message).toBe('hybrid extraction reply unreadable: invalid JSON');
+        expect(error.cause).toBeUndefined();
+      }
+      expect(ctx.usage).toEqual([{ inputTokens: 5 }]);
     }
-    expect(ctx.usage).toEqual([{ inputTokens: 5 }]);
   },
 );
 
@@ -230,7 +285,7 @@ function forbiddenDecisions() {
 it('checks the ports, metric and evidence before provider calls', async () => {
   const extractor = fakeModel([]);
   const decisions = forbiddenDecisions();
-  const hybrid = { decisions };
+  const hybrid = { decisions, items: 'sentences' };
   for (const options of [
     { hybrid, model: extractor },
     { hybrid, decisions },
@@ -249,15 +304,35 @@ it('checks the ports, metric and evidence before provider calls', async () => {
     'typo',
   );
   expect(() =>
-    looseMetricJudge(faithfulnessV1, { hybrid: { extractor: null, decisions } }),
+    looseMetricJudge(faithfulnessV1, { hybrid: { ...hybrid, extractor: null } }),
   ).toThrow('hybrid.extractor is not available');
-  expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { extractor, decisions } })).toThrow(
-    'splits the answer into sentences',
+  expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { ...hybrid, extractor } })).toThrow(
+    "items 'sentences' splits the answer into sentences",
+  );
+  expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { decisions } })).toThrow(
+    'hybrid.extractor must be a ModelClient',
   );
   expect(() => looseMetricJudge(faithfulnessV1, { hybrid: {} })).toThrow('decisions');
   expect(() => looseMetricJudge(answerRelevanceV1, { hybrid: { decisions } })).toThrow(
     'hybrid.extractor must be a ModelClient',
   );
+  for (const items of ['claim', null, 1]) {
+    expect(() =>
+      looseMetricJudge(faithfulnessV1, { hybrid: { decisions, extractor, items } }),
+    ).toThrow("hybrid.items must be 'claims' or 'sentences'");
+  }
+  expect(() =>
+    looseMetricJudge(answerRelevanceV1, { hybrid: { decisions, extractor, items: 'claims' } }),
+  ).toThrow('hybrid.items is not available');
+  for (const fallback of [
+    null,
+    {},
+    { id: ' ', generate: async () => ({ text: '', model: 'm' }) },
+  ]) {
+    expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { ...hybrid, fallback } })).toThrow(
+      'hybrid.fallback must be a ModelClient with a nonblank Unicode id',
+    );
+  }
   expect(() =>
     looseMetricJudge(
       { template: { ...faithfulnessV1.template, description: 'different' } },
@@ -283,14 +358,18 @@ it.each([0, -0.1, 1.01, Number.NaN, Number.POSITIVE_INFINITY, '0.5', null])(
   'rejects the threshold %s',
   (threshold) => {
     const decisions = forbiddenDecisions();
-    expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { decisions, threshold } })).toThrow(
-      'hybrid.threshold must be a number above 0 and at most 1',
-    );
+    const extractor = fakeModel([]);
     expect(() =>
-      looseMetricJudge(answerRelevanceV1, {
-        hybrid: { extractor: fakeModel([]), decisions, threshold },
-      }),
+      looseMetricJudge(faithfulnessV1, { hybrid: { decisions, items: 'sentences', threshold } }),
+    ).toThrow('hybrid.threshold must be a number above 0 and at most 1');
+    expect(() =>
+      looseMetricJudge(answerRelevanceV1, { hybrid: { extractor, decisions, threshold } }),
     ).toThrow('hybrid.threshold');
+    expect(() =>
+      looseMetricJudge(faithfulnessV1, {
+        hybrid: { decisions, extractor, scoreThreshold: threshold },
+      }),
+    ).toThrow('hybrid.scoreThreshold must be a number above 0 and at most 1');
   },
 );
 
@@ -304,7 +383,9 @@ it.each([
     model: 'decisions',
     answers: questions.map(({ name }) => answer(name, p)),
   }));
-  const judge = metricJudge(faithfulnessV1, { hybrid: { decisions, threshold } });
+  const judge = metricJudge(faithfulnessV1, {
+    hybrid: { decisions, threshold, items: 'sentences' },
+  });
   const score = await judge.score({ ...plain, output: grounded, ctx: fakeContext() });
   expect(score).toMatchObject({ pass, value: pass ? 1 : 0 });
 });
@@ -318,12 +399,13 @@ it('puts the threshold in the identity, and only when it differs from the defaul
             model: 'decisions',
             answers: questions.map(({ name }) => answer(name, 1)),
           })),
+          items: 'sentences',
           ...(threshold !== undefined && { threshold }),
         },
       }).score({ ...plain, output: grounded, ctx: fakeContext() }),
     )['settingsHash'];
   const standard = await identity();
-  expect(await identity(0.8)).toBe(standard);
+  expect(await identity(0.5)).toBe(standard);
   expect(await identity(0.6)).not.toBe(standard);
 });
 
@@ -333,7 +415,7 @@ it('splits the answer in code and makes no extractor call for faithfulness', asy
     requests.push(request);
     return { model: 'decisions', answers: request.questions.map(({ name }) => answer(name, 1)) };
   });
-  const judge = metricJudge(faithfulnessV1, { hybrid: { decisions } });
+  const judge = metricJudge(faithfulnessV1, { hybrid: { decisions, items: 'sentences' } });
   const score = await judge.score({ ...plain, output: grounded, ctx: fakeContext() });
   expect(requests[0]?.questions.map(({ name }) => name)).toEqual(['q1', 'q2']);
   expect(score).toMatchObject({
@@ -349,7 +431,7 @@ it('accepts 40 sentences and refuses 41 as misuse before any call', async () => 
     model: 'decisions',
     answers: questions.map(({ name }) => answer(name, 1)),
   }));
-  const judge = metricJudge(faithfulnessV1, { hybrid: { decisions } });
+  const judge = metricJudge(faithfulnessV1, { hybrid: { decisions, items: 'sentences' } });
   const answerOf = (count: number) => Array.from({ length: count }, (_, i) => `S${i}.`).join(' ');
   const ok = await judge.score({
     ...plain,
@@ -383,7 +465,7 @@ it('does not start decisions after the extractor aborts', async () => {
   expect(ctx.usage).toEqual([{ inputTokens: 2 }]);
 });
 
-it.each(['extractor', 'decisions', 'missing name', 'wrong kind', 'bad number', 'omission'])(
+it.each(['extractor', 'decisions', 'missing name', 'wrong kind', 'bad number'])(
   'classifies %s errors without fallback',
   async (failure) => {
     const extractor = fakeModel(() => {
@@ -394,11 +476,7 @@ it.each(['extractor', 'decisions', 'missing name', 'wrong kind', 'bad number', '
     const decisions = fromDecisionFunction('fake:decisions', (request) => {
       requests.push(request);
       if (failure === 'decisions') throw new MeteredResponseError('refused', { outputTokens: 3 });
-      const replies = [
-        answer('q1', failure === 'bad number' ? 1.01 : 1),
-        answer('extraction', failure === 'omission' ? 0 : 1),
-        answer('coverage', 1),
-      ];
+      const replies = [answer('q1', failure === 'bad number' ? 1.01 : 1), answer('coverage', 1)];
       if (failure === 'missing name') replies.pop();
       if (failure === 'wrong kind')
         replies[0] = { name: 'q1', kind: 'score', probabilities: [1, 0] };
@@ -408,10 +486,8 @@ it.each(['extractor', 'decisions', 'missing name', 'wrong kind', 'bad number', '
     const judge = metricJudge(answerRelevanceV1, { hybrid: { extractor, decisions } });
     const error = await rejection(Promise.resolve(judge.score({ ...plain, ctx })));
     expect(isInfrastructureError(error)).toBe(true);
-    expect(isExtractionCheckError(error)).toBe(failure === 'omission');
-    if (failure === 'omission') expect(error.message).toBe(fixture.extractionCheckMessage);
     expect(error.message).toContain(
-      failure === 'extractor' || failure === 'omission' ? 'hybrid extraction' : 'hybrid decisions',
+      failure === 'extractor' ? 'hybrid extraction' : 'hybrid decisions',
     );
     expect(extractor.requests).toHaveLength(1);
     expect(requests).toHaveLength(failure === 'extractor' ? 0 : 1);
@@ -422,7 +498,7 @@ it.each(['extractor', 'decisions', 'missing name', 'wrong kind', 'bad number', '
 );
 
 it.each(['extractor', 'decisions', 'stable'])(
-  'calibrates varying item counts with %s snapshots',
+  'calibrates varying item counts when the %s reply model varies, and keeps it per case',
   async (mode) => {
     const extractor = fakeModel((request) => {
       const { answer: text } = JSON.parse(request.messages[1]?.content ?? '') as { answer: string };
@@ -440,8 +516,24 @@ it.each(['extractor', 'decisions', 'stable'])(
       { evalCase: aCase('one', 'ignored'), output: evidence, label: true },
       { evalCase: aCase('two', 'ignored'), output: { ...grounded, answer: 'Alpha.' }, label: true },
     ]);
-    if (mode === 'stable') expect((await report).agreement).toBe(1);
-    else await expect(report).rejects.toThrow('judge changed between cases');
+    expect((await report).agreement).toBe(1);
+    const scores = await Promise.all(
+      ['one', 'two'].map(async (id, index) =>
+        judgeData(
+          await judge.score({
+            evalCase: aCase(id, 'ignored'),
+            output: index === 0 ? evidence : { ...grounded, answer: 'Alpha.' },
+            ctx: fakeContext(),
+          }),
+        ),
+      ),
+    );
+    const [first, second] = scores;
+    expect(first?.['settingsHash']).toBe(second?.['settingsHash']);
+    const changed =
+      mode === 'stable' ? [] : [mode === 'extractor' ? 'replyModel' : 'decisionReplyModel'];
+    for (const field of ['replyModel', 'decisionReplyModel'])
+      expect(first?.[field] === second?.[field]).toBe(!changed.includes(field));
   },
 );
 
@@ -494,34 +586,6 @@ it('records hybrid as an ordinary scorer with inferred picker types', async () =
     }),
   );
   expect(result.cases[0]?.outcome).toBe('fail');
-});
-
-it('ends a trial in a metered infrastructure error when the extraction check of answer relevance fails', async () => {
-  const extractor = fakeModel([{ json: { items: ['Alpha.'] }, usage: { inputTokens: 2 } }]);
-  const decisions = fromDecisionFunction('fake:decisions', ({ questions }) => ({
-    model: 'decisions',
-    answers: questions.map(({ name }) => answer(name, name === 'extraction' ? 0 : 1)),
-    usage: { outputTokens: 3 },
-  }));
-  const result = await runEval(
-    defineEval({
-      name: 'hybrid',
-      dataset: { cases: [{ id: '1', input: 'What?' }] },
-      task: () => 'Alpha. Beta.',
-      scorers: [
-        metricJudge(answerRelevanceV1, {
-          hybrid: { extractor, decisions },
-          evidence: ({ input }: EvalCase<string, unknown>, output: string) => ({
-            request: input,
-            answer: output,
-          }),
-        }),
-      ],
-    }),
-  );
-  expect(result.cases[0]?.outcome).toBe('error');
-  expect(result.cases[0]?.trials[0]?.errorClass).toBe('infrastructure');
-  expect(result.summary.usage).toMatchObject({ inputTokens: 2, outputTokens: 3 });
 });
 
 it('checks count, item UTF-8 size and both reply byte limits', async () => {
@@ -597,7 +661,7 @@ it('runs the OpenAI text and TypeSafe decision adapters over fake HTTP', async (
         answer: 'Alpha.',
         items: [{ id: 1, text: 'Alpha.' }],
       });
-      expect(Object.keys(body.questions)).toEqual(['q1', 'extraction', 'coverage']);
+      expect(Object.keys(body.questions)).toEqual(['q1', 'coverage']);
       return Response.json(fixture.http.decisions);
     },
   });
@@ -615,4 +679,280 @@ it('runs the OpenAI text and TypeSafe decision adapters over fake HTTP', async (
     { inputTokens: 2, outputTokens: 1 },
     { inputTokens: 3, outputTokens: 4 },
   ]);
+});
+
+const yesDecisions = fromDecisionFunction('fake:decisions', ({ questions }) => ({
+  model: 'decisions',
+  answers: questions.map(({ name }) => answer(name, 1)),
+}));
+
+it('takes 40 claims and refuses 41, and takes an empty claim list without a decision call', async () => {
+  const claims = (count: number) => Array.from({ length: count }, (_, i) => `Claim ${i}.`);
+  const score = async (items: string[], decisions = yesDecisions) =>
+    metricJudge(faithfulnessV1, {
+      hybrid: { extractor: fakeModel([{ json: { items } }]), decisions },
+    }).score({ ...plain, output: grounded, ctx: fakeContext() });
+  expect(await score(claims(40))).toMatchObject({ value: 1, pass: true });
+  const error = await rejection(score(claims(41)));
+  expect(error.message).toContain('items must be an array of 0 to 40 strings');
+  expect(isInfrastructureError(error)).toBe(true);
+  expect(await score([], forbiddenDecisions())).toMatchObject({
+    value: 1,
+    pass: true,
+    reason: 'Hybrid: 0/0 items passed.',
+  });
+});
+
+it('passes a claims verdict at the score threshold, and refuses it for other items', async () => {
+  const decisions = fromDecisionFunction('fake:decisions', ({ questions }) => ({
+    model: 'decisions',
+    answers: questions.map(({ name }) => answer(name, name === 'q2' ? 0 : 1)),
+  }));
+  const extractor = fakeModel(() => ({ json: { items: ['A.', 'B.', 'C.', 'D.'] } }));
+  const verdict = async (scoreThreshold?: number) =>
+    metricJudge(faithfulnessV1, {
+      hybrid: { extractor, decisions, ...(scoreThreshold !== undefined && { scoreThreshold }) },
+    }).score({ ...plain, output: grounded, ctx: fakeContext() });
+  expect(await verdict()).toMatchObject({ value: 0.75, pass: true });
+  expect(await verdict(0.75)).toMatchObject({ value: 0.75, pass: true });
+  expect(await verdict(0.76)).toMatchObject({ value: 0.75, pass: false });
+  expect(judgeData(await verdict(0.76))['settingsHash']).not.toBe(
+    judgeData(await verdict())['settingsHash'],
+  );
+  const sentences = metricJudge(faithfulnessV1, {
+    hybrid: { decisions, items: 'sentences' },
+  });
+  expect(await sentences.score({ ...plain, output: grounded, ctx: fakeContext() })).toMatchObject({
+    value: 0.5,
+    pass: false,
+  });
+  expect(() =>
+    looseMetricJudge(faithfulnessV1, {
+      hybrid: { decisions, items: 'sentences', scoreThreshold: 0.5 },
+    }),
+  ).toThrow("hybrid.scoreThreshold is only for faithfulness with items 'claims'");
+  expect(() =>
+    looseMetricJudge(answerRelevanceV1, { hybrid: { decisions, extractor, scoreThreshold: 0.5 } }),
+  ).toThrow('hybrid.scoreThreshold is only for faithfulness');
+});
+
+it('refuses the options of another item rule, and a threshold for claims', () => {
+  const extractor = fakeModel([]);
+  const claims = { decisions: yesDecisions, extractor };
+  expect(() => looseMetricJudge(faithfulnessV1, { hybrid: { ...claims, threshold: 0.5 } })).toThrow(
+    "hybrid.threshold is not available: items 'claims' decides by a fixed band",
+  );
+  for (const penalizeAmbiguousClaims of ['yes', 1, null]) {
+    expect(() =>
+      looseMetricJudge(faithfulnessV1, { hybrid: { ...claims, penalizeAmbiguousClaims } }),
+    ).toThrow('hybrid.penalizeAmbiguousClaims must be a boolean');
+  }
+  for (const hybrid of [
+    { decisions: yesDecisions, items: 'sentences', penalizeAmbiguousClaims: true },
+    { ...claims, items: undefined },
+  ]) {
+    const options = { ...hybrid, penalizeAmbiguousClaims: true };
+    const metric = hybrid.items === 'sentences' ? faithfulnessV1 : answerRelevanceV1;
+    expect(() => looseMetricJudge(metric, { hybrid: options })).toThrow(
+      "hybrid.penalizeAmbiguousClaims is only for faithfulness with items 'claims'",
+    );
+  }
+});
+
+function failingDecisions(failure: FallbackCase['decisions']) {
+  return fromDecisionFunction('fake:decisions', ({ questions }) => {
+    if ('throws' in failure)
+      throw new MeteredResponseError(new Error(failure.throws), { outputTokens: 3 });
+    return {
+      model: 'decisions',
+      answers: questions
+        .filter(({ name }) => name !== failure.omits)
+        .map(({ name }) => answer(name, 1)),
+      usage: { outputTokens: 3 },
+    };
+  });
+}
+
+it.each(fixture.fallback.cases)('decides with the fallback when $id', async (row) => {
+  const names = Object.keys(row.answers);
+  const fallback = fakeModel(
+    [
+      {
+        text: JSON.stringify({
+          answers: names.map((name) => ({ name, answer: row.answers[name] })).reverse(),
+        }),
+        usage: { inputTokens: 4 },
+      },
+    ],
+    'fake:fallback',
+  );
+  const extractor = fakeModel([{ json: { items: row.items }, usage: { inputTokens: 2 } }]);
+  const judge = metricJudge(metrics[row.metric], {
+    hybrid: {
+      decisions: failingDecisions(row.decisions),
+      fallback,
+      ...(row.mode === 'sentences' ? { items: 'sentences' } : { extractor }),
+    },
+  } as never);
+  const ctx = fakeContext();
+  const output = row.mode === 'sentences' ? { ...grounded, answer: row.items.join(' ') } : grounded;
+  const score = await judge.score({ ...plain, output, ctx });
+  const decided = names.map((name, index) => {
+    const p = row.probabilities[name] as number;
+    const verdict = row.verdicts?.[index];
+    return {
+      name,
+      probabilities: { yes: p, no: 1 - p },
+      confidence: Math.abs(2 * p - 1),
+      passed: verdict === undefined ? p >= 0.5 : verdict !== 'no',
+    };
+  });
+  expect(score).toMatchObject({
+    value: row.value,
+    pass: row.pass,
+    data: {
+      questions: decided,
+      fallback: { model: fixture.fallback.model, error: row.error },
+      judge: { fallback: 'fake:fallback' },
+    },
+  });
+  expect(judgeData(score)).toMatchObject({ decisionReplyModel: fixture.fallback.model });
+  const template = spec<{ id: string; system: string; schema: unknown }>(
+    `generation-templates/${recipes[row.metric].fallback}.json`,
+  );
+  const state = {
+    request: evidence.request,
+    answer: output.answer,
+    ...(row.metric === 'faithfulness@1' && {
+      sources: grounded.sources.map((text, i) => ({ id: i + 1, text })),
+    }),
+    items: row.items.map((text, i) => ({ id: i + 1, text })),
+  };
+  const questions = questionsOf(row, names).map(({ name, text }) => ({ name, text }));
+  expect(fallback.requests).toEqual([
+    {
+      messages: [
+        { role: 'system', content: template.system },
+        { role: 'user', content: canonicalJson({ questions, state }) },
+      ],
+      jsonSchema: { name: template.id, schema: template.schema },
+    },
+  ]);
+  expect(ctx.usage).toEqual([
+    ...(row.mode === 'sentences' ? [] : [{ inputTokens: 2 }]),
+    { outputTokens: 3 },
+    { inputTokens: 4 },
+  ]);
+});
+
+it('puts the fallback id and prompt in the identity', async () => {
+  const identity = async (fallback?: ReturnType<typeof fakeModel>) =>
+    judgeData(
+      await metricJudge(faithfulnessV1, {
+        hybrid: { decisions: yesDecisions, items: 'sentences', ...(fallback && { fallback }) },
+      }).score({ ...plain, output: grounded, ctx: fakeContext() }),
+    );
+  const none = await identity();
+  const one = await identity(fakeModel([], 'fake:one'));
+  const two = await identity(fakeModel([], 'fake:two'));
+  expect(none).not.toHaveProperty('fallback');
+  expect(one['fallback']).toBe('fake:one');
+  expect(new Set([none['settingsHash'], one['settingsHash'], two['settingsHash']]).size).toBe(3);
+  expect(one['promptHash']).not.toBe(none['promptHash']);
+});
+
+it.each(fixture.fallback.replyErrors)(
+  'ends in an infrastructure error when the fallback reply has $id',
+  async ({ id, message, ...reply }) => {
+    const fallback = fakeModel([{ ...reply, usage: { inputTokens: 4 } }]);
+    const judge = metricJudge(faithfulnessV1, {
+      hybrid: { decisions: failingDecisions({ throws: 'boom' }), fallback, items: 'sentences' },
+    });
+    const ctx = fakeContext();
+    const error = await rejection(
+      Promise.resolve(judge.score({ ...plain, output: grounded, ctx })),
+    );
+    expect(error.message, id).toBe(message);
+    expect(isInfrastructureError(error)).toBe(true);
+    expect(ctx.usage).toEqual([{ outputTokens: 3 }, { inputTokens: 4 }]);
+  },
+);
+
+it('ends in an infrastructure error when the fallback call fails', async () => {
+  const fallback = fakeModel(() => {
+    throw new MeteredResponseError(new Error('down'), { inputTokens: 4 });
+  });
+  const judge = metricJudge(faithfulnessV1, {
+    hybrid: { decisions: failingDecisions({ throws: 'boom' }), fallback, items: 'sentences' },
+  });
+  const error = await rejection(
+    Promise.resolve(judge.score({ ...plain, output: grounded, ctx: fakeContext() })),
+  );
+  expect(error.message).toBe('hybrid fallback model call failed: down');
+  expect(isInfrastructureError(error)).toBe(true);
+});
+
+it('never falls back for misuse, an aborted trial or a decision client that works', async () => {
+  const fallback = fakeModel([]);
+  const ok = metricJudge(faithfulnessV1, {
+    hybrid: { decisions: yesDecisions, fallback, items: 'sentences' },
+  });
+  await ok.score({ ...plain, output: grounded, ctx: fakeContext() });
+  const blank = await rejection(
+    Promise.resolve(
+      metricJudge(faithfulnessV1, {
+        hybrid: { decisions: failingDecisions({ throws: 'boom' }), fallback, items: 'sentences' },
+      }).score({
+        ...plain,
+        output: { ...grounded, answer: fixture.blankAnswer },
+        ctx: fakeContext(),
+      }),
+    ),
+  );
+  expect(isInfrastructureError(blank)).toBe(false);
+  const abort = new AbortController();
+  const cause = new Error('stop now');
+  const aborting = fromDecisionFunction('fake:decisions', () => {
+    abort.abort(cause);
+    throw new Error('late failure');
+  });
+  const ctx = { ...fakeContext(), signal: abort.signal };
+  await expect(
+    metricJudge(faithfulnessV1, {
+      hybrid: { decisions: aborting, fallback, items: 'sentences' },
+    }).score({ ...plain, output: grounded, ctx }),
+  ).rejects.toBe(cause);
+  expect(fallback.requests).toEqual([]);
+});
+
+it('calibrates a run that mixes a decided case, a fallback case and a case with no claim', async () => {
+  const extractor = fakeModel((request) => {
+    const { answer: text } = JSON.parse(request.messages[1]?.content ?? '') as { answer: string };
+    return { json: { items: text === 'None.' ? [] : [text] } };
+  });
+  const decisions = fromDecisionFunction('fake:decisions', ({ questions, state }) => {
+    if ((state as { answer: string }).answer === 'Down.') throw new Error('boom');
+    return { model: 'decisions', answers: questions.map(({ name }) => answer(name, 1)) };
+  });
+  const fallback = fakeModel(() => ({
+    model: 'fallback-snapshot',
+    text: JSON.stringify({ answers: [{ name: 'q1', answer: 'yes' }] }),
+  }));
+  const judge = metricJudge(faithfulnessV1, { hybrid: { extractor, decisions, fallback } });
+  const labeled = ['Up.', 'Down.', 'None.'].map((text, index) => ({
+    evalCase: aCase(`case-${index}`, 'ignored'),
+    output: { ...grounded, answer: text },
+    label: true,
+  }));
+  const report = await calibrate(judge, labeled);
+  expect(report).toMatchObject({ n: 3, agreement: 1, errors: [] });
+  const models = await Promise.all(
+    labeled.map(async ({ evalCase, output }) => {
+      const { decisionReplyModel } = judgeData(
+        await judge.score({ evalCase, output, ctx: fakeContext() }),
+      );
+      return decisionReplyModel;
+    }),
+  );
+  expect(models).toEqual(['decisions', 'fallback-snapshot', undefined]);
 });

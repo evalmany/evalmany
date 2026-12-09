@@ -327,8 +327,8 @@ decisions.decide = changed
     failure = json.loads((tmp_path / "holdout.json").read_text(encoding="utf-8"))
     assert failure["error"] == (
         "Error: faithfulness: frozen decision reply models changed; do not tune on holdout; "
-        "Calibration is incomplete: require every case scored or, in hybrid mode, unassessed; "
-        "at least one assessed case; zero errors; inspect the saved report"
+        "Calibration is incomplete: require every case scored and zero errors; "
+        "inspect the saved report"
     )
     assert len(failure["completed"]) == 1
     report = failure["completed"][0]
@@ -363,8 +363,8 @@ decisions.decide = unavailable
     assert outage.returncode != 0
     failure = json.loads((tmp_path / "holdout.json").read_text(encoding="utf-8"))
     assert failure["error"] == (
-        "Error: Calibration is incomplete: require every case scored or, in hybrid mode, "
-        "unassessed; at least one assessed case; zero errors; inspect the saved report"
+        "Error: Calibration is incomplete: require every case scored and zero errors; "
+        "inspect the saved report"
     )
     assert len(failure["completed"]) == 2
     for report in failure["completed"]:

@@ -116,12 +116,19 @@ The state contains only the metric's validated, normalized evidence fields and a
 
 ## Hybrid metric recipes
 
-`metricJudge(metric, { hybrid: { decisions, extractor, threshold }, evidence })` and `metric_judge(metric, hybrid=HybridOptions(decisions=..., extractor=..., threshold=...), evidence=...)` grade an answer by items, with a decision client.
+`metricJudge(metric, { hybrid: { decisions, extractor, fallback, items, threshold, scoreThreshold, penalizeAmbiguousClaims }, evidence })` and `metric_judge(metric, hybrid=HybridOptions(decisions=..., extractor=..., fallback=..., items=..., threshold=..., score_threshold=..., penalize_ambiguous_claims=...), evidence=...)` grade an answer by items, with a decision client.
+
+The design follows DeepEval's [`hybrid` eval mode](https://deepeval.com/docs/evaluation-eval-modes#hybrid): a text model extracts the items, a decision client answers one yes/no question per item in one request, and a formula turns the answers into the score.
 
 - Only the unchanged built-in faithfulness and answer-relevance version 1 metrics have a recipe.
 - `decisions` is required; no provider is selected for you.
-- Answer relevance also requires `extractor`, a text `ModelClient` that selects its items. Faithfulness has no extractor: code splits the answer into [sentences](#sentences), so `extractor` is refused for it with `hybrid.extractor is not available: this recipe splits the answer into sentences`.
-- `threshold` is the yes probability at which a check passes. It is a number above 0 and at most 1, checked when the judge is made; the default is 0.8. One threshold covers every yes/no check of the judge. [Calibration](calibration.md#choosing-the-threshold) picks it on development data and pins it in the freeze.
+- `extractor` is a text `ModelClient` that extracts the items. Answer relevance always needs it. Faithfulness needs it for `items: 'claims'` and refuses it for `items: 'sentences'`: `hybrid.extractor is not available: items 'sentences' splits the answer into sentences`.
+- `items` is for faithfulness only: `'claims'` (the default) judges the claims that the extractor returns, `'sentences'` judges the [sentences](#sentences) that code splits. Any other value, or `items` for answer relevance, is refused when the judge is made. The default is for people who come from DeepEval; calibration decides whether it stays.
+- `fallback` is an optional text `ModelClient`. See [Fallback](#fallback). There is no default.
+- `threshold` is the yes probability at which a check passes. It is a number above 0 and at most 1, checked when the judge is made; the default is 0.5, as in DeepEval's `P(yes) >= 0.5` for yes/no verdicts. It covers the `sentences` checks and the answer-relevance checks. Claims do not use it: they use the fixed [claim band](#claims), and `threshold` with `items: 'claims'` is refused: `hybrid.threshold is not available: items 'claims' decides by a fixed band`. [Calibration](calibration.md#choosing-the-threshold) picks it on development data for `sentences` and pins it in the freeze.
+- `scoreThreshold` (`score_threshold`) is for `items: 'claims'` only: the share of passing claims at which the verdict passes. It is a number above 0 and at most 1; the default is 0.5, DeepEval's default metric `threshold`.
+- `penalizeAmbiguousClaims` (`penalize_ambiguous_claims`) is for `items: 'claims'` only, a boolean, default `false`: a claim with the verdict `idk` fails too. It is DeepEval's `penalize_ambiguous_claims`.
+- Another option for another recipe is refused when the judge is made, naming the option and its value.
 - `name` defaults to the metric ID.
 - Hybrid does not accept `rubric`, `prompt`, `temperature`, or label options.
 - Existing single-port judges keep their settings and identities.
@@ -132,9 +139,35 @@ The [metric evidence rules](judge-templates/README.md#evidence) apply before any
 - The trial records an evidence error, not a verdict or judge identity, and makes no provider calls.
 - Hybrid requires well-formed Unicode in the request and answer because the decision state is JSON.
 
+### What matches DeepEval
+
+Sources: [eval modes](https://deepeval.com/docs/evaluation-eval-modes), [faithfulness](https://deepeval.com/docs/metrics-faithfulness#hybrid), [answer relevancy](https://deepeval.com/docs/metrics-answer-relevancy#hybrid).
+
+Faithfulness with `items: 'claims'` matches DeepEval in these rules:
+
+1. **A three-way verdict per claim.** The decision client answers one yes/no question per claim, and the yes probability `p` gives the verdict: `p > 0.65` is `yes`, `p < 0.35` is `no`, and anything between is `idk` (DeepEval's `borderline`). The bands are constants of the recipe.
+2. **A claim fails only on `no`.** `idk` passes, as DeepEval counts an ambiguous claim as faithful, unless `penalizeAmbiguousClaims` makes it fail (DeepEval's `penalize_ambiguous_claims`). A claim that the sources do not address gets `idk` from a model that is unsure, and passes.
+3. **The score is the share of passing claims, and the verdict passes at `scoreThreshold`** (default 0.5, DeepEval's default `threshold`).
+4. **An answer with no claim scores 1 and makes no decision call.** The extractor returns `{"items": []}`.
+5. **A model decides when the decision client fails.** The faithfulness page says: "If a Jev call fails, the LLM makes that decision instead." Here the [fallback](#fallback) model decides.
+
+Both recipes also match these:
+
+- One yes/no question per item, sent in one request.
+- Claims and statements are extracted by a model, may be paraphrased, and have no verbatim rule and no completeness check.
+- The confidence of an answer is `abs(2p - 1)`, and the judge reports the least decisive one.
+
+Not matched, with the reason:
+
+- **No `truths_extraction_limit`.** DeepEval extracts truths from the retrieval context first. This judge decides each claim against the numbered sources directly, so there is no truths step to limit.
+- **The band is for claims only.** `items: 'sentences'` and answer relevance decide each check at the single yes line `threshold` (0.5), as the eval-modes page does for yes/no verdicts, and every item must pass; answer relevance also needs its coverage question to pass. DeepEval's metric pages give the 0.35 and 0.65 band for statements too, but this judge has no third state for them.
+- **The fallback runs per request.** A failed decision request goes to the fallback model as one request. The pages say "per Jev call" and no more, so this is our reading of a call.
+- **The fallback answers `yes`, `no` or `idk`.** The pages do not say how the LLM answers in a fallback. We use the three verdicts of the claim band, so a fallback claim keeps the same rules as a decided one. The answers carry probability 1, 0 and 0.5.
+- **No `strict_mode`, `include_reason`, `verbose_mode`, `async_mode`, `flaky` or `evaluation_template`.** The reason is built from counts, not written by a model, and the prompts are versioned files; a changed prompt is a new version.
+
 ### Sentences
 
-Faithfulness items are the sentences of the answer. One rule defines them, and [`fixtures/decisions/sentences.json`](fixtures/decisions/sentences.json) pins it for both languages.
+With `items: 'sentences'`, faithfulness items are the sentences of the answer. One rule defines them, and [`fixtures/decisions/sentences.json`](fixtures/decisions/sentences.json) pins it for both languages.
 
 1. Split the answer at `\r\n`, `\r` and `\n`. Each line is split on its own, so a list item or a heading is never joined to the next line.
 2. In a line, a sentence ends after a **terminator**: a run of `.`, `!` or `?`, then any `"`, `'`, `’`, `”`, `)` or `]`. It ends there only when spaces or tabs and a character other than `a` to `z` or a digit follow, or when the line ends.
@@ -147,70 +180,84 @@ An answer with more than 40 sentences is misuse before any call: `<prefix>: evid
 
 ### Extraction
 
-Only answer relevance extracts items.
+The extractor sees only `{"answer": ...}` as a JSON user message. It uses a [versioned extraction template](generation-templates/README.md#files): `faithfulness-hybrid-claims` for claims, `answer-relevance-hybrid-extract` for statements.
 
-- For a nonblank answer, the extractor sees only `{"answer": ...}` as a JSON user message.
-- It uses the [versioned extraction template](generation-templates/README.md#files).
 - Text must be an unfenced JSON object with one `items` member (no duplicate keys); a structured object can be used with empty reply text.
 - If both forms are provided, each must be valid and their item lists must match.
 - Raw text and canonical structured JSON are limited to 65,536 UTF-8 bytes each.
-- `items` has at most 16 nonblank, well-formed Unicode strings, each at most 2,048 UTF-8 bytes.
-- Each item is an exact contiguous excerpt of the original answer; each match starts at or after the end of the preceding match, taking the first such occurrence.
-- Repeated text is allowed only at repeated occurrences.
-- The judge never trims, paraphrases or truncates evidence or extracted items.
+- `items` has at most 40 claims or 16 statements, each a nonblank, well-formed Unicode string of at most 2,048 UTF-8 bytes.
+- Faithfulness claims may be empty. A nonblank answer-relevance answer requires at least one statement, even if it is a refusal or a clarification.
+- Items are the extractor's own words: there is no verbatim rule and no check that the items cover the answer.
+- The judge never trims, truncates or rewrites extracted items.
 
 ### Recipe request
 
-The [recipes](judge-templates/hybrid/recipes.v1.json) send one decision request.
+The [recipes](judge-templates/hybrid/recipes.v1.json) send one decision request, except for a claim list that is empty, which sends none.
 
-- State holds only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and verbatim `text`, and the original numbered `sources` for faithfulness.
+- State holds only the full `request`, `answer`, ordered `items` with 1-based numeric `id` and `text`, and the original numbered `sources` for faithfulness.
 - All are untrusted JSON data.
 - The questions use only the fixed recipe text and item numbers.
-- `q1`, `q2`, ... ask about each item in order. Faithfulness asks nothing else: every sentence is judged on whether every factual claim in it is supported by the sources, and a sentence with no factual claim passes. Answer relevance adds `extraction` and `coverage`.
+- `q1`, `q2`, ... ask about each item in order. For claims, the question is whether the numbered sources support the claim. For sentences, it is whether every factual claim of the sentence is supported, and a sentence with no factual claim passes. Answer relevance adds `coverage`: whether the full answer addresses the request and all material subquestions.
 - Answer order on the reply is immaterial; names and kinds must match the request exactly.
 
-Every yes/no check passes at a yes probability of at least `threshold`.
+### Claims
 
-- `extraction` checks that the list represents the full answer.
-- A negative extraction check means unusable extraction, not a quality verdict.
-- It is an infrastructure error of its own kind: `isExtractionCheckError(error)` in TypeScript and `is_extraction_check_error(error)` in Python are true for it and for no other error of a hybrid judge. [Hybrid recipe runs](calibration.md#hybrid-recipe-runs) use this kind to report such cases as unassessed.
-- Faithfulness has no extraction check, so it never gives this error and a faithfulness case is never unassessed.
-- A nonblank answer-relevance answer requires at least one item, even if it is a refusal or a clarification.
-- Its `coverage` question separately checks whether the full answer addresses the request and all material subquestions.
+With `items: 'claims'`, the yes probability `p` of a claim question gives its **verdict**:
+
+| Yes probability     | Verdict | Fails the claim                     |
+| ------------------- | ------- | ----------------------------------- |
+| `p > 0.65`          | `yes`   | no                                  |
+| `0.35 <= p <= 0.65` | `idk`   | only with `penalizeAmbiguousClaims` |
+| `p < 0.35`          | `no`    | yes                                 |
+
+The edges belong to `idk`: 0.35 and 0.65 are `idk`, and a value just below 0.35 is `no`. [`fixtures/decisions/hybrid.json`](fixtures/decisions/hybrid.json) pins the edges and the option for both languages. The bands `yesAbove` and `noBelow` are fields of the recipe; they are not options.
 
 ### Value and verdict
 
 The value is the share of items that pass.
 
-- Every item has weight 1.
-- A sentence that makes several claims passes only if every claim in it is supported.
-- The value is not the share of individual claims that are supported.
-- Every item and any request coverage question must pass for the verdict to pass.
-- A negative item or request coverage judgment is a quality failure even at value 1.
+- Every item has weight 1; an empty claim list has value 1.
+- With `items: 'claims'`, an item passes unless its verdict fails it (see the table), and the verdict passes when the value is at least `scoreThreshold`.
+- With `items: 'sentences'`, a check passes at a yes probability of at least `threshold`, a sentence that makes several claims passes only if every claim in it is supported, and the verdict passes only if every item passes.
+- For answer relevance, every item and the coverage question must pass at `threshold` for the verdict to pass; a negative judgment is a quality failure even at value 1.
 - The reason gives counts and failed question names, not excerpts.
-- `data.questions` keeps each name, yes/no probabilities, confidence `abs(2*p - 1)` and `passed`.
-- `data.confidence` is the minimum across all the questions, including coverage checks.
+- `data.questions` keeps each name, yes/no probabilities, confidence `abs(2*p - 1)` and `passed`. With claims each row also has its `verdict` (`yes`, `no` or `idk`).
+- `data.confidence` is the minimum across all the questions, or 1 when there are none.
+
+### Fallback
+
+When `fallback` is set and the decision request fails, the fallback model decides every question in one request. Without `fallback`, a failed decision request is an infrastructure error as before.
+
+- A failed request is a model error, an unreadable decision reply, or a reply that does not answer every question once. Misuse, evidence errors, extraction errors and an aborted trial never use the fallback.
+- The fallback gets one call with the [`hybrid-fallback-decision`](generation-templates/README.md#files) template. The user message is `{"questions": [{"name": ..., "text": ...}, ...], "state": ...}` with the questions of the decision request, and the reply is `{"answers": [{"name": ..., "answer": "yes" | "no" | "idk"}, ...]}` with one answer for each question name, once.
+- `yes` is probability 1, `no` is 0 and `idk` is 0.5, so each such item has confidence `abs(2p - 1)` of 1 or 0. The recipe's own rules then apply: claims use the band, so `idk` is `idk`; the other checks use `threshold`.
+- A case that the fallback decided has `data.fallback`: `{ model, error: { name, message } }`. `model` is the model that answered the fallback call. `error` is the name and message of the decision error, as the diagnostics of the judge show it: `InfrastructureError` and `hybrid decisions: judge model call failed: ...`. The text is as redacted as any decision diagnostic. A case that no fallback decided has no `data.fallback`.
+- `data.judge.decisionReplyModel` is the fallback's model for a case that the fallback decided.
+- An unreadable fallback reply, or a failed fallback call, is an infrastructure error of the stage `hybrid fallback`.
+- Usage from the extractor, the decision client and the fallback counts toward the budget, including usage that a failed decision call reports.
 
 ### Identity
 
 The scorer version and `data.judge.template` are `faithfulness-hybrid@1` or `answer-relevance-hybrid@1`.
 
 - The record has `promptSource: "built-in"` and uses `sha256:`-prefixed canonical JSON hashes.
-- Its template hash binds the original metric and, for answer relevance, the extractor template.
-- The prompt hash binds the decision patterns and, for answer relevance, the static extractor messages.
-- The settings hash binds the mode, the recipe with the threshold that the judge uses, the template and prompt hashes, the evidence rule, the decision client ID and actual reply model ID and, for answer relevance, the extractor ID and reply model ID. A judge at the default threshold has the identity that the recipe alone gives.
-- `model` is the extractor ID for answer relevance and the decision client ID for faithfulness; `replyModel` is absent for faithfulness.
+- Its template hash binds the original metric and the extractor template when the judge extracts.
+- The prompt hash binds the decision patterns, the static extractor messages when the judge extracts and, when `fallback` is set, the static fallback messages.
+- The settings hash binds the mode, the recipe (with its bands) and the settings that the judge uses (`threshold`, or `scoreThreshold` and `penalizeAmbiguousClaims` for claims), `items` for faithfulness (`'claims'` or `'sentences'`), the template and prompt hashes, the evidence rule, the decision client ID and, when set, the extractor ID and the fallback ID. The settings hash describes the configuration only: no reply model is in it.
+- `fallback` in the record is the fallback ID. It is absent when the judge has no fallback, so the identity tells whether fallback is allowed.
+- `model` is the extractor ID when the judge extracts and the decision client ID otherwise.
+- The models that answered a case are separate fields: `replyModel` (the extractor's, absent when the judge does not extract) and `decisionReplyModel` (the decision client's, or the fallback's when the fallback decided the case; absent when no decision was needed). A case with no claim or a fallback case has the same `settingsHash` as a decided case, so `calibrate` takes them together. A real change of reply model shows in `compare`, which reports the set of `replyModel` values and the set of `decisionReplyModel` values of a series ([CLI](cli.md)), and in the calibration freeze, which pins the observed reply models.
 - Item counts, expanded questions and evidence are not in these hashes or any other join field.
 - A missing or blank answer makes no contribution to judge identity, including in a mixed calibration report.
-- Do not change a released extractor or recipe in place.
+- Nothing is published yet, so the extractor templates and recipes change in place; after the first publish a change needs a new version.
 
 ### Errors
 
-Malformed, oversized or incomplete extraction, invalid decisions and provider errors produce an infrastructure error that names the stage.
+Malformed, oversized or incomplete extraction, invalid decisions and provider errors produce an infrastructure error that names the stage (`hybrid extraction`, `hybrid decisions` or `hybrid fallback`).
 
-- Report valid known usage from both stages, including valid usage from a recognizable extractor reply before rejecting its text, model, or payload.
+- Report valid known usage from every stage, including valid usage from a recognizable extractor reply before rejecting its text, model, or payload.
 - A malformed JSON diagnostic does not echo the reply text or retain a raw parse cause.
-- There is no partial score or fallback.
+- There is no partial score. A fallback replaces a failed decision stage; it never completes a half-finished one.
 - Both calls share one trial deadline and use their client's existing retry policy.
 - An abort or cancellation prevents a subsequent stage.
 - [Shared fixtures](fixtures/decisions/hybrid.json) exercise both APIs with fake clients; they do not measure model accuracy.

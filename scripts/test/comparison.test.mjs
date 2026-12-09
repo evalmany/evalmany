@@ -240,7 +240,13 @@ test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
   assert.equal(jevHybrid.status, 'parity');
   assert.match(jevHybrid.feature, /for Faithfulness and Answer Relevancy$/);
   assert.match(jevHybrid.trialkit.value, /hybrid faithfulness and answer relevance only/);
-  assert.match(jevHybrid.trialkit.value, /never falls back/);
+  assert.match(
+    jevHybrid.trialkit.value,
+    /an optional fallback model answers every question in one request/,
+  );
+  assert.match(jevHybrid.trialkit.value, /yes above 0\.65, no below 0\.35, idk between/);
+  assert.match(jevHybrid.trialkit.value, /no truths_extraction_limit/);
+  assert.match(jevHybrid.trialkit.value, /The claims design is in calibration/);
   assert.match(
     jevHybrid.trialkit.value,
     /Hybrid faithfulness over sentences was calibrated in Wave 3 and is not recommended over the model alone for faithfulness/,

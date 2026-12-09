@@ -59,38 +59,61 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/typesa
 
 ## Calibrate a hybrid judge
 
-Hybrid mode (`faithfulness` and `answer-relevance`) takes `extractor` (a text model) and `decisions` (a decision client) instead of `model`. Faithfulness judges the sentences of the answer, which code splits, and never calls the extractor; answer relevance asks the extractor for its items. **With a text-model decision step this is hybrid wiring, not a probability-calibrated decision model**: the step answers yes or no, so every probability is 1 or 0 and every threshold gives the same verdicts. [The hybrid modules](model-module.md#hybrid-modules) use one OpenRouter model for both stages, or TypeSafe for decisions behind the same extractor.
+Hybrid mode (`faithfulness` and `answer-relevance`) takes `extractor` (a text model), `decisions` (a decision client) and, optionally, `fallback` instead of `model`. The extractor extracts the claims of a faithfulness answer (`settings.items` of `"claims"`, the default) or the statements of an answer-relevance answer; with `settings.items` of `"sentences"`, code splits the faithfulness answer and the extractor is not called. **With a text-model decision step this is hybrid wiring, not a probability-calibrated decision model**: the step answers `yes`, `no` or `idk`, so every probability is 1, 0 or 0.5. [The hybrid modules](model-module.md#hybrid-modules) use one OpenRouter model for both stages, or TypeSafe for decisions behind the same extractor.
 
-[Wave 3](results/README.md#hybrid-faithfulness-over-sentences) calibrated hybrid faithfulness: it does not beat the model alone, and TypeSafe's default threshold 0.8 is too strict for it. Run these paid commands in this order, with the TypeSafe module (`eval-results/hybrid-typesafe.mjs`). The RAGTruth and FRANK folders each hold a `faithfulness` fixture, so each set has its own freeze and reports. Build both with `node examples/metric-recipes/real/ragtruth.ts` and `node examples/metric-recipes/real/frank.ts`.
+The claims design (a three-way verdict by the band 0.35 and 0.65, as in DeepEval's hybrid mode) is in calibration: no paid run has measured it. [Wave 3](results/README.md#hybrid-faithfulness-over-sentences) measured two earlier designs, which are history: sentence items, which did not beat the model alone and whose default threshold 0.8 was too strict for TypeSafe, and an extractor design that Wave 3 replaced. Run these paid commands in this order. The RAGTruth and FRANK folders each hold a `faithfulness` fixture, so each set has its own freeze and reports. Build both with `node examples/metric-recipes/real/ragtruth.ts` and `node examples/metric-recipes/real/frank.ts`. Copy the modules of [the hybrid modules](model-module.md#hybrid-modules) to `eval-results/` first: `judge.mjs`, `hybrid.mjs` and `hybrid-typesafe.mjs`.
 
 ```sh
 # The RAGTruth folder also holds context-alignment, which has no hybrid path: copy faithfulness alone.
 mkdir -p eval-results/hybrid/ragtruth
 cp eval-results/real/ragtruth/faithfulness.v1.json eval-results/hybrid/ragtruth/
 
-# 1. Development at the default threshold of 0.8. The RAGTruth report feeds the pick.
-node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/ragtruth-freeze-0.json eval-results/ragtruth-development-0.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
+# TypeSafe with the sentence rule, for the threshold pick (settings.items "sentences").
+cat > eval-results/hybrid-typesafe-sentences.mjs <<'EOF'
+import * as base from './hybrid-typesafe.mjs';
+export const { extractor, decisions } = base;
+export const settings = { ...base.settings, items: 'sentences' };
+EOF
 
-# 2. Pick the threshold on that development report. It prints the sweep and the pick and writes nothing.
-node examples/metric-recipes/threshold.ts eval-results/ragtruth-development-0.json
+# 1. Development with claims, for each decision step: DeepSeek and Haiku text decisions (JUDGE picks the
+#    model of both stages) and TypeSafe Jev behind the DeepSeek extractor. One freeze and one report each.
+for set in ragtruth frank; do
+  folder=eval-results/hybrid/ragtruth; [ $set = frank ] && folder=eval-results/real/frank
+  for judge in deepseek haiku; do
+    JUDGE=$judge node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/$set-claims-$judge-freeze.json eval-results/$set-claims-$judge-development.json --fixtures $folder --concurrency 8
+  done
+  node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/$set-claims-typesafe-freeze.json eval-results/$set-claims-typesafe-development.json --fixtures $folder --concurrency 8
+done
 
-# 3. Put the pick in `settings.threshold` of the module, then run development again with new freezes.
-# (Wave 3 picked 0.35 for TypeSafe Jev on RAGTruth development: a development pick, not a default.)
-node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/ragtruth-freeze.json eval-results/ragtruth-development.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
-node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/frank-freeze.json eval-results/frank-development.json --fixtures eval-results/real/frank --concurrency 8
+# 2. The threshold of TypeSafe with sentences: development at the default 0.5 on RAGTruth, then the pick.
+node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-sentences.mjs development eval-results/ragtruth-sentences-0-freeze.json eval-results/ragtruth-sentences-0-development.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
+node examples/metric-recipes/threshold.ts eval-results/ragtruth-sentences-0-development.json
 
-# 4. Holdout on both, with the frozen threshold. FRANK is the clean measurement: nothing was tuned on it.
-node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/ragtruth-freeze.json eval-results/ragtruth-holdout.json --fixtures eval-results/hybrid/ragtruth --concurrency 8
-node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/frank-freeze.json eval-results/frank-holdout.json --fixtures eval-results/real/frank --concurrency 8
+# 3. Put the pick in `settings.threshold` of hybrid-typesafe-sentences.mjs, then run development again with new freezes.
+for set in ragtruth frank; do
+  folder=eval-results/hybrid/ragtruth; [ $set = frank ] && folder=eval-results/real/frank
+  node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-sentences.mjs development eval-results/$set-sentences-freeze.json eval-results/$set-sentences-development.json --fixtures $folder --concurrency 8
+done
+
+# 4. Holdout on every run, with its frozen settings. FRANK is the clean measurement: nothing was tuned on it.
+for set in ragtruth frank; do
+  folder=eval-results/hybrid/ragtruth; [ $set = frank ] && folder=eval-results/real/frank
+  for judge in deepseek haiku; do
+    JUDGE=$judge node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/$set-claims-$judge-freeze.json eval-results/$set-claims-$judge-holdout.json --fixtures $folder --concurrency 8
+  done
+  node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/$set-claims-typesafe-freeze.json eval-results/$set-claims-typesafe-holdout.json --fixtures $folder --concurrency 8
+  node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-sentences.mjs holdout eval-results/$set-sentences-freeze.json eval-results/$set-sentences-holdout.json --fixtures $folder --concurrency 8
+done
 # Python takes the same arguments, with its own freeze and report paths: calibrate.py and threshold.py.
 ```
 
+- **Claims have no threshold.** A claim passes or fails by the fixed band; only `penalizeAmbiguousClaims` (`settings.penalizeAmbiguousClaims`) changes it. Run it as a second freeze if you want that variant. `settings.threshold` for claims is refused before any call.
 - **Why RAGTruth alone picks the threshold.** FRANK has 20 development cases (10 passes, 10 failures) of about one sentence each, so one case moves balanced accuracy by 5 points. RAGTruth has 60 development cases of about six sentences. Never pick a threshold from a holdout report: the command refuses one. Step 3 needs new freeze files because the freeze pins `settings`, and holdout refuses another threshold.
-- **The pick.** It is for faithfulness only. It maximizes balanced accuracy over 0.05 to 1.00 in steps of 0.05; among ties it takes the threshold nearest to 0.8, and the higher one if two are equally near. A case passes at a threshold when its smallest yes probability reaches it. See [the contract](../../spec/calibration.md#choosing-the-threshold).
-- **Answer relevance.** The WikiEval folder (`--fixtures eval-results/real/wikieval`) runs with a module that exports the extractor; its extraction check can leave a case unassessed.
+- **The pick.** It is for faithfulness with `settings.items` of `"sentences"` only. It maximizes balanced accuracy over 0.05 to 1.00 in steps of 0.05; among ties it takes the threshold nearest to 0.5, and the higher one if two are equally near. A case passes at a threshold when its smallest yes probability reaches it. See [the contract](../../spec/calibration.md#choosing-the-threshold).
+- **Answer relevance.** The WikiEval folder (`--fixtures eval-results/real/wikieval`) runs with a module that exports the extractor; answer relevance has no `items` setting.
 - **Same cases.** The folders hold the files of the text-model runs, so hybrid and text-model results compare on identical cases. Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
-- **Selection.** A recipe without a hybrid path (any other recipe, including `preference`) is refused before calls or report reservation. So is `extractor` with `model`, and `settings.threshold` in a run that is not hybrid. The pilot has no hybrid mode: run development first.
-- **Identity and results.** The freeze records both client ids and, after complete development, the reply models of both stages (empty for the extractor of a faithfulness-only run). A different extractor or decision client or threshold is a different freeze. Hybrid refuses a rubric and a temperature, so the fixture rubric and `settings.temperature` reach neither client; the report keeps `decisionResults` (each item's yes probability) and `extractorReplyModels`. Usage sums both stages. A case whose extractor items fail the extraction check (answer relevance only) is unassessed, not an error: the recipe report has `unassessed` (`count`, `selected`, `interval`, `caseIds`), the summary prints `unassessed k/n`, and the agreement covers the assessed cases. Every other error keeps the zero-error rule. See [the contract](../../spec/calibration.md#hybrid-recipe-runs).
+- **Selection.** A recipe without a hybrid path (any other recipe, including `preference`) is refused before calls or report reservation. So is `extractor` with `model`, `fallback` without `extractor`, and `settings.threshold`, `settings.items` or `settings.penalizeAmbiguousClaims` in a run that is not hybrid. The pilot has no hybrid mode: run development first.
+- **Identity and results.** The freeze records the client ids (the extractor, the decision client and a fallback) and, after complete development, the reply models of both stages (empty for the extractor of a run with `"sentences"`). A different client, fallback or setting is a different freeze. Hybrid refuses a rubric and a temperature, so the fixture rubric and `settings.temperature` reach no client; the report keeps `decisionResults` (each item's yes probability, each claim's verdict, and the fallback record of a case that the fallback decided) and `extractorReplyModels`. Usage sums every stage.
 
 ## Public-data calibration
 

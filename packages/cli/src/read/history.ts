@@ -614,6 +614,10 @@ function sortedScorer({ name, versions, judge }: ScorerRecord): ScorerRecord {
       ...(judge.promptSource !== undefined && {
         promptSource: judge.promptSource.sort(compareNames),
       }),
+      ...(judge.replyModel !== undefined && { replyModel: judge.replyModel.sort(compareNames) }),
+      ...(judge.decisionReplyModel !== undefined && {
+        decisionReplyModel: judge.decisionReplyModel.sort(compareNames),
+      }),
     },
   };
 }

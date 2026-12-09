@@ -81,6 +81,7 @@ describe('readHistory', () => {
           promptHash: [promptHash(BASE_JUDGE.rubric)],
           // The judge of this scenario records no source: a history from before the field.
           promptSource: ['built-in'],
+          replyModel: ['fake:judge-a-0813'],
         },
       },
     ]);

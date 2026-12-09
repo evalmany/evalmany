@@ -474,8 +474,9 @@ export interface HistoryRun {
 }
 export declare const JUDGE_FIELDS: readonly JudgeField[];
 export declare const JUDGE_NAMES: Record<JudgeField, string>;
-type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource';
+type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource' | 'replyModel' | 'decisionReplyModel';
 export type JudgeFields = Partial<Record<JudgeField, string>>;
+type OptionalJudgeField = Exclude<JudgeField, 'template' | 'model' | 'promptHash'>;
 export interface PairwiseCase extends PairwiseCounts {
     caseId: string;
 }
@@ -523,10 +524,7 @@ export type RunPolicy = RunStarted['policy'];
 export interface ScorerRecord {
     name: string;
     versions: string[];
-    judge: Record<Exclude<JudgeField, 'settingsHash' | 'promptSource'>, string[]> & {
-        settingsHash?: string[];
-        promptSource?: string[];
-    };
+    judge: Record<Exclude<JudgeField, OptionalJudgeField>, string[]> & Partial<Record<OptionalJudgeField, string[]>>;
 }
 export type StoppedBy = NonNullable<RunSummary['stoppedBy']> | (string & {});
 export interface TrialRecord {

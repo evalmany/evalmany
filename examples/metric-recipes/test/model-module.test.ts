@@ -395,12 +395,12 @@ describe('the documented hybrid modules', () => {
     },
   );
 
-  it('asks the text model one question for every yes/no and reports 1 or 0 with its usage', async () => {
+  it('asks the text model one question for every question and reports 1, 0 or 0.5 with its usage', async () => {
     const sent = fakeFetch(
       answering({
         answers: [
-          { name: 'q2', answer: false },
-          { name: 'q1', answer: true },
+          { name: 'q2', answer: 'idk' },
+          { name: 'q1', answer: 'yes' },
         ],
       }),
     );
@@ -410,7 +410,7 @@ describe('the documented hybrid modules', () => {
       model: 'deepseek/deepseek-v4.1-flash-1017 via DeepInfra',
       answers: [
         { kind: 'yesNo', name: 'q1', probability: 1 },
-        { kind: 'yesNo', name: 'q2', probability: 0 },
+        { kind: 'yesNo', name: 'q2', probability: 0.5 },
       ],
       usage: { inputTokens: 200, outputTokens: 80, reasoningTokens: 60, cost: 0.0002 },
     });
@@ -427,13 +427,13 @@ describe('the documented hybrid modules', () => {
   });
 
   it.each([
-    ['leaves a question unanswered', { answers: [{ name: 'q1', answer: true }] }],
+    ['leaves a question unanswered', { answers: [{ name: 'q1', answer: 'yes' }] }],
     [
-      'answers with a word, not a boolean',
+      'answers with a boolean, not yes, no or idk',
       {
         answers: [
-          { name: 'q1', answer: true },
-          { name: 'q2', answer: 'no' },
+          { name: 'q1', answer: 'yes' },
+          { name: 'q2', answer: false },
         ],
       },
     ],

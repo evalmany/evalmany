@@ -10,8 +10,8 @@ export const GRID = [
   0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9,
   0.95, 1,
 ] as const;
-/** The index of the default threshold of the judge, 0.8. */
-const DEFAULT_STEP = GRID.indexOf(0.8);
+/** The index of the default threshold of the judge, 0.5. */
+const DEFAULT_STEP = GRID.indexOf(0.5);
 
 const USAGE =
   'Usage: node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]';
@@ -31,6 +31,7 @@ interface RecipeReport {
 interface Report {
   split?: unknown;
   complete?: unknown;
+  settings?: { items?: unknown };
   reports?: Partial<RecipeReport>[];
 }
 
@@ -82,27 +83,25 @@ function recipeOf(report: Report, recipe: string | undefined): RecipeReport {
   return found;
 }
 
-/** The case passes at a threshold when its smallest yes probability reaches it. */
-function smallestYes(id: string, caseId: string, questions: readonly Question[]): number {
-  if (questions.length === 0) throw new Error(`${id}: case ${caseId} has no decision questions`);
-  let smallest = 1;
-  for (const { name, probabilities } of questions) {
+/** The yes probability of each check of a case. */
+function yesOf(id: string, caseId: string, questions: readonly Question[]): number[] {
+  return questions.map(({ name, probabilities }) => {
     const yes = probabilities?.yes;
     if (typeof yes !== 'number' || !(yes >= 0 && yes <= 1)) {
       throw new Error(
         `${id}: case ${caseId} question ${String(name)} has no finite yes probability from 0 to 1`,
       );
     }
-    smallest = Math.min(smallest, yes);
-  }
-  return smallest;
+    return yes;
+  });
 }
 
 /**
  * The sweep of the grid over a development report, and the threshold that it picks. A case passes at
  * a threshold `t` when each of its yes/no checks has a yes probability of at least `t`, which is
- * what the judge does with that threshold. The pick maximizes balanced accuracy. Among ties it takes
- * the threshold nearest to 0.8 in grid steps, the higher on a tie.
+ * what the judge does with that threshold for `sentences`. Claims decide by a fixed band, so a
+ * report of claims is refused. The pick maximizes balanced accuracy. Among ties it takes the
+ * threshold nearest to 0.5 in grid steps, the higher on a tie.
  */
 export function pickThreshold(report: Report, recipe?: string): Pick {
   const chosen = recipeOf(report, recipe);
@@ -111,13 +110,16 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
     throw new Error(`${id}: the report has trials; pick the threshold on a single-trial run`);
   }
   if (id !== 'faithfulness') {
+    throw new Error(`${id}: the threshold pick is for faithfulness only`);
+  }
+  if (report.settings?.items !== 'sentences') {
     throw new Error(
-      `${id}: the threshold pick is for faithfulness only; its sweep does not model the extraction check of other hybrid recipes`,
+      `${id}: the threshold pick is for runs with settings.items "sentences"; claims decide by a fixed band`,
     );
   }
   const decided = new Map(chosen.decisionResults.map((entry) => [entry.caseId, entry.questions]));
-  const passes: number[] = [];
-  const fails: number[] = [];
+  const passes: number[][] = [];
+  const fails: number[][] = [];
   for (const { caseId, human } of chosen.results) {
     if (typeof human !== 'boolean') {
       throw new TypeError(
@@ -126,7 +128,8 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
     }
     const questions = decided.get(caseId);
     if (questions === undefined) throw new Error(`${id}: case ${caseId} has no decision result`);
-    (human ? passes : fails).push(smallestYes(id, caseId, questions));
+    if (questions.length === 0) throw new Error(`${id}: case ${caseId} has no decision questions`);
+    (human ? passes : fails).push(yesOf(id, caseId, questions));
   }
   if (passes.length === 0 || fails.length === 0) {
     throw new Error(
@@ -135,12 +138,12 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
   }
   const sweep = GRID.map((threshold) => ({
     threshold,
-    truePasses: passes.filter((value) => value >= threshold).length,
-    trueFails: fails.filter((value) => value < threshold).length,
+    truePasses: passes.filter((yes) => Math.min(...yes) >= threshold).length,
+    trueFails: fails.filter((yes) => Math.min(...yes) < threshold).length,
   }));
   // Balanced accuracy is (truePasses / passes + trueFails / fails) / 2. Compare it as the whole
   // number truePasses * fails + trueFails * passes, so that ties are exact. Then prefer the
-  // threshold nearest to 0.8, then the higher one.
+  // threshold nearest to 0.5, then the higher one.
   const keys = sweep.map(({ truePasses, trueFails }, index) => [
     truePasses * fails.length + trueFails * passes.length,
     -Math.abs(index - DEFAULT_STEP),

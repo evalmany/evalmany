@@ -53,7 +53,12 @@ test('compares a hybrid run separately from other modes and changed model snapsh
     const changedMode = await history(join(root, 'mode'), text, 'Alpha.');
     expect(compareRuns(baseline, same).evals[0]?.differences).toEqual([]);
     expect(compareRuns(baseline, changedModel).evals[0]?.differences).toEqual([
-      expect.objectContaining({ kind: 'judge', name: 'answer-relevance settings hash' }),
+      {
+        kind: 'judge',
+        name: 'answer-relevance decision reply model',
+        base: 'first',
+        head: 'second',
+      },
     ]);
     expect(compareRuns(baseline, changedMode).evals[0]?.differences).toContainEqual({
       kind: 'scorer',

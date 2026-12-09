@@ -15,12 +15,15 @@ SPEC = read_spec("metric-recipes/threshold-pick.json")
 SCRIPT = Path(__file__).resolve().parents[1] / "threshold.py"
 
 
-def report_of(passes: list[list[float]], fails: list[list[float]]) -> dict[str, Any]:
+def report_of(
+    passes: list[list[float]], fails: list[list[float]], items: str = "sentences"
+) -> dict[str, Any]:
     """A development report of one recipe: each case lists the yes probability of each check."""
     rows = [(True, yes) for yes in passes] + [(False, yes) for yes in fails]
     return {
         "split": "development",
         "complete": True,
+        "settings": {"items": items},
         "reports": [
             {
                 "id": "faithfulness",
@@ -51,7 +54,7 @@ def test_sweeps_005_to_100_in_steps_of_005_as_decimal_literals() -> None:
 
 @pytest.mark.parametrize("row", SPEC["cases"], ids=lambda row: row["name"])
 def test_sweep_and_pick_of_the_shared_fixture(row: dict[str, Any]) -> None:
-    result = pick_threshold(report_of(row["passes"], row["fails"]))
+    result = pick_threshold(report_of(row["passes"], row["fails"], row["items"]))
     expected = row["expected"]
     assert result["id"] == "faithfulness"
     for key in ("cases", "passes", "fails", "picked", "balanced"):
@@ -63,7 +66,7 @@ def test_sweep_and_pick_of_the_shared_fixture(row: dict[str, Any]) -> None:
 
 def test_prints_the_sweep_and_the_pick() -> None:
     row = next(row for row in SPEC["cases"] if row["name"] == SPEC["printed"]["case"])
-    lines = threshold_lines(pick_threshold(report_of(row["passes"], row["fails"])))
+    lines = threshold_lines(pick_threshold(report_of(row["passes"], row["fails"], row["items"])))
     assert lines == SPEC["printed"]["lines"]
 
 
@@ -84,7 +87,9 @@ def test_names_a_recipe_of_a_report_that_holds_several() -> None:
 
 def test_runs_as_a_command_that_prints_the_pick_and_writes_nothing(tmp_path: Path) -> None:
     path = tmp_path / "development.json"
-    path.write_text(json.dumps(report_of([[0.76], [0.9]], [[0.82], [0.95]])), encoding="utf-8")
+    printed = next(row for row in SPEC["cases"] if row["name"] == SPEC["printed"]["case"])
+    report = report_of(printed["passes"], printed["fails"], printed["items"])
+    path.write_text(json.dumps(report), encoding="utf-8")
     run = subprocess.run(
         [sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True, check=False
     )
