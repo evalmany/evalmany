@@ -12,6 +12,7 @@ interface MetricDecisionOptions {
   client: DecisionClient;
   rubric: string;
   select: ReturnType<typeof prepareEvidence>;
+  threshold: number | undefined;
 }
 
 interface PreparedMetricDecision {
@@ -23,7 +24,7 @@ interface PreparedMetricDecision {
 
 /** Check the built-in set and shared decision options before any application pass rule runs. */
 export function prepareMetricDecision(options: MetricDecisionOptions): PreparedMetricDecision {
-  const { template, name, client, rubric, select } = options;
+  const { template, name, client, rubric, select, threshold } = options;
   const version = `${template.id}@${template.version}`;
   const prefix = `metricJudge: ${version}`;
   const set = Object.hasOwn(metricDecisionSets, version) ? metricDecisionSets[version] : undefined;
@@ -37,7 +38,7 @@ export function prepareMetricDecision(options: MetricDecisionOptions): PreparedM
       name,
       version,
       questions: set.questions,
-      threshold: set.threshold,
+      threshold,
       state(evalCase, output, spans) {
         return decisionState(select(evalCase, output, spans), rubric);
       },
@@ -53,11 +54,11 @@ export function metricDecision(
   classifier: ResolvedClassifier | undefined,
   expectedLabels: ((expected: unknown) => string | readonly string[] | undefined) | undefined,
 ): Scorer<unknown, unknown, unknown> {
-  const { name, version, run } = decision;
+  const { name, version, run, threshold } = decision;
   const settings = {
     evidence: EVIDENCE_RULE,
     rubric,
-    threshold: set.threshold,
+    ...(classifier === undefined && { threshold }),
     strict: false,
     decisionSetVersion: set.version,
     decisionSetHash: set.hash,
@@ -85,7 +86,7 @@ export function metricDecision(
       let value: number;
       let pass: boolean;
       if (classifier === undefined) {
-        ({ value, pass } = gradeDecisionRows(rows, false, set.threshold));
+        ({ value, pass } = gradeDecisionRows(rows, false, threshold));
       } else {
         const probabilities = rows[0]?.probabilities as Record<string, number>;
         label = Object.keys(probabilities)
@@ -108,7 +109,7 @@ export function metricDecision(
         data: {
           questions: rows,
           confidence,
-          ...(classifier === undefined && { threshold: set.threshold }),
+          ...(classifier === undefined && { threshold }),
           judge: {
             template: version,
             model,

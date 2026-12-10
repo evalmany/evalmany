@@ -157,7 +157,7 @@ export function pairwiseJudge(
 
   return {
     name: name ?? template.id,
-    version: `${version}:reply2`,
+    version: `${version}:reply`,
     async score({ evalCase, output, ctx }) {
       const read = readPair(pick === undefined ? output : pick(evalCase, output));
       if ('place' in read) throw evidenceMisuse(`${JUDGE}: ${version}`, read, evalCase.id);

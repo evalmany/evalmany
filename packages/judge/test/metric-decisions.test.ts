@@ -34,6 +34,7 @@ interface Row {
   confidence: number;
   label?: string;
   expectedValue?: number;
+  threshold?: number;
   reason?: string;
   identity?: Record<string, string>;
 }
@@ -86,6 +87,7 @@ const verdictEdges = JSON.parse(
     'utf8',
   ),
 ) as {
+  threshold: number;
   rubric: string;
   evidence: Record<string, unknown>;
   spans: Span[];
@@ -96,13 +98,13 @@ const verdictRecipes = JSON.parse(
     new URL('../../../spec/fixtures/decisions/metric-verdict-recipes.json', import.meta.url),
     'utf8',
   ),
-) as { cases: VerdictRecipeRow[] };
+) as { threshold: number; cases: VerdictRecipeRow[] };
 const snapshot = JSON.parse(
   readFileSync(
     new URL('../../../spec/fixtures/decisions/metric-sets.json', import.meta.url),
     'utf8',
   ),
-) as Record<string, { version: string; hash: string; threshold: number }>;
+) as Record<string, { version: string; hash: string }>;
 const metricOf = (id: string) => {
   const metric = shippedMetrics().find(
     ({ template }) => `${template.id}@${template.version}` === id,
@@ -120,6 +122,7 @@ const run = async (row: Row, options: object = {}) => {
   const ctx = fakeContext();
   const judge = looseMetricJudge(metricOf(row.metric), {
     decisions: client(row.answers, requests),
+    ...(row.threshold !== undefined && { threshold: row.threshold }),
     ...options,
   });
   const result = await judge.score({
@@ -198,6 +201,7 @@ async function checkRecipeCase(
   recipe: { rubric: string; cases: LabeledRecipeCase[] },
   script: RecipeScript,
   expected: boolean,
+  threshold: number,
 ): Promise<void> {
   const item = recipe.cases.find((candidate) => candidate.evalCase.id === script.case);
   if (!item) throw new Error(`missing labeled case ${script.case}`);
@@ -209,6 +213,7 @@ async function checkRecipeCase(
   const judge = looseMetricJudge(metricOf(row.metric), {
     decisions: client(script.answers, requests),
     rubric: recipe.rubric,
+    threshold,
   });
   const result = await judge.score({
     evalCase: item.evalCase,
@@ -280,7 +285,7 @@ describe('metric decision sets', () => {
       expect(compiled).toEqual(snapshot[key]);
       expect(set.version).toBe(metric.template.version);
       expect(set.hash).toBe(
-        `sha256:${await sha256Hex(canonicalJson({ version: set.version, threshold: set.threshold, questions: set.questions }))}`,
+        `sha256:${await sha256Hex(canonicalJson({ version: set.version, questions: set.questions }))}`,
       );
       expect(Object.isFrozen(set.questions)).toBe(true);
       expect(templateCanonical).toBe(canonicalJson(metric.template));
@@ -297,7 +302,7 @@ describe('metric decision sets', () => {
       } else {
         expect(set.questions.length).toBeGreaterThanOrEqual(2);
         expect(set.questions.length).toBeLessThanOrEqual(5);
-        expect(set.threshold).toBe(0.8);
+        expect(set).not.toHaveProperty('threshold');
       }
       expect(() =>
         looseMetricJudge(metric, {
@@ -472,7 +477,7 @@ describe('metric decision sets', () => {
         ...(row.additional ?? []).map((script) => ({ script, expected: script.label })),
       ];
       for (const { script, expected } of scripts)
-        await checkRecipeCase(row, recipe, script, expected);
+        await checkRecipeCase(row, recipe, script, expected, verdictRecipes.threshold);
     });
   }
   for (const row of verdictEdges.cases) {
@@ -486,6 +491,7 @@ describe('metric decision sets', () => {
         looseMetricJudge(metricOf(row.metric), {
           decisions: client(boundaryAnswers(set.questions, index, probability)),
           rubric: verdictEdges.rubric,
+          threshold: verdictEdges.threshold,
         }).score({
           evalCase: aCase('c', 'input', 'expected'),
           output: verdictEdges.evidence,
@@ -530,7 +536,7 @@ describe('metric decision sets', () => {
         expect(data.questions[0]?.value).toBeCloseTo(row.expectedValue as number, 12);
         expect(data).not.toHaveProperty('threshold');
       } else {
-        expect(data).toHaveProperty('threshold', snapshot[row.metric]?.threshold);
+        expect(data).toHaveProperty('threshold', row.threshold ?? 0.5);
       }
       expect(data.judge).toMatchObject({
         template: row.metric,
@@ -582,13 +588,14 @@ describe('metric decision options and failures', () => {
     };
     expect((await run(tied)).result.data).toMatchObject({ label: 'conflicting' });
   });
-  it('uses the set threshold and credits uncited answers like valid citations', async () => {
+  it('applies the threshold option and credits uncited answers like valid citations', async () => {
     const failed = {
       ...verdict,
       answers: [
         { kind: 'yesNo', name: 'q1', probability: 0.9 },
         { kind: 'yesNo', name: 'q2', probability: 0.4 },
       ] as DecisionAnswer[],
+      threshold: 0.8,
     };
     expect((await run(failed)).result).toMatchObject({ pass: false });
     const citation: Row = {
@@ -603,6 +610,7 @@ describe('metric decision options and failures', () => {
           probabilities: { valid: 0.1, invalid: 0.1, 'no citations': 0.8 },
         },
       ],
+      threshold: 0.8,
       value: 0.85,
       pass: true,
       confidence: 0.6,

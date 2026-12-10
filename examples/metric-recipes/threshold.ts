@@ -1,4 +1,7 @@
-// Picks the threshold of a hybrid judge from a development report (spec/calibration.md).
+// Picks the threshold of a decision or hybrid judge from a development report (spec/calibration.md).
+// A decision report is swept with the value that the decision judge computes from the recorded
+// question rows (weighted, not applicable rows skipped); a hybrid report with its smallest yes
+// probability.
 // Run: node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]
 // It prints the sweep and the pick and writes nothing. Never run it on a holdout report.
 import { readFile } from 'node:fs/promises';
@@ -19,6 +22,8 @@ const USAGE =
 interface Question {
   name?: unknown;
   probabilities?: { yes?: unknown };
+  value?: unknown;
+  weight?: unknown;
 }
 
 interface RecipeReport {
@@ -32,6 +37,8 @@ interface Report {
   split?: unknown;
   complete?: unknown;
   settings?: { items?: unknown };
+  decisions?: unknown;
+  extractor?: unknown;
   reports?: Partial<RecipeReport>[];
 }
 
@@ -96,6 +103,49 @@ function yesOf(id: string, caseId: string, questions: readonly Question[]): numb
   });
 }
 
+/**
+ * The value that the decision judge gives a case, from the question rows that it recorded: the
+ * weight-normalized mean of the values of the applicable rows, 1 when none applies. It repeats
+ * `gradeDecisionRows` of `@trialkit/judge`, in the same order of operations. The test of this
+ * file runs the real judge against it.
+ */
+function judgeValue(id: string, caseId: string, questions: readonly Question[]): number {
+  let scale = 0;
+  for (const { value, weight } of questions)
+    if (value !== null) scale = Math.max(scale, Number(weight));
+  let total = 0;
+  let weights = 0;
+  for (const { name, value, weight } of questions) {
+    if (value === null) continue;
+    if (
+      typeof value !== 'number' ||
+      !(value >= 0 && value <= 1) ||
+      typeof weight !== 'number' ||
+      !(weight > 0 && Number.isFinite(weight))
+    ) {
+      throw new Error(
+        `${id}: case ${caseId} question ${String(name)} has no value from 0 to 1 and a positive weight`,
+      );
+    }
+    total += value * (weight / scale);
+    weights += weight / scale;
+  }
+  return weights === 0 ? 1 : Math.min(1, total / weights);
+}
+
+/**
+ * What a case is swept by: the judge value of a decision report, or the smallest yes probability
+ * of a hybrid report, whose judge passes a case when every check passes.
+ */
+function statisticOf(
+  decision: boolean,
+  id: string,
+  caseId: string,
+  questions: readonly Question[],
+): number {
+  return decision ? judgeValue(id, caseId, questions) : Math.min(...yesOf(id, caseId, questions));
+}
+
 /** The pick is for sentences, the default: a report with no `settings.items` is one. */
 function checkSentences(report: Report, id: string): void {
   const items = report.settings?.items;
@@ -106,12 +156,19 @@ function checkSentences(report: Report, id: string): void {
   }
 }
 
+/** A hybrid report is for faithfulness with sentences. */
+function checkHybridReport(report: Report, id: string): void {
+  if (id !== 'faithfulness') throw new Error(`${id}: the threshold pick is for faithfulness only`);
+  checkSentences(report, id);
+}
+
 /**
  * The sweep of the grid over a development report, and the threshold that it picks. A case passes at
- * a threshold `t` when each of its yes/no checks has a yes probability of at least `t`, which is
- * what the judge does with that threshold for `sentences`. Claims decide by a fixed band, so a
- * report of claims is refused. The pick maximizes balanced accuracy. Among ties it takes the
- * threshold nearest to 0.5 in grid steps, the higher on a tie.
+ * a threshold `t` when its statistic reaches `t`, which is what the judge does with that threshold.
+ * A decision report accepts any verdict recipe. A hybrid report is for faithfulness with
+ * `sentences` only: claims decide by a fixed band. The
+ * pick maximizes balanced accuracy. Among ties it takes the threshold nearest to 0.5 in grid
+ * steps, the higher on a tie.
  */
 export function pickThreshold(report: Report, recipe?: string): Pick {
   const chosen = recipeOf(report, recipe);
@@ -119,13 +176,11 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
   if (chosen.trials !== undefined) {
     throw new Error(`${id}: the report has trials; pick the threshold on a single-trial run`);
   }
-  if (id !== 'faithfulness') {
-    throw new Error(`${id}: the threshold pick is for faithfulness only`);
-  }
-  checkSentences(report, id);
+  const decision = report.decisions !== undefined && report.extractor === undefined;
+  if (!decision) checkHybridReport(report, id);
   const decided = new Map(chosen.decisionResults.map((entry) => [entry.caseId, entry.questions]));
-  const passes: number[][] = [];
-  const fails: number[][] = [];
+  const passes: number[] = [];
+  const fails: number[] = [];
   for (const { caseId, human } of chosen.results) {
     if (typeof human !== 'boolean') {
       throw new TypeError(
@@ -135,7 +190,7 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
     const questions = decided.get(caseId);
     if (questions === undefined) throw new Error(`${id}: case ${caseId} has no decision result`);
     if (questions.length === 0) throw new Error(`${id}: case ${caseId} has no decision questions`);
-    (human ? passes : fails).push(yesOf(id, caseId, questions));
+    (human ? passes : fails).push(statisticOf(decision, id, caseId, questions));
   }
   if (passes.length === 0 || fails.length === 0) {
     throw new Error(
@@ -144,8 +199,8 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
   }
   const sweep = GRID.map((threshold) => ({
     threshold,
-    truePasses: passes.filter((yes) => Math.min(...yes) >= threshold).length,
-    trueFails: fails.filter((yes) => Math.min(...yes) < threshold).length,
+    truePasses: passes.filter((statistic) => statistic >= threshold).length,
+    trueFails: fails.filter((statistic) => statistic < threshold).length,
   }));
   // Balanced accuracy is (truePasses / passes + trueFails / fails) / 2. Compare it as the whole
   // number truePasses * fails + trueFails * passes, so that ties are exact. Then prefer the

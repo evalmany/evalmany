@@ -19,7 +19,7 @@
       "input": null,
       "output": { "answer": { "text": "visible\u2028text" } },
       "verdicts": [
-        { "name": "decision", "version": "2", "label": true, "value": 0.55, "threshold": 0.5 }
+        { "name": "decision", "version": "1", "label": true, "value": 0.55, "threshold": 0.5 }
       ],
       "label": null
     },
@@ -48,7 +48,7 @@
       "input": "lower bound",
       "output": "keep",
       "verdicts": [
-        { "name": "decision", "version": "2", "label": false, "value": 0.15, "threshold": 0.2 }
+        { "name": "decision", "version": "1", "label": false, "value": 0.15, "threshold": 0.2 }
       ],
       "label": null
     },

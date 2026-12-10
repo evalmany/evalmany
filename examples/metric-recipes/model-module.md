@@ -252,6 +252,8 @@ decisions = typesafe_decisions(
 )
 ```
 
+A decision module may set `settings.threshold`, above 0 and at most 1 (default 0.5): the value of the verdict (the weighted mean of its question values) at which a verdict metric passes. Label metrics ignore it. The [threshold command](README.md) sweeps it from a development report; put the pick into `settings`, and the freeze pins it.
+
 ## OpenAI Decisions module
 
 Set `OPENAI_API_KEY` and `DECISION_MODEL` (the OpenAI Decisions model id). These modules use bounded decision questions, not generated text.

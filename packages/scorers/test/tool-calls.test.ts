@@ -51,7 +51,7 @@ describe('toolCalls with the order exact', () => {
       expected: undefined,
     });
     const scorer = toolCalls(options);
-    expect(scorer).toMatchObject({ name: 'tool-calls', version: '9' });
+    expect(scorer).toMatchObject({ name: 'tool-calls', version: '1' });
     expect(await scoreOf(scorer, trace, trace)).toMatchObject({ pass: true, value: 1 });
   });
 
@@ -388,7 +388,7 @@ describe('toolCalls options', () => {
   });
 
   it('has the name and version, and takes another name', () => {
-    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '9' });
+    expect(toolCalls()).toMatchObject({ name: 'tool-calls', version: '1' });
     expect(toolCalls({ name: 'refund-flow' }).name).toBe('refund-flow');
   });
 

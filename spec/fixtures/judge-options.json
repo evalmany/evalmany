@@ -242,13 +242,13 @@
       "judge": "rubric",
       "template": "rubricV1",
       "context": true,
-      "error": "template rubric@1 has no {{context}} placeholder, so the context option has no effect. Use a template with {{context}}, for example rubricV2 or classifierV2"
+      "error": "template rubric@1 has no {{context}} placeholder, so the context option has no effect. Use a template with {{context}}, for example rubricContextV1 or classifierContextV1"
     },
     {
       "id": "placeholder-without-context",
       "judge": "rubric",
-      "template": "rubricV2",
-      "error": "template rubric@2 has {{context}}, so set the context option"
+      "template": "rubricContextV1",
+      "error": "template rubric-context@1 has {{context}}, so set the context option"
     }
   ],
   "ownText": [

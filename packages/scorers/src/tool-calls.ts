@@ -187,7 +187,7 @@ export function toolCalls<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '9',
+    version: '1',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
       const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);

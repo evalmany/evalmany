@@ -6,12 +6,12 @@ import { parse } from 'yaml';
 import * as generationTemplates from '../src/generation-templates.js';
 import { casesV1 } from '../src/generation-templates.js';
 import {
+  classifierContextV1,
   classifierV1,
-  classifierV2,
   type JudgeTemplate,
   loadTemplate,
+  rubricContextV1,
   rubricV1,
-  rubricV2,
   trajectoryV1,
 } from '../src/index.js';
 import { renderTemplate } from '../src/template.js';
@@ -75,26 +75,30 @@ describe('the templates in the package', () => {
     ]);
   });
 
-  it('has rubric.v2 and classifier.v2: the v1 prompts with a context', () => {
-    expect([rubricV2.id, rubricV2.version, rubricV2.output]).toEqual(['rubric', '2', 'verdict']);
-    expect([classifierV2.id, classifierV2.version, classifierV2.output]).toEqual([
-      'classifier',
-      '2',
-      'choice',
+  it('has rubric-context.v1 and classifier-context.v1: the prompts of rubric and classifier with a context', () => {
+    expect([rubricContextV1.id, rubricContextV1.version, rubricContextV1.output]).toEqual([
+      'rubric-context',
+      '1',
+      'verdict',
     ]);
-    // The schema of the reply is the same, so a reply that v1 reads, v2 reads too.
-    expect(rubricV2.schema).toEqual(rubricV1.schema);
-    expect(classifierV2.schema).toEqual(classifierV1.schema);
-    for (const [v1, v2] of [
-      [rubricV1, rubricV2],
-      [classifierV1, classifierV2],
+    expect([
+      classifierContextV1.id,
+      classifierContextV1.version,
+      classifierContextV1.output,
+    ]).toEqual(['classifier-context', '1', 'choice']);
+    // The schema of the reply is the same, so a reply that the plain template reads, the context template reads too.
+    expect(rubricContextV1.schema).toEqual(rubricV1.schema);
+    expect(classifierContextV1.schema).toEqual(classifierV1.schema);
+    for (const [plain, withContext] of [
+      [rubricV1, rubricContextV1],
+      [classifierV1, classifierContextV1],
     ] as const) {
-      expect(v1.user).not.toContain('{{context}}');
-      expect(v2.user).toContain('{{context}}');
-      expect(v2.system).not.toContain('{{context}}');
-      // The system prompt names the part, so the prompt hash of a v2 judge differs from v1.
-      expect(v2.system).toContain('<context>');
-      expect(v1.system).not.toContain('<context>');
+      expect(plain.user).not.toContain('{{context}}');
+      expect(withContext.user).toContain('{{context}}');
+      expect(withContext.system).not.toContain('{{context}}');
+      // The system prompt names the part, so the prompt hash of a context judge differs from a plain one.
+      expect(withContext.system).toContain('<context>');
+      expect(plain.system).not.toContain('<context>');
     }
   });
 

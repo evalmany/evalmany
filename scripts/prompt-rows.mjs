@@ -13,9 +13,10 @@ import { metricJudge } from '@trialkit/judge';
 export function genericPromptRows(current, templates) {
   return current.map(({ system: _system, user: _user, promptHash: _hash, ...row }) => {
     const template = templates.find(
-      ({ id, version }) => id === row.kind && version === row.version,
+      ({ id, version }) => id === (row.id ?? row.kind) && version === row.version,
     );
-    if (!template) throw new Error(`the row for ${row.kind}@${row.version} has no template`);
+    if (!template)
+      throw new Error(`the row for ${row.id ?? row.kind}@${row.version} has no template`);
     const vars = {
       rubric: row.rubric,
       input: typeof row.input === 'string' ? row.input : canonicalJson(row.input),

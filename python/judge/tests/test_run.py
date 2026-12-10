@@ -27,9 +27,9 @@ from trialkit.judge import (
     calibrate,
     classifier_judge,
     from_function,
+    rubric_context_v1,
     rubric_judge,
     rubric_v1,
-    rubric_v2,
 )
 
 
@@ -291,7 +291,7 @@ def test_templates_require_context_compatibility() -> None:
             model=model, rubric="r", template=rubric_v1, context=lambda _case, _output: "context"
         )
     with pytest.raises(TypeError, match="context"):
-        rubric_judge(model=model, rubric="r", template=rubric_v2)
+        rubric_judge(model=model, rubric="r", template=rubric_context_v1)
     with pytest.raises((TypeError, ValueError), match="choices"):
         classifier_judge(model=model, rubric="r", choices={})
 

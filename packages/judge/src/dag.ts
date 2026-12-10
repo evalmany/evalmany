@@ -474,12 +474,12 @@ function createDag<I, O, E>(
       templates,
       temperature: temperature ?? null,
       threshold,
-      evidence: window === undefined ? 'canonical-json' : 'conversation-window@2',
+      evidence: window === undefined ? 'canonical-json' : 'conversation-window@1',
       window: window ?? null,
       ...(decisions !== undefined && { decisions: decisions.id }),
     };
     return {
-      template: 'dag@2',
+      template: 'dag@1',
       model: model?.id ?? decisions?.id,
       promptSource: 'built-in',
       promptHash: await hash({ graphHash, templates: TEMPLATES }),
@@ -496,7 +496,7 @@ function createDag<I, O, E>(
   }
   return {
     name: options.name ?? 'dag',
-    version: readsTextReply ? 'dag@2:reply2' : 'dag@2',
+    version: readsTextReply ? 'dag@1:reply' : 'dag@1',
     async score(args) {
       const selected = select(args.output);
       const evidence = evidenceFor(options, selected, args.evalCase, window);

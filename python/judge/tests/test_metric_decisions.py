@@ -100,7 +100,7 @@ def test_every_metric_version_has_the_pinned_set_and_digests() -> None:
         question_set = SETS[key]
         assert question_set == SNAPSHOT[key]
         assert question_set["version"] == metric.template.version
-        content = {name: question_set[name] for name in ("version", "threshold", "questions")}
+        content = {name: question_set[name] for name in ("version", "questions")}
         assert question_set["hash"] == "sha256:" + sha256_hex(canonical_json(content))
         assert question_set["templateHash"] == "sha256:" + sha256_hex(
             canonical_json(_as_data(metric.template))
@@ -113,7 +113,7 @@ def test_every_metric_version_has_the_pinned_set_and_digests() -> None:
             assert question_set["questions"][0]["options"] == metric.template.choices
         else:
             assert 2 <= len(question_set["questions"]) <= 5
-            assert question_set["threshold"] == 0.8
+            assert "threshold" not in question_set
         options: dict[str, Any] = {"decisions": client([]), "rubric": "Apply application policy."}
         if metric.template.output == "choice":
             options["pass_label"] = lambda _label: True
@@ -357,6 +357,7 @@ def test_labeled_recipe_evidence(row: dict[str, Any]) -> None:
             metric_of(row["metric"]),
             decisions=client(script["answers"], requests),
             rubric=recipe["rubric"],
+            threshold=VERDICT_RECIPES["threshold"],
         )
         data = item["evalCase"]
         result = score(
@@ -424,6 +425,7 @@ def test_every_verdict_question_boundary(row: dict[str, Any]) -> None:
             metric_of(row["metric"]),
             decisions=client(boundary_answers(questions, index, probability)),
             rubric=VERDICT_EDGES["rubric"],
+            threshold=VERDICT_EDGES["threshold"],
         )
         return score(judge, VERDICT_EDGES["evidence"], spans=VERDICT_EDGES["spans"])
 
@@ -442,7 +444,10 @@ def test_every_verdict_question_boundary(row: dict[str, Any]) -> None:
 @pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row.get("id", row["metric"]))
 def test_shared_metric_cases(row: dict[str, Any]) -> None:
     requests: list[DecisionRequest] = []
-    judge = metric_judge(metric_of(row["metric"]), decisions=client(row["answers"], requests))
+    options = {"threshold": row["threshold"]} if "threshold" in row else {}
+    judge = metric_judge(
+        metric_of(row["metric"]), decisions=client(row["answers"], requests), **options
+    )
     result = score(judge, row["evidence"], spans=row.get("spans"))
     assert result.value == pytest.approx(row["value"])
     assert result.passed is row["pass"]
@@ -462,7 +467,7 @@ def test_shared_metric_cases(row: dict[str, Any]) -> None:
         assert result.data["questions"][0]["value"] == pytest.approx(row["expectedValue"])
         assert "threshold" not in result.data
     else:
-        assert result.data["threshold"] == SNAPSHOT[row["metric"]]["threshold"]
+        assert result.data["threshold"] == row.get("threshold", 0.5)
     identity = result.data["judge"]
     assert identity["template"] == row["metric"]
     assert identity["model"] == "fake:decisions"
@@ -516,14 +521,14 @@ def test_choice_pass_rules_and_ties() -> None:
     )
 
 
-def test_threshold_and_uncited_citation_credit() -> None:
+def test_threshold_option_and_uncited_citation_credit() -> None:
     row = FIXTURE["cases"][0]
     answers = [
         {"kind": "yesNo", "name": "q1", "probability": 0.9},
         {"kind": "yesNo", "name": "q2", "probability": 0.4},
     ]
     assert not score(
-        metric_judge(faithfulness_v1, decisions=client(answers)), row["evidence"]
+        metric_judge(faithfulness_v1, decisions=client(answers), threshold=0.8), row["evidence"]
     ).passed
     answers = [
         {"kind": "yesNo", "name": "q1", "probability": 0.8},
@@ -534,7 +539,8 @@ def test_threshold_and_uncited_citation_credit() -> None:
         },
     ]
     result = score(
-        metric_judge(metric_of("citation-grounding@1"), decisions=client(answers)), row["evidence"]
+        metric_judge(metric_of("citation-grounding@1"), decisions=client(answers), threshold=0.8),
+        row["evidence"],
     )
     assert result.value == pytest.approx(0.85)
     assert result.passed
@@ -554,7 +560,9 @@ def test_threshold_and_uncited_citation_credit() -> None:
                     },
                 },
             ]
-            judge = metric_judge(metric_of("citation-grounding@1"), decisions=client(answers))
+            judge = metric_judge(
+                metric_of("citation-grounding@1"), decisions=client(answers), threshold=0.8
+            )
             assert score(judge, row["evidence"]).passed is passed
 
 

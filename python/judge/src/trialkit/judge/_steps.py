@@ -265,7 +265,7 @@ def _judge(
         },
     )
 
-    @scorer(name=options.name, version=f"{template.id}@{template.version}:reply2")
+    @scorer(name=options.name, version=f"{template.id}@{template.version}:reply")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         system, user = prompt(case, output)
         reply = await ask_judge(setup, system, user, ctx)
@@ -470,7 +470,7 @@ def _decision_steps(
         "settingsHash": "sha256:" + sha256_hex(canonical_json(settings)),
     }
 
-    @scorer(name=name, version=f"{template.id}@{template.version}:decision2")
+    @scorer(name=name, version=f"{template.id}@{template.version}:decision")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         answers, model = await ask_decisions(
             client=client, state=select(case, output), questions=questions, ctx=ctx

@@ -131,7 +131,7 @@ def test_selected_path_records_questions_answers_reasons_and_strict_requests(
     assert row["replies"][0]["text"] == ", ".join(row["output"].split("\n"))
     assert (judge.name, judge.version, result.value, result.passed) == (
         "dag",
-        "dag@2:reply2",
+        "dag@1:reply",
         row["value"],
         row["pass"],
     )
@@ -164,7 +164,7 @@ def test_selected_path_records_questions_answers_reasons_and_strict_requests(
         assert request.json_schema["schema"]["additionalProperties"] is False
     identity = result.data["judge"]
     assert identity["model"] == model.id
-    assert identity["template"] == "dag@2"
+    assert identity["template"] == "dag@1"
     assert identity["temperature"] is None
     assert identity["threshold"] == 0.5
     assert identity["graphHash"] == "sha256:" + sha256_hex(
@@ -507,7 +507,7 @@ def test_delegates_original_arguments_preserves_score_and_snapshots_identity() -
             "reason": "Delegate says no.",
         }
     ]
-    assert result.data["judge"]["template"] == "dag@2"
+    assert result.data["judge"]["template"] == "dag@1"
     assert len(calls) == 1
     assert requests == []
 
@@ -613,7 +613,7 @@ def test_calibrate_accepts_different_paths_and_label_calibration() -> None:
     assert not report.errors
     assert report.agreement == 1
     assert report.judge is not None
-    assert report.judge.template == "dag@2"
+    assert report.judge.template == "dag@1"
     assert (
         asyncio.run(calibrate(judge, [LabeledOutput(CASE, GOOD["output"], "complete")])).agreement
         == 1

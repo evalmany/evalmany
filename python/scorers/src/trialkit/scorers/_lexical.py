@@ -456,7 +456,7 @@ def rouge(  # noqa: PLR0913 - Public scorer options are keyword-only.
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _reference(name, value, stem=stem))
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         want, reference = wanted(case)
@@ -608,7 +608,7 @@ def bleu(
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="5")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         references, tokenized = wanted(case)
@@ -642,7 +642,7 @@ def membership(
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         del ctx
         references, alternatives = wanted(case)

@@ -98,7 +98,7 @@ def test_consecutive_limit_is_a_restriction_and_integral_float_is_accepted() -> 
     with pytest.raises(TypeError, match="at least one restriction"):
         tool_policy(max_consecutive=None)
     judge: Any = tool_policy(max_consecutive=1.0, max_calls=None)
-    assert judge.version == "3"
+    assert judge.version == "1"
     ctx = context("case")
     ctx.span(_lookup("first", 1))
     ctx.span(_lookup("second", 1))
@@ -199,7 +199,7 @@ def test_inferred_run_classifies_allowlist_violations_as_failures() -> None:
     score = result.cases[2].trials[0].scores[0]
     assert (score.name, score.version, score.value, score.passed, score.reason) == (
         "tool-policy",
-        "3",
+        "1",
         0,
         False,
         'call 1: tool "lookup" is not allowed',
@@ -240,5 +240,5 @@ def test_inferred_run_distinguishes_missing_evidence_and_policy_failure() -> Non
     assert result.cases[0].trials[0].scores == ()
     assert result.cases[3].trials[0].scores == ()
     score = result.cases[2].trials[0].scores[0]
-    assert (score.name, score.version, score.value, score.passed) == ("tool-policy", "3", 0, False)
+    assert (score.name, score.version, score.value, score.passed) == ("tool-policy", "1", 0, False)
     assert result.summary.ok is False

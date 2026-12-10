@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, cast
 
 from trialkit.core import DecisionClient, EvalCase, Scorer, ScoreValue, Span, TrialContext, scorer
@@ -21,18 +22,25 @@ from ._judge import _expected_labels
 from ._metric_decisions import SETS
 from ._templates import JudgeTemplate, _as_data
 
-_PreparedDecision = tuple[str, RunDecision, Mapping[str, Any]]
+_PreparedDecision = tuple[str, RunDecision, Mapping[str, Any], float]
 
 
-def prepare_metric_decision(
-    *,
-    template: JudgeTemplate,
-    name: str,
-    client: DecisionClient,
-    rubric: str,
-    select: EvidenceSelector,
-) -> _PreparedDecision:
+@dataclass(frozen=True)
+class MetricDecisionOptions:
+    """The options of the decision port of a metric judge, as in TypeScript."""
+
+    template: JudgeTemplate
+    name: str
+    client: DecisionClient
+    rubric: str
+    select: EvidenceSelector
+    threshold: float | None
+
+
+def prepare_metric_decision(options: MetricDecisionOptions) -> _PreparedDecision:
     """Check the built-in set and shared options before the pass rule runs."""
+    template, name, client = options.template, options.name, options.client
+    rubric, select = options.rubric, options.select
     version = f"{template.id}@{template.version}"
     prefix = f"metric_judge: {version}"
     question_set: Mapping[str, Any] | None = SETS.get(version)
@@ -44,17 +52,18 @@ def prepare_metric_decision(
     def state(case: EvalCase[Any, Any], output: Any, spans: Sequence[Span]) -> dict[str, object]:
         return decision_state(select(case, output, spans), rubric)
 
+    threshold = 0.5 if options.threshold is None else options.threshold
     run = prepare_decision(
         client=client,
         questions=cast(Sequence[DecisionJudgeQuestion], question_set["questions"]),
         name=name,
         version=version,
-        threshold=question_set["threshold"],
+        threshold=threshold,
         state=state,
         strict=False,
         preserve_mcp="mcp" in (template.evidence or ()),
     )
-    return name, run, question_set
+    return name, run, question_set, threshold
 
 
 def metric_decision(
@@ -65,13 +74,13 @@ def metric_decision(
     pass_by_label: Mapping[str, bool] | None,
     expected_labels: Callable[[Any], str | Sequence[str]] | None,
 ) -> Scorer[Any, Any, Any]:
-    name, run, question_set = prepared
+    name, run, question_set, threshold = prepared
     version = f"{template.id}@{template.version}"
     prefix = f"metric_judge: {version}"
     settings: dict[str, Any] = {
         "evidence": EVIDENCE_RULE,
         "rubric": rubric,
-        "threshold": question_set["threshold"],
+        **({"threshold": threshold} if template.choices is None else {}),
         "strict": False,
         "decisionSetVersion": question_set["version"],
         "decisionSetHash": question_set["hash"],
@@ -106,10 +115,8 @@ def metric_decision(
             },
         }
         if template.choices is None:
-            value, passed = grade_decision_rows(
-                rows, strict=False, threshold=question_set["threshold"]
-            )
-            data["threshold"] = question_set["threshold"]
+            value, passed = grade_decision_rows(rows, strict=False, threshold=threshold)
+            data["threshold"] = threshold
             return ScoreValue(value, passed, decision_reason(rows, "score", passed=passed), data)
         probabilities: dict[str, float] = rows[0]["probabilities"]
         label = max(sorted(probabilities, key=utf16_order), key=lambda key: probabilities[key])

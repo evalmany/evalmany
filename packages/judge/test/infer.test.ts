@@ -53,7 +53,7 @@ const tickets = {
 
 /** A model that answers a rubric judge with a pass and a classifier with the label `good`. */
 const model = fakeModel((request) =>
-  request.jsonSchema?.name === 'classifier' ? choiceText('good') : verdictText(true),
+  request.jsonSchema?.name?.startsWith('classifier') ? choiceText('good') : verdictText(true),
 );
 const RUBRIC = 'The summary is faithful.';
 const CHOICES = { good: 1, bad: 0 };

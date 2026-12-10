@@ -683,12 +683,24 @@ def recipe_judge(
             threshold=threshold,
         )
         return recipe.judge({"hybrid": options, "name": fixture["id"]})
-    for key in ("threshold", "items", "penalizeAmbiguousClaims"):
+    for key in ("items", "penalizeAmbiguousClaims"):
         if (settings or {}).get(key) is not None:
             raise TypeError(f"settings.{key} is for hybrid runs only: remove it from the module")
+    decides = hasattr(model, "decide")
+    if threshold is not None and not decides:
+        raise TypeError(
+            "settings.threshold is for decision and hybrid runs only: remove it from the module"
+        )
     return recipe.judge(
         {
-            **({"decisions": model} if hasattr(model, "decide") else {"model": model}),
+            **(
+                {
+                    "decisions": model,
+                    **({"threshold": threshold} if recipe.template.output == "verdict" else {}),
+                }
+                if decides
+                else {"model": model}
+            ),
             "name": fixture["id"],
             "rubric": fixture["rubric"],
             "temperature": (settings or {}).get("temperature"),

@@ -72,7 +72,7 @@ export function toolPolicy(options: ToolPolicyOptions = {}): Scorer<unknown, unk
   }
   return {
     name,
-    version: '3',
+    version: '1',
     score({ spans }) {
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);

@@ -401,13 +401,13 @@ describe('hybrid recipe calibration', () => {
     });
   });
 
-  it('refuses settings.threshold in a run that is not hybrid, before reservation', async () => {
+  it('refuses settings.threshold in a text-model run, before reservation', async () => {
     await inFolder(async (directory) => {
       const fixtures = await fixturesAt(directory, ['faithfulness']);
       const module = await moduleAt(directory, 'model', { settings: { threshold: 0.5 } });
       const refused = runAt(directory, module, 'development', 'dev.json', fixtures);
       expect(refused.status).not.toBe(0);
-      expect(refused.stderr).toContain('settings.threshold is for hybrid runs only');
+      expect(refused.stderr).toContain('settings.threshold is for decision and hybrid runs only');
       expect(existsSync(join(directory, 'dev.json'))).toBe(false);
       expect(existsSync(join(directory, 'freeze.json'))).toBe(false);
     });

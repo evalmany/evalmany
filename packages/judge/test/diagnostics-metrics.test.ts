@@ -16,7 +16,7 @@ describe('entity coverage and transcript fidelity', () => {
       },
       ctx: fakeContext(),
     });
-    expect([judge.name, judge.version]).toEqual(['entity-coverage', 'entity-coverage@1:reply2']);
+    expect([judge.name, judge.version]).toEqual(['entity-coverage', 'entity-coverage@1:reply']);
     expect(score).toMatchObject({ value: 0, pass: false, reason: 'The Sol kettle is missing.' });
     expect(model.systemPrompt()).toContain('named entity');
     expect(model.userPrompt()).toContain('Sol kettle');
@@ -40,7 +40,7 @@ describe('entity coverage and transcript fidelity', () => {
     });
     expect([judge.name, judge.version]).toEqual([
       'transcript-fidelity',
-      'transcript-fidelity@1:reply2',
+      'transcript-fidelity@1:reply',
     ]);
     expect(score).toMatchObject({ value: 1, pass: true, reason: 'Only the contraction differs.' });
     expect(model.systemPrompt()).toContain('heard transcript');

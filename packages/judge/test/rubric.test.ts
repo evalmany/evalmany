@@ -186,7 +186,7 @@ describe('rubricJudge: the prompt', () => {
     expect(model.systemPrompt()).toBe(`Be strict. ${RUBRIC}`);
     expect(model.userPrompt()).toBe('Q=Can I get a refund? A=Yes.');
     expect(model.requests[0]?.jsonSchema?.name).toBe('strict');
-    expect(judge.version).toBe('strict@2:reply2');
+    expect(judge.version).toBe('strict@2:reply');
     expect(score.data).toMatchObject({ judge: { template: 'strict@2' } });
   });
 });
@@ -196,7 +196,7 @@ describe('rubricJudge: the score', () => {
     const model = fakeModel([verdictText(true, 'It names the 30 day limit.')], 'openai:fake');
     const judge = rubricJudge({ model, rubric: RUBRIC });
     expect(judge.name).toBe('rubric');
-    expect(judge.version).toBe('rubric@1:reply2');
+    expect(judge.version).toBe('rubric@1:reply');
     const score = await judge.score({ evalCase: refund, output: 'Yes.', ctx: fakeContext() });
     expect(score).toEqual({
       value: 1,

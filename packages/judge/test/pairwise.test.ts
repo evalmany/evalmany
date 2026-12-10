@@ -174,7 +174,7 @@ describe('the template', () => {
     );
     expect(preferenceV1).toEqual(spec);
     expect(Object.keys(metrics)).not.toContain('preferenceV1');
-    expect(pairwiseJudge({ model: fakeModel([]), rubric }).version).toBe('preference@1:reply2');
+    expect(pairwiseJudge({ model: fakeModel([]), rubric }).version).toBe('preference@1:reply');
   });
 });
 

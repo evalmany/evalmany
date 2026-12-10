@@ -152,8 +152,8 @@ function expectRecipeReport(row: SavedRecipe, freeze: Snapshot, priced: boolean)
     );
     expect(item.confidence).toBe(Math.min(...item.questions.map(({ confidence }) => confidence)));
   }
-  // Faithfulness uses its set's 0.8 threshold, not the decision judge's 0.5 default.
-  const label = row.id === 'faithfulness' ? false : 'insufficient';
+  // The fake client answers 0.75 and 0.65: the mean 0.7 passes at the default threshold of 0.5.
+  const label = row.id === 'faithfulness' ? true : 'insufficient';
   expect(row.results.every(({ judgeLabel }) => judgeLabel === label)).toBe(true);
   expect(row.kappa).toBe(0);
   expect(row.usage).toMatchObject({ inputTokens: 200, outputTokens: 40, reasoningTokens: 20 });
@@ -233,6 +233,42 @@ describe('decision recipe calibration', () => {
       });
     },
   );
+
+  it('passes settings.threshold to the verdict judges and pins it in the freeze', async () => {
+    const identities: Record<string, { settingsHash: string; threshold: unknown }> = {};
+    for (const [name, settings] of [
+      ['default', '{}'],
+      ['strict', '{ threshold: 0.8 }'],
+    ] as const) {
+      await inFolder(async (directory) => {
+        const fixtures = await fixturesAt(directory);
+        const module = await moduleAt(directory);
+        await writeFile(
+          module,
+          (await readFile(module, 'utf8')).replace(
+            'export const settings = {};',
+            `export const settings = ${settings};`,
+          ),
+        );
+        const run = runAt(directory, module, 'development', 'dev.json', fixtures);
+        expect(run.status, run.stderr).toBe(0);
+        const freeze = JSON.parse(await readFile(join(directory, 'freeze.json'), 'utf8'));
+        const report = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
+        const [faithfulness, sufficiency] = report.reports;
+        expect(freeze.settings).toEqual(name === 'default' ? {} : { threshold: 0.8 });
+        // The fake client answers 0.75 and 0.65: the mean 0.7 passes at 0.5 and fails at 0.8.
+        expect(
+          faithfulness.results.every(
+            (row: { judgeLabel: boolean }) => row.judgeLabel === (name === 'default'),
+          ),
+        ).toBe(true);
+        // A label metric has no threshold, and a module that sets one still runs.
+        expect(sufficiency.complete ?? true).toBe(true);
+        identities[name] = faithfulness.judge;
+      });
+    }
+    expect(identities['default']?.settingsHash).not.toBe(identities['strict']?.settingsHash);
+  });
 
   it.each(['both', 'neither'])('refuses %s exported ports before reservation', async (found) => {
     await inFolder(async (directory) => {

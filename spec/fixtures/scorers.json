@@ -1,15 +1,15 @@
 {
   "description": "Scorer verdicts and reason text are identical in both languages. A null case expected is absent; a fixed null expected option is still a value. Numbers are ECMAScript doubles. The threshold scorers (set-match, edit-distance, ROUGE, BLEU) give passing reasons with three decimals and failing reasons with the raw compared score. `toolCallLimits` gives the most calls that `toolCalls` takes in each list for an order and its options, and the message for one call more: it names `output`, and `expected` for the expected list.",
   "versions": {
-    "exact": "8",
-    "numeric": "4",
-    "setMatch": "4",
-    "editDistance": "5",
-    "includes": "6",
-    "rouge": "3",
-    "bleu": "5",
-    "membership": "4",
-    "toolCalls": "9"
+    "exact": "1",
+    "numeric": "1",
+    "setMatch": "1",
+    "editDistance": "1",
+    "includes": "1",
+    "rouge": "1",
+    "bleu": "1",
+    "membership": "1",
+    "toolCalls": "1"
   },
   "fixedExpected": [
     { "scorer": "exact", "expected": "kept", "output": "kept" },

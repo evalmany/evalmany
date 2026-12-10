@@ -178,7 +178,7 @@ describe('pairwise reports', () => {
     const trials = await readTrials([run]);
     expect(trials.get(run.runId)?.get('a')?.[0]?.scores[0]).toMatchObject({
       name: 'preference',
-      version: 'preference@1:reply2',
+      version: 'preference@1:reply',
       label: 'candidate',
       orderConsistent: true,
     });
@@ -190,7 +190,7 @@ describe('pairwise reports', () => {
       expect.arrayContaining([
         expect.objectContaining({
           name: 'preference',
-          version: 'preference@1:reply2',
+          version: 'preference@1:reply',
           candidate: 1,
           baseline: 1,
           tie: 2,
@@ -232,7 +232,7 @@ describe('pairwise reports', () => {
       visibleText(renderReport(summary, 'html')),
     ]) {
       expect(text).toContain('Pairwise');
-      expect(text).toContain('preference@preference@1:reply2');
+      expect(text).toContain('preference@preference@1:reply');
       expect(text).toContain('87.5%');
       expect(text).toContain('Not worse, orders agreed');
       expect(text).toContain('Order flips');

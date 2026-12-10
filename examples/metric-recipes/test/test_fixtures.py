@@ -55,7 +55,9 @@ def case_of(recipe_id: str, suffix: str) -> dict[str, Any]:
 def test_the_table_has_a_recipe_of_its_own_for_each_metric_template_and_applies_others() -> None:
     generic = {
         "rubric",
+        "rubric-context",
         "classifier",
+        "classifier-context",
         "trajectory",
         "dag-choice",
         "dag-verdict",
@@ -111,7 +113,7 @@ def test_a_recipe_id_that_the_table_does_not_have_is_refused() -> None:
 def test_a_recipe_makes_a_judge_that_grades_with_its_template(recipe: Recipe) -> None:
     model = fake_model(lambda _request: reply_for(label=True)).model
     judge = recipe_judge(fixture_of(recipe.id), model)
-    assert judge.version == f"{recipe.template.id}@{recipe.template.version}:reply2"
+    assert judge.version == f"{recipe.template.id}@{recipe.template.version}:reply"
 
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda fixture: fixture["id"])

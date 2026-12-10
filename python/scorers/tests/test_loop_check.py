@@ -75,7 +75,7 @@ def test_unknown_option_and_integral_float() -> None:
     with pytest.raises(TypeError):
         loop_check(max_stagnant=1, extra=True)  # type: ignore[call-arg]
     judge = loop_check(max_stagnant=2.0)
-    assert judge.version == "3"
+    assert judge.version == "1"
 
 
 def test_run_classifies_malformed_output_as_error_and_stagnation_as_fail() -> None:
@@ -117,7 +117,7 @@ def test_run_classifies_malformed_output_as_error_and_stagnation_as_fail() -> No
     result = asyncio.run(run_eval(definition))
     assert [case.outcome for case in result.cases] == ["fail", "error"]
     score = result.cases[0].trials[0].scores[0]
-    assert (score.name, score.version, score.value, score.passed) == ("loop-check", "3", 0, False)
+    assert (score.name, score.version, score.value, score.passed) == ("loop-check", "1", 0, False)
     assert result.cases[1].trials[0].scores == ()
 
 

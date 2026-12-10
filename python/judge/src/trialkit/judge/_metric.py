@@ -19,7 +19,7 @@ from ._judge_options import (
     choices_text,
     resolve_pass_by_label,
 )
-from ._metric_decision import metric_decision, prepare_metric_decision
+from ._metric_decision import MetricDecisionOptions, metric_decision, prepare_metric_decision
 from ._metric_hybrid import HybridOptions, metric_hybrid
 from ._model import ModelClient
 from ._reply import check_temperature
@@ -116,6 +116,29 @@ def _check_pass_rules(template: JudgeTemplate, pass_label: object, expected_labe
         )
 
 
+def _check_threshold(
+    prefix: str, template: JudgeTemplate, decisions: object, threshold: object
+) -> None:
+    """Only a verdict metric has a pass threshold, and only the decisions of the metric use it."""
+    if threshold is None:
+        return
+    got = describe_value(threshold)
+    if decisions is None:
+        raise TypeError(f"{_JUDGE}: threshold is only available with decisions, got {got}")
+    if template.choices is not None:
+        raise TypeError(
+            f"{_JUDGE}: {prefix} has labels, so the threshold option has no effect, got {got}"
+        )
+    if (
+        isinstance(threshold, bool)
+        or not isinstance(threshold, int | float)
+        or not 0 < threshold <= 1
+    ):
+        raise TypeError(
+            f"{_JUDGE}: {prefix}: threshold must be a number above 0 and at most 1, got {got}"
+        )
+
+
 def _renderer(
     template: JudgeTemplate,
     select: EvidenceSelector,
@@ -145,13 +168,16 @@ def metric_judge(  # noqa: PLR0913 - documented options
     pass_label: Callable[[str], bool] | None = None,
     expected_labels: Callable[[Any], str | Sequence[str]] | None = None,
     prompt: Mapping[str, str] | None = None,
+    threshold: float | None = None,
 ) -> Scorer[Any, Any, Any]:
     """Grade one property of evidence with a metric (such as `faithfulness_v1`).
 
     Supply exactly one of `model`, `decisions`, or `hybrid`. `decisions` accepts only unchanged
-    built-in metrics and rejects `temperature` and `prompt`; `hybrid` runs two-stage extraction
-    and decisions on supported metrics and rejects `rubric`, `prompt`, `temperature`,
-    `pass_label`, and `expected_labels`.
+    built-in metrics, rejects `temperature` and `prompt`, and takes `threshold` (default 0.5)
+    for a verdict metric: the value of its verdict (the weighted mean of its question values) at
+    which it passes.
+    `hybrid` runs two-stage extraction and decisions on supported metrics and rejects `rubric`,
+    `prompt`, `temperature`, `pass_label`, and `expected_labels`.
 
     Without `evidence`, the task output is the evidence mapping; with `evidence(case, output)`,
     the returned mapping is used. Missing or mistyped fields, missing recorded spans on process
@@ -186,6 +212,7 @@ def metric_judge(  # noqa: PLR0913 - documented options
             "temperature": temperature,
             "pass_label": pass_label,
             "expected_labels": expected_labels,
+            "threshold": threshold,
         }
         for key, value in unsupported.items():
             if value is not None:
@@ -199,17 +226,21 @@ def metric_judge(  # noqa: PLR0913 - documented options
     check_temperature(_JUDGE, temperature)
     if decisions is not None and (temperature is not None or prompt is not None):
         raise TypeError(f"{_JUDGE}: temperature and prompt are only available with model")
+    _check_threshold(prefix, template, decisions, threshold)
     _check_rubric(template, rubric)
     texts = _check_prompt(template, fields, prompt)
     _check_pass_rules(template, pass_label, expected_labels)
     selected_rubric = _NO_RUBRIC if rubric is None else rubric
     prepared = (
         prepare_metric_decision(
-            template=template,
-            name=scorer_name,
-            client=decisions,
-            rubric=selected_rubric,
-            select=select,
+            MetricDecisionOptions(
+                template=template,
+                name=scorer_name,
+                client=decisions,
+                rubric=selected_rubric,
+                select=select,
+                threshold=threshold,
+            )
         )
         if decisions is not None
         else None

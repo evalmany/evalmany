@@ -46,7 +46,7 @@ def numeric(  # noqa: PLR0913 -- public scorer options are keyword-only.
     if relative_tolerance != 0:
         limits += f", relative tolerance {js_number(relative_tolerance)}"
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         actual = finite(name, "output", pick(raw, output))
@@ -151,7 +151,7 @@ def set_match(
     unit(name, "threshold", threshold)
     wanted = expected_from(name, expected, lambda value: _to_set(name, "expected", value))
 
-    @scorer(name=name, version="4")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         actual = _to_set(name, "output", pick(raw, output))

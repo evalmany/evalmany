@@ -123,7 +123,7 @@ def check_contract(options: Options, template: JudgeTemplate) -> None:
         raise TypeError(
             f"{name}: template {version} has no {{{{context}}}} placeholder, "
             "so the context option has no effect. Use a template with {{context}}, "
-            "for example rubric_v2 or classifier_v2"
+            "for example rubric_context_v1 or classifier_context_v1"
         )
     if options.context is None and context:
         raise TypeError(

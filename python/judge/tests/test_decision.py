@@ -529,7 +529,7 @@ def test_calibration_identity() -> None:
     assert report.judge is not None
     assert report.judge.model == "fake:model"
     assert report.judge.reply_model == "snapshot"
-    assert report.judge.template == "decision@2"
+    assert report.judge.template == "decision@1"
     assert cast(str, report.judge.questions_hash).startswith("sha256:")
 
 

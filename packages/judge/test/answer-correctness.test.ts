@@ -22,7 +22,7 @@ describe('answer correctness', () => {
     });
     expect([judge.name, judge.version]).toEqual([
       'answer-correctness',
-      'answer-correctness@1:reply2',
+      'answer-correctness@1:reply',
     ]);
     expect(score).toMatchObject({
       value: 0,

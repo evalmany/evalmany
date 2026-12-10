@@ -3,7 +3,7 @@ import { defineEval, isInfrastructureError, runEval, type Span } from '@trialkit
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   classifierV1,
-  rubricV2,
+  rubricContextV1,
   type TrajectoryJudgeOptions,
   trajectoryJudge,
   trajectoryV1,
@@ -45,7 +45,7 @@ describe('trajectoryJudge', () => {
       ctx: fakeContext(),
     });
     expect(judge.name).toBe('trajectory');
-    expect(judge.version).toBe('trajectory@1:reply2');
+    expect(judge.version).toBe('trajectory@1:reply');
     expect(result).toMatchObject({ value: 0, pass: false, reason: 'The lookup failed.' });
     expect(model.systemPrompt()).toBe(fixture.system);
     expect(model.userPrompt()).toBe(fixture.user);
@@ -131,14 +131,14 @@ describe('trajectoryJudge', () => {
   it('checks its template when it is made, and defaults an explicit undefined one', () => {
     const common = { model: fakeModel([]), rubric: 'Assess recorded evidence.' };
     expect(() => trajectoryJudge({ ...common, template: classifierV1 })).toThrow('needs "verdict"');
-    expect(() => trajectoryJudge({ ...common, template: rubricV2 })).toThrow(
+    expect(() => trajectoryJudge({ ...common, template: rubricContextV1 })).toThrow(
       'Use a verdict template without {{context}}',
     );
     const undefinedTemplate = {
       ...common,
       template: undefined,
     } as unknown as TrajectoryJudgeOptions;
-    expect(trajectoryJudge(undefinedTemplate).version).toBe(`${trajectoryV1.id}@1:reply2`);
+    expect(trajectoryJudge(undefinedTemplate).version).toBe(`${trajectoryV1.id}@1:reply`);
   });
 
   it('keeps absent arguments distinct from explicit null in the transcript', async () => {
@@ -347,7 +347,7 @@ describe('trajectoryJudge', () => {
       } else {
         expect(trial?.scores[0]).toMatchObject({
           name: 'trajectory',
-          version: 'trajectory@1:reply2',
+          version: 'trajectory@1:reply',
           value: Number(outcome === 'pass'),
           data: {
             judge: { model: 'fake:judge', replyModel: 'fake-model-1', template: 'trajectory@1' },

@@ -572,7 +572,7 @@ describe('MCP metrics', () => {
       pass: row.label,
       reason: row.rationale,
     });
-    expect(judge.version).toBe(`${row.metric}@1:reply2`);
+    expect(judge.version).toBe(`${row.metric}@1:reply`);
     expect(model.requests).toHaveLength(1);
     expect(model.userPrompt()).not.toContain('NOT_SENT');
     const end = row.evidence.target
@@ -813,8 +813,6 @@ describe('MCP metrics', () => {
       EvalDefinition<string, { request: string; answer: string; mcp: McpEvidence }, unknown>
     >();
     expect(metricJudge(mcpTurnUseV1, { model }).name).toBe('mcp-turn-use');
-    expect(metricJudge(mcpTaskCompletionV1, { model }).version).toBe(
-      'mcp-task-completion@1:reply2',
-    );
+    expect(metricJudge(mcpTaskCompletionV1, { model }).version).toBe('mcp-task-completion@1:reply');
   });
 });

@@ -356,17 +356,12 @@ function historicalSet(template, set, activeVersion) {
   if (compareVersions(template.version, activeVersion) >= 0)
     throw new Error(`${key}: must be older than current version ${activeVersion}`);
   if (set === undefined) throw new Error(`${key}: missing historical decision set`);
-  if (
-    !isPlainObject(set) ||
-    Object.keys(set).length !== 5 ||
-    typeof set.threshold !== 'number' ||
-    !Array.isArray(set.questions)
-  )
+  if (!isPlainObject(set) || Object.keys(set).length !== 4 || !Array.isArray(set.questions))
     throw new Error(`${key}: invalid historical decision set`);
-  const { version, threshold, questions } = set;
+  const { version, questions } = set;
   if (version !== template.version)
     throw new Error(`${key}: historical decision set version does not match`);
-  const checked = compiledSet(template, { version, threshold, questions });
+  const checked = compiledSet(template, { version, questions });
   if (checked.hash !== set.hash)
     throw new Error(`${key}: historical decision set hash does not match`);
   if (checked.templateHash !== set.templateHash)
@@ -397,9 +392,9 @@ const validationClient = {
 };
 
 function compiledSet(template, content) {
-  const { questions, threshold } = content;
+  const { questions } = content;
   try {
-    decisionJudge({ client: validationClient, questions, threshold });
+    decisionJudge({ client: validationClient, questions });
   } catch (cause) {
     throw new Error(`${nameOf(template)}: invalid decision set: ${cause.message}`, { cause });
   }
@@ -427,7 +422,6 @@ function choiceDecisionSet({ choices, evidence }, source, instruction) {
     if (!evidence.includes(field)) definition = definition.replaceAll(phrase, replacement);
   }
   return {
-    threshold: 0.5,
     questions: [
       {
         kind: 'choice',
@@ -450,7 +444,6 @@ function verdictDecisionSet(key, set, instruction) {
   if (!Array.isArray(set.questions) || set.questions.length < 2 || set.questions.length > 5)
     throw new Error(`${key}: a verdict needs 2 to 5 decision questions`);
   return {
-    threshold: 0.8,
     questions: set.questions.map((question) => ({
       ...question,
       text: typeof question.text === 'string' ? `${instruction}${question.text}` : question.text,
@@ -485,7 +478,6 @@ import type { DecisionJudgeQuestion } from './decision.js';
 
 interface MetricDecisionSet {
   readonly version: string;
-  readonly threshold: number;
   readonly questions: readonly DecisionJudgeQuestion[];
   readonly hash: string;
   readonly templateHash: string;

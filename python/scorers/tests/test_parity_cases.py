@@ -99,7 +99,7 @@ def test_numeric_relative(row: dict[str, Any]) -> None:
     result = score(factory, row["output"], row["expected"])
     assert result.value == pytest.approx(row["value"], abs=1e-15)
     assert result.passed is row["pass"]
-    assert factory.version == "4"
+    assert factory.version == "1"
     if row.get("relativeTolerance"):
         assert result.reason is not None
         assert "relative tolerance" in result.reason

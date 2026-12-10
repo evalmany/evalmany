@@ -10,6 +10,7 @@
       "@trialkit/core": ["../../packages/core/src/index.ts"],
       "@trialkit/core/util": ["../../packages/core/src/util.ts"],
       "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
+      "@trialkit/core/testing": ["../../packages/core/src/testing.ts"],
       "@trialkit/judge": ["../../packages/judge/src/index.ts"],
       "@trialkit/judge/metrics": ["../../packages/judge/src/metrics.ts"]
     }

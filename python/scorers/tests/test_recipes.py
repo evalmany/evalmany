@@ -134,7 +134,7 @@ def test_json_correctness_scores_a_parse_error_as_a_fail_with_the_parse_message(
     except json.JSONDecodeError as error:
         parse_message = str(error)
     score = invalid.trials[0].scores[0]
-    assert (score.name, score.version, score.value, score.passed) == ("schema", "7", 0, False)
+    assert (score.name, score.version, score.value, score.passed) == ("schema", "1", 0, False)
     assert score.reason == parse_message
 
 

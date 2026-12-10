@@ -92,14 +92,14 @@ export {
   type Tool,
 } from './template.js';
 export {
+  classifierContextV1,
   classifierV1,
-  classifierV2,
   conversationStepsV1,
   dagChoiceV1,
   dagVerdictV1,
   preferenceV1,
+  rubricContextV1,
   rubricV1,
-  rubricV2,
   stepsV1,
   trajectoryV1,
 } from './templates.js';

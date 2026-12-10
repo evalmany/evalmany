@@ -117,7 +117,7 @@ describe('loopCheck shared contract', () => {
     expect(result.cases.map(({ outcome }) => outcome)).toEqual(['fail', 'error']);
     expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
       name: 'loop-check',
-      version: '3',
+      version: '1',
       value: 0,
       pass: false,
     });

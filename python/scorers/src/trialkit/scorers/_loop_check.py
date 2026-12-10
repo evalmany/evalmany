@@ -272,7 +272,7 @@ def loop_check(
     if stagnant_limit is None and recursion_limit is None:
         raise TypeError(f"{name}: set at least one check")
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="1")
     def evaluate(_case: EvalCase[Any, Any], _output: Any, ctx: TrialContext) -> ScoreValue:
         spans = ctx.spans
         if not spans:

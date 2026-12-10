@@ -1,5 +1,5 @@
 {
-  "version": "9",
+  "version": "1",
   "cases": [
     {
       "name": "default ignores results",

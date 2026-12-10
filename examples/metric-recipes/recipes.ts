@@ -132,8 +132,9 @@ const PROVENANCE_KEYS = [
 ] as const;
 /**
  * Flat JSON that the person who runs the command supplies. `temperature` also goes to each judge.
- * Each hybrid judge also takes `threshold` (the yes probability at which a check passes; not for
- * claims) and, for faithfulness, `items` (`'sentences'`, the default, or `'claims'`) and, for
+ * `threshold` goes to each decision judge of a verdict metric (the verdict value at which
+ * its verdict passes). Each hybrid judge also takes it (the yes probability at which a check
+ * passes; not for claims) and, for faithfulness, `items` (`'sentences'`, the default, or `'claims'`) and, for
  * claims, `penalizeAmbiguousClaims`.
  */
 export type Settings = Record<string, unknown> & {
@@ -225,6 +226,7 @@ type JudgeSetup = { name: string } & (
       rubric: string;
       temperature?: number;
       decisions: DecisionClient;
+      threshold?: number;
       model?: never;
       hybrid?: never;
     }
@@ -645,6 +647,16 @@ export function recipeOf(id: string): Recipe {
   return recipe;
 }
 
+/** The decision port of a judge: a verdict metric takes the `threshold` setting, a label metric has none. */
+function decisionPort(
+  recipe: Recipe,
+  decisions: DecisionClient,
+  threshold: number | null | undefined,
+) {
+  const verdict = recipe.template.output === 'verdict';
+  return { decisions, ...(threshold != null && verdict && { threshold }) };
+}
+
 /**
  * The judge of a fixture: the metric of its recipe, with the rubric and the temperature of the run.
  * A hybrid judge has neither: hybrid refuses both.
@@ -673,13 +685,18 @@ export function recipeJudge(fixture: RecipeFixture, client: Client, settings: Se
       name: fixture.id,
     });
   }
-  for (const name of ['threshold', 'items', 'penalizeAmbiguousClaims'] as const) {
+  for (const name of ['items', 'penalizeAmbiguousClaims'] as const) {
     if (settings[name] != null) {
       throw new TypeError(`settings.${name} is for hybrid runs only: remove it from the module`);
     }
   }
+  if (threshold != null && !('decide' in client)) {
+    throw new TypeError(
+      'settings.threshold is for decision and hybrid runs only: remove it from the module',
+    );
+  }
   return recipe.judge({
-    ...('decide' in client ? { decisions: client } : { model: client }),
+    ...('decide' in client ? decisionPort(recipe, client, threshold) : { model: client }),
     name: fixture.id,
     rubric: fixture.rubric,
     ...(temperature !== undefined && temperature !== null && { temperature }),

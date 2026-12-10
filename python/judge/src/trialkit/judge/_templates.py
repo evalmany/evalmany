@@ -560,9 +560,9 @@ def _check_schema(schema: Mapping[str, Any], output: str) -> None:
 
 
 rubric_v1 = _builtin("rubric.v1")
-rubric_v2 = _builtin("rubric.v2")
+rubric_context_v1 = _builtin("rubric-context.v1")
 classifier_v1 = _builtin("classifier.v1")
-classifier_v2 = _builtin("classifier.v2")
+classifier_context_v1 = _builtin("classifier-context.v1")
 trajectory_v1 = _builtin("trajectory.v1")
 # The template of `pairwise_judge`. It reads two responses, so it is no constant of `metrics`.
 preference_v1 = _builtin("preference.v1")

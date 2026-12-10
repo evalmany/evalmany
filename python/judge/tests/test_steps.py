@@ -126,7 +126,7 @@ def test_frozen_policy_and_reproducible_identity() -> None:
     mutable[0] = "MUTATED"
     result = _score(judge)
     _score(judge)
-    assert judge.version == "steps@1:reply2"
+    assert judge.version == "steps@1:reply"
     assert len(requests) == 2
     identity = result.data["judge"]
     for key, value in FIXTURE["identity"].items():
@@ -289,7 +289,7 @@ def test_complete_conversation_and_output_picker() -> None:
     result = _score(judge, FIXTURE["conversation"])
     assert result.value == 1
     assert result.passed
-    assert judge.version == "conversation-steps@1:reply2"
+    assert judge.version == "conversation-steps@1:reply"
     assert result.data["judge"]["evidence"] == "conversation@1"
     user = requests[0].messages[1].content
     assert '"id":"a2"' in user

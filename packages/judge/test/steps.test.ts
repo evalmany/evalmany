@@ -140,7 +140,7 @@ it('renders reviewed steps once, copies caller policy, and records reproducible 
   const first = await score(judge);
   await score(judge);
   expect(model.requests).toHaveLength(2);
-  expect(judge.version).toBe('steps@1:reply2');
+  expect(judge.version).toBe('steps@1:reply');
   expect(judgeData(first)).toMatchObject({
     ...fixture.identity,
     model: 'fake:judge',
@@ -307,7 +307,7 @@ it('grades a validated full conversation, excludes private snapshots, and accept
     ctx: fakeContext(),
   });
   expect(result).toMatchObject({ value: 1, pass: true });
-  expect(judge.version).toBe('conversation-steps@1:reply2');
+  expect(judge.version).toBe('conversation-steps@1:reply');
   expect(judgeData(result)['evidence']).toBe('conversation@1');
   expect(model.userPrompt()).toContain('"id":"a2"');
   expect(model.userPrompt()).toContain('"number":4');

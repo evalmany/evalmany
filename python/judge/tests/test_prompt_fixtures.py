@@ -133,7 +133,7 @@ def _check_metric_prompt(row: dict[str, Any]) -> None:
         ctx.span(span)
     result = asyncio.run(judge.score(EvalCase("case", "input"), row["evidence"], ctx))
     system, user = (message.content for message in requests[0].messages)
-    assert judge.version == f"{row['id']}@{row['version']}:reply2"
+    assert judge.version == f"{row['id']}@{row['version']}:reply"
     assert system == row["system"]
     assert user == row["user"]
     assert result.data["judge"]["promptHash"] == row["promptHash"]
@@ -188,7 +188,7 @@ def _check_pairwise_prompt(row: dict[str, Any]) -> None:
     judge: Any = pairwise_judge(model=from_function("fake:judge", reply), rubric=row["rubric"])
     ctx = TrialContext("case", 1, lambda *_: None)
     result = asyncio.run(judge.score(EvalCase("case", "input"), row["evidence"], ctx))
-    assert judge.version == f"{row['id']}@{row['version']}:reply2"
+    assert judge.version == f"{row['id']}@{row['version']}:reply"
     assert [request.messages[0].content for request in requests] == [row["system"]] * 2
     assert [request.messages[1].content for request in requests] == row["users"]
     for request in requests:
@@ -255,7 +255,7 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
             ctx,
         )
     )
-    assert judge.version == f"{row.get('id', row['kind'])}@{row['version']}:reply2"
+    assert judge.version == f"{row.get('id', row['kind'])}@{row['version']}:reply"
     assert requests[0].messages[0].content == row["system"]
     assert requests[0].messages[1].content == row["user"]
     assert result.data["judge"]["promptHash"] == row["promptHash"]

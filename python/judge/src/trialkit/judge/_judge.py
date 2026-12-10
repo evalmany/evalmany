@@ -34,12 +34,12 @@ from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
 from ._reply import fields_problem, read_object, reply_unreadable
 from ._templates import (
     JudgeTemplate,
+    classifier_context_v1,
     classifier_v1,
-    classifier_v2,
     load_template,
     render,
+    rubric_context_v1,
     rubric_v1,
-    rubric_v2,
     trajectory_v1,
 )
 from ._text import text_encoder_text
@@ -326,7 +326,7 @@ def judge_scorer(
     """
     record = recorder(setup)
 
-    @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}:reply2")
+    @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}:reply")
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         expected_labels = _expected_labels(
             setup.expected_labels_prefix, setup.choices, setup.expected_labels, case
@@ -385,11 +385,13 @@ def rubric_judge(  # noqa: PLR0913 - documented options
 ) -> Scorer[Any, Any, Any]:
     """Make a pass/fail scorer for a rubric.
 
-    Use `rubric_v1` by default and `rubric_v2` when `context` is supplied, unless `template` is
-    explicit. Unreadable replies and failed model calls are infrastructure errors.
+    Use `rubric_v1` by default and `rubric_context_v1` when `context` is supplied, unless
+    `template` is explicit. Unreadable replies and failed model calls are infrastructure errors.
     See python/judge/README.md for the common picker and default rules.
     """
-    selected = (rubric_v2 if context is not None else rubric_v1) if template is None else template
+    selected = (
+        (rubric_context_v1 if context is not None else rubric_v1) if template is None else template
+    )
     return _make(
         Options(
             judge="rubric_judge",
@@ -455,7 +457,9 @@ def classifier_judge(  # noqa: PLR0913 - documented options
 ) -> Scorer[Any, Any, Any]:
     """Classify an output; `expected_labels` selects acceptable labels from the case's expected."""
     selected = (
-        (classifier_v2 if context is not None else classifier_v1) if template is None else template
+        template
+        if template is not None
+        else (classifier_context_v1 if context is not None else classifier_v1)
     )
     return _make(
         Options(

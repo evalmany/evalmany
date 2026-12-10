@@ -73,7 +73,7 @@ Contextual scores average the per-image grades and divide by ten.
 - A completed score at or above it passes.
 - These metrics are uncalibrated; the default is not a quality recommendation.
 
-The scorer version is `1:reply3`. The recipe version stays `1`.
+The scorer version is `1:reply`. The recipe version stays `1`.
 
 A score records its stage grades, the evidence rule, recipe version, client id and ordered model snapshots.
 

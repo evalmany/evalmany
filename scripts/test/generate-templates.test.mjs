@@ -521,7 +521,8 @@ describe('generateTemplates', () => {
     const sets = JSON.parse(read(root, SETS));
     expect(sets['faithfulness@1']).toEqual(oldSet);
     const newSet = sets['faithfulness@2'];
-    expect(newSet).toMatchObject({ version: '2', threshold: oldSet.threshold });
+    expect(newSet).toMatchObject({ version: '2' });
+    expect(newSet).not.toHaveProperty('threshold');
     expect(newSet.questions[0].text).toBe(
       `${oldSet.questions[0].text} Judge each claim independently.`,
     );

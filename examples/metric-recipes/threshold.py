@@ -72,29 +72,76 @@ def _yes_of(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]) -> 
     return result
 
 
+def _judge_value(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]) -> float:
+    """The value that the decision judge gives a case, from the question rows that it recorded.
+
+    The weight-normalized mean of the values of the applicable rows, 1 when none applies. It
+    repeats `grade_decision_rows` of `trialkit.judge`, in the same order of operations. The test of
+    this file runs the real judge against it.
+    """
+    for question in questions:
+        value, weight = question.get("value"), question.get("weight")
+        if value is not None and (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not 0 <= value <= 1
+            or isinstance(weight, bool)
+            or not isinstance(weight, (int, float))
+            or not 0 < weight < float("inf")
+        ):
+            raise ValueError(
+                f"{name}: case {case_id} question {question.get('name')} "
+                "has no value from 0 to 1 and a positive weight"
+            )
+    scale = max((q["weight"] for q in questions if q.get("value") is not None), default=1.0)
+    total = weights = 0.0
+    for question in questions:
+        if question.get("value") is None:
+            continue
+        weight = question["weight"] / scale
+        total += question["value"] * weight
+        weights += weight
+    return min(1.0, total / weights) if weights else 1.0
+
+
+def _statistic(
+    name: str, case_id: str, questions: Sequence[Mapping[str, Any]], *, decision: bool
+) -> float:
+    """What a case is swept by: the judge value of a decision report, else its smallest yes."""
+    return (
+        _judge_value(name, case_id, questions)
+        if decision
+        else min(_yes_of(name, case_id, questions))
+    )
+
+
 def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict[str, Any]:
     """The sweep of the grid over a development report, and the threshold that it picks.
 
-    A case passes at a threshold `t` when each of its yes/no checks has a yes probability of at
-    least `t`, which is what the judge does with that threshold for `sentences`. Claims decide by
-    a fixed band, so a report of claims is refused. The pick maximizes balanced accuracy. Among
-    ties it takes the threshold nearest to 0.5 in grid steps, the higher on a tie.
+    A case passes at a threshold `t` when its statistic reaches `t`, which is what the judge does
+    with that threshold. A decision report (`decisions`, no `extractor`) uses the value of the
+    decision judge and accepts any verdict recipe. A hybrid report uses its smallest yes
+    probability, and is for faithfulness with `sentences` only: claims decide by a fixed band. The
+    pick maximizes balanced accuracy. Among ties it takes the threshold nearest to 0.5 in grid
+    steps, the higher on a tie.
     """
     chosen = _recipe_of(report, recipe)
     name = chosen["id"]
     if "trials" in chosen:
         raise ValueError(f"{name}: the report has trials; pick the threshold on a single-trial run")
-    if name != "faithfulness":
-        raise ValueError(f"{name}: the threshold pick is for faithfulness only")
-    items = report.get("settings", {}).get("items")
-    if items is not None and items != "sentences":
-        raise ValueError(
-            f'{name}: the threshold pick is for runs with settings.items "sentences" '
-            "(the default); claims decide by a fixed band"
-        )
+    decision = "decisions" in report and "extractor" not in report
+    if not decision:
+        if name != "faithfulness":
+            raise ValueError(f"{name}: the threshold pick is for faithfulness only")
+        items = report.get("settings", {}).get("items")
+        if items is not None and items != "sentences":
+            raise ValueError(
+                f'{name}: the threshold pick is for runs with settings.items "sentences" '
+                "(the default); claims decide by a fixed band"
+            )
     decided = {row["caseId"]: row["questions"] for row in chosen["decisionResults"]}
-    passes: list[list[float]] = []
-    fails: list[list[float]] = []
+    passes: list[float] = []
+    fails: list[float] = []
     for result in chosen["results"]:
         human = result["human"]
         if not isinstance(human, bool):
@@ -106,17 +153,20 @@ def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict
         questions = decided[result["caseId"]]
         if not questions:
             raise ValueError(f"{name}: case {result['caseId']} has no decision questions")
-        (passes if human else fails).append(_yes_of(name, result["caseId"], questions))
+        (passes if human else fails).append(
+            _statistic(name, result["caseId"], questions, decision=decision)
+        )
     if not passes or not fails:
         raise ValueError(
             f"{name}: the threshold needs at least one human pass and one human fail, "
             f"got {len(passes)} and {len(fails)}"
         )
+
     sweep: list[dict[str, Any]] = [
         {
             "threshold": threshold,
-            "truePasses": sum(min(yes) >= threshold for yes in passes),
-            "trueFails": sum(min(yes) < threshold for yes in fails),
+            "truePasses": sum(statistic >= threshold for statistic in passes),
+            "trueFails": sum(statistic < threshold for statistic in fails),
         }
         for threshold in GRID
     ]

@@ -166,7 +166,7 @@ def test_development_and_holdout_keep_identity_probabilities_confidence_labels_a
                 )
                 assert item["confidence"] == min(q["confidence"] for q in item["questions"])
             assert all(
-                item["judgeLabel"] == (False if row["id"] == "faithfulness" else "insufficient")
+                item["judgeLabel"] == (True if row["id"] == "faithfulness" else "insufficient")
                 for item in row["results"]
             )
             assert row["kappa"] == 0
@@ -211,6 +211,31 @@ def test_a_changed_frozen_identity_is_refused_before_reservation_or_calls(
     assert "do not tune on holdout" in refused.stderr
     assert not (tmp_path / "holdout.json").exists()
     assert len(calls_at(tmp_path)) == 40
+
+
+def test_settings_threshold_reaches_the_verdict_judges_and_is_pinned_in_the_freeze(
+    tmp_path: Path,
+) -> None:
+    identities = {}
+    for name, settings in (("default", "{}"), ("strict", '{"threshold": 0.8}')):
+        directory = tmp_path / name
+        directory.mkdir()
+        fixtures = fixtures_at(directory)
+        module = module_at(directory)
+        module.write_text(
+            module.read_text(encoding="utf-8").replace("settings = {}", f"settings = {settings}"),
+            encoding="utf-8",
+        )
+        run = run_at(directory, module, fixtures=fixtures)
+        assert run.returncode == 0, run.stderr
+        freeze = json.loads((directory / "freeze.json").read_text(encoding="utf-8"))
+        report = json.loads((directory / "dev.json").read_text(encoding="utf-8"))
+        faithfulness = report["reports"][0]
+        assert freeze["settings"] == ({} if name == "default" else {"threshold": 0.8})
+        # The fake client answers 0.75 and 0.65: the mean 0.7 passes at 0.5 and fails at 0.8.
+        assert all(item["judgeLabel"] is (name == "default") for item in faithfulness["results"])
+        identities[name] = faithfulness["judge"]["settingsHash"]
+    assert identities["default"] != identities["strict"]
 
 
 @pytest.mark.parametrize("found", ["both", "neither"])

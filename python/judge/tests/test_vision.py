@@ -111,7 +111,7 @@ def test_runs_recipe(row: dict[str, Any]) -> None:
         evidence=lambda case, output: _evidence(row["evidence"]),
     )
     result = score_judge(judge, ctx=ctx)
-    assert judge.version == "1:reply3"
+    assert judge.version == "1:reply"
     assert (result.value, result.passed) == (row["value"], row["pass"])
     assert len(requests) == len(row["calls"])
     for request, call in zip(requests, row["calls"], strict=True):

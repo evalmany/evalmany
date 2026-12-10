@@ -494,7 +494,7 @@ export type { Conversation, ConversationTurn } from './conversation.js';
 export type { HybridOptions } from './metric-hybrid.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
-export { classifierV1, classifierV2, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricV1, rubricV2, stepsV1, trajectoryV1, } from './templates.js';
+export { classifierContextV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
 export { type CalibrateOptions, type CalibrationError, type CalibrationReport, type CalibrationResult, calibrate, type Disagreement, type JudgeIdentity, type LabeledOutput, type Stability, type StabilityError, type UnstableCase, } from './calibrate.js';
 export { type ClassifierJudgeOptions, classifierJudge, type JudgeOptions, rubricJudge, type TrajectoryJudgeOptions, trajectoryJudge, } from './judge.js';
 export { type ConversationDagJudgeOptions, conversationDagJudge, type DagJudgeOptions, type DagJudgmentNode, type DagNode, type DagPathEntry, type DagTaskNode, type DagTurnWindow, type DagVerdictNode, dagJudge, } from './dag.js';
@@ -650,10 +650,12 @@ export type MetricJudgeOptions<Label extends string = never, E = unknown> = Metr
     model: ModelClient;
     decisions?: never;
     hybrid?: never;
+    threshold?: never;
 } | {
     model?: never;
     decisions: DecisionClient;
     hybrid?: never;
+    threshold?: number | undefined;
 } | {
     model?: never;
     decisions?: never;
@@ -663,6 +665,7 @@ export type MetricJudgeOptions<Label extends string = never, E = unknown> = Metr
     temperature?: never;
     passLabel?: never;
     expectedLabels?: never;
+    threshold?: never;
 });
 interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
     rubric?: string | undefined;
@@ -1217,14 +1220,14 @@ export declare function renderTemplate(template: Pick<JudgeTemplate, 'system' | 
 
 === dist/cjs/templates.d.ts ===
 import { type JudgeTemplate } from './template.js';
+export declare const classifierContextV1: JudgeTemplate;
 export declare const classifierV1: JudgeTemplate;
-export declare const classifierV2: JudgeTemplate;
 export declare const conversationStepsV1: JudgeTemplate;
 export declare const dagChoiceV1: JudgeTemplate;
 export declare const dagVerdictV1: JudgeTemplate;
 export declare const preferenceV1: JudgeTemplate;
+export declare const rubricContextV1: JudgeTemplate;
 export declare const rubricV1: JudgeTemplate;
-export declare const rubricV2: JudgeTemplate;
 export declare const stepsV1: JudgeTemplate;
 export declare const trajectoryV1: JudgeTemplate;
 
@@ -1827,7 +1830,7 @@ export type { Conversation, ConversationTurn } from './conversation.js';
 export type { HybridOptions } from './metric-hybrid.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
-export { classifierV1, classifierV2, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricV1, rubricV2, stepsV1, trajectoryV1, } from './templates.js';
+export { classifierContextV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
 export { type CalibrateOptions, type CalibrationError, type CalibrationReport, type CalibrationResult, calibrate, type Disagreement, type JudgeIdentity, type LabeledOutput, type Stability, type StabilityError, type UnstableCase, } from './calibrate.js';
 export { type ClassifierJudgeOptions, classifierJudge, type JudgeOptions, rubricJudge, type TrajectoryJudgeOptions, trajectoryJudge, } from './judge.js';
 export { type ConversationDagJudgeOptions, conversationDagJudge, type DagJudgeOptions, type DagJudgmentNode, type DagNode, type DagPathEntry, type DagTaskNode, type DagTurnWindow, type DagVerdictNode, dagJudge, } from './dag.js';
@@ -1983,10 +1986,12 @@ export type MetricJudgeOptions<Label extends string = never, E = unknown> = Metr
     model: ModelClient;
     decisions?: never;
     hybrid?: never;
+    threshold?: never;
 } | {
     model?: never;
     decisions: DecisionClient;
     hybrid?: never;
+    threshold?: number | undefined;
 } | {
     model?: never;
     decisions?: never;
@@ -1996,6 +2001,7 @@ export type MetricJudgeOptions<Label extends string = never, E = unknown> = Metr
     temperature?: never;
     passLabel?: never;
     expectedLabels?: never;
+    threshold?: never;
 });
 interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
     rubric?: string | undefined;
@@ -2550,14 +2556,14 @@ export declare function renderTemplate(template: Pick<JudgeTemplate, 'system' | 
 
 === dist/esm/templates.d.ts ===
 import { type JudgeTemplate } from './template.js';
+export declare const classifierContextV1: JudgeTemplate;
 export declare const classifierV1: JudgeTemplate;
-export declare const classifierV2: JudgeTemplate;
 export declare const conversationStepsV1: JudgeTemplate;
 export declare const dagChoiceV1: JudgeTemplate;
 export declare const dagVerdictV1: JudgeTemplate;
 export declare const preferenceV1: JudgeTemplate;
+export declare const rubricContextV1: JudgeTemplate;
 export declare const rubricV1: JudgeTemplate;
-export declare const rubricV2: JudgeTemplate;
 export declare const stepsV1: JudgeTemplate;
 export declare const trajectoryV1: JudgeTemplate;
 

@@ -15,7 +15,7 @@ A decision client answers bounded questions about JSON state.
 
 ## Judge
 
-`decisionJudge` / `decision_judge` takes a client and a nonempty ordered list of questions. A question has `kind`, nonblank `text`, and optional positive finite `weight` (default 1). Score questions have distinct nonblank `levels`, worst first. Choice questions have at least two distinct nonblank option labels mapped to finite credit from 0 to 1 or null for does not apply. The judge assigns names `q1`, `q2`, ... in order. `name` defaults to `decision`, `version` to `2`, `threshold` to 0.5 and `strict` to false. A `state` picker receives the case, output and recorded spans; without one, state is `{ input, output }` and never contains expected data. A picker may deliberately include expected data. State must be JSON.
+`decisionJudge` / `decision_judge` takes a client and a nonempty ordered list of questions. A question has `kind`, nonblank `text`, and optional positive finite `weight` (default 1). Score questions have distinct nonblank `levels`, worst first. Choice questions have at least two distinct nonblank option labels mapped to finite credit from 0 to 1 or null for does not apply. The judge assigns names `q1`, `q2`, ... in order. `name` defaults to `decision`, `version` to `1`, `threshold` to 0.5 and `strict` to false. A `state` picker receives the case, output and recorded spans; without one, state is `{ input, output }` and never contains expected data. A picker may deliberately include expected data. State must be JSON.
 
 State serialization rejects undefined array items and object properties, as well as other non-JSON values; it never silently omits them.
 
@@ -49,8 +49,8 @@ Each built-in metric version owns one question set.
 
 - The set version is the metric version, not an independent option.
 - Current verdict questions are authored in [`decision-sets.yaml`](judge-templates/decision-sets.yaml) under `id@version`.
-- The generator sets their threshold to 0.8.
-- It builds each choice set from the entire authored metric definition and label credits, with threshold 0.5.
+- A set holds no threshold: a verdict passes at the `threshold` option of the judge.
+- It builds each choice set from the entire authored metric definition and label credits.
 
 The generator checks questions with the decision judge's validator.
 
@@ -58,9 +58,9 @@ The generator checks questions with the decision judge's validator.
 - The check includes exact field names and explicit `state.field` or `state["field"]` references.
 - The [coverage table](judge-templates/decision-sets.md) maps every verdict version's passing and failing edges to its questions.
 
-[`metric-sets.json`](fixtures/decisions/metric-sets.json) stores each compiled set's `version`, `threshold`, `questions`, `hash` and `templateHash` under `id@version`.
+[`metric-sets.json`](fixtures/decisions/metric-sets.json) stores each compiled set's `version`, `questions`, `hash` and `templateHash` under `id@version`.
 
-- The set hash covers version, threshold and ordered questions.
+- The set hash covers version and ordered questions.
 - The generator checks the version binding and both hashes for each historical template and set.
 - If either half is missing, it writes nothing.
 - It uses the stored historical questions instead of compiling them from current sources.
@@ -75,7 +75,8 @@ Change the metric version when a released set changes, even if the text-model pr
 - The decision path accepts only an unchanged built-in metric, checked when the judge is made.
 - A custom template has no question set.
 - Prompt overrides and temperature apply only to the model port and are rejected with `decisions`.
-- The judge checks all static options, including the client, the unchanged question set and the nonblank name, before calling `passLabel` (`pass_label`).
+- `threshold` is the pass threshold on the value of the verdict, defined in [Judge](#judge): the weighted mean of the values of the applicable questions of the set, each weight divided by the largest weight among them, capped at 1, and 1 when none applies. A yes/no question's value is its yes probability, so the value is the mean yes probability when every question is yes/no with weight 1. It is a number above 0 and at most 1, checked when the judge is made. The default is 0.5, as in DeepEval's system-one mode. `threshold` with `model`, with `hybrid` (which has its own `hybrid.threshold`) or with a choice metric, which passes by label, is refused when the judge is made, naming the option and the value. The identity of the judge includes it, and `data.threshold` records it.
+- The judge checks all static options, including the client, the unchanged question set, the nonblank name and `threshold`, before calling `passLabel` (`pass_label`).
 - The rule runs once per label at creation, never during scoring.
 
 The state contains only the metric's validated, normalized evidence fields and a `rubric` field.
@@ -93,12 +94,13 @@ The state contains only the metric's validated, normalized evidence fields and a
 ### Verdict metrics
 
 - The decision judge validates and scores the reply.
-- A verdict metric returns its weighted value and passes at its set threshold of 0.8.
+- A verdict metric returns its weighted value and passes at `threshold` (default 0.5).
 - The `citation-grounding` set gives `no citations` credit 1, the same as valid citations.
 
 ### Verdict fixtures
 
-- The shared `fixtures/decisions/metric-verdict-edges.json` tests probability boundaries separately.
+- The shared `fixtures/decisions/metric-verdict-edges.json` tests probability boundaries separately. It and the recipe file run at their own `threshold` of 0.8: at the default 0.5, one failed question of two still passes.
+- `fixtures/decisions/metric-threshold.json` pins the default, the verdicts at and just below a threshold, the identity and every refusal of `threshold`.
 - `fixtures/decisions/metric-verdict-recipes.json` selects one human-labeled passing case and one failing case from each metric's recipe fixture.
 - It records the evidence selectors, scripted answers and a failing edge linked to its question in the coverage table.
 - Plan-adherence cases pin independent steps and producer results that are present or absent at a consumer.
@@ -111,7 +113,7 @@ The state contains only the metric's validated, normalized evidence fields and a
 - Its score is that label's template credit; `passLabel` or `expectedLabels` determines its pass just as for a model judge.
 - `data.questions` retains the full probability-based breakdown and `data.confidence` the minimum question confidence.
 - `data.label` records a choice.
-- The judge identity covers the metric template, decision set version and hash, rubric, threshold, evidence rule and choice pass rule.
+- The judge identity covers the metric template, decision set version and hash, rubric, evidence rule, `threshold` (verdict metrics) and the choice pass rule (choice metrics).
 - Calibration compares the choice label or verdict as usual.
 
 ## Hybrid metric recipes

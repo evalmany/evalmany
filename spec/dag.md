@@ -90,7 +90,7 @@ A model or decision call failure or an unreadable reply is an infrastructure err
 - By default both `input` and `output` contain only the selected window; the raw case input is not sent, even when it contains the full conversation.
 - An explicit `input` picker receives the original case input and can select additional task context.
 - That picker and the optional expected reference are extra evidence: callers must exclude outside-turn text from them when they need window isolation.
-- The evidence rule is `conversation-window@2`.
+- The evidence rule is `conversation-window@1`.
 - A delegated scorer still receives the original output, not a conversation projection.
 
 Complete-conversation validation includes hidden menus, retrieval snapshots and span IDs.
@@ -101,7 +101,7 @@ Complete-conversation validation includes hidden menus, retrieval snapshots and 
 
 ## Result and identity
 
-- The scorer version is `dag@2:reply2` when the graph can call a text model, or `dag@2` otherwise.
+- The scorer version is `dag@1:reply` when the graph can call a text model, or `dag@1` otherwise.
 - `data.path` lists only visited nodes, in execution order, with `id`, `kind`, `question`, `answer` and `reason`.
 - A decision judgment adds `probabilities` and `confidence`; its reason is `"Decision answer."`, not generated reasoning.
 - Binary probabilities are `{ yes: p, no: 1-p }` and confidence is `abs(2*p - 1)`.
@@ -113,7 +113,7 @@ Complete-conversation validation includes hidden menus, retrieval snapshots and 
 - The reason of a fixed verdict lists the visited questions, answers and reasons.
 - A delegate's reason stays unchanged.
 
-`data.judge` uses the existing calibration identity fields: `template: "dag@2"`, client `model`, `promptSource: "built-in"`, `promptHash` and `settingsHash`.
+`data.judge` uses the existing calibration identity fields: `template: "dag@1"`, client `model`, `promptSource: "built-in"`, `promptHash` and `settingsHash`.
 
 - It also records `graphHash`, all three template IDs and hashes, temperature, threshold, evidence rule and the fixed window.
 - With `decisions`, its client ID is also recorded as `decisions` and included in the settings; `model` uses the model client ID when supplied, otherwise the decision client ID.

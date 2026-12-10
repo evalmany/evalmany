@@ -42,7 +42,9 @@ describe('the recipe table', () => {
     const files = readdirSync(new URL('../../../spec/judge-templates/', import.meta.url));
     const generic = [
       'rubric',
+      'rubric-context',
       'classifier',
+      'classifier-context',
       'trajectory',
       'dag-choice',
       'dag-verdict',
@@ -102,7 +104,7 @@ describe('the recipe table', () => {
 
   it.each(RECIPES)('$id makes a judge that grades with the template of its recipe', (recipe) => {
     const judge = recipeJudge(fixtureOf(recipe.id), fakeModel([]));
-    expect(judge.version).toBe(`${recipe.template.id}@${recipe.template.version}:reply2`);
+    expect(judge.version).toBe(`${recipe.template.id}@${recipe.template.version}:reply`);
   });
 });
 

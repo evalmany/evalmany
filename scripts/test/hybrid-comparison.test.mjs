@@ -64,7 +64,7 @@ test('compares a hybrid run separately from other modes and changed model snapsh
       kind: 'scorer',
       name: 'answer-relevance version',
       base: 'answer-relevance-hybrid@1',
-      head: 'answer-relevance@1:reply2',
+      head: 'answer-relevance@1:reply',
     });
   } finally {
     await rm(root, { recursive: true, force: true });

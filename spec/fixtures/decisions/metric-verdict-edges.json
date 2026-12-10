@@ -1,4 +1,5 @@
 {
+  "threshold": 0.8,
   "rubric": "Follow the application policy.",
   "evidence": {
     "request": "Return hello.",

@@ -106,7 +106,7 @@ export function loopCheck(options: LoopCheckOptions = {}): {
   }
   return {
     name,
-    version: '3',
+    version: '1',
     score({ spans }) {
       if (spans === undefined || spans.length === 0) {
         throw misuseError(`${name}: recorded spans are required`);

@@ -69,7 +69,7 @@ describe('the score of a verdict metric', () => {
   it('has the name and the version of the template, and the reason of the model', async () => {
     const model = fakeModel([verdictText(true, 'Cites [1].')]);
     const judge = metricJudge(faithfulnessV1, { model });
-    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@1:reply2']);
+    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@1:reply']);
     const score = await judge.score({
       evalCase: aCase('c', 'input'),
       output: grounded,
@@ -198,7 +198,7 @@ describe('the score of a label metric', () => {
     const judge = metricJudge(contextSufficiencyV1, { model });
     expect([judge.name, judge.version]).toEqual([
       'context-sufficiency',
-      'context-sufficiency@1:reply2',
+      'context-sufficiency@1:reply',
     ]);
     const scores = [];
     for (const _label of labels) scores.push(await score(judge));
@@ -441,7 +441,7 @@ describe('creation', () => {
     };
     const asked = fakeModel([verdictText(true)]);
     const judge = metricJudge(mine, { model: asked });
-    expect([judge.name, judge.version]).toEqual(['my-faithfulness', 'my-faithfulness@1:reply2']);
+    expect([judge.name, judge.version]).toEqual(['my-faithfulness', 'my-faithfulness@1:reply']);
     await judge.score({ evalCase: aCase('c', 'input'), output: grounded, ctx: fakeContext() });
     expect(asked.systemPrompt()).toContain('my faithfulness');
   });
@@ -619,7 +619,7 @@ describe('the prompt option', () => {
     );
     const judge = metricJudge(faithfulnessV1, { model: fakeModel([verdictText(true)]), prompt });
     const overridden = await aScore(judge);
-    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@1:reply2']);
+    expect([judge.name, judge.version]).toEqual(['faithfulness', 'faithfulness@1:reply']);
     expect(judgeData(built)['promptSource']).toBe('built-in');
     expect(judgeData(overridden)).toMatchObject({
       template: 'faithfulness@1',
@@ -1054,7 +1054,7 @@ describe('every built-in metric', () => {
       rubric: 'Judge it kindly.',
       ...(template.passRule === 'required' && { passLabel: () => true }),
     });
-    expect(judge.version).toBe(`${template.id}@${template.version}:reply2`);
+    expect(judge.version).toBe(`${template.id}@${template.version}:reply`);
     const evidence = Object.fromEntries(
       fields
         .filter((field) => field !== 'spans')

@@ -28,7 +28,13 @@ import {
   type TemplateOutput,
   type TemplateVars,
 } from './template.js';
-import { classifierV1, classifierV2, rubricV1, rubricV2, trajectoryV1 } from './templates.js';
+import {
+  classifierContextV1,
+  classifierV1,
+  rubricContextV1,
+  rubricV1,
+  trajectoryV1,
+} from './templates.js';
 import { trajectoryText } from './trajectory.js';
 
 /** What the prompt shows when a case has no reference answer. */
@@ -51,7 +57,7 @@ export interface JudgeOptions<I, O, E> {
    */
   rubric: string;
   /**
-   * Default: `rubricV1`, `classifierV1`, or `trajectoryV1` (`rubricV2` or `classifierV2` with
+   * Default: `rubricV1`, `classifierV1`, or `trajectoryV1` (`rubricContextV1` or `classifierContextV1` with
    * `context`). Must contain `{{context}}` if and only if `context` is set. Rejects metric
    * templates (use `metricJudge`) and pairwise templates (use `pairwiseJudge`).
    */
@@ -74,7 +80,7 @@ export interface JudgeOptions<I, O, E> {
    * found. The prompt shows it in a `<context>` tag, apart from the output, so the judge does not
    * grade it. It gets the case and the output of the task. Default: none, and the prompt has no
    * context. A result that is `undefined` or not a string is misuse and ends the trial in `error`.
-   * The score records the template version (`rubric@2`), and the prompt hash covers the text that
+   * The score records the template version (`rubric-context@1`), and the prompt hash covers the text that
    * explains the context.
    */
   context?: ((evalCase: EvalCase<I, E>, output: O) => string | undefined) | undefined;
@@ -179,7 +185,7 @@ export function rubricJudge<I = unknown, O = unknown, E = unknown>(
     name: options.name ?? 'rubric',
     template: templateFor(
       'rubricJudge',
-      options.template ?? (options.context === undefined ? rubricV1 : rubricV2),
+      options.template ?? (options.context === undefined ? rubricV1 : rubricContextV1),
       'verdict',
     ),
     vars: { rubric: rubricText('rubricJudge', options.rubric) },
@@ -226,7 +232,7 @@ export function classifierJudge<I = unknown, O = unknown, E = unknown>(
     name: options.name ?? 'classifier',
     template: templateFor(
       'classifierJudge',
-      options.template ?? (options.context === undefined ? classifierV1 : classifierV2),
+      options.template ?? (options.context === undefined ? classifierV1 : classifierContextV1),
       'choice',
     ),
     classifier: { scores, passLabel: options.passLabel, expectedLabels: options.expectedLabels },
@@ -408,7 +414,7 @@ function checkContextPlaceholder(judge: string, template: JudgeTemplate, context
   }
   if (context !== undefined && !shown) {
     throw new TypeError(
-      `${judge}: template ${id} has no {{context}} placeholder, so the context option has no effect. Use a template with {{context}}, for example rubricV2 or classifierV2`,
+      `${judge}: template ${id} has no {{context}} placeholder, so the context option has no effect. Use a template with {{context}}, for example rubricContextV1 or classifierContextV1`,
     );
   }
   if (context === undefined && shown) {

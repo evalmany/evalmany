@@ -54,7 +54,7 @@ def test_sends_the_request_the_reference_and_the_answer_and_records_a_fail() -> 
     judge, score, requests = _score(
         _EVIDENCE, passed=False, rubric="Compare the answer to the reference."
     )
-    assert (judge.name, judge.version) == ("answer-correctness", "answer-correctness@1:reply2")
+    assert (judge.name, judge.version) == ("answer-correctness", "answer-correctness@1:reply")
     assert (score.value, score.passed, score.reason) == (0, False, "A reason.")
     system, user = requests[0].messages[0].content, requests[0].messages[1].content
     assert "ground truth" in system

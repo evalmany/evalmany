@@ -355,7 +355,7 @@ describe('the prompt option', () => {
     expect(`sha256:${await sha256Hex(canonicalJson(row.settings))}`).toBe(row.settingsHash);
     // The prompt hash covers the system prompt only: the settings also hold the hash of `user`.
     expect(row.settings['userTemplateHash']).toBe(`sha256:${await sha256Hex(row.prompt.user)}`);
-    expect([judge.name, judge.version]).toEqual([metric.template.id, `${row.metric}:reply2`]);
+    expect([judge.name, judge.version]).toEqual([metric.template.id, `${row.metric}:reply`]);
     // The reply schema is the one of the template, and the request has no temperature.
     expect(model.requests[0]?.jsonSchema).toEqual({
       name: metric.template.id,

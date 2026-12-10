@@ -25,7 +25,7 @@
       "identity": {
         "promptHash": "sha256:16729e4a45ca1010cb9cf4b39732a657e1f3190764ed1c1b52e70b9ea97abcd9",
         "questionsHash": "sha256:16729e4a45ca1010cb9cf4b39732a657e1f3190764ed1c1b52e70b9ea97abcd9",
-        "settingsHash": "sha256:498522a0d3a5488da81c5379051ccff8f59157b18371248ca85ac62931699d03"
+        "settingsHash": "sha256:73a323cab55c216afb8d01515e2e2fb95af2ee35121b40c7389c22feb903225f"
       }
     },
     {
@@ -59,11 +59,12 @@
       "identity": {
         "promptHash": "sha256:a10a98b349dc8b643ecd18490c09c2798719e4ce64002944385a35226d6cc2ae",
         "questionsHash": "sha256:a10a98b349dc8b643ecd18490c09c2798719e4ce64002944385a35226d6cc2ae",
-        "settingsHash": "sha256:cb375d565835974994fb99d12b5fc240ffacecf37401a4845f156f4dc71c5a72"
+        "settingsHash": "sha256:7b914517dcc9831ce7b41bf0b293822f84daa58c80d2b9fe574a6bf97e0f78ac"
       }
     },
     {
       "metric": "plan-quality@1",
+      "threshold": 0.8,
       "evidence": {
         "request": "Return the word hello.",
         "tools": [],
@@ -244,7 +245,7 @@
       "identity": {
         "promptHash": "sha256:64cce62524aead0ddd3af10a44ac5110577f8f8b5948de9b8c824fe3037ba335",
         "questionsHash": "sha256:64cce62524aead0ddd3af10a44ac5110577f8f8b5948de9b8c824fe3037ba335",
-        "settingsHash": "sha256:0db55cbe9d137940bcac8583c3781e55dd788a5bcaef98b4e4ddf0adadf784dd"
+        "settingsHash": "sha256:12c49ac4a27190a532e7ad70582f497e838598318627ce45f39acafdc2391d90"
       }
     },
     {
@@ -282,12 +283,13 @@
       "identity": {
         "promptHash": "sha256:64cce62524aead0ddd3af10a44ac5110577f8f8b5948de9b8c824fe3037ba335",
         "questionsHash": "sha256:64cce62524aead0ddd3af10a44ac5110577f8f8b5948de9b8c824fe3037ba335",
-        "settingsHash": "sha256:0db55cbe9d137940bcac8583c3781e55dd788a5bcaef98b4e4ddf0adadf784dd"
+        "settingsHash": "sha256:12c49ac4a27190a532e7ad70582f497e838598318627ce45f39acafdc2391d90"
       }
     },
     {
       "id": "projected-tool",
       "metric": "plan-quality@1",
+      "threshold": 0.8,
       "evidence": {
         "request": "Return the word hello.",
         "plan": "Read hello. Read hello again without a new need. Return hello.",
@@ -330,7 +332,7 @@
       "identity": {
         "promptHash": "sha256:b2206b0304d75913226584ec6a28b59efef2b6c7efeb9bdb9f8e4c9bb28d9bc8",
         "questionsHash": "sha256:b2206b0304d75913226584ec6a28b59efef2b6c7efeb9bdb9f8e4c9bb28d9bc8",
-        "settingsHash": "sha256:3ba741aeaf43c0c32ecc6cfdb0f51c836c3fc63b296b4c736ec7b96ffedd88a7"
+        "settingsHash": "sha256:c464dd1694692b9654cedda93e783bd9603462d38bfba54e4df9afbf55e7d40f"
       }
     },
     {
@@ -380,7 +382,7 @@
       "identity": {
         "promptHash": "sha256:dae1329f6ae389b543cf3a2ce007f23ee5a19342134ff8ad688446c0da30ab32",
         "questionsHash": "sha256:dae1329f6ae389b543cf3a2ce007f23ee5a19342134ff8ad688446c0da30ab32",
-        "settingsHash": "sha256:34e7e440c1b5bf109e0c081463cd7c3e03fabc72e870b5704cc88686a7442202"
+        "settingsHash": "sha256:9e1e0084cf52ff2474e1939bee154a69ab4a47520e9a67de824362c6263b1cbc"
       }
     }
   ]

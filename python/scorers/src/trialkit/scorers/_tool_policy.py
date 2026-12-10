@@ -142,7 +142,7 @@ def tool_policy(  # noqa: PLR0913 - documented options
     ):
         raise TypeError(f"{name}: set at least one restriction")
 
-    @scorer(name=name, version="3")
+    @scorer(name=name, version="1")
     def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         spans = ctx.spans
         calls = _policy_calls(name, spans)

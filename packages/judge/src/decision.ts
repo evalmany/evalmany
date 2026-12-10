@@ -41,7 +41,7 @@ export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
   questions: readonly DecisionJudgeQuestion[];
   /** Scorer name. Default: `decision`. */
   name?: string | undefined;
-  /** Scorer version. Default: `2`. Change it when the state picker changes. */
+  /** Scorer version. Default: `1`. Change it when the state picker changes. */
   version?: string | undefined;
   /** Select JSON state. Default: `{ input, output }`; expected data is not sent by default. */
   state?: ((evalCase: EvalCase<I, E>, output: O, spans: readonly Span[]) => unknown) | undefined;
@@ -276,7 +276,7 @@ export function prepareDecision<I, O, E>(
   const client = decisionClientOf(options.client, 'decisionJudge: client');
   const { state } = options;
   const name = options.name === undefined ? 'decision' : options.name;
-  const version = options.version === undefined ? '2' : options.version;
+  const version = options.version === undefined ? '1' : options.version;
   nonblank(name, 'name');
   nonblank(version, 'version');
   if (state !== undefined && typeof state !== 'function')

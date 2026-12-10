@@ -54,7 +54,7 @@ def schema(
         result = validator(pick(value, output))
         return result if inspect.isawaitable(result) else _score(name, result)
 
-    @scorer(name=name, version="7")
+    @scorer(name=name, version="1")
     async def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         if inspect.iscoroutinefunction(validator):
             value = raw if output is None else await call_in_thread(lambda: pick(raw, output))

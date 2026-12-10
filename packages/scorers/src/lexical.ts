@@ -477,7 +477,7 @@ export function rouge<O = unknown, E = unknown>(
   const wanted = expectedFrom(name, expected, (value) => referenceText(name, value, stem));
   return {
     name,
-    version: '3',
+    version: '1',
     score({ evalCase, output: raw }) {
       const want = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
@@ -672,7 +672,7 @@ export function bleu<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '5',
+    version: '1',
     score({ evalCase, output: raw }) {
       const { references, tokenized } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));
@@ -730,7 +730,7 @@ export function membership<O = unknown, E = unknown>(
   });
   return {
     name,
-    version: '4',
+    version: '1',
     score({ evalCase, output: raw }) {
       const { references, normalized: alternatives } = wanted(evalCase);
       const actual = requireString(name, 'output', pickOutput(raw, output));

@@ -466,7 +466,7 @@ def test_shared_creation_check_order(row: dict[str, Any]) -> None:
         "preferenceV1": _templates.preference_v1,
         "faithfulnessV1": metrics.faithfulness_v1.template,
         "rubricV1": _templates.rubric_v1,
-        "rubricV2": _templates.rubric_v2,
+        "rubricContextV1": _templates.rubric_context_v1,
     }
     options: dict[str, Any] = {
         "model": model,
@@ -487,8 +487,8 @@ def test_shared_creation_check_order(row: dict[str, Any]) -> None:
         ("pairwiseJudge", "pairwise_judge"),
         ("metricJudge", "metric_judge"),
         ("classifierJudge", "classifier_judge"),
-        ("rubricV2", "rubric_v2"),
-        ("classifierV2", "classifier_v2"),
+        ("rubricContextV1", "rubric_context_v1"),
+        ("classifierContextV1", "classifier_context_v1"),
     ):
         expected = expected.replace(camel, snake)
     assert expected in str(caught.value)

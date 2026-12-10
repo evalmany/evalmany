@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  classifierContextV1,
   classifierJudge,
   classifierV1,
-  classifierV2,
+  rubricContextV1,
   rubricJudge,
   rubricV1,
-  rubricV2,
 } from '../src/index.js';
 import { renderTemplate } from '../src/template.js';
 import {
@@ -72,16 +72,19 @@ describe('rubricJudge: context', () => {
     expect(seen).toEqual([question, rag]);
   });
 
-  it('records the template version rubric@2, and uses the rubric schema', async () => {
+  it('records the template version rubric-context@1, and uses the rubric schema', async () => {
     const model = fakeModel([verdictText(true)]);
     const judge = rubricJudge({ model, rubric: RUBRIC, output: answerOf, context: sourcesOf });
-    expect(judge.version).toBe('rubric@2:reply2');
+    expect(judge.version).toBe('rubric-context@1:reply');
     const score = await judge.score({ evalCase: question, output: rag, ctx: fakeContext() });
-    expect(score.data).toMatchObject({ judge: { template: 'rubric@2' } });
-    expect(model.requests[0]?.jsonSchema).toEqual({ name: 'rubric', schema: rubricV2.schema });
+    expect(score.data).toMatchObject({ judge: { template: 'rubric-context@1' } });
+    expect(model.requests[0]?.jsonSchema).toEqual({
+      name: 'rubric-context',
+      schema: rubricContextV1.schema,
+    });
   });
 
-  it('hashes the system prompt of v2: it differs from v1, and not between cases', async () => {
+  it('hashes the system prompt of the context template: it differs from the plain one, and not between cases', async () => {
     const hashes = async (context?: typeof sourcesOf) => {
       const model = fakeModel([verdictText(true), verdictText(true)]);
       const judge = rubricJudge({
@@ -112,7 +115,7 @@ describe('rubricJudge: context', () => {
       const model = fakeModel([verdictText(true)]);
       const judge = rubricJudge({ model, rubric: RUBRIC, output: answerOf, ...unset });
       await judge.score({ evalCase: question, output: rag, ctx: fakeContext() });
-      expect(judge.version).toBe('rubric@1:reply2');
+      expect(judge.version).toBe('rubric@1:reply');
       expect(model.userPrompt()).not.toContain('<context>');
       expect(model.systemPrompt()).toBe(
         renderTemplate(rubricV1, { rubric: RUBRIC, input: '', output: '', expected: '' }).system,
@@ -171,17 +174,17 @@ describe('rubricJudge: context', () => {
 
   it('rejects a template with {{context}} when no context is set', () => {
     for (const unset of UNSET) {
-      const options = { model: fakeModel([]), rubric: RUBRIC, template: rubricV2, ...unset };
+      const options = { model: fakeModel([]), rubric: RUBRIC, template: rubricContextV1, ...unset };
       expect(() => rubricJudge(options)).toThrow(TypeError);
       expect(() => rubricJudge(options)).toThrow(
-        'rubric@2 has {{context}}, so set the context option',
+        'rubric-context@1 has {{context}}, so set the context option',
       );
     }
   });
 });
 
 describe('classifierJudge: context', () => {
-  it('shows the context, records classifier@2, and reads the label', async () => {
+  it('shows the context, records classifier-context@1, and reads the label', async () => {
     const model = fakeModel([choiceText('faithful', 'Both claims are in the sources.')]);
     const judge = classifierJudge({
       model,
@@ -190,13 +193,13 @@ describe('classifierJudge: context', () => {
       output: answerOf,
       context: sourcesOf,
     });
-    expect(judge.version).toBe('classifier@2:reply2');
+    expect(judge.version).toBe('classifier-context@1:reply');
     const score = await judge.score({ evalCase: question, output: rag, ctx: fakeContext() });
 
     expect(score).toMatchObject({
       value: 1,
       pass: true,
-      data: { label: 'faithful', judge: { template: 'classifier@2' } },
+      data: { label: 'faithful', judge: { template: 'classifier-context@1' } },
     });
     expect(model.userPrompt()).toContain(
       '<context>\nRefunds: 30 days after the purchase.\nShipping: 3 days.\n</context>',
@@ -204,8 +207,8 @@ describe('classifierJudge: context', () => {
     expect(model.userPrompt()).toContain('<output>\nYes, within 30 days.\n</output>');
     expect(model.systemPrompt()).toContain('- "faithful"\n- "unfaithful"');
     expect(model.requests[0]?.jsonSchema).toEqual({
-      name: 'classifier',
-      schema: classifierV2.schema,
+      name: 'classifier-context',
+      schema: classifierContextV1.schema,
     });
   });
 
@@ -213,19 +216,19 @@ describe('classifierJudge: context', () => {
     const model = fakeModel([choiceText('faithful')]);
     const judge = classifierJudge({ model, rubric: RUBRIC, choices: CHOICES });
     await judge.score({ evalCase: question, output: 'x', ctx: fakeContext() });
-    expect(judge.version).toBe('classifier@1:reply2');
+    expect(judge.version).toBe('classifier@1:reply');
     expect(model.userPrompt()).not.toContain('<context>');
     expect(classifierV1.user).not.toContain('{{context}}');
   });
 
-  it('rejects a v1 template with a context, and a v2 template without one', () => {
+  it('rejects a plain template with a context, and a context template without one', () => {
     const model = fakeModel([]);
     const base = { model, rubric: RUBRIC, choices: CHOICES };
     expect(() => classifierJudge({ ...base, template: classifierV1, context: sourcesOf })).toThrow(
       'classifierJudge: template classifier@1 has no {{context}} placeholder',
     );
-    expect(() => classifierJudge({ ...base, template: classifierV2 })).toThrow(
-      'classifierJudge: template classifier@2 has {{context}}, so set the context option',
+    expect(() => classifierJudge({ ...base, template: classifierContextV1 })).toThrow(
+      'classifierJudge: template classifier-context@1 has {{context}}, so set the context option',
     );
   });
 

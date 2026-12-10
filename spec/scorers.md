@@ -198,7 +198,7 @@ BLEU tokenizes fixed references once at creation, or case and picked references 
 
 `toolPolicy` / `tool_policy` restricts allowed and forbidden names, call count, repeated identical calls and loops.
 
-- It requires an active restriction and returns a binary score, version `3`.
+- It requires an active restriction and returns a binary score, version `1`.
 - Repeated calls have the same name and canonical JSON arguments; missing arguments differ from explicit `null`.
 - Failed calls count.
 - Use the `toolCalls` / `tool_calls` scorer for required calls and their order.
@@ -257,7 +257,7 @@ TypeScript accepts a compared `result` on the call or its prototype, including a
 
 `loopCheck` / `loop_check` fails a recorded trace for stagnant consecutive model outputs, a span name that repeats along its ancestor chain, or both.
 
-- The score is pass or fail, version `3`.
+- The score is pass or fail, version `1`.
 - There is no weighted score: DeepEval weights repeated tool calls, stagnant outputs and span cycles, and the repeated-call check stays on `toolPolicy`.
 - At least one of `maxStagnant` / `max_stagnant` and `maxRecursion` / `max_recursion` is required.
 - Each is a finite integer of 1 or more; Python also accepts an integral float.
@@ -269,7 +269,7 @@ TypeScript accepts a compared `result` on the call or its prototype, including a
 - **Ancestor names.** A span fails when its own name occurs more than `maxRecursion` times from itself to the root. Siblings do not count. Missing parents, duplicate IDs and cycles are misuse. Count names in one traversal, then materialize the first violating span's chain in record order or the longest passing chain. The reason names the span, name, count and ancestor IDs.
 - **Order and data.** Stagnation is decided first. `data.stagnant` and `data.recursion` are present for each enabled check, including a check that passed. Each finding has `pass`, `limit`, `count` and `spanIds`. `stagnant.identical` is true when the reported run matches before normalization. `recursion` also has `name` and `spanId`.
 
-All message parts, including non-text parts, need a non-empty string `type`. A valid `tool_call` part can mark a call without text. `fixtures/loop-check.json` (version `3`) pins both checks, normalization, malformed evidence and check order.
+All message parts, including non-text parts, need a non-empty string `type`. A valid `tool_call` part can mark a call without text. `fixtures/loop-check.json` (version `1`) pins both checks, normalization, malformed evidence and check order.
 
 `trajectoryJudge` / `trajectory_judge` sends the ordered span transcript through `trajectory.v1` by default.
 
@@ -301,6 +301,6 @@ The transcript keeps only these span attributes:
 - `numeric-relative.json`: relative tolerance, scale-free values and finite-double overflow in both languages.
 - `list-match.json`: optimal assignment, deterministic ties, duplicates, empty lists and default edit similarity.
 - `json-similarity.json`: nested averages, atomic similarities and mismatch paths.
-- `loop-check.json` (version `3`): stagnant model outputs and span-name cycles for `loopCheck` / `loop_check`. See [Stagnant outputs and span-name cycles](#stagnant-outputs-and-span-name-cycles).
-- `tool-results.json` (version `9`): argument and result comparison, invalid evidence, read errors, dense lists and materialized object arguments.
-- `trajectory-policy.json` (version `3`): allowed and forbidden tools, conflicting policies, call-count limits, repeated identical calls, loops (blocks of 1 to 4 calls, the limit and one call past it, failed retries, model spans between calls, `null` and missing arguments, interleaved repeats that pass, check order, and invalid limits) and missing evidence for `toolPolicy` / `tool_policy`. A row with `generate` has no `spans`: its `count` tool spans are named `lookup`, with ids `call-<i>` and the arguments `{ "n": <i> }` (`i` from 0), except that with `period` the argument is `i % period`, and with `repeatLast` the last call takes the argument of the one before it. Rows at 1,000 spans (the span cap) pin the longest block that fits twice and the blocks that cannot fit.
+- `loop-check.json` (version `1`): stagnant model outputs and span-name cycles for `loopCheck` / `loop_check`. See [Stagnant outputs and span-name cycles](#stagnant-outputs-and-span-name-cycles).
+- `tool-results.json` (version `1`): argument and result comparison, invalid evidence, read errors, dense lists and materialized object arguments.
+- `trajectory-policy.json` (version `1`): allowed and forbidden tools, conflicting policies, call-count limits, repeated identical calls, loops (blocks of 1 to 4 calls, the limit and one call past it, failed retries, model spans between calls, `null` and missing arguments, interleaved repeats that pass, check order, and invalid limits) and missing evidence for `toolPolicy` / `tool_policy`. A row with `generate` has no `spans`: its `count` tool spans are named `lookup`, with ids `call-<i>` and the arguments `{ "n": <i> }` (`i` from 0), except that with `period` the argument is `i % period`, and with `repeatLast` the last call takes the argument of the one before it. Rows at 1,000 spans (the span cap) pin the longest block that fits twice and the blocks that cannot fit.

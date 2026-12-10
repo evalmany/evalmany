@@ -107,7 +107,7 @@ describe('toolPolicy shared contract', () => {
   it('counts maxConsecutive as a restriction and takes an explicit undefined', async () => {
     expect(() => toolPolicy({ maxConsecutive: undefined })).toThrow('at least one restriction');
     const scorer = toolPolicy({ maxConsecutive: 1, maxCalls: undefined });
-    expect(scorer.version).toBe('3');
+    expect(scorer.version).toBe('1');
     const spans = [lookup('first', 1), lookup('second', 1)];
     expect(await scorer.score({ evalCase: caseOf(), output: null, ctx, spans })).toMatchObject({
       pass: false,
@@ -142,7 +142,7 @@ describe('toolPolicy shared contract', () => {
       pass: true,
       reason: 'allowed 0 tool calls',
     });
-    expect(toolPolicy({ forbidden: ['delete'], maxCalls: undefined }).version).toBe('3');
+    expect(toolPolicy({ forbidden: ['delete'], maxCalls: undefined }).version).toBe('1');
     expect(() => toolPolicy({ allowed: undefined })).toThrow('at least one restriction');
     expect(() => toolPolicy({ maxCalls: undefined, allowRepeated: undefined })).toThrow(
       'at least one restriction',
@@ -203,7 +203,7 @@ describe('toolPolicy shared contract', () => {
     expect(result.cases.map(({ outcome }) => outcome)).toEqual(['error', 'pass', 'fail', 'error']);
     expect(result.cases[2]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-policy',
-      version: '3',
+      version: '1',
       value: 0,
       pass: false,
       reason: 'call 1: tool "lookup" is not allowed',
@@ -242,7 +242,7 @@ describe('toolPolicy shared contract', () => {
     expect(result.cases[3]?.trials[0]?.scores).toEqual([]);
     expect(result.cases[2]?.trials[0]?.scores[0]).toMatchObject({
       name: 'tool-policy',
-      version: '3',
+      version: '1',
       value: 0,
       pass: false,
     });

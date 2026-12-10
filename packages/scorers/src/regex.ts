@@ -28,7 +28,7 @@ export function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O,
   const pattern = new RegExp(source);
   return {
     name,
-    version: '2',
+    version: '1',
     score({ output: raw }) {
       const text = requireString(name, 'output', pickOutput(raw, output));
       // Reset the copy before each score so repeated calls give the same result.

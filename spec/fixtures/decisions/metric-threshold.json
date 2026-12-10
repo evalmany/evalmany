@@ -1,0 +1,116 @@
+{
+  "description": "The threshold option of a decision-model verdict metric: the pass threshold on the mean yes probability of the questions of its set. See spec/decisions.md. Errors omit the judge name, which is metricJudge in TypeScript and metric_judge in Python.",
+  "metric": "faithfulness@1",
+  "default": 0.5,
+  "scores": [
+    {
+      "id": "default passes at exactly 0.5",
+      "options": {},
+      "yes": [0.6, 0.4],
+      "value": 0.5,
+      "pass": true,
+      "threshold": 0.5
+    },
+    {
+      "id": "default fails below 0.5",
+      "options": {},
+      "yes": [0.6, 0.38],
+      "value": 0.49,
+      "pass": false,
+      "threshold": 0.5
+    },
+    {
+      "id": "explicit 0.5 is the default",
+      "options": { "threshold": 0.5 },
+      "yes": [0.6, 0.4],
+      "value": 0.5,
+      "pass": true,
+      "threshold": 0.5
+    },
+    {
+      "id": "0.8 passes at exactly 0.8",
+      "options": { "threshold": 0.8 },
+      "yes": [0.9, 0.7],
+      "value": 0.8,
+      "pass": true,
+      "threshold": 0.8
+    },
+    {
+      "id": "0.8 fails at 0.65",
+      "options": { "threshold": 0.8 },
+      "yes": [0.9, 0.4],
+      "value": 0.65,
+      "pass": false,
+      "threshold": 0.8
+    },
+    {
+      "id": "1 needs every yes to be certain",
+      "options": { "threshold": 1 },
+      "yes": [1, 0.99],
+      "value": 0.995,
+      "pass": false,
+      "threshold": 1
+    },
+    {
+      "id": "1 passes two certain yes",
+      "options": { "threshold": 1 },
+      "yes": [1, 1],
+      "value": 1,
+      "pass": true,
+      "threshold": 1
+    }
+  ],
+  "sameIdentity": [[{}, { "threshold": 0.5 }]],
+  "differentIdentity": [[{}, { "threshold": 0.8 }], [{ "threshold": 0.8 }, { "threshold": 0.9 }]],
+  "refused": [
+    {
+      "id": "zero",
+      "mode": "decisions",
+      "options": { "threshold": 0 },
+      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got 0"
+    },
+    {
+      "id": "negative",
+      "mode": "decisions",
+      "options": { "threshold": -0.5 },
+      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got -0.5"
+    },
+    {
+      "id": "above one",
+      "mode": "decisions",
+      "options": { "threshold": 1.5 },
+      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got 1.5"
+    },
+    {
+      "id": "a string",
+      "mode": "decisions",
+      "options": { "threshold": "0.8" },
+      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got \"0.8\""
+    },
+    {
+      "id": "a boolean",
+      "mode": "decisions",
+      "options": { "threshold": true },
+      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got true"
+    },
+    {
+      "id": "with a model",
+      "mode": "model",
+      "options": { "threshold": 0.8 },
+      "error": "threshold is only available with decisions, got 0.8"
+    },
+    {
+      "id": "with hybrid",
+      "mode": "hybrid",
+      "options": { "threshold": 0.8 },
+      "error": "faithfulness@1: threshold is not available with hybrid, got 0.8"
+    },
+    {
+      "id": "for a label metric",
+      "mode": "decisions",
+      "metric": "abstention@1",
+      "options": { "threshold": 0.8 },
+      "error": "abstention@1 has labels, so the threshold option has no effect, got 0.8"
+    }
+  ]
+}

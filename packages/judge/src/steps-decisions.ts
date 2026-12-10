@@ -88,7 +88,7 @@ export function decisionStepScorer<I, O, E>(
     }));
   return {
     name: name ?? template.id,
-    version: `${template.id}@${template.version}:decision2`,
+    version: `${template.id}@${template.version}:decision`,
     async score({ evalCase, output, ctx }) {
       const { answers, model } = await askDecisions({
         client,

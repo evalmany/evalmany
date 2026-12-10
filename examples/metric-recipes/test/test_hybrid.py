@@ -364,13 +364,13 @@ def test_settings_threshold_is_refused_for_claims_before_any_call(tmp_path: Path
     assert calls_at(tmp_path) == []
 
 
-def test_settings_threshold_is_refused_in_a_run_that_is_not_hybrid(tmp_path: Path) -> None:
+def test_settings_threshold_is_refused_in_a_text_model_run(tmp_path: Path) -> None:
     fixtures = fixtures_at(tmp_path, ["faithfulness"])
     module = module_at(tmp_path, "model")
     module.write_text(module.read_text(encoding="utf-8") + 'settings = {"threshold": 0.5}\n')
     refused = run_at(module, fixtures=fixtures)
     assert refused.returncode != 0
-    assert "settings.threshold is for hybrid runs only" in refused.stderr
+    assert "settings.threshold is for decision and hybrid runs only" in refused.stderr
     assert not (tmp_path / "dev.json").exists()
     assert not (tmp_path / "freeze.json").exists()
 

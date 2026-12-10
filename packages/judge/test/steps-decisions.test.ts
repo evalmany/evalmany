@@ -126,7 +126,7 @@ it.each(weighted.bands)('applies bands to the expected grade: $id', async (row) 
     scoreBands: row.scoreBands ?? fixture.scoreBands,
     strict: row.strict,
   });
-  expect(judge.version).toBe('steps@1:decision2');
+  expect(judge.version).toBe('steps@1:decision');
   const pending = judge.score({ evalCase: fixture.case, output: fixture.output, ctx });
   if (row.error) {
     await expect(pending).rejects.toThrow(row.error);

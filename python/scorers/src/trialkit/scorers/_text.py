@@ -187,7 +187,7 @@ def exact(
         text = trim_text(text) if trim else text
         return lowercase(text) if ignore_case else text
 
-    @scorer(name=name, version="8")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         return _compare_json(name, wanted(case), raw, output, fold)
 
@@ -233,7 +233,7 @@ def includes(
         raise TypeError(f'{name}: mode must be "all" or "any", got {describe_value(mode)}')
     wanted = expected_from(name, expected, lambda value: _needles(name, value))
 
-    @scorer(name=name, version="6")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         needles = wanted(case)
         text = string(name, "output", pick(raw, output))
@@ -278,7 +278,7 @@ def regex(
     ):
         source = source.replace(character, escape)
 
-    @scorer(name=name, version="2")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         text = string(name, "output", pick(raw, output))
         passed = pattern.search(text) is not None
@@ -372,7 +372,7 @@ def edit_distance(
 
     wanted = expected_from(name, expected, check)
 
-    @scorer(name=name, version="5")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want, b = wanted(case)
         actual = string(name, "output", pick(raw, output))

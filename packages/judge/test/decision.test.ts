@@ -120,7 +120,7 @@ describe('shared decision scoring contract', () => {
       expect(data.judge).toMatchObject({
         model: 'fake:model',
         replyModel: 'snapshot',
-        template: 'decision@2',
+        template: 'decision@1',
       });
       expect(data.judge['questionsHash']).toBe(fixture.questionsHash);
       expect(requests).toHaveLength(1);
@@ -557,7 +557,7 @@ it('infers inside defineEval and calibrates its identity', async () => {
   expect(report.judge).toMatchObject({
     model: 'fake:model',
     replyModel: 'snapshot',
-    template: 'decision@2',
+    template: 'decision@1',
   });
   expect(report.judge?.questionsHash).toMatch(/^sha256:/);
 });

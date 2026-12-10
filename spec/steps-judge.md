@@ -56,7 +56,7 @@ The value is `(grade - 1) / 9`.
 
 The recorded score bands are also immutable. A returned score cannot change the bands, questions, grade or identity of a later score.
 
-With `model`, scorer versions are `steps@1:reply2` and `conversation-steps@1:reply2`.
+With `model`, scorer versions are `steps@1:reply` and `conversation-steps@1:reply`.
 
 - `data.grade` preserves the integer grade, also in strict mode.
 - `data.judge` uses the existing identity fields, including model, reply model, the unchanged template, prompt hash, temperature and settings hash.
@@ -101,7 +101,7 @@ Strict mode uses the most probable level, not the expected grade.
 - Ties select the lower grade.
 - As with model grading, the effective threshold is 1 and strict bands must include 10.
 
-Decision-backed scorer versions are `steps@1:decision2` and `conversation-steps@1:decision2`. The recorded template does not change.
+Decision-backed scorer versions are `steps@1:decision` and `conversation-steps@1:decision`. The recorded template does not change.
 
 Replies, usage, confidence and call errors follow the shared decision rules.
 

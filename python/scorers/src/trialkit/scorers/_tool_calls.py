@@ -310,7 +310,7 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
     wanted = expected_from(name, expected, check)
     ordered_mismatch = _exact_mismatch if order == "exact" else _ordered_mismatch
 
-    @scorer(name=name, version="9")
+    @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans

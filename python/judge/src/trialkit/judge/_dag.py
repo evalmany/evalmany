@@ -157,13 +157,13 @@ def _identity(
         "templates": templates,
         "temperature": options.temperature,
         "threshold": options.threshold,
-        "evidence": "canonical-json" if window is None else "conversation-window@2",
+        "evidence": "canonical-json" if window is None else "conversation-window@1",
         "window": window,
     }
     if options.decisions is not None:
         settings["decisions"] = options.decisions.id
     return {
-        "template": "dag@2",
+        "template": "dag@1",
         "model": (
             options.model.id
             if options.model is not None
@@ -375,7 +375,7 @@ def _create(
         for node in graph.nodes.values()
     )
 
-    @scorer(name=options.name, version="dag@2:reply2" if reads_text_reply else "dag@2")
+    @scorer(name=options.name, version="dag@1:reply" if reads_text_reply else "dag@1")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal identity
         selected = select(output)

@@ -96,7 +96,7 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
   const recordOf = judgeRecorder(engine);
   return {
     name,
-    version: `${template.id}@${template.version}:reply2`,
+    version: `${template.id}@${template.version}:reply`,
     async score({ evalCase, output, ctx, spans }) {
       const expected =
         expectedLabels === undefined

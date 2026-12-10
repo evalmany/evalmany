@@ -192,4 +192,4 @@ def test_a_model_instance_is_no_validator() -> None:
 
 
 def test_the_version_changed_with_the_detection_rule() -> None:
-    assert schema(schema=Person).version == "7"
+    assert schema(schema=Person).version == "1"

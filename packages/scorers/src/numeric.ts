@@ -63,7 +63,7 @@ export function numeric<O = unknown, E = unknown>(
       : `tolerance ${tolerance}, relative tolerance ${relativeTolerance}`;
   return {
     name,
-    version: '4',
+    version: '1',
     score({ evalCase, output: raw }) {
       const want = wanted(evalCase);
       const actual = finite(name, 'output', pickOutput(raw, output));

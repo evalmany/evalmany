@@ -84,8 +84,8 @@ export type MetricJudgeOptions<
   E = unknown,
 > = MetricJudgeSharedOptions<Label, E> &
   (
-    | { model: ModelClient; decisions?: never; hybrid?: never }
-    | { model?: never; decisions: DecisionClient; hybrid?: never }
+    | { model: ModelClient; decisions?: never; hybrid?: never; threshold?: never }
+    | { model?: never; decisions: DecisionClient; hybrid?: never; threshold?: number | undefined }
     | {
         model?: never;
         decisions?: never;
@@ -95,6 +95,7 @@ export type MetricJudgeOptions<
         temperature?: never;
         passLabel?: never;
         expectedLabels?: never;
+        threshold?: never;
       }
   );
 
@@ -114,15 +115,18 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
   passLabel: true,
   expectedLabels: true,
   prompt: true,
+  threshold: true,
   evidence: true,
 });
 
 /**
  * Grades evidence against one metric (such as `faithfulnessV1`) using `model`, `decisions`, or
- * `hybrid` (supply exactly one). `decisions` accepts only unchanged built-in metrics and rejects
- * `temperature` and `prompt`; `hybrid` runs two-stage extraction and decisions on supported
- * metrics and rejects `rubric`, `prompt`, `temperature`, `passLabel`, and `expectedLabels`.
- * Returns a `Scorer`. In `model` mode its version is `<template id>@<template version>:reply2`;
+ * `hybrid` (supply exactly one). `decisions` accepts only unchanged built-in metrics, rejects
+ * `temperature` and `prompt`, and takes `threshold` (default 0.5) for a verdict metric: the value
+ * of its verdict (the weighted mean of its question values) at which it passes. `hybrid` runs two-stage extraction
+ * and decisions on supported metrics and rejects `rubric`, `prompt`, `temperature`, `passLabel`,
+ * and `expectedLabels`.
+ * Returns a `Scorer`. In `model` mode its version is `<template id>@<template version>:reply`;
  * `decisions` and `hybrid` modes record their own versions.
  *
  * Without `evidence`, the task output (or second argument of `score`) is the evidence. Missing or
@@ -164,6 +168,7 @@ export function metricJudge(
     passLabel,
     expectedLabels,
     prompt,
+    threshold,
     evidence: pick,
   } = options;
   checkName(JUDGE, name);
@@ -181,6 +186,7 @@ export function metricJudge(
   if (decisions !== undefined && (temperature !== undefined || prompt !== undefined)) {
     throw new TypeError(`${JUDGE}: temperature and prompt are only available with model`);
   }
+  checkThreshold(prefix, template, decisions, threshold);
   const scores = template.choices && new Map(Object.entries(template.choices));
   const vars = {
     rubric: metricRubric(template, rubric),
@@ -198,6 +204,7 @@ export function metricJudge(
           client: decisions,
           rubric: vars.rubric,
           select,
+          threshold,
         });
   // The pass rule is code of the caller, so it runs after every check that needs none of it.
   const classifier = metricClassifier(scores, passLabel, expectedLabels);
@@ -229,13 +236,37 @@ function metricClassifier(
 }
 
 function checkHybridMode(prefix: string, options: MetricJudgeOptions<string>): void {
-  for (const key of ['rubric', 'prompt', 'temperature', 'passLabel', 'expectedLabels'] as const) {
+  for (const key of [
+    'rubric',
+    'prompt',
+    'temperature',
+    'passLabel',
+    'expectedLabels',
+    'threshold',
+  ] as const) {
     const value = options[key];
     if (value !== undefined)
       throw new TypeError(
         `${prefix}: ${key} is not available with hybrid, got ${describeValue(value)}`,
       );
   }
+}
+
+/** Only a verdict metric has a pass threshold, and only the decisions of the metric use it. */
+function checkThreshold(
+  prefix: string,
+  template: JudgeTemplate,
+  decisions: unknown,
+  threshold: unknown,
+): void {
+  if (threshold === undefined) return;
+  const got = describeValue(threshold);
+  if (decisions === undefined)
+    throw new TypeError(`${JUDGE}: threshold is only available with decisions, got ${got}`);
+  if (template.choices !== undefined)
+    throw new TypeError(`${prefix} has labels, so the threshold option has no effect, got ${got}`);
+  if (!(typeof threshold === 'number' && threshold > 0 && threshold <= 1))
+    throw new TypeError(`${prefix}: threshold must be a number above 0 and at most 1, got ${got}`);
 }
 
 /** Refuse multiple modes without changing the existing single-port validation. */

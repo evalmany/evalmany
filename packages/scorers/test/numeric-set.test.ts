@@ -23,7 +23,7 @@ describe('numeric', () => {
     const result = await scoreOf(scorer, row.output, row.expected);
     expect(result.value).toBeCloseTo(row.value, 15);
     expect(result.pass).toBe(row.pass);
-    expect(scorer.version).toBe('4');
+    expect(scorer.version).toBe('1');
     if (row.relativeTolerance) expect(result.reason).toContain('relative tolerance');
   });
 

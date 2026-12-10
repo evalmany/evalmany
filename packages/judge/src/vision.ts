@@ -253,7 +253,7 @@ export function imageMetricJudge<M extends ImageMetric, I = unknown, O = unknown
     | undefined;
   return {
     name: name ?? id,
-    version: `${version}:reply3`,
+    version: `${version}:reply`,
     async score({ evalCase, output, ctx }) {
       ctx.signal.throwIfAborted();
       const requests = selectRequests(kind, evidence(evalCase, output), (place, rule) => {

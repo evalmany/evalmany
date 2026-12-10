@@ -123,7 +123,7 @@ it.each(cases)('runs $id', async (row) => {
     threshold: row.threshold,
   });
   const score = await judge.score({ evalCase, output: 'asset-key', ctx });
-  expect(judge.version).toBe('1:reply3');
+  expect(judge.version).toBe('1:reply');
   expect(score).toMatchObject({ value: row.value, pass: row.pass });
   expect(requests).toEqual(
     row.calls.map((call) => {

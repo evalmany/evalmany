@@ -64,7 +64,7 @@ export function exact<O = unknown, E = unknown, X = unknown>(
   const wanted = expectedFrom(name, expected, (value) => value);
   return {
     name,
-    version: '8',
+    version: '1',
     score({ evalCase, output: raw }) {
       return compareJson(wanted(evalCase), raw, output, fold, name);
     },

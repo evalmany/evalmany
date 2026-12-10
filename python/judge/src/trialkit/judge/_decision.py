@@ -324,7 +324,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     client: DecisionClient,
     questions: Sequence[DecisionJudgeQuestion],
     name: str = "decision",
-    version: str = "2",
+    version: str = "1",
     state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None = None,
     threshold: float = 0.5,
     strict: bool = False,
@@ -336,7 +336,7 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     Score levels run from worst to best. Choice credits are in [0, 1]; `None` excludes a label.
     Default threshold: 0.5. Strict mode (default `False`) ignores the threshold, requires the best
     modal answer for every applicable question, and returns 0 or 1.
-    Default name/version: `decision`/`2`. Change version when the state picker changes.
+    Default name/version: `decision`/`1`. Change version when the state picker changes.
     See `spec/decisions.md` for the full policy.
     """
     run = prepare_decision(
