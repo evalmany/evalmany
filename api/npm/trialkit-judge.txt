@@ -444,7 +444,7 @@ export interface Problem {
     value: unknown;
 }
 export declare function anyText(place: string, value: unknown): string | Problem;
-export declare function decisionState(evidence: Evidence, rubric?: string): Record<string, unknown>;
+export declare function decisionState(evidence: Evidence, rubric: string): Record<string, unknown>;
 export declare function evidenceMisuse(prefix: string, problem: Problem, caseId: string): TypeError;
 export declare function isObject(value: unknown): value is object;
 export declare function nonblankText(place: string, value: unknown): string | Problem;
@@ -491,7 +491,6 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 
 === dist/cjs/index.d.ts ===
 export type { Conversation, ConversationTurn } from './conversation.js';
-export type { HybridOptions } from './metric-hybrid.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
 export { classifierContextV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
@@ -625,47 +624,19 @@ export declare function readMcp(value: unknown, turns?: readonly ConversationTur
     snapshot: unknown;
 };
 
-=== dist/cjs/metric-hybrid.d.ts ===
-import { type DecisionClient, type ModelClient, type Scorer } from '@trialkit/core';
-import { type JudgeTemplate } from './template.js';
-import { type prepareEvidence } from './evidence.js';
-export interface HybridOptions {
-    extractor?: ModelClient;
-    decisions: DecisionClient;
-    fallback?: ModelClient;
-    items?: 'claims' | 'sentences';
-    threshold?: number;
-    scoreThreshold?: number;
-    penalizeAmbiguousClaims?: boolean;
-}
-export declare function metricHybrid(template: JudgeTemplate, name: string, options: unknown, select: ReturnType<typeof prepareEvidence>): Scorer<unknown, unknown, unknown>;
-
 === dist/cjs/metric.d.ts ===
 export {};
 import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@trialkit/core';
-import { type HybridOptions } from './metric-hybrid.js';
 import { type Loose } from './evidence.js';
 import { type Metric, type PromptText } from './template.js';
 export type MetricJudgeOptions<Label extends string = never, E = unknown> = MetricJudgeSharedOptions<Label, E> & ({
     model: ModelClient;
     decisions?: never;
-    hybrid?: never;
     threshold?: never;
 } | {
     model?: never;
     decisions: DecisionClient;
-    hybrid?: never;
     threshold?: number | undefined;
-} | {
-    model?: never;
-    decisions?: never;
-    hybrid: HybridOptions;
-    rubric?: never;
-    prompt?: never;
-    temperature?: never;
-    passLabel?: never;
-    expectedLabels?: never;
-    threshold?: never;
 });
 interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
     rubric?: string | undefined;
@@ -1780,7 +1751,7 @@ export interface Problem {
     value: unknown;
 }
 export declare function anyText(place: string, value: unknown): string | Problem;
-export declare function decisionState(evidence: Evidence, rubric?: string): Record<string, unknown>;
+export declare function decisionState(evidence: Evidence, rubric: string): Record<string, unknown>;
 export declare function evidenceMisuse(prefix: string, problem: Problem, caseId: string): TypeError;
 export declare function isObject(value: unknown): value is object;
 export declare function nonblankText(place: string, value: unknown): string | Problem;
@@ -1827,7 +1798,6 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 
 === dist/esm/index.d.ts ===
 export type { Conversation, ConversationTurn } from './conversation.js';
-export type { HybridOptions } from './metric-hybrid.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
 export { classifierContextV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
@@ -1961,47 +1931,19 @@ export declare function readMcp(value: unknown, turns?: readonly ConversationTur
     snapshot: unknown;
 };
 
-=== dist/esm/metric-hybrid.d.ts ===
-import { type DecisionClient, type ModelClient, type Scorer } from '@trialkit/core';
-import { type JudgeTemplate } from './template.js';
-import { type prepareEvidence } from './evidence.js';
-export interface HybridOptions {
-    extractor?: ModelClient;
-    decisions: DecisionClient;
-    fallback?: ModelClient;
-    items?: 'claims' | 'sentences';
-    threshold?: number;
-    scoreThreshold?: number;
-    penalizeAmbiguousClaims?: boolean;
-}
-export declare function metricHybrid(template: JudgeTemplate, name: string, options: unknown, select: ReturnType<typeof prepareEvidence>): Scorer<unknown, unknown, unknown>;
-
 === dist/esm/metric.d.ts ===
 export {};
 import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@trialkit/core';
-import { type HybridOptions } from './metric-hybrid.js';
 import { type Loose } from './evidence.js';
 import { type Metric, type PromptText } from './template.js';
 export type MetricJudgeOptions<Label extends string = never, E = unknown> = MetricJudgeSharedOptions<Label, E> & ({
     model: ModelClient;
     decisions?: never;
-    hybrid?: never;
     threshold?: never;
 } | {
     model?: never;
     decisions: DecisionClient;
-    hybrid?: never;
     threshold?: number | undefined;
-} | {
-    model?: never;
-    decisions?: never;
-    hybrid: HybridOptions;
-    rubric?: never;
-    prompt?: never;
-    temperature?: never;
-    passLabel?: never;
-    expectedLabels?: never;
-    threshold?: never;
 });
 interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
     rubric?: string | undefined;

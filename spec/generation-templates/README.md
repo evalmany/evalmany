@@ -6,8 +6,6 @@ Prompts for the model call that drafts eval cases, as data (rationale: [design](
 
 - One file per template version: `<id>.v<version>.json`. `cases.v1.json` drafts eval cases. `evaluation-steps.v1.json` drafts ordered evaluation steps for a person to review and freeze; [Frozen evaluation steps](../steps-judge.md) defines its one-call request, strict reply and options.
 - `dag-task.v1.json` produces text for later nodes of a [decision graph](../dag.md); its placeholders are `question` and `evidence`, and its strict reply is `{ "reason": string, "text": string }`. Its call options and provenance follow the decision-graph contract, not the case-generation options below.
-- `answer-relevance-hybrid-extract.v1.json` and `faithfulness-hybrid-claims.v1.json` extract the statements and the factual claims of an answer for [hybrid metric recipes](../decisions.md#hybrid-metric-recipes). Each strict reply has exactly one array of strings, `items`; the judge enforces byte and count rules in addition to the schema, and items may be paraphrased.
-- `hybrid-fallback-decision.v1.json` answers every question of a hybrid judge in one request when its decision client fails ([Fallback](../decisions.md#fallback)). Its strict reply is `{ "answers": [{ "name": ..., "answer": "yes" | "no" | "idk" }, ...] }`.
 - Never change the text of a released version. A changed prompt gives different drafts, and the version is in the provenance of every row (`cases@1`). A change needs a new file (`cases.v2.json`). Keep the old file. Nothing is published yet, so until the first publish a change may rewrite the file.
 - Each judge package holds a copy. After a new or changed file, run `pnpm build`, `pnpm generate:templates` and `pnpm format`. The generator writes `packages/judge/src/generation-templates.ts` and copies the JSON file into `python/judge/src/trialkit/judge/`. It refuses a file name that is not `<id>.v<version>.json`, a missing or unknown field, a placeholder in `system`, a `placeholders` list that differs from the names that the prompts use, and a file name that `spec/judge-templates/` also has. Tests compare each copy with this file, and check the reply schema against the strict-schema rules.
 
@@ -33,8 +31,6 @@ A placeholder is `{{name}}`, with no spaces inside the braces. Rendering is one 
 | `{{criteria}}` | Nonblank criteria for `evaluation-steps@1`; only that template has this placeholder.                                                                                 |
 | `{{question}}` | Task prompt for `dag-task@1`; only that template has this placeholder.                                                                                               |
 | `{{evidence}}` | Evidence text for `dag-task@1`; only that template has this placeholder.                                                                                             |
-| `{{answer}}`   | The canonical JSON object `{"answer": ...}` for the hybrid extraction templates.                                                                                     |
-| `{{decision}}` | The canonical JSON object `{"questions": [{"name": ..., "text": ...}, ...], "state": ...}` for the hybrid fallback template.                                         |
 
 - A seed case shows only its `input` and its `expected` value (`null` when it has none). Its id, tags, metadata, `skip` and `xfail` are not sent.
 - The cases that the caller gives as `existing` are never sent.

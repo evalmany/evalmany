@@ -26,7 +26,6 @@ JUDGE_FIELDS = (
     "settingsHash",
     "promptSource",
     "replyModel",
-    "decisionReplyModel",
 )
 
 _CHECK_OUTCOMES = ("pass", "fail", "error", "skip")

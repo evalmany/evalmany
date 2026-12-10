@@ -129,11 +129,9 @@ describe('the commands of the README', () => {
     expect(folders.length).toBeGreaterThan(2);
     for (const folder of folders) {
       const committed = folder.startsWith('examples/metric-recipes/real/samples/');
-      // `eval-results/hybrid/<set>` holds one file of the rebuilt folder of a manifest-only set.
-      const copied = folder.startsWith('eval-results/hybrid/');
-      expect(committed || copied || folder.startsWith('eval-results/real/'), folder).toBe(true);
+      expect(committed || folder.startsWith('eval-results/real/'), folder).toBe(true);
       const set = folder.replace(
-        /^(examples\/metric-recipes\/real\/samples|eval-results\/real|eval-results\/hybrid)\//,
+        /^(examples\/metric-recipes\/real\/samples|eval-results\/real)\//,
         '',
       );
       const manifest = JSON.parse(

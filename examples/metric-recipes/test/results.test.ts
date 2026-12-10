@@ -18,15 +18,48 @@ import {
   type Settings,
 } from '../recipes.ts';
 import {
-  type ClaimCounts,
-  type Entry,
+  type CaseVerdict,
   FLAGS,
   MODELS,
   ORDER,
-  type Summary,
   WAVE2_ORDER,
+  type Entry as WaveEntry,
 } from '../results/summarize.ts';
 import { fakeModel, kappaStats } from './support.ts';
+
+/** How many claims of a case got each verdict (a hybrid run with claims). */
+interface ClaimCounts {
+  yes: number;
+  no: number;
+  idk: number;
+}
+
+/**
+ * The shape of the frozen `wave3.json`. Its hybrid and decision-client entries came from judges and
+ * clients that the libraries no longer have, so the summarizer neither reads nor writes these fields.
+ */
+type Entry = Omit<WaveEntry, 'judge' | 'cases'> & {
+  mode?: 'hybrid' | 'decisions';
+  extractor?: string;
+  decisions?: string;
+  fallback?: string;
+  judge: WaveEntry['judge'] & { questionsHash?: string; replyModel?: string };
+  unassessed?: {
+    count: number;
+    selected: number;
+    interval: { low: number; high: number };
+    caseIds: string[];
+  };
+  fallbackCases?: number;
+  cases: (CaseVerdict & { yes?: number[]; claims?: ClaimCounts; fallback?: true })[];
+};
+
+interface Summary {
+  wave: number;
+  split: 'holdout';
+  generatedBy: string;
+  entries: Entry[];
+}
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const read = (path: string) => readFile(here(path), 'utf8');
@@ -35,6 +68,24 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 const summary = JSON.parse(await read('../results/wave1.json')) as Summary;
 const wave2 = JSON.parse(await read('../results/wave2.json')) as Summary;
 const wave3 = JSON.parse(await read('../results/wave3.json')) as Summary;
+
+interface Stat {
+  estimate: number;
+  low: number;
+  high: number;
+}
+const longform = JSON.parse(await read('../results/longform.json')) as {
+  cases: number;
+  runs: {
+    name: string;
+    n: number;
+    errors: number;
+    agreement: Stat;
+    balancedAccuracy: Stat;
+    spearman?: Stat;
+    meanAbsoluteError?: Stat;
+  }[];
+};
 const summaries = [summary, wave2, wave3];
 const currentEntries = summaries.flatMap(({ entries }) =>
   entries.filter(({ status }) => status !== 'superseded'),
@@ -42,7 +93,10 @@ const currentEntries = summaries.flatMap(({ entries }) =>
 const readme = await read('../results/README.md');
 const modelModule = await read('../model-module.md');
 const comparison = JSON.parse(await read('../../../docs/comparison.json')) as {
-  checklists: Record<string, Record<string, { trialkit: { value: string; also?: string[] } }>>;
+  checklists: Record<
+    string,
+    Record<string, { trialkit: { value: string; source?: string; also?: string[] } }>
+  >;
 };
 
 const table = summary.entries.filter(({ status }) => status !== 'superseded');
@@ -1904,72 +1958,6 @@ describe('the numbers of the README Wave 3 results', () => {
     });
   });
 });
-
-describe('the claims numbers of the docs', () => {
-  const claimsEntry = (set: string, model: string) =>
-    wave3.entries.find((item) => item.id === `${set}/faithfulness/${model}+hybrid-claims`) as Entry;
-  const percentOf = (item: Entry | undefined) => percent(item?.agreement ?? Number.NaN);
-  const triple = (values: number[]) => `${values[0]}%, ${values[1]}% and ${values[2]}%`;
-  const models = ['deepseek', 'haiku', 'typesafe'];
-  const claims = triple(models.map((model) => percentOf(claimsEntry('frank', model))));
-  const sentences = triple(
-    models.map((model) =>
-      percentOf(wave3.entries.find(({ id }) => id === `frank/faithfulness/${model}+hybrid-sent`)),
-    ),
-  );
-  const alone = triple(
-    ['deepseek', 'haiku', 'deepseek'].map((model) =>
-      percentOf(summary.entries.find(({ id }) => id === `frank/faithfulness/${model}`)),
-    ),
-  );
-  const stopped = models.map((model) => claimsEntry('ragtruth', model).errors.count);
-  const range = `${Math.min(...stopped)} to ${Math.max(...stopped)} of 300`;
-  // The development agreement of the RAGTruth claims runs, from the development table of the README.
-  const development = triple(
-    (readme.split('### Hybrid faithfulness with claims')[1] ?? '')
-      .split('\n')
-      .flatMap((line) => /^\| RAGTruth \| [^|]+\| 60 +\| (\d+)%/.exec(line)?.[1] ?? [])
-      .slice(0, 3)
-      .map(Number),
-  );
-  const range61 = `${Math.min(...models.map((model) => percentOf(claimsEntry('frank', model))))}% to ${Math.max(...models.map((model) => percentOf(claimsEntry('frank', model))))}%`;
-
-  it('derives its figures from the JSON and the README: FRANK 67%, 61% and 64%, sentences 70%, 87% and 85%', () => {
-    expect(claims).toBe('67%, 61% and 64%');
-    expect(sentences).toBe('70%, 87% and 85%');
-    expect(alone).toBe('80%, 85% and 80%');
-    expect(range).toBe('1 to 6 of 300');
-    expect(development).toBe('48%, 48% and 50%');
-  });
-
-  const DOCS = [
-    ['packages/judge/README.md', [claims, sentences, alone, development, range]],
-    ['python/judge/README.md', [claims, sentences, alone, development, range]],
-    ['docs/guide.md', [claims, sentences, alone, development, range]],
-    ['docs/comparison.json', [claims, sentences, alone, development, range]],
-    ['examples/metric-recipes/README.md', [claims, sentences, alone, development, range, range61]],
-    ['spec/decisions.md', [claims, sentences, development]],
-  ] as const;
-  it.each(DOCS)(
-    '%s quotes them, says that claims were lenient, and makes sentences the default',
-    async (file, figures) => {
-      const raw = await read(`../../../${file}`);
-      // The comparison data holds many rows: this test looks at the hybrid row.
-      const text = file.endsWith('.json')
-        ? String(JSON.parse(raw).checklists.DeepEval.jevHybrid.trialkit.value)
-        : raw;
-      for (const figure of figures) expect(text, file).toContain(figure);
-      expect(text, file).toMatch(/lenient on our data/);
-      expect(text, file).not.toMatch(/at its defaults?\b/i);
-      expect(text, file).not.toMatch(/claims design[^.]*is in calibration/);
-      // Claims are asked for: no doc calls them the default.
-      expect(text, file).not.toMatch(
-        /['"`]claims['"`] \(default\)|claims \(the default\)|claims, the default/i,
-      );
-    },
-  );
-});
-
 describe('the comparison data of Wave 3', () => {
   const answerCorrectness = comparison.checklists['DeepEval']?.['answerCorrectness']?.trialkit;
   const entry = (id: string) => wave3.entries.find((item) => item.id === id) as Entry;
@@ -1987,15 +1975,71 @@ describe('the comparison data of Wave 3', () => {
       expect(answerCorrectness?.also?.some((url) => url.endsWith(link))).toBe(true);
     }
   });
+});
 
-  it('says that hybrid answer relevance stopped on the extraction check, as many times as the JSON', () => {
-    const hybrid = comparison.checklists['DeepEval']?.['jevHybrid']?.trialkit;
-    const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) =>
-      entry(`wikieval/answer-relevance/${model}+hybrid`),
-    );
-    expect(hybrid?.value).toContain(
-      `${deepseek?.errors.count} of ${deepseek?.holdoutCases} cases (DeepSeek) and ${haiku?.errors.count} of ${haiku?.holdoutCases} (Haiku)`,
-    );
-    expect(hybrid?.also?.some((url) => url.endsWith('wave3.json'))).toBe(true);
+describe('the comparison row of the removed hybrid mode', () => {
+  const row = comparison.checklists['DeepEval']?.['jevHybrid']?.trialkit;
+  const percentOf = (id: string, entries: Entry[]) =>
+    percent(entries.find((item) => item.id === id)?.agreement ?? Number.NaN);
+  const triple = (values: number[]) => `${values[0]}%, ${values[1]}% and ${values[2]}%`;
+  // The row compares claims runs on FRANK (DeepSeek and Haiku text decisions, TypeSafe) with the model alone.
+  const claims = triple(
+    ['deepseek', 'haiku', 'typesafe'].map((model) =>
+      percentOf(`frank/faithfulness/${model}+hybrid-claims`, wave3.entries),
+    ),
+  );
+  const alone = triple(
+    ['deepseek', 'haiku', 'deepseek'].map((model) =>
+      percentOf(`frank/faithfulness/${model}`, summary.entries),
+    ),
+  );
+
+  it('quotes the FRANK agreements of the claims runs and of the model alone from the JSON', () => {
+    expect(claims).toBe('67%, 61% and 64%');
+    expect(alone).toBe('80%, 85% and 80%');
+    expect(row?.value).toContain(claims);
+    expect(row?.value).toContain(alone);
+    expect(row?.value).toContain('FRANK, 100 cases');
+  });
+
+  it('links the results and the JSON', () => {
+    const links = [row?.source, ...(row?.also ?? [])];
+    for (const link of ['README.md#wave-3-results', 'wave3.json']) {
+      expect(
+        links.some((url) => url?.endsWith(link)),
+        link,
+      ).toBe(true);
+    }
+  });
+});
+
+describe('the long-form table of the README', () => {
+  const cell = (stat: Stat | undefined) =>
+    stat === undefined
+      ? 'n/a'
+      : `${stat.estimate.toFixed(2)} (${stat.low.toFixed(2)} to ${stat.high.toFixed(2)})`;
+  const section = readme.split('## Long-form (FActScore) test of hybrid, removed')[1] ?? '';
+
+  it('has one row per run with the four columns of the JSON', () => {
+    expect(longform.runs.length).toBeGreaterThan(0);
+    for (const run of longform.runs) {
+      const row = section.split('\n').find((line) => line.startsWith(`| \`${run.name}\``));
+      expect(row, run.name).toBeDefined();
+      const cells = (row ?? '')
+        .split('|')
+        .slice(2, 6)
+        .map((text) => text.trim());
+      expect(cells, run.name).toEqual([
+        cell(run.agreement),
+        cell(run.balancedAccuracy),
+        cell(run.spearman),
+        cell(run.meanAbsoluteError),
+      ]);
+    }
+  });
+
+  it('says that all runs have the cases of the JSON and no errors', () => {
+    expect(longform.runs.every(({ n, errors }) => n === longform.cases && errors === 0)).toBe(true);
+    expect(section).toContain(`All runs have ${longform.cases} cases and no errors.`);
   });
 });

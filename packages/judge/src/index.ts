@@ -58,7 +58,6 @@ export {
   mcpEvidenceOf,
 } from './mcp.js';
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
-export type { HybridOptions } from './metric-hybrid.js';
 export {
   type PairwiseEvidence,
   type PairwiseJudgeOptions,

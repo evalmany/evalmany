@@ -100,12 +100,6 @@
       "error": "threshold is only available with decisions, got 0.8"
     },
     {
-      "id": "with hybrid",
-      "mode": "hybrid",
-      "options": { "threshold": 0.8 },
-      "error": "faithfulness@1: threshold is not available with hybrid, got 0.8"
-    },
-    {
       "id": "for a label metric",
       "mode": "decisions",
       "metric": "abstention@1",

@@ -10,10 +10,14 @@ import { requestsHashOf } from '../calibrate.ts';
 import {
   type Config,
   checkRequests,
+  checkResults,
   type Entry,
+  frozenEntries,
   resultsText,
   type Summary,
   summarize,
+  summarizeWithFrozen,
+  WAVE3,
 } from '../results/summarize.ts';
 import { kappaStats, realFixture } from './support.ts';
 
@@ -253,511 +257,6 @@ describe('summarize', () => {
       expect(summary.entries).toHaveLength(2);
     },
   );
-
-  describe('wave 3 runs that are not a plain text model', () => {
-    const decisionJudge = {
-      template: 'faithfulness@1',
-      model: 'typesafe:toy-1',
-      promptHash: HASH,
-      settingsHash: HASH,
-      promptSource: 'built-in',
-      questionsHash: HASH,
-      replyModel: 'toy-1',
-    };
-    const clients = {
-      hybrid: {
-        extractor: 'openrouter:deepseek/toy',
-        decisions: 'text-decisions:openrouter:deepseek/toy',
-      },
-      decisions: { decisions: 'typesafe:toy-1' },
-    };
-    const wave3 = {
-      wave: 3,
-      models: ['deepseek', 'haiku', 'typesafe'],
-      wanted: ['toy/faithfulness/typesafe', 'toy/faithfulness/deepseek+hybrid'],
-    } as const;
-    /** What a decision client scored, as `calibrate` keeps it: the questions of each case. */
-    const decisionResults = IDS.map((caseId, index) => ({
-      caseId,
-      questions: [0.9, 0.5 + index / 20].map((yes, position) => ({
-        name: `q${position + 1}`,
-        probabilities: { yes, no: 1 - yes },
-      })),
-    }));
-    /** A question of a decision result with any value as its yes probability. */
-    const yesOf = (yes: unknown) => ({ name: 'q1', probabilities: { yes, no: 0 } });
-    const decided = (results: unknown = decisionResults) =>
-      runFile(
-        recipeReport({
-          verdicts: ONE_WRONG,
-          extra: { judge: decisionJudge, decisionResults: results },
-        }),
-        clients.decisions,
-      );
-    const reports = (hybrid: Record<string, unknown> = clients.hybrid) => ({
-      'holdout-toy-typesafe.json': decided(),
-      'holdout-toy-hybrid-deepseek.json': runFile(recipeReport({ verdicts: AGREE }), hybrid),
-    });
-
-    it('publishes a decision-client run and a hybrid run as their own entries, with their clients', async () => {
-      const config = await setup(reports(), wave3);
-      const summary = await summarize(config);
-      expect(summary.entries.map(({ id, mode }) => [id, mode])).toEqual([
-        ['toy/faithfulness/typesafe', 'decisions'],
-        ['toy/faithfulness/deepseek+hybrid', 'hybrid'],
-      ]);
-      const [decisions, hybrid] = summary.entries;
-      expect(decisions).toMatchObject({ decisions: 'typesafe:toy-1', agreed: 7 });
-      // The yes probability of each question, for the decision client alone, before the flags.
-      expect(decisions?.cases[3]).toEqual({
-        caseId: 'toy-3',
-        label: true,
-        verdict: false,
-        yes: [0.9, 0.65],
-        repeatsSentence: false,
-      });
-      expect(hybrid?.cases[0]).not.toHaveProperty('yes');
-      expect(decisions).not.toHaveProperty('extractor');
-      expect(decisions?.judge).toMatchObject({ questionsHash: HASH, replyModel: 'toy-1' });
-      expect(hybrid).toMatchObject(clients.hybrid);
-      // A text-model run has no mode: wave 1 and 2 files keep their bytes.
-      expect((await summarize(await setup(both()))).entries[0]).not.toHaveProperty('mode');
-      // The requests of these runs are not the text requests that the check recomputes.
-      expect(await checkRequests(config, summary)).toBe(0);
-    });
-
-    it('refuses a hybrid or decision report whose clients are not those of its kind', async () => {
-      await expect(summarize(await setup(reports({}), wave3))).rejects.toThrow(
-        /a hybrid run has decisions and extractor, the report has neither/,
-      );
-      await expect(
-        summarize(
-          await setup(
-            {
-              ...reports(),
-              'holdout-toy-typesafe.json': runFile(recipeReport({ verdicts: AGREE })),
-            },
-            wave3,
-          ),
-        ),
-      ).rejects.toThrow(/a decisions run has decisions, the report has neither/);
-    });
-
-    it('refuses a version 1 hybrid report whose decision step is not the text step of its extractor', async () => {
-      for (const decisions of ['typesafe:toy-1', 'text-decisions:openrouter:anthropic/toy']) {
-        await expect(
-          summarize(await setup(reports({ ...clients.hybrid, decisions }), wave3)),
-        ).rejects.toThrow(
-          /holdout-toy-hybrid-deepseek\.json: its decision step is .+, not the one of deepseek$/,
-        );
-      }
-    });
-
-    it('refuses a decision report that has no decision result for a case', async () => {
-      const missing = decisionResults.slice(1);
-      await expect(
-        summarize(
-          await setup({ ...reports(), 'holdout-toy-typesafe.json': decided(missing) }, wave3),
-        ),
-      ).rejects.toThrow(/toy\/faithfulness\/typesafe: no decision result for toy-0/);
-    });
-
-    it.each([
-      [
-        'a question without probabilities',
-        { questions: [{ name: 'q1' }] },
-        /questions\[0\]\.probabilities/,
-      ],
-      ['a yes probability above 1', { questions: [yesOf(1.5)] }, /must be from 0 to 1, got 1\.5/],
-      [
-        'a yes that is not a number',
-        { questions: [yesOf('high')] },
-        /\.yes must be a finite number/,
-      ],
-      ['no questions', { questions: [] }, /questions must not be empty/],
-    ])('stops with a TypeError that names the case on %s', async (_what, broken, message) => {
-      const results = decisionResults.map((result) =>
-        result.caseId === 'toy-2' ? { ...result, ...broken } : result,
-      );
-      const summarized = summarize(
-        await setup({ ...reports(), 'holdout-toy-typesafe.json': decided(results) }, wave3),
-      );
-      await expect(summarized).rejects.toThrow(TypeError);
-      await expect(summarized).rejects.toThrow(/decisionResults of toy-2/);
-      await expect(summarized).rejects.toThrow(message);
-    });
-
-    it('stops with a TypeError that names the case that has two decision results', async () => {
-      const twice = [...decisionResults, decisionResults[5]];
-      const summarized = summarize(
-        await setup({ ...reports(), 'holdout-toy-typesafe.json': decided(twice) }, wave3),
-      );
-      await expect(summarized).rejects.toThrow(TypeError);
-      await expect(summarized).rejects.toThrow(/has two results for toy-5/);
-    });
-
-    it('refuses an incomplete hybrid report that nothing names as incomplete', async () => {
-      const stopped = recipeReport({
-        verdicts: AGREE,
-        extra: {
-          complete: false,
-          errors: [{ caseId: 'toy-0', message: 'hybrid extraction reply unreadable: items' }],
-        },
-      });
-      const files = {
-        ...reports(),
-        'holdout-toy-hybrid-deepseek.json': runFile(stopped, clients.hybrid),
-      };
-      await expect(summarize(await setup(files, wave3))).rejects.toThrow(
-        /toy\/faithfulness\/deepseek\+hybrid: the report is incomplete/,
-      );
-    });
-
-    describe('a version 2 hybrid report that holds both folders', () => {
-      const unassessedOf = (caseIds: string[], selected = 8) => ({
-        count: caseIds.length,
-        selected,
-        interval: wilson(caseIds.length, selected),
-        caseIds,
-      });
-      /** Faithfulness with two cases left unassessed, and answer relevance with all eight assessed. */
-      const holdout = (
-        faithfulness: Record<string, unknown> = {},
-        relevance: Record<string, unknown> = {},
-      ) => {
-        const first = recipeReport({
-          verdicts: AGREE.slice(0, 6),
-          ids: IDS.slice(0, 6),
-          labels: LABELS.slice(0, 6),
-          extra: { unassessed: unassessedOf(['toy-6', 'toy-7']), ...faithfulness },
-        });
-        const second = recipeReport({
-          verdicts: AGREE,
-          extra: { id: 'answer-relevance', unassessed: unassessedOf([]), ...relevance },
-        });
-        return {
-          'holdout-hybrid-v2-deepseek.json': runFile(first, {
-            ...clients.hybrid,
-            recipes: [frozen(), { ...frozen(), id: second.id }],
-            reports: [first, second],
-          }),
-        };
-      };
-      const v2 = {
-        wave: 3,
-        models: ['deepseek'],
-        order: ['ragtruth/faithfulness', 'wikieval/answer-relevance'],
-        wanted: [
-          'ragtruth/faithfulness/deepseek+hybrid-v2',
-          'wikieval/answer-relevance/deepseek+hybrid-v2',
-        ],
-      } as const;
-      /** The two sets of the hybrid folders, each with the toy manifest and sample of one recipe. */
-      async function hybridFolders(files: Record<string, unknown>): Promise<Config> {
-        const config = await setup(files, v2);
-        const pinned = manifest();
-        const [fixture] = pinned.fixtures;
-        for (const [name, recipe] of [
-          ['ragtruth', 'faithfulness'],
-          ['wikieval', 'answer-relevance'],
-        ] as const) {
-          const body = { ...pinned, name, fixtures: [{ ...fixture, recipe }] };
-          await writeFile(join(config.manifests, `${name}.json`), JSON.stringify(body));
-          await mkdir(join(config.samples, name), { recursive: true });
-          await writeFile(join(config.samples, name, `${recipe}.v1.json`), FIXTURE);
-        }
-        return config;
-      }
-
-      it('splits the entries by recipe, each with the fixture set of its folder and its unassessed cases', async () => {
-        const { entries } = await summarize(await hybridFolders(holdout()));
-        expect(entries.map(({ id, set, recipe, mode }) => [id, set, recipe, mode])).toEqual([
-          ['ragtruth/faithfulness/deepseek+hybrid-v2', 'ragtruth', 'faithfulness', 'hybrid'],
-          [
-            'wikieval/answer-relevance/deepseek+hybrid-v2',
-            'wikieval',
-            'answer-relevance',
-            'hybrid',
-          ],
-        ]);
-        const [first, second] = entries;
-        // The agreement covers the six assessed cases; the two unassessed cases are in no total.
-        expect(first).toMatchObject({ holdoutCases: 8, n: 6, agreed: 6, agreement: 1 });
-        expect(first?.unassessed).toEqual(unassessedOf(['toy-6', 'toy-7']));
-        expect(first?.cases.map(({ caseId }) => caseId)).toEqual(IDS.slice(0, 6));
-        expect(first?.errors.count).toBe(0);
-        expect(second).toMatchObject({ holdoutCases: 8, n: 8, unassessed: unassessedOf([]) });
-      });
-
-      it('stops with a TypeError when the interval of the unassessed cases is not their Wilson interval', async () => {
-        const wrong = {
-          unassessed: { ...unassessedOf(['toy-6', 'toy-7']), interval: { low: 0, high: 1 } },
-        };
-        const summarized = summarize(await hybridFolders(holdout(wrong)));
-        await expect(summarized).rejects.toThrow(TypeError);
-        await expect(summarized).rejects.toThrow(/interval is not the Wilson interval of 2 of 8/);
-      });
-
-      it('refuses a report whose assessed and unassessed cases are not the holdout of the manifest', async () => {
-        // Seven cases are accounted for, and one of the manifest is missing.
-        const dropped = { unassessed: unassessedOf(['toy-6'], 7) };
-        await expect(summarize(await hybridFolders(holdout(dropped)))).rejects.toThrow(
-          /the cases of the report are not the holdout of the manifest/,
-        );
-      });
-
-      it('refuses a report whose selected cases are not n + errors + count', async () => {
-        const extra = { unassessed: unassessedOf(['toy-6', 'toy-7'], 9) };
-        await expect(summarize(await hybridFolders(holdout(extra)))).rejects.toThrow(
-          /ragtruth\/faithfulness\/deepseek\+hybrid-v2: the report disagrees with its cases: unassessed\.selected is 9, not n \+ errors \+ count = 8/,
-        );
-      });
-
-      it('stops with a TypeError when the count of the unassessed cases is not their number', async () => {
-        const counted = { unassessed: { ...unassessedOf(['toy-6', 'toy-7']), count: 3 } };
-        const summarized = summarize(await hybridFolders(holdout(counted)));
-        await expect(summarized).rejects.toThrow(TypeError);
-        await expect(summarized).rejects.toThrow(/unassessed\.count is 3, with 2 case ids/);
-      });
-
-      it('refuses a recipe of a version 2 report that no fixture set is known for', async () => {
-        const other = { id: 'summary-quality' };
-        await expect(summarize(await hybridFolders(holdout({}, other)))).rejects.toThrow(
-          /holdout-hybrid-v2-deepseek\.json: no fixture set is known for the recipe summary-quality/,
-        );
-      });
-
-      it('refuses a version 2 report whose decision step is not the one its file name says', async () => {
-        const [first] = Object.entries(holdout());
-        const [name = '', file = {}] = first ?? [];
-        const typesafeStep = { ...(file as object), decisions: 'typesafe:toy-1' };
-        await expect(summarize(await hybridFolders({ [name]: typesafeStep }))).rejects.toThrow(
-          /holdout-hybrid-v2-deepseek\.json: its decision step is typesafe:toy-1, not the one of deepseek$/,
-        );
-        const otherModel = {
-          ...(file as object),
-          decisions: 'text-decisions:openrouter:other/toy',
-        };
-        await expect(summarize(await hybridFolders({ [name]: otherModel }))).rejects.toThrow(
-          /holdout-hybrid-v2-deepseek\.json: its decision step is text-decisions:openrouter:other\/toy/,
-        );
-        const textStep = {
-          [name as string]: file,
-          'holdout-hybrid-v2-typesafe-deepseek.json': file,
-        };
-        await expect(summarize(await hybridFolders(textStep))).rejects.toThrow(
-          /holdout-hybrid-v2-typesafe-deepseek\.json: its decision step is text-decisions:openrouter:deepseek\/toy, not the one of deepseek \(TypeSafe\)/,
-        );
-      });
-    });
-
-    describe('a sentence hybrid report named for its set', () => {
-      const none = { count: 0, selected: 8, interval: wilson(0, 8), caseIds: [] };
-      const text = {
-        extractor: 'openrouter:deepseek/toy',
-        decisions: 'text-decisions:openrouter:deepseek/toy',
-      };
-      const jev = { extractor: 'openrouter:deepseek/toy', decisions: 'typesafe:toy-1' };
-      /** The report of a run: a text step names its model, TypeSafe names its own client. */
-      const sentence = (clientsOf: Record<string, string>, model: string) =>
-        runFile(
-          recipeReport({
-            verdicts: AGREE,
-            extra: {
-              unassessed: none,
-              judge: { ...decisionJudge, template: 'faithfulness-hybrid@1', model },
-            },
-          }),
-          clientsOf,
-        );
-      const reportsOf = (second = jev) => ({
-        'holdout-toy-sent-deepseek.json': sentence(text, text.decisions),
-        'holdout-toy-sent-typesafe.json': sentence(second, second.decisions),
-      });
-      const sent = {
-        wave: 3,
-        models: ['deepseek', 'haiku', 'typesafe'],
-        wanted: ['toy/faithfulness/deepseek+hybrid-sent', 'toy/faithfulness/typesafe+hybrid-sent'],
-      } as const;
-
-      it('publishes a run for each decision step as a hybrid entry of its set, with no unassessed case', async () => {
-        const { entries } = await summarize(await setup(reportsOf(), sent));
-        expect(entries.map(({ id, set, mode, decisions }) => [id, set, mode, decisions])).toEqual([
-          ['toy/faithfulness/deepseek+hybrid-sent', 'toy', 'hybrid', text.decisions],
-          ['toy/faithfulness/typesafe+hybrid-sent', 'toy', 'hybrid', 'typesafe:toy-1'],
-        ]);
-        for (const entry of entries) expect(entry.unassessed?.count).toBe(0);
-        // The TypeSafe run has no yes probabilities of its own: only a decision-client run keeps them.
-        expect(entries[1]?.cases[0]).not.toHaveProperty('yes');
-      });
-
-      it('refuses a report whose decision step is not the one its file name says', async () => {
-        const text2 = { ...jev, decisions: text.decisions };
-        await expect(summarize(await setup(reportsOf(text2), sent))).rejects.toThrow(
-          /holdout-toy-sent-typesafe\.json: its decision step is text-decisions:openrouter:deepseek\/toy, not the one of typesafe/,
-        );
-        const haiku = { ...text, decisions: 'text-decisions:openrouter:anthropic/toy' };
-        const files = {
-          ...reportsOf(),
-          'holdout-toy-sent-deepseek.json': sentence(haiku, haiku.decisions),
-        };
-        await expect(summarize(await setup(files, sent))).rejects.toThrow(
-          /holdout-toy-sent-deepseek\.json: its decision step is text-decisions:openrouter:anthropic\/toy, not the one of deepseek/,
-        );
-      });
-    });
-
-    describe('a claims hybrid report named for its set', () => {
-      const extractor = 'openrouter:deepseek/toy';
-      const text = { extractor, decisions: `text-decisions:${extractor}` };
-      const jevFallback = { extractor, decisions: 'typesafe:toy-1', fallback: extractor };
-      const claim = (verdict: string, position: number) => ({
-        name: `q${position + 1}`,
-        probabilities: { yes: 0.5, no: 0.5 },
-        verdict,
-      });
-      /** The cases toy-0 to toy-7: claims for six, none for toy-6, and a fallback record on toy-7. */
-      const results = (verdicts: unknown[] = ['yes', 'no', 'idk']) =>
-        IDS.map((caseId, index) => ({
-          caseId,
-          questions: index === 6 ? [] : verdicts.map((verdict, at) => claim(String(verdict), at)),
-          ...(index === 7 ? { fallback: { model: 'toy' } } : {}),
-        }));
-      const claims = (clientsOf: Record<string, string>, scored: unknown = results()) =>
-        runFile(
-          recipeReport({
-            verdicts: AGREE,
-            extra: {
-              decisionResults: scored,
-              judge: { ...decisionJudge, template: 'faithfulness-hybrid@1', model: extractor },
-            },
-          }),
-          clientsOf,
-        );
-      const reportsOf = (
-        scored: unknown = results(),
-        second: Record<string, string> = jevFallback,
-      ) => ({
-        'holdout-toy-claims-deepseek.json': claims(text, scored),
-        'holdout-toy-claims-typesafe.json': claims(second, scored),
-      });
-      const claimed = {
-        wave: 3,
-        models: ['deepseek', 'haiku', 'typesafe'],
-        wanted: [
-          'toy/faithfulness/deepseek+hybrid-claims',
-          'toy/faithfulness/typesafe+hybrid-claims',
-        ],
-      } as const;
-
-      it('publishes the claim counts of each case, a case with no claim as zeros, and the fallback cases', async () => {
-        const { entries } = await summarize(await setup(reportsOf(), claimed));
-        expect(
-          entries.map(({ id, mode, extractor: e, decisions, fallback }) => [
-            id,
-            mode,
-            e,
-            decisions,
-            fallback,
-          ]),
-        ).toEqual([
-          [
-            'toy/faithfulness/deepseek+hybrid-claims',
-            'hybrid',
-            extractor,
-            text.decisions,
-            undefined,
-          ],
-          [
-            'toy/faithfulness/typesafe+hybrid-claims',
-            'hybrid',
-            extractor,
-            'typesafe:toy-1',
-            extractor,
-          ],
-        ]);
-        const [first, second] = entries;
-        expect(first?.cases[0]?.claims).toEqual({ yes: 1, no: 1, idk: 1 });
-        expect(first?.cases[6]?.claims).toEqual({ yes: 0, no: 0, idk: 0 });
-        // A run with no fallback client does not state a count; one with it counts the decided cases.
-        expect(first?.fallbackCases).toBeUndefined();
-        expect(second?.fallbackCases).toBe(1);
-        expect(
-          second?.cases.filter(({ fallback }) => fallback).map(({ caseId }) => caseId),
-        ).toEqual(['toy-7']);
-        expect(first?.cases[0]).not.toHaveProperty('yes');
-      });
-
-      it('refuses a TypeSafe claims report without its fallback, or with another fallback than its extractor', async () => {
-        const without = { extractor, decisions: 'typesafe:toy-1' };
-        await expect(
-          summarize(await setup(reportsOf(results(), without), claimed)),
-        ).rejects.toThrow(
-          /holdout-toy-claims-typesafe\.json: a hybrid run has decisions and extractor and fallback, the report has decisions and extractor/,
-        );
-        const other = { ...jevFallback, fallback: 'openrouter:other/toy' };
-        await expect(summarize(await setup(reportsOf(results(), other), claimed))).rejects.toThrow(
-          /holdout-toy-claims-typesafe\.json: its fallback is openrouter:other\/toy, not its extractor openrouter:deepseek\/toy/,
-        );
-      });
-
-      it('refuses a text claims report that names a fallback, and a decision step that is not its own', async () => {
-        const files = {
-          ...reportsOf(),
-          'holdout-toy-claims-deepseek.json': claims({ ...text, fallback: extractor }),
-        };
-        await expect(summarize(await setup(files, claimed))).rejects.toThrow(
-          /holdout-toy-claims-deepseek\.json: a hybrid run has decisions and extractor, the report has decisions and extractor and fallback/,
-        );
-        const wrongStep = { extractor, decisions: 'typesafe:toy-1' };
-        await expect(
-          summarize(
-            await setup(
-              { ...reportsOf(), 'holdout-toy-claims-deepseek.json': claims(wrongStep) },
-              claimed,
-            ),
-          ),
-        ).rejects.toThrow(
-          /holdout-toy-claims-deepseek\.json: its decision step is typesafe:toy-1, not the one of deepseek/,
-        );
-      });
-
-      it('stops with a TypeError that names the case when a claim verdict is not yes, no or idk', async () => {
-        const bad = results(['yes', 'maybe']);
-        const summarized = summarize(await setup(reportsOf(bad), claimed));
-        await expect(summarized).rejects.toThrow(TypeError);
-        await expect(summarized).rejects.toThrow(
-          /decisionResults\[0\]\.questions\[1\]\.verdict must be yes, no or idk/,
-        );
-      });
-
-      it('refuses a case with no decision result, never counting it as zero claims', async () => {
-        const dropped = results().filter(({ caseId }) => caseId !== 'toy-3');
-        const summarized = summarize(await setup(reportsOf(dropped), claimed));
-        await expect(summarized).rejects.toThrow(TypeError);
-        await expect(summarized).rejects.toThrow(
-          /toy\/faithfulness\/deepseek\+hybrid-claims: no decision result for toy-3/,
-        );
-        // A report with no decision results at all names its first case.
-        await expect(summarize(await setup(reportsOf([]), claimed))).rejects.toThrow(
-          /no decision result for toy-0/,
-        );
-      });
-
-      it('refuses a case whose questions carry no claim verdict, and takes an empty list as zero claims', async () => {
-        const verdictless = results().map((result, index) =>
-          index === 2
-            ? { ...result, questions: [{ name: 'q1', probabilities: { yes: 1, no: 0 } }] }
-            : result,
-        );
-        await expect(summarize(await setup(reportsOf(verdictless), claimed))).rejects.toThrow(
-          /no decision result for toy-2/,
-        );
-        const { entries } = await summarize(await setup(reportsOf(), claimed));
-        expect(entries[0]?.cases[6]?.claims).toEqual({ yes: 0, no: 0, idk: 0 });
-      });
-    });
-  });
 
   it('copies the flags of each case from its fixture, with the estimates of each value', async () => {
     const haiku = recipeReport({ verdicts: ONE_WRONG, model: 'haiku' });
@@ -1183,5 +682,174 @@ describe('checkRequests', () => {
     const config = await rebuilt();
     const old = await entryOf({ status: 'superseded', fixtureHash: HASH, requestsHash: HASH });
     expect(await checkRequests(config, summaryOf(old, await entryOf()))).toBe(1);
+  });
+});
+
+describe('wave 3 decision-client runs', () => {
+  const decisionJudge = {
+    template: 'faithfulness@1',
+    model: 'typesafe:toy-1',
+    promptHash: HASH,
+    settingsHash: HASH,
+    promptSource: 'built-in',
+    questionsHash: HASH,
+    replyModel: 'toy-1',
+  };
+  const decisionResults = IDS.map((caseId, index) => ({
+    caseId,
+    questions: [0.9, 0.5 + index / 20].map((yes, position) => ({
+      name: `q${position + 1}`,
+      probabilities: { yes, no: 1 - yes },
+    })),
+  }));
+  const decided = (
+    results: unknown = decisionResults,
+    clients: Record<string, unknown> = { decisions: 'typesafe:toy-1' },
+  ) =>
+    runFile(
+      recipeReport({
+        verdicts: ONE_WRONG,
+        extra: { judge: decisionJudge, decisionResults: results },
+      }),
+      clients,
+    );
+  const reports = (typesafe: unknown = decided()) => ({
+    ...both(),
+    'holdout-toy-typesafe.json': typesafe,
+    // The report of a hybrid run: its entry is frozen, so nothing reads this file.
+    'holdout-toy-hybrid-deepseek.json': { not: 'read' },
+  });
+  const wave3 = {
+    wave: 3,
+    models: ['deepseek', 'haiku', 'typesafe'],
+    ignore: /-hybrid-/,
+  } as const;
+
+  it('publishes a decision-client run with its client and the yes probability of each question', async () => {
+    const { entries } = await summarize(await setup(reports(), wave3));
+    expect(entries.map(({ id, mode }) => [id, mode])).toEqual([
+      ['toy/faithfulness/deepseek', undefined],
+      ['toy/faithfulness/haiku', undefined],
+      ['toy/faithfulness/typesafe', 'decisions'],
+    ]);
+    const decision = entries[2];
+    expect(decision).toMatchObject({ decisions: 'typesafe:toy-1', agreed: 7 });
+    expect(decision?.cases[3]).toEqual({
+      caseId: 'toy-3',
+      label: true,
+      verdict: false,
+      yes: [0.9, 0.65],
+      repeatsSentence: false,
+    });
+    expect(decision?.judge).toMatchObject({ questionsHash: HASH, replyModel: 'toy-1' });
+    expect(entries[0]).not.toHaveProperty('mode');
+    // The requests of a decision run are not the text requests that the check recomputes.
+    const config = await setup(reports(), wave3);
+    const summary = {
+      wave: 3,
+      split: 'holdout' as const,
+      generatedBy: 'test',
+      entries: [decision as Entry],
+    };
+    expect(await checkRequests(config, summary)).toBe(0);
+  });
+
+  it('refuses a decision-client report without a client, and a text report with one', async () => {
+    await expect(summarize(await setup(reports(decided(undefined, {})), wave3))).rejects.toThrow(
+      /holdout-toy-typesafe\.json: a decisions run has a decisions client/,
+    );
+    const files = {
+      ...reports(),
+      'holdout-toy-haiku.json': runFile(recipeReport({ verdicts: AGREE, model: 'haiku' }), {
+        decisions: 'x',
+      }),
+    };
+    await expect(summarize(await setup(files, wave3))).rejects.toThrow(
+      /a text run has no decisions client/,
+    );
+  });
+
+  it('refuses a decision report that lacks the result of a case, or whose probability is out of range', async () => {
+    await expect(
+      summarize(await setup(reports(decided(decisionResults.slice(1))), wave3)),
+    ).rejects.toThrow(/no decision result for toy-0/);
+    const outside = [{ caseId: 'toy-0', questions: [{ name: 'q1', probabilities: { yes: 1.5 } }] }];
+    await expect(summarize(await setup(reports(decided(outside)), wave3))).rejects.toThrow(
+      /probabilities\.yes must be from 0 to 1, got 1\.5/,
+    );
+  });
+});
+
+describe('the frozen hybrid entries of wave 3', () => {
+  const entryOf = (id: string, mode?: 'hybrid' | 'decisions') =>
+    ({ id, ...(mode && { mode }) }) as unknown as Entry;
+  const committed = {
+    wave: 3,
+    split: 'holdout',
+    generatedBy: 'test',
+    entries: [
+      entryOf('toy/faithfulness/deepseek'),
+      entryOf('toy/faithfulness/deepseek+hybrid-sent', 'hybrid'),
+      entryOf('toy/faithfulness/typesafe', 'decisions'),
+      entryOf('toy/faithfulness/haiku+hybrid-claims', 'hybrid'),
+    ],
+  };
+  const fileOf = async (content: unknown) => {
+    const folder = await mkdtemp(join(tmpdir(), 'trialkit-frozen-'));
+    folders.push(folder);
+    const file = join(folder, 'wave3.json');
+    await writeFile(file, JSON.stringify(content));
+    return file;
+  };
+
+  it('keeps only the hybrid entries of the committed file, in its order', async () => {
+    const entries = await frozenEntries(3, await fileOf(committed));
+    expect(entries.map(({ id }) => id)).toEqual([
+      'toy/faithfulness/deepseek+hybrid-sent',
+      'toy/faithfulness/haiku+hybrid-claims',
+    ]);
+  });
+
+  it('does not read the file for another wave', async () => {
+    const missing = join(tmpdir(), 'trialkit-no-such-folder', 'wave1.json');
+    expect(await frozenEntries(1, missing)).toEqual([]);
+  });
+
+  it('appends them to the rebuilt entries, which the committed file does not decide', async () => {
+    const config = await setup(both(), { wave: 3 });
+    const summary = await summarizeWithFrozen(config, await fileOf(committed));
+    expect(summary.entries.map(({ id }) => id)).toEqual([
+      'toy/faithfulness/deepseek',
+      'toy/faithfulness/haiku',
+      'toy/faithfulness/deepseek+hybrid-sent',
+      'toy/faithfulness/haiku+hybrid-claims',
+    ]);
+  });
+
+  it('has no frozen entry when the file is missing, and --check names the missing file', async () => {
+    const missing = join(tmpdir(), 'trialkit-no-such-folder', 'wave3.json');
+    expect(await frozenEntries(3, missing)).toEqual([]);
+    await expect(checkResults(missing, '{}\n')).rejects.toThrow(
+      `summarize --check: ${missing} differs from the reports (the file is missing)`,
+    );
+  });
+
+  it('ignores the report files of the hybrid runs and no other', () => {
+    const ignored = [
+      'holdout-ragtruth-hybrid-deepseek.json',
+      'holdout-wikieval-hybrid-haiku.json',
+      'holdout-frank-sent-typesafe.json',
+      'holdout-ragtruth-claims-deepseek.json',
+      'holdout-hybrid-v2-deepseek.json',
+      'holdout-hybrid-v2-typesafe-deepseek.json',
+    ];
+    const kept = [
+      'holdout-evouna-deepseek.json',
+      'holdout-evouna-typesafe.json',
+      'holdout-answer-equivalence-haiku.json',
+      'holdout-answer-equivalence-typesafe.json',
+    ];
+    expect(ignored.filter((name) => !WAVE3.ignore?.test(name))).toEqual([]);
+    expect(kept.filter((name) => WAVE3.ignore?.test(name))).toEqual([]);
   });
 });

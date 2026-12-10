@@ -33,7 +33,6 @@ from ._mcp import (
     mcp_evidence_of,
 )
 from ._metric import metric_judge
-from ._metric_hybrid import HybridOptions
 from ._model import (
     JsonSchema,
     ModelClient,
@@ -80,7 +79,6 @@ __all__ = [
     "DagVerdictNode",
     "DecisionJudgeQuestion",
     "Disagreement",
-    "HybridOptions",
     "JsonSchema",
     "JudgeIdentity",
     "JudgeTemplate",

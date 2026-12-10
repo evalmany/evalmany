@@ -38,7 +38,6 @@ from trialkit.core.util import (
 )
 from trialkit.judge import (
     CalibrationReport,
-    HybridOptions,
     JudgeTemplate,
     LabeledOutput,
     McpEvidence,
@@ -114,8 +113,6 @@ PILOT_CASES = 20
 """The cases that the pilot runs for each of its recipes."""
 PILOT_RECIPES = ("faithfulness", "citation-grounding", "context-sufficiency")
 """The recipes of the pilot: a verdict, a verdict with citations and a recipe with three labels."""
-HYBRID_RECIPES = ("faithfulness", "answer-relevance")
-"""The recipes with a hybrid judge: the metrics with a built-in hybrid recipe."""
 _PROVENANCE_KEYS = ("dataset", "revision", "license", "attribution", "group", "mapping")
 """The keys of `evalCase.metadata` that each case of a real fixture has, as nonblank strings."""
 
@@ -127,45 +124,17 @@ Setup = dict[str, Any]
 Evidence = Callable[[EvalCase[Any, Any], Any], Mapping[str, object]]
 
 
-def _extracts_items(recipe_id: str, settings: Mapping[str, Any] | None) -> bool:
-    """True when an extractor supplies the items of a hybrid recipe: answer relevance, and
-    faithfulness with `settings["items"] == "claims"` (the default is `"sentences"`)."""
-    items = (settings or {}).get("items")
-    return recipe_id == "answer-relevance" or (recipe_id == "faithfulness" and items == "claims")
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class HybridClients:
-    """The clients of a hybrid run: the extractor serves the recipes that extract, the decision
-    client decides on the items of every hybrid recipe, and the optional fallback decides when it
-    fails."""
-
-    extractor: ModelClient
-    decisions: DecisionClient
-    fallback: ModelClient | None = None
-
-
-Client = ModelClient | DecisionClient | HybridClients
-"""What a run supplies: a text model, a decision client, or the two clients of a hybrid judge."""
-
-
-class FallbackRecord(TypedDict):
-    """What a case records when the fallback model decided it: the model, and why the decision
-    client failed."""
-
-    model: str
-    error: dict[str, str]
+Client = ModelClient | DecisionClient
+"""What a run supplies: a text model or a decision client."""
 
 
 class DecisionResult(TypedDict):
-    """The breakdown of one scored case in `decisionResults` of a hybrid or decision report."""
+    """The breakdown of one scored case in `decisionResults` of a decision report."""
 
     caseId: str
     questions: list[dict[str, Any]]
     confidence: float
     trials: NotRequired[list[dict[str, Any]]]
-    # Only a case that the fallback model decided has it, from `data["fallback"]` of the score.
-    fallback: NotRequired[FallbackRecord]
 
 
 class LoadedRecipe(TypedDict):
@@ -288,8 +257,8 @@ def _pairwise(recipe_id: str, setup: Setup, evidence: Evidence) -> Judge:
 
 
 def uses_decisions(client: Client) -> bool:
-    """True when a decision client decides, alone or after an extractor."""
-    return hasattr(client, "decide") or hasattr(client, "extractor")
+    """True when a decision client decides."""
+    return hasattr(client, "decide")
 
 
 # --- The pickers that several recipes share -----------------------------------------------------
@@ -658,39 +627,12 @@ def recipe_of(recipe_id: str) -> Recipe:
 def recipe_judge(
     fixture: Fixture, model: Client, settings: Mapping[str, Any] | None = None
 ) -> Judge:
-    """The judge of a fixture: the metric of its recipe, with the rubric and the temperature.
-
-    A hybrid judge has neither: hybrid refuses both. It takes `settings["threshold"]` instead (not
-    for claims) and, for faithfulness, `settings["items"]` (`"sentences"`, the default, or
-    `"claims"`) and, for claims,
-    `settings["penalizeAmbiguousClaims"]`. Only the recipes that extract take the extractor.
-    """
+    """The judge of a fixture: the metric of its recipe, with the rubric and the temperature."""
     recipe = recipe_of(fixture["id"])
     threshold = (settings or {}).get("threshold")
-    items = (settings or {}).get("items")
-    penalize = (settings or {}).get("penalizeAmbiguousClaims")
-    if isinstance(model, HybridClients):
-        if fixture["id"] not in HYBRID_RECIPES:
-            raise TypeError(
-                f"{fixture['id']}: no hybrid path; use --fixtures with only supported recipes"
-            )
-        options = HybridOptions(
-            decisions=model.decisions,
-            extractor=model.extractor if _extracts_items(fixture["id"], settings) else None,
-            fallback=model.fallback,
-            items=items if fixture["id"] == "faithfulness" else None,
-            penalize_ambiguous_claims=penalize if fixture["id"] == "faithfulness" else None,
-            threshold=threshold,
-        )
-        return recipe.judge({"hybrid": options, "name": fixture["id"]})
-    for key in ("items", "penalizeAmbiguousClaims"):
-        if (settings or {}).get(key) is not None:
-            raise TypeError(f"settings.{key} is for hybrid runs only: remove it from the module")
     decides = hasattr(model, "decide")
     if threshold is not None and not decides:
-        raise TypeError(
-            "settings.threshold is for decision and hybrid runs only: remove it from the module"
-        )
+        raise TypeError("settings.threshold is for decision runs only: remove it from the module")
     return recipe.judge(
         {
             **(
@@ -953,36 +895,6 @@ async def check_decision_fixture(
     return await _dry_run(recipe, fixture, labeled, settings, mode="decisions")
 
 
-async def check_hybrid_fixture(
-    fixture: Fixture, settings: Mapping[str, Any] | None = None, *, with_fallback: bool = False
-) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """Check the hybrid path locally, without calling the supplied clients.
-
-    `with_fallback` says that the run has a fallback model, which the judge identity records.
-    """
-    recipe, labeled = _checked_cases(fixture)
-    mode: Literal["hybrid", "hybrid-fallback"] = "hybrid-fallback" if with_fallback else "hybrid"
-    return await _dry_run(recipe, fixture, labeled, settings, mode=mode)
-
-
-_SENTENCE = re.compile(r"[^.!?]+[.!?]*[ \t\r\n]*")
-MAX_HYBRID_ITEMS = 16
-"""The most items that a hybrid extraction can have."""
-
-
-def dry_items(answer: str) -> list[str]:
-    """The items of the local fake extractor ("Hybrid recipe runs" in spec/calibration.md).
-
-    The sentences of the answer, with every sentence from the last allowed one on joined with it.
-    """
-    sentences = list(_SENTENCE.finditer(answer))[:MAX_HYBRID_ITEMS]
-    items = [
-        trim_text(answer[match.start() :] if index == MAX_HYBRID_ITEMS - 1 else match.group())
-        for index, match in enumerate(sentences)
-    ]
-    return [item for item in items if item]
-
-
 def _checked_cases(fixture: Fixture) -> tuple[Recipe, list[dict[str, Any]]]:
     recipe = recipe_of(fixture["id"])
     real = _is_real(fixture)
@@ -1009,7 +921,7 @@ async def _dry_run(
     labeled: list[dict[str, Any]],
     settings: Mapping[str, Any] | None,
     *,
-    mode: Literal["model", "decisions", "hybrid", "hybrid-fallback"],
+    mode: Literal["model", "decisions"],
 ) -> tuple[list[dict[str, Any]], dict[str, str]]:
     wires: list[dict[str, Any]] = []
     labels = list(recipe.template.labels)
@@ -1053,28 +965,11 @@ async def _dry_run(
                 )
         return DecisionReply(model="dry-run", answers=answers)
 
-    async def extract(request: ModelRequest) -> ModelReply:
-        wires.append(request_json(request))
-        answer = json.loads(request.messages[1].content)["answer"]
-        return ModelReply(text=json.dumps({"items": dry_items(answer)}), model="dry-run")
-
-    async def answer_yes(request: ModelRequest) -> ModelReply:
-        # A valid reply, though the check never fails the decision client: every question is yes.
-        questions = json.loads(request.messages[1].content)["questions"]
-        answers = [{"name": question["name"], "answer": "yes"} for question in questions]
-        return ModelReply(text=json.dumps({"answers": answers}), model="dry-run")
-
-    client: Client
-    if mode in ("hybrid", "hybrid-fallback"):
-        client = HybridClients(
-            extractor=from_function("dry-run", extract),
-            decisions=from_decision_function("dry-run", decide),
-            fallback=from_function("dry-run", answer_yes) if mode == "hybrid-fallback" else None,
-        )
-    elif mode == "decisions":
-        client = from_decision_function("dry-run", decide)
-    else:
-        client = from_function("dry-run", generate)
+    client: Client = (
+        from_decision_function("dry-run", decide)
+        if mode == "decisions"
+        else from_function("dry-run", generate)
+    )
     judge = recipe_judge(fixture, client, settings)
     identity: dict[str, str] = {}
 
@@ -1090,11 +985,6 @@ async def _dry_run(
                     for key in ("decisionSetVersion", "decisionSetHash", "questionsHash")
                 }
             )
-        if mode.startswith("hybrid") and not identity:
-            record = result.data["judge"]
-            identity.update(
-                {"hybridTemplate": record["template"], "hybridPromptHash": record["promptHash"]}
-            )
         return result
 
     report = await calibrate(checked, [labeled_output(row) for row in labeled], concurrency=1)
@@ -1102,9 +992,8 @@ async def _dry_run(
         first = report.errors[0]
         raise ValueError(f"{fixture['id']}: {first.case_id}: {first.message}")
     # Without an error, each case made the calls of its judge, in the order of the cases
-    # (concurrency 1). A hybrid judge also calls its extractor when it extracts.
-    extracts = mode.startswith("hybrid") and _extracts_items(fixture["id"], settings)
-    calls = recipe.calls * (2 if extracts else 1)
+    # (concurrency 1).
+    calls = recipe.calls
     if len(wires) != len(labeled) * calls:
         raise ValueError(f"{fixture['id']}: expected {calls} request(s) for each case")
     for index, wire in enumerate(wires):
@@ -1314,7 +1203,6 @@ async def _score_trials(
                 result = await result
             labels[index] = _trial_label(recipe, result)
             scores.append(result)
-            # A hybrid identity has no `questionsHash`: it compares as missing, as in TypeScript.
             current = canonical_json([result.data["judge"].get(field) for field in fields])
             if identity is not None and current != identity:
                 raise ValueError("the judge changed between trials")
@@ -1352,7 +1240,6 @@ async def calibrate_recipe(
     )
     labeled = [labeled_output(projected_case(recipe, row)) for row in rows]
     reply_models: set[str] = set()
-    extractor_reply_models: set[str] = set()
 
     def watched_model(client: ModelClient, seen: set[str]) -> ModelClient:
         async def generate(request: ModelRequest) -> ModelReply:
@@ -1372,15 +1259,7 @@ async def calibrate_recipe(
 
     decision = uses_decisions(model)
     observed: Client
-    if isinstance(model, HybridClients):
-        observed = HybridClients(
-            extractor=watched_model(model.extractor, extractor_reply_models),
-            decisions=watched_decisions(model.decisions),
-            # The fallback's reply model joins the decision pin: it decided the cases that the
-            # client failed.
-            fallback=watched_model(model.fallback, reply_models) if model.fallback else None,
-        )
-    elif hasattr(model, "decide"):
+    if hasattr(model, "decide"):
         observed = watched_decisions(cast(DecisionClient, model))
     else:
         observed = watched_model(model, reply_models)
@@ -1408,8 +1287,6 @@ async def calibrate_recipe(
             }
             if trials > 1:
                 entry["trials"] = result.data["trials"]
-            if "fallback" in result.data:
-                entry["fallback"] = result.data["fallback"]
             decision_results[case.id] = entry
         return result
 
@@ -1425,11 +1302,6 @@ async def calibrate_recipe(
     return {
         "id": fixture["id"],
         "replyModels": sorted(reply_models),
-        **(
-            {"extractorReplyModels": sorted(extractor_reply_models)}
-            if isinstance(model, HybridClients)
-            else {}
-        ),
         "complete": report.n == len(labeled) and not report.errors,
         **({"coverage": _coverage(rows, report)} if recipe.project else {}),
         **(

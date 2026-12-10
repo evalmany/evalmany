@@ -21,7 +21,7 @@ interface ScoreRow {
 }
 interface RefusedRow {
   id: string;
-  mode: 'decisions' | 'model' | 'hybrid';
+  mode: 'decisions' | 'model';
   metric?: string;
   options: Record<string, unknown>;
   error: string;
@@ -92,7 +92,6 @@ describe('the threshold of a decision verdict metric', () => {
     ({ mode, metric, options, error }) => {
       const modes = {
         model: { model: fakeModel([]) },
-        hybrid: { hybrid: { decisions: client() } },
         decisions: { decisions: client() },
       };
       expect(() =>

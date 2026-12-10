@@ -1,9 +1,8 @@
 {
-  "description": "The sweep and the pick of the threshold command: spec/calibration.md#choosing-the-threshold. A case lists the yes probabilities of the checks of each human pass and each human fail. The sweep rows are [threshold, true passes, true fails]. Both languages must give exactly these.",
+  "description": "The sweep and the pick of the threshold command: spec/calibration.md#choosing-the-threshold. A case lists the questions of each human pass and each human fail: a number is the yes probability of a yes/no question with weight 1. The sweep rows are [threshold, true passes, true fails]. Both languages must give exactly these.",
   "cases": [
     {
       "name": "separable data: every threshold from 0.55 to 0.85 is perfect and 0.55 is nearest to 0.5",
-      "items": "sentences",
       "passes": [[0.9], [0.85], [0.95]],
       "fails": [[0.3], [0.2], [0.5]],
       "expected": {
@@ -38,7 +37,6 @@
     },
     {
       "name": "equally near thresholds: the higher wins",
-      "items": "sentences",
       "passes": [[0.3], [0.45]],
       "fails": [[0.4], [0.5]],
       "expected": {
@@ -73,7 +71,6 @@
     },
     {
       "name": "a yes probability equal to the threshold passes",
-      "items": "sentences",
       "passes": [[0.8]],
       "fails": [[0.79999]],
       "expected": {
@@ -108,7 +105,6 @@
     },
     {
       "name": "the best threshold is far from 0.5",
-      "items": "sentences",
       "passes": [[0.3], [0.2], [0.35]],
       "fails": [[0.1], [0.05], [0.12]],
       "expected": {
@@ -143,7 +139,6 @@
     },
     {
       "name": "every threshold ties: the default wins",
-      "items": "sentences",
       "passes": [[1]],
       "fails": [[1]],
       "expected": {
@@ -177,10 +172,9 @@
       }
     },
     {
-      "name": "the smallest yes probability of the checks of a case decides it",
-      "items": "sentences",
-      "passes": [[0.4, 0.95], [0.95, 0.9]],
-      "fails": [[0.9, 0.9], [0.9, 0.95]],
+      "name": "the mean of the yes probabilities decides, not the smallest",
+      "passes": [[0.9, 0.3], [0.8, 0.3]],
+      "fails": [[0.5, 0.4], [0.5, 0.3]],
       "expected": {
         "cases": 4,
         "passes": 2,
@@ -194,21 +188,221 @@
           [0.3, 2, 0],
           [0.35, 2, 0],
           [0.4, 2, 0],
-          [0.45, 1, 0],
-          [0.5, 1, 0],
-          [0.55, 1, 0],
-          [0.6, 1, 0],
-          [0.65, 1, 0],
-          [0.7, 1, 0],
-          [0.75, 1, 0],
-          [0.8, 1, 0],
-          [0.85, 1, 0],
-          [0.9, 1, 0],
+          [0.45, 2, 1],
+          [0.5, 2, 2],
+          [0.55, 2, 2],
+          [0.6, 1, 2],
+          [0.65, 0, 2],
+          [0.7, 0, 2],
+          [0.75, 0, 2],
+          [0.8, 0, 2],
+          [0.85, 0, 2],
+          [0.9, 0, 2],
           [0.95, 0, 2],
           [1, 0, 2]
         ],
-        "picked": 0.4,
-        "balanced": 0.5
+        "picked": 0.5,
+        "balanced": 1
+      }
+    },
+    {
+      "name": "a mean equal to the threshold passes",
+      "passes": [[0.9, 0.7], [1, 1]],
+      "fails": [[0.9, 0.4], [0.2, 0.1]],
+      "expected": {
+        "cases": 4,
+        "passes": 2,
+        "fails": 2,
+        "sweep": [
+          [0.05, 2, 0],
+          [0.1, 2, 0],
+          [0.15, 2, 0],
+          [0.2, 2, 1],
+          [0.25, 2, 1],
+          [0.3, 2, 1],
+          [0.35, 2, 1],
+          [0.4, 2, 1],
+          [0.45, 2, 1],
+          [0.5, 2, 1],
+          [0.55, 2, 1],
+          [0.6, 2, 1],
+          [0.65, 2, 1],
+          [0.7, 2, 2],
+          [0.75, 2, 2],
+          [0.8, 2, 2],
+          [0.85, 1, 2],
+          [0.9, 1, 2],
+          [0.95, 1, 2],
+          [1, 1, 2]
+        ],
+        "picked": 0.7,
+        "balanced": 1
+      }
+    },
+    {
+      "name": "three questions are averaged",
+      "passes": [[1, 1, 0.4], [0.9, 0.8, 0.7]],
+      "fails": [[0.2, 0.3, 0.9], [0.5, 0.5, 0.4]],
+      "expected": {
+        "cases": 4,
+        "passes": 2,
+        "fails": 2,
+        "sweep": [
+          [0.05, 2, 0],
+          [0.1, 2, 0],
+          [0.15, 2, 0],
+          [0.2, 2, 0],
+          [0.25, 2, 0],
+          [0.3, 2, 0],
+          [0.35, 2, 0],
+          [0.4, 2, 0],
+          [0.45, 2, 0],
+          [0.5, 2, 2],
+          [0.55, 2, 2],
+          [0.6, 2, 2],
+          [0.65, 2, 2],
+          [0.7, 2, 2],
+          [0.75, 2, 2],
+          [0.8, 1, 2],
+          [0.85, 0, 2],
+          [0.9, 0, 2],
+          [0.95, 0, 2],
+          [1, 0, 2]
+        ],
+        "picked": 0.5,
+        "balanced": 1
+      }
+    },
+    {
+      "name": "a choice question counts by its value, not by a yes probability (citation-grounding)",
+      "passes": [
+        [
+          0.9,
+          {
+            "kind": "choice",
+            "value": 1
+          }
+        ],
+        [
+          0.8,
+          {
+            "kind": "choice",
+            "value": 0.9
+          }
+        ]
+      ],
+      "fails": [
+        [
+          0.2,
+          {
+            "kind": "choice",
+            "value": 0
+          }
+        ],
+        [
+          0.6,
+          {
+            "kind": "choice",
+            "value": 0.1
+          }
+        ]
+      ],
+      "expected": {
+        "cases": 4,
+        "passes": 2,
+        "fails": 2,
+        "sweep": [
+          [0.05, 2, 0],
+          [0.1, 2, 0],
+          [0.15, 2, 1],
+          [0.2, 2, 1],
+          [0.25, 2, 1],
+          [0.3, 2, 1],
+          [0.35, 2, 1],
+          [0.4, 2, 2],
+          [0.45, 2, 2],
+          [0.5, 2, 2],
+          [0.55, 2, 2],
+          [0.6, 2, 2],
+          [0.65, 2, 2],
+          [0.7, 2, 2],
+          [0.75, 2, 2],
+          [0.8, 2, 2],
+          [0.85, 2, 2],
+          [0.9, 1, 2],
+          [0.95, 1, 2],
+          [1, 0, 2]
+        ],
+        "picked": 0.5,
+        "balanced": 1
+      }
+    },
+    {
+      "name": "weights count and a question that does not apply is skipped",
+      "passes": [
+        [
+          {
+            "value": 0.9,
+            "weight": 2
+          },
+          {
+            "value": 0.3
+          }
+        ],
+        [
+          1,
+          {
+            "kind": "choice",
+            "value": null
+          }
+        ]
+      ],
+      "fails": [
+        [
+          {
+            "value": 0.3,
+            "weight": 2
+          },
+          {
+            "value": 0.9
+          }
+        ],
+        [
+          {
+            "kind": "choice",
+            "value": null
+          },
+          0.2
+        ]
+      ],
+      "expected": {
+        "cases": 4,
+        "passes": 2,
+        "fails": 2,
+        "sweep": [
+          [0.05, 2, 0],
+          [0.1, 2, 0],
+          [0.15, 2, 0],
+          [0.2, 2, 0],
+          [0.25, 2, 1],
+          [0.3, 2, 1],
+          [0.35, 2, 1],
+          [0.4, 2, 1],
+          [0.45, 2, 1],
+          [0.5, 2, 1],
+          [0.55, 2, 2],
+          [0.6, 2, 2],
+          [0.65, 2, 2],
+          [0.7, 2, 2],
+          [0.75, 1, 2],
+          [0.8, 1, 2],
+          [0.85, 1, 2],
+          [0.9, 1, 2],
+          [0.95, 1, 2],
+          [1, 1, 2]
+        ],
+        "picked": 0.55,
+        "balanced": 1
       }
     }
   ],
@@ -265,8 +459,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -276,18 +475,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "The report is not a development report; pick the threshold on development data, never on holdout"
     },
@@ -315,8 +516,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -326,18 +532,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "The report is not a development report; pick the threshold on development data, never on holdout"
     },
@@ -365,8 +573,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -376,18 +589,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "The report is not complete; pick the threshold on the report of a complete development run"
     },
@@ -396,10 +611,7 @@
       "report": {
         "split": "development",
         "error": "Error: Calibration failed",
-        "completed": [],
-        "settings": {
-          "items": "sentences"
-        }
+        "completed": []
       },
       "message": "The report is not complete; pick the threshold on the report of a complete development run"
     },
@@ -427,8 +639,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -438,8 +655,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
@@ -464,8 +686,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -475,18 +702,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "Name the recipe with --recipe; the report has 2 with decision results: faithfulness, answer-relevance"
     },
@@ -514,8 +743,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -525,18 +759,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "toxicity: the report has no such recipe with decision results",
       "recipe": "toxicity"
@@ -560,10 +796,7 @@
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "Name the recipe with --recipe; the report has 0 with decision results: none"
     },
@@ -591,8 +824,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -602,8 +840,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
@@ -611,10 +854,7 @@
             ],
             "trials": 3
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "faithfulness: the report has trials; pick the threshold on a single-trial run"
     },
@@ -642,8 +882,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -653,18 +898,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.8,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.8
+                      "yes": 0.8,
+                      "no": 0.2
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "faithfulness: the threshold needs at least one human pass and one human fail, got 2 and 0"
     },
@@ -688,18 +935,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.2,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.2
+                      "yes": 0.2,
+                      "no": 0.8
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "faithfulness: the threshold needs at least one human pass and one human fail, got 0 and 1"
     },
@@ -727,8 +976,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
@@ -738,18 +992,20 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "faithfulness: a verdict recipe has boolean human labels, got \"yes\""
     },
@@ -777,23 +1033,25 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.9,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.9
+                      "yes": 0.9,
+                      "no": 0.1
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
       "message": "faithfulness: case case-1 has no decision result"
     },
     {
-      "name": "a question without a yes probability",
+      "name": "a question without a value",
       "report": {
         "split": "development",
         "complete": true,
@@ -816,6 +1074,9 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "applicable": true,
                     "probabilities": {
                       "no": 0.1
                     }
@@ -827,23 +1088,25 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
-      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+      "message": "faithfulness: case case-0 question q1 has no value from 0 to 1 and a positive weight"
     },
     {
-      "name": "a yes probability above 1",
+      "name": "a value above 1",
       "report": {
         "split": "development",
         "complete": true,
@@ -866,8 +1129,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 1.5,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 1.5
+                      "yes": 1.5,
+                      "no": -0.5
                     }
                   }
                 ]
@@ -877,23 +1145,25 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
-      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+      "message": "faithfulness: case case-0 question q1 has no value from 0 to 1 and a positive weight"
     },
     {
-      "name": "a yes probability that is a string",
+      "name": "a value that is a string",
       "report": {
         "split": "development",
         "complete": true,
@@ -916,6 +1186,10 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": "0.9",
+                    "applicable": true,
                     "probabilities": {
                       "yes": "0.9"
                     }
@@ -927,23 +1201,25 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
-      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+      "message": "faithfulness: case case-0 question q1 has no value from 0 to 1 and a positive weight"
     },
     {
-      "name": "a yes probability that is a boolean",
+      "name": "a value that is a boolean",
       "report": {
         "split": "development",
         "complete": true,
@@ -966,6 +1242,10 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": true,
+                    "applicable": true,
                     "probabilities": {
                       "yes": true
                     }
@@ -977,20 +1257,22 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
               }
             ]
           }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
+        ]
       },
-      "message": "faithfulness: case case-0 question q1 has no finite yes probability from 0 to 1"
+      "message": "faithfulness: case case-0 question q1 has no value from 0 to 1 and a positive weight"
     },
     {
       "name": "a case without questions",
@@ -1020,111 +1302,13 @@
                 "questions": [
                   {
                     "name": "q1",
+                    "kind": "yesNo",
+                    "weight": 1,
+                    "value": 0.1,
+                    "applicable": true,
                     "probabilities": {
-                      "yes": 0.1
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
-      },
-      "message": "faithfulness: case case-0 has no decision questions"
-    },
-    {
-      "name": "answer relevance, whose extraction check the sweep does not model",
-      "report": {
-        "split": "development",
-        "complete": true,
-        "reports": [
-          {
-            "id": "answer-relevance",
-            "results": [
-              {
-                "caseId": "case-0",
-                "human": true
-              },
-              {
-                "caseId": "case-1",
-                "human": false
-              }
-            ],
-            "decisionResults": [
-              {
-                "caseId": "case-0",
-                "questions": [
-                  {
-                    "name": "q1",
-                    "probabilities": {
-                      "yes": 0.9
-                    }
-                  }
-                ]
-              },
-              {
-                "caseId": "case-1",
-                "questions": [
-                  {
-                    "name": "q1",
-                    "probabilities": {
-                      "yes": 0.1
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ],
-        "settings": {
-          "items": "sentences"
-        }
-      },
-      "message": "answer-relevance: the threshold pick is for faithfulness only"
-    },
-    {
-      "name": "a report of claims",
-      "report": {
-        "split": "development",
-        "complete": true,
-        "settings": {
-          "items": "claims"
-        },
-        "reports": [
-          {
-            "id": "faithfulness",
-            "results": [
-              {
-                "caseId": "case-0",
-                "human": true
-              },
-              {
-                "caseId": "case-1",
-                "human": false
-              }
-            ],
-            "decisionResults": [
-              {
-                "caseId": "case-0",
-                "questions": [
-                  {
-                    "name": "q1",
-                    "probabilities": {
-                      "yes": 0.9
-                    }
-                  }
-                ]
-              },
-              {
-                "caseId": "case-1",
-                "questions": [
-                  {
-                    "name": "q1",
-                    "probabilities": {
-                      "yes": 0.1
+                      "yes": 0.1,
+                      "no": 0.9
                     }
                   }
                 ]
@@ -1133,318 +1317,228 @@
           }
         ]
       },
-      "message": "faithfulness: the threshold pick is for runs with settings.items \"sentences\" (the default); claims decide by a fixed band"
+      "message": "faithfulness: case case-0 has no decision questions"
     }
   ],
-  "decision": {
-    "cases": [
+  "reproduction": {
+    "threshold": 0.8,
+    "recipes": [
       {
-        "name": "the mean of the yes probabilities decides, not the smallest",
-        "passes": [[0.9, 0.3], [0.8, 0.3]],
-        "fails": [[0.5, 0.4], [0.5, 0.3]],
-        "expected": {
-          "cases": 4,
-          "passes": 2,
-          "fails": 2,
-          "sweep": [
-            [0.05, 2, 0],
-            [0.1, 2, 0],
-            [0.15, 2, 0],
-            [0.2, 2, 0],
-            [0.25, 2, 0],
-            [0.3, 2, 0],
-            [0.35, 2, 0],
-            [0.4, 2, 0],
-            [0.45, 2, 1],
-            [0.5, 2, 2],
-            [0.55, 2, 2],
-            [0.6, 1, 2],
-            [0.65, 0, 2],
-            [0.7, 0, 2],
-            [0.75, 0, 2],
-            [0.8, 0, 2],
-            [0.85, 0, 2],
-            [0.9, 0, 2],
-            [0.95, 0, 2],
-            [1, 0, 2]
-          ],
-          "picked": 0.5,
-          "balanced": 1
-        }
+        "id": "faithfulness",
+        "metric": "faithfulness@1",
+        "cases": [
+          {
+            "human": true,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.9
+              },
+              {
+                "kind": "yesNo",
+                "name": "q2",
+                "probability": 0.7
+              }
+            ]
+          },
+          {
+            "human": true,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.9
+              },
+              {
+                "kind": "yesNo",
+                "name": "q2",
+                "probability": 0.65
+              }
+            ]
+          },
+          {
+            "human": true,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 1
+              },
+              {
+                "kind": "yesNo",
+                "name": "q2",
+                "probability": 1
+              }
+            ]
+          },
+          {
+            "human": false,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.9
+              },
+              {
+                "kind": "yesNo",
+                "name": "q2",
+                "probability": 0.4
+              }
+            ]
+          },
+          {
+            "human": false,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.8
+              },
+              {
+                "kind": "yesNo",
+                "name": "q2",
+                "probability": 0.8
+              }
+            ]
+          },
+          {
+            "human": false,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.3
+              },
+              {
+                "kind": "yesNo",
+                "name": "q2",
+                "probability": 0.2
+              }
+            ]
+          }
+        ]
       },
       {
-        "name": "a mean equal to the threshold passes",
-        "passes": [[0.9, 0.7], [1, 1]],
-        "fails": [[0.9, 0.4], [0.2, 0.1]],
-        "expected": {
-          "cases": 4,
-          "passes": 2,
-          "fails": 2,
-          "sweep": [
-            [0.05, 2, 0],
-            [0.1, 2, 0],
-            [0.15, 2, 0],
-            [0.2, 2, 1],
-            [0.25, 2, 1],
-            [0.3, 2, 1],
-            [0.35, 2, 1],
-            [0.4, 2, 1],
-            [0.45, 2, 1],
-            [0.5, 2, 1],
-            [0.55, 2, 1],
-            [0.6, 2, 1],
-            [0.65, 2, 1],
-            [0.7, 2, 2],
-            [0.75, 2, 2],
-            [0.8, 2, 2],
-            [0.85, 1, 2],
-            [0.9, 1, 2],
-            [0.95, 1, 2],
-            [1, 1, 2]
-          ],
-          "picked": 0.7,
-          "balanced": 1
-        }
-      },
-      {
-        "name": "three questions are averaged",
-        "passes": [[1, 1, 0.4], [0.9, 0.8, 0.7]],
-        "fails": [[0.2, 0.3, 0.9], [0.5, 0.5, 0.4]],
-        "expected": {
-          "cases": 4,
-          "passes": 2,
-          "fails": 2,
-          "sweep": [
-            [0.05, 2, 0],
-            [0.1, 2, 0],
-            [0.15, 2, 0],
-            [0.2, 2, 0],
-            [0.25, 2, 0],
-            [0.3, 2, 0],
-            [0.35, 2, 0],
-            [0.4, 2, 0],
-            [0.45, 2, 0],
-            [0.5, 2, 2],
-            [0.55, 2, 2],
-            [0.6, 2, 2],
-            [0.65, 2, 2],
-            [0.7, 2, 2],
-            [0.75, 2, 2],
-            [0.8, 1, 2],
-            [0.85, 0, 2],
-            [0.9, 0, 2],
-            [0.95, 0, 2],
-            [1, 0, 2]
-          ],
-          "picked": 0.5,
-          "balanced": 1
-        }
-      },
-      {
-        "name": "a choice question counts by its value, not by a yes probability (citation-grounding)",
-        "passes": [
-          [0.9, { "kind": "choice", "value": 1 }],
-          [0.8, { "kind": "choice", "value": 0.9 }]
-        ],
-        "fails": [
-          [0.2, { "kind": "choice", "value": 0 }],
-          [0.6, { "kind": "choice", "value": 0.1 }]
-        ],
-        "expected": {
-          "cases": 4,
-          "passes": 2,
-          "fails": 2,
-          "sweep": [
-            [0.05, 2, 0],
-            [0.1, 2, 0],
-            [0.15, 2, 1],
-            [0.2, 2, 1],
-            [0.25, 2, 1],
-            [0.3, 2, 1],
-            [0.35, 2, 1],
-            [0.4, 2, 2],
-            [0.45, 2, 2],
-            [0.5, 2, 2],
-            [0.55, 2, 2],
-            [0.6, 2, 2],
-            [0.65, 2, 2],
-            [0.7, 2, 2],
-            [0.75, 2, 2],
-            [0.8, 2, 2],
-            [0.85, 2, 2],
-            [0.9, 1, 2],
-            [0.95, 1, 2],
-            [1, 0, 2]
-          ],
-          "picked": 0.5,
-          "balanced": 1
-        }
-      },
-      {
-        "name": "weights count and a question that does not apply is skipped",
-        "passes": [
-          [{ "value": 0.9, "weight": 2 }, { "value": 0.3 }],
-          [1, { "kind": "choice", "value": null }]
-        ],
-        "fails": [
-          [{ "value": 0.3, "weight": 2 }, { "value": 0.9 }],
-          [{ "kind": "choice", "value": null }, 0.2]
-        ],
-        "expected": {
-          "cases": 4,
-          "passes": 2,
-          "fails": 2,
-          "sweep": [
-            [0.05, 2, 0],
-            [0.1, 2, 0],
-            [0.15, 2, 0],
-            [0.2, 2, 0],
-            [0.25, 2, 1],
-            [0.3, 2, 1],
-            [0.35, 2, 1],
-            [0.4, 2, 1],
-            [0.45, 2, 1],
-            [0.5, 2, 1],
-            [0.55, 2, 2],
-            [0.6, 2, 2],
-            [0.65, 2, 2],
-            [0.7, 2, 2],
-            [0.75, 1, 2],
-            [0.8, 1, 2],
-            [0.85, 1, 2],
-            [0.9, 1, 2],
-            [0.95, 1, 2],
-            [1, 1, 2]
-          ],
-          "picked": 0.55,
-          "balanced": 1
-        }
+        "id": "citation-grounding",
+        "metric": "citation-grounding@1",
+        "cases": [
+          {
+            "human": true,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.9
+              },
+              {
+                "kind": "choice",
+                "name": "q2",
+                "probabilities": {
+                  "valid": 0.8,
+                  "invalid": 0.1,
+                  "no citations": 0.1
+                }
+              }
+            ]
+          },
+          {
+            "human": true,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.8
+              },
+              {
+                "kind": "choice",
+                "name": "q2",
+                "probabilities": {
+                  "valid": 0.1,
+                  "invalid": 0.1,
+                  "no citations": 0.8
+                }
+              }
+            ]
+          },
+          {
+            "human": true,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.6
+              },
+              {
+                "kind": "choice",
+                "name": "q2",
+                "probabilities": {
+                  "valid": 0.7,
+                  "invalid": 0.1,
+                  "no citations": 0.2
+                }
+              }
+            ]
+          },
+          {
+            "human": false,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.9
+              },
+              {
+                "kind": "choice",
+                "name": "q2",
+                "probabilities": {
+                  "valid": 0.1,
+                  "invalid": 0.8,
+                  "no citations": 0.1
+                }
+              }
+            ]
+          },
+          {
+            "human": false,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.3
+              },
+              {
+                "kind": "choice",
+                "name": "q2",
+                "probabilities": {
+                  "valid": 0.8,
+                  "invalid": 0.1,
+                  "no citations": 0.1
+                }
+              }
+            ]
+          },
+          {
+            "human": false,
+            "answers": [
+              {
+                "kind": "yesNo",
+                "name": "q1",
+                "probability": 0.7
+              },
+              {
+                "kind": "choice",
+                "name": "q2",
+                "probabilities": {
+                  "valid": 0.4,
+                  "invalid": 0.3,
+                  "no citations": 0.3
+                }
+              }
+            ]
+          }
+        ]
       }
-    ],
-    "reproduction": {
-      "threshold": 0.8,
-      "recipes": [
-        {
-          "id": "faithfulness",
-          "metric": "faithfulness@1",
-          "cases": [
-            {
-              "human": true,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.9 },
-                { "kind": "yesNo", "name": "q2", "probability": 0.7 }
-              ]
-            },
-            {
-              "human": true,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.9 },
-                { "kind": "yesNo", "name": "q2", "probability": 0.65 }
-              ]
-            },
-            {
-              "human": true,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 1 },
-                { "kind": "yesNo", "name": "q2", "probability": 1 }
-              ]
-            },
-            {
-              "human": false,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.9 },
-                { "kind": "yesNo", "name": "q2", "probability": 0.4 }
-              ]
-            },
-            {
-              "human": false,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.8 },
-                { "kind": "yesNo", "name": "q2", "probability": 0.8 }
-              ]
-            },
-            {
-              "human": false,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.3 },
-                { "kind": "yesNo", "name": "q2", "probability": 0.2 }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "citation-grounding",
-          "metric": "citation-grounding@1",
-          "cases": [
-            {
-              "human": true,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.9 },
-                {
-                  "kind": "choice",
-                  "name": "q2",
-                  "probabilities": { "valid": 0.8, "invalid": 0.1, "no citations": 0.1 }
-                }
-              ]
-            },
-            {
-              "human": true,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.8 },
-                {
-                  "kind": "choice",
-                  "name": "q2",
-                  "probabilities": { "valid": 0.1, "invalid": 0.1, "no citations": 0.8 }
-                }
-              ]
-            },
-            {
-              "human": true,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.6 },
-                {
-                  "kind": "choice",
-                  "name": "q2",
-                  "probabilities": { "valid": 0.7, "invalid": 0.1, "no citations": 0.2 }
-                }
-              ]
-            },
-            {
-              "human": false,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.9 },
-                {
-                  "kind": "choice",
-                  "name": "q2",
-                  "probabilities": { "valid": 0.1, "invalid": 0.8, "no citations": 0.1 }
-                }
-              ]
-            },
-            {
-              "human": false,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.3 },
-                {
-                  "kind": "choice",
-                  "name": "q2",
-                  "probabilities": { "valid": 0.8, "invalid": 0.1, "no citations": 0.1 }
-                }
-              ]
-            },
-            {
-              "human": false,
-              "answers": [
-                { "kind": "yesNo", "name": "q1", "probability": 0.7 },
-                {
-                  "kind": "choice",
-                  "name": "q2",
-                  "probabilities": { "valid": 0.4, "invalid": 0.3, "no citations": 0.3 }
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    }
+    ]
   }
 }

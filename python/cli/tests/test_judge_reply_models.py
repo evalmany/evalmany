@@ -37,7 +37,7 @@ def _history(path: Path, name: str) -> list[Any]:
             "scores": [
                 {
                     "name": "faithfulness",
-                    "version": "faithfulness-hybrid@1",
+                    "version": "faithfulness@1",
                     "value": 1,
                     "pass": True,
                     "data": {"judge": {**FIXTURE["judge"], **fields}},

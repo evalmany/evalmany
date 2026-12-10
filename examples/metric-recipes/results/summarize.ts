@@ -8,19 +8,13 @@
 // - `--wave 1|2|3` (default `1`): the table, known incomplete runs, report folder and output file.
 // - `--reports DIR` (default `eval-results/w<N>/`): the report of each holdout run, named
 //   `holdout-<set>-<model>.json`, where `<set>` is the fixture folder and `<model>` is in `MODELS`.
-//   Wave 3 adds three kinds: a set that ends in `-hybrid` (`holdout-wikieval-hybrid-deepseek.json`) is
-//   a hybrid run of the fixture before the suffix, with the text decision step of the same model;
-//   `hybrid-v2` and `hybrid-v2-typesafe` (`holdout-hybrid-v2-deepseek.json`) are version 2 hybrid runs
-//   whose one report holds both folders, RAGTruth faithfulness and WikiEval answer relevance, and
-//   splits into one entry for each recipe, with text or TypeSafe decisions; the model `typesafe` is a
-//   decision-client run (`holdout-evouna-typesafe.json`).
+//   The model `typesafe` is a decision-client run (`holdout-evouna-typesafe.json`).
 //   Python reports (`-py.json`), logs, development reports and freezes are not inputs.
 // - `--fixtures DIR` (default `eval-results/real/`): the fixtures that the converters rebuilt for the
 //   manifest-only sets. A committed set is read from `real/samples/`. A fixture must have the bytes
 //   that its manifest pins, and the command copies `FLAGS` from the metadata of each holdout case.
 //
-// A report that is incomplete (an error, or a case that has neither a verdict nor, in a hybrid report,
-// a place among its unassessed cases) is refused unless `INCOMPLETE`
+// A report that is incomplete (an error, or a case that has no verdict) is refused unless `INCOMPLETE`
 // names it. Its entry then says `incomplete`, lists the errors with their causes and publishes no
 // agreement. A report replaced by another fixture, provider or setting, below `superseded/` of
 // the reports, stays only when `SUPERSEDED` names it, as an entry that says `superseded` and why.
@@ -29,6 +23,9 @@
 // hash of the requests that the judge sends for the fixture that the manifest pins, and stops on a
 // difference. A manifest-only set needs the rebuilt fixture in `--fixtures`, so only a machine that
 // has them can run it; the tests run the same check on the committed samples.
+//
+// `wave3.json` keeps its hybrid entries as committed data (their judge no longer exists): `--wave 3`
+// rebuilds and checks the answer-correctness entries and leaves the hybrid entries as they are.
 //
 // Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2|3] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
 import { createHash } from 'node:crypto';
@@ -67,26 +64,15 @@ export type Flag = (typeof FLAGS)[number];
 
 type Flags = Partial<Record<Flag, Label>>;
 
-/** How many claims of a case got each verdict, in a hybrid run with claims. */
-export interface ClaimCounts {
-  yes: number;
-  no: number;
-  idk: number;
-}
-
 /**
  * What a report says of one case, the stored label and the verdict of the judge, with its flags.
  * A decision-client run adds `yes`: the yes probability of each question, in the order of the set.
- * A hybrid run with claims adds `claims` (the verdicts of its claims, all zero for an answer with no
- * claim) and `fallback`, set when the fallback decided the case.
  */
 export type CaseVerdict = {
   caseId: string;
   label: Label;
   verdict: Label;
   yes?: number[];
-  claims?: ClaimCounts;
-  fallback?: true;
 } & Flags;
 
 interface Judge {
@@ -97,16 +83,6 @@ interface Judge {
   /** Only a decision judge: the hash of its questions, and the model that answered. */
   questionsHash?: string;
   replyModel?: string;
-}
-
-/** The hybrid cases that the extraction check left without a verdict, as the report states them. */
-export interface Unassessed {
-  count: number;
-  /** The cases that the run selected: `n` + `count` + the errors. */
-  selected: number;
-  /** `wilson(count, selected)`. */
-  interval: Interval;
-  caseIds: string[];
 }
 
 interface RecipeReport {
@@ -124,14 +100,8 @@ interface RecipeReport {
   errors: { caseId: string; message: string }[];
   usage: Record<string, number>;
   cases: CaseVerdict[];
-  /** The yes probability of each question of each case that a decision or hybrid report scored. */
+  /** The yes probability of each question of each case that a decision report scored. */
   yes: Map<string, number[]>;
-  /** The claim verdicts of each case that a hybrid report with claims scored, by case. */
-  claims: Map<string, ClaimCounts>;
-  /** The cases that the fallback decided: the ones with a `fallback` record. */
-  fallbackCases: string[];
-  /** Only a hybrid report has it. */
-  unassessed?: Unassessed;
 }
 
 /** What the freeze of a run holds of a recipe: the hashes that a holdout run must find unchanged. */
@@ -143,8 +113,8 @@ interface Frozen {
 
 interface ReportFile {
   settings: Record<string, unknown>;
-  /** The ids of the clients of a hybrid or decision run; a text-model run has none. */
-  clients: { extractor?: string; decisions?: string; fallback?: string };
+  /** The id of the decision client of a decision run; a text-model run has none. */
+  decisions?: string;
   frozen: Map<string, Frozen>;
   reports: RecipeReport[];
 }
@@ -176,20 +146,14 @@ interface Estimates {
   subsets?: Subset[];
 }
 
-export type Mode = 'text' | 'hybrid' | 'decisions';
-
 export interface Entry extends Partial<Estimates> {
   id: string;
   set: string;
   recipe: string;
   model: string;
-  /** Absent for a text-model run. */
-  mode?: Exclude<Mode, 'text'>;
-  /** The extractor and the decision client of a hybrid run, or the decision client of a decision run. */
-  extractor?: string;
+  /** Absent for a text-model run; `hybrid` only in the frozen entries of `wave3.json`. */
+  mode?: 'decisions' | 'hybrid';
   decisions?: string;
-  /** Only TypeSafe with claims: the fallback client, which is the extractor. */
-  fallback?: string;
   status: Status;
   mapping: string;
   fixtureHash: string;
@@ -204,10 +168,6 @@ export interface Entry extends Partial<Estimates> {
   holdoutCases: number;
   /** The cases with a verdict: the agreement and the rates cover these alone. */
   n: number;
-  /** Only a hybrid run has it: the cases whose items failed the extraction check, with no verdict. */
-  unassessed?: Unassessed;
-  /** Only a run with a fallback client has it: the cases that the fallback decided. */
-  fallbackCases?: number;
   errors: { count: number; causes: { cause: string; count: number; caseIds: string[] }[] };
   usage: Record<string, number>;
   supersededBy?: string;
@@ -242,11 +202,11 @@ export interface Config {
   /** The recipes of the table as `<set>/<recipe>`, in the order of the README. */
   order: readonly string[];
   models: readonly string[];
-  /** The ids of the entries of the table in order; by default each recipe of `order` for each model. */
-  wanted?: readonly string[];
   /** The entries that are known to be incomplete, as `<set>/<recipe>/<model>`. */
   incomplete: readonly string[];
   superseded: readonly Superseded[];
+  /** Report files that no rebuild reads. */
+  ignore?: RegExp;
 }
 
 export interface Summary {
@@ -342,57 +302,14 @@ const WAVE2: Omit<Config, 'reports' | 'fixtures'> = {
   ],
 };
 
-const WAVE3_ORDER = [
-  'evouna/answer-correctness',
-  'answer-equivalence/answer-correctness',
-  'wikieval/answer-relevance',
-  'ragtruth/faithfulness',
-  'frank/faithfulness',
-] as const;
-
-/**
- * The hybrid runs that stopped on the extraction check (version 1 answer relevance) and the sentence
- * hybrid run of Haiku on RAGTruth, which stopped on one Anthropic moderation block: their holdouts
- * are incomplete, not retried.
- */
-const WAVE3_INCOMPLETE = [
-  'wikieval/answer-relevance/deepseek+hybrid',
-  'wikieval/answer-relevance/haiku+hybrid',
-  'ragtruth/faithfulness/haiku+hybrid-sent',
-  // The RAGTruth claims holdouts: an extraction reply ended at the token limit on the longest answers.
-  'ragtruth/faithfulness/deepseek+hybrid-claims',
-  'ragtruth/faithfulness/haiku+hybrid-claims',
-  'ragtruth/faithfulness/typesafe+hybrid-claims',
-] as const;
-
-const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
+export const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
   ...WAVE1,
   wave: 3,
-  order: WAVE3_ORDER,
+  order: ['evouna/answer-correctness', 'answer-equivalence/answer-correctness'],
   models: ['deepseek', 'haiku', 'typesafe'],
-  wanted: [
-    ...['evouna', 'answer-equivalence'].flatMap((set) =>
-      ['deepseek', 'haiku', 'typesafe'].map((model) => `${set}/answer-correctness/${model}`),
-    ),
-    'wikieval/answer-relevance/deepseek+hybrid',
-    'wikieval/answer-relevance/haiku+hybrid',
-    // Hybrid with extractor v2 (DeepSeek): one report holds both folders.
-    ...['ragtruth/faithfulness', 'wikieval/answer-relevance'].flatMap((recipe) =>
-      ['hybrid-v2', 'hybrid-v2-typesafe'].map((variant) => `${recipe}/deepseek+${variant}`),
-    ),
-    // Sentence hybrid faithfulness: one report for each set and decision step, `-sent` in its name.
-    ...['ragtruth', 'frank'].flatMap((set) =>
-      ['deepseek', 'haiku', 'typesafe'].map((model) => `${set}/faithfulness/${model}+hybrid-sent`),
-    ),
-    // Claims hybrid faithfulness (the defaults of the hybrid judge): the same sets and decision steps.
-    ...['ragtruth', 'frank'].flatMap((set) =>
-      ['deepseek', 'haiku', 'typesafe'].map(
-        (model) => `${set}/faithfulness/${model}+hybrid-claims`,
-      ),
-    ),
-  ],
-  incomplete: WAVE3_INCOMPLETE,
   superseded: [],
+  // The reports of the hybrid runs: their entries are frozen in `wave3.json`.
+  ignore: /^holdout-(hybrid-v2-|.+-(hybrid|sent|claims)-)/,
 };
 
 const WAVES = { 1: WAVE1, 2: WAVE2, 3: WAVE3 } as const;
@@ -507,18 +424,12 @@ function recipeReportOf(value: unknown, where: string): RecipeReport {
       };
     }),
     yes: yesOf(row, where),
-    ...claimsOf(row, where),
-    ...(Object.hasOwn(row, 'unassessed') ? { unassessed: unassessedOf(row, where) } : {}),
   };
 }
 
-/**
- * The yes probability of each question of a scored case, in the order of the questions. A hybrid case
- * whose answer has no claim has none.
- */
+/** The yes probability of each question of a scored case, in the order of the questions. */
 function questionsYes(result: Record<string, unknown>, at: string): number[] {
-  const questions = arrayAt(result, 'questions', at);
-  return questions.map((question, position) => {
+  return arrayAt(result, 'questions', at).map((question, position) => {
     const where = `${at}.questions[${position}]`;
     const probabilities = recordOf(
       recordOf(question, where)['probabilities'],
@@ -532,28 +443,7 @@ function questionsYes(result: Record<string, unknown>, at: string): number[] {
   });
 }
 
-/** What a hybrid report says of its unassessed cases, checked against itself. */
-function unassessedOf(row: Record<string, unknown>, where: string): Unassessed {
-  const at = `${where}.unassessed`;
-  const found = recordOf(row['unassessed'], at);
-  const count = numberAt(found, 'count', at);
-  const selected = numberAt(found, 'selected', at);
-  const caseIds = stringsAt(found, 'caseIds', at);
-  const interval = intervalAt(found, 'interval', at);
-  const expected = wilson(count, selected);
-  if (count !== caseIds.length) {
-    throw new TypeError(`${at}.count is ${count}, with ${caseIds.length} case ids`);
-  }
-  if (!(close(interval.low, expected.low) && close(interval.high, expected.high))) {
-    throw new TypeError(`${at}.interval is not the Wilson interval of ${count} of ${selected}`);
-  }
-  return { count, selected, interval, caseIds };
-}
-
-/**
- * The yes probability of each question of each scored case of a decision or hybrid report, by case.
- * A malformed result stops the command with an error that names its case.
- */
+/** The yes probability of each question of each scored case of a decision report, by case. */
 function yesOf(row: Record<string, unknown>, where: string): Map<string, number[]> {
   const found = new Map<string, number[]>();
   if (row['decisionResults'] === undefined) return found;
@@ -566,45 +456,6 @@ function yesOf(row: Record<string, unknown>, where: string): Map<string, number[
     found.set(caseId, questionsYes(result, `${where}.decisionResults of ${caseId}`));
   }
   return found;
-}
-
-const CLAIM_VERDICTS = ['yes', 'no', 'idk'] as const;
-
-/**
- * The claim verdicts of each case with a `decisionResults` entry that has them (a hybrid report with
- * claims; an entry with no question is zero claims), by case, and the cases that the fallback
- * decided. A verdict that is not yes, no or idk stops the command.
- */
-function claimsOf(
-  row: Record<string, unknown>,
-  where: string,
-): Pick<RecipeReport, 'claims' | 'fallbackCases'> {
-  const claims = new Map<string, ClaimCounts>();
-  const fallbackCases: string[] = [];
-  if (row['decisionResults'] === undefined) return { claims, fallbackCases };
-  for (const [index, item] of arrayAt(row, 'decisionResults', where).entries()) {
-    const at = `${where}.decisionResults[${index}]`;
-    const result = recordOf(item, at);
-    const caseId = stringAt(result, 'caseId', at);
-    if (Object.hasOwn(result, 'fallback')) fallbackCases.push(caseId);
-    const counts: ClaimCounts = { yes: 0, no: 0, idk: 0 };
-    let found = 0;
-    for (const [position, question] of arrayAt(result, 'questions', at).entries()) {
-      const verdict = recordOf(question, `${at}.questions[${position}]`)['verdict'];
-      if (verdict === undefined) continue;
-      if (!CLAIM_VERDICTS.includes(verdict as (typeof CLAIM_VERDICTS)[number])) {
-        throw new TypeError(
-          `${at}.questions[${position}].verdict must be yes, no or idk, got ${describeValue(verdict)}`,
-        );
-      }
-      counts[verdict as keyof ClaimCounts] += 1;
-      found += 1;
-    }
-    // An answer with no claim has an entry with no questions: zero claims. A case with questions
-    // but no verdict has no claims entry, and a claims run refuses it.
-    if (found > 0 || arrayAt(result, 'questions', at).length === 0) claims.set(caseId, counts);
-  }
-  return { claims, fallbackCases };
 }
 
 /** The hashes of each recipe in the freeze of a report file, by the id of the recipe. */
@@ -629,13 +480,11 @@ async function readReportFile(file: string): Promise<ReportFile> {
     throw new TypeError(`${file}.split must be "holdout", got ${describeValue(content['split'])}`);
   }
   const key = Array.isArray(content['reports']) ? 'reports' : 'completed';
-  const clients: ReportFile['clients'] = {};
-  for (const name of ['extractor', 'decisions', 'fallback'] as const) {
-    if (Object.hasOwn(content, name)) clients[name] = stringAt(content, name, file);
-  }
   return {
     settings: recordOf(content['settings'], `${file}.settings`),
-    clients,
+    ...(Object.hasOwn(content, 'decisions')
+      ? { decisions: stringAt(content, 'decisions', file) }
+      : {}),
     frozen: frozenOf(content, file),
     reports: arrayAt(content, key, file).map((item, index) =>
       recipeReportOf(item, `${file}.${key}[${index}]`),
@@ -740,8 +589,8 @@ async function flagsOf(
 export async function checkRequests(config: Config, summary: Summary): Promise<number> {
   let checked = 0;
   for (const entry of summary.entries) {
-    // Historical judges are not current results. The requests of a hybrid or decision run are not
-    // the text requests that `requestsHashOf` computes.
+    // Historical judges are not current results. The requests of a decision run are not the text
+    // requests that `requestsHashOf` computes.
     if (entry.status === 'superseded' || entry.mode !== undefined) continue;
     const where = entry.id;
     const manifest = await manifestFixture(config.manifests, entry.set, entry.recipe);
@@ -811,16 +660,6 @@ function kappaProblems(report: RecipeReport): string[] {
   ];
 }
 
-/** An `unassessed` block that does not add up to the cases of its report. */
-function unassessedProblems(report: RecipeReport): string[] {
-  const { unassessed } = report;
-  if (unassessed === undefined) return [];
-  const asked = report.n + report.errors.length + unassessed.count;
-  return unassessed.selected === asked
-    ? []
-    : [`unassessed.selected is ${unassessed.selected}, not n + errors + count = ${asked}`];
-}
-
 /** A report whose numbers do not follow from its own cases is not a report of this run. */
 function checkCounts(report: RecipeReport, where: string): void {
   const agreed = report.cases.filter(({ label, verdict }) => label === verdict).length;
@@ -841,7 +680,6 @@ function checkCounts(report: RecipeReport, where: string): void {
       ? ''
       : 'agreementInterval is not the Wilson interval of agreed over n',
     ...kappaProblems(report),
-    ...unassessedProblems(report),
   ].filter((problem) => problem !== '');
   if (problems.length > 0) {
     throw new Error(`${where}: the report disagrees with its cases: ${problems.join('; ')}`);
@@ -860,10 +698,7 @@ function checkManifest(
       `${where}: the fixtureHash of the report is ${fixtureHash}, the manifest pins sha256:${fixture.fixtureSha256}`,
     );
   }
-  const unassessed = report.unassessed?.caseIds ?? [];
-  const asked = [...report.cases, ...report.errors, ...unassessed.map((caseId) => ({ caseId }))]
-    .map(({ caseId }) => caseId)
-    .sort();
+  const asked = [...report.cases, ...report.errors].map(({ caseId }) => caseId).sort();
   const holdout = [...fixture.holdout.keys()].sort();
   if (asked.length !== holdout.length || asked.some((id, index) => id !== holdout[index])) {
     throw new Error(`${where}: the cases of the report are not the holdout of the manifest`);
@@ -957,10 +792,7 @@ function estimatesOf(report: RecipeReport): Estimates {
 interface Source {
   set: string;
   model: string;
-  mode: Mode;
-  /** The suffix of the id that tells runs of one recipe and model apart: `+hybrid`, `+hybrid-v2`. */
-  variant: string;
-  clients: ReportFile['clients'];
+  decisions?: string | undefined;
   status: Status;
   mapping: string;
   frozen: Frozen;
@@ -970,15 +802,14 @@ interface Source {
 }
 
 function entryOf(source: Source): Entry {
-  const { set, model, mode, variant, clients, status, mapping, frozen, settings, report, note } =
-    source;
+  const { set, model, decisions, status, mapping, frozen, settings, report, note } = source;
   const version = mapping.slice(mapping.lastIndexOf('@'));
   return {
-    id: `${set}/${report.id}/${model}${variant}${status === 'superseded' ? version : ''}`,
+    id: `${set}/${report.id}/${model}${status === 'superseded' ? version : ''}`,
     set,
     recipe: report.id,
     model,
-    ...(mode === 'text' ? {} : { mode, ...clients }),
+    ...(decisions === undefined ? {} : { mode: 'decisions' as const, decisions }),
     status,
     mapping,
     fixtureHash: frozen.fixtureHash,
@@ -987,10 +818,8 @@ function entryOf(source: Source): Entry {
     judge: report.judge,
     settings,
     replyModels: report.replyModels,
-    holdoutCases: report.n + report.errors.length + (report.unassessed?.count ?? 0),
+    holdoutCases: report.n + report.errors.length,
     n: report.n,
-    ...(report.unassessed === undefined ? {} : { unassessed: report.unassessed }),
-    ...(clients.fallback === undefined ? {} : { fallbackCases: report.fallbackCases.length }),
     errors: errorsOf(report),
     // An incomplete report has no calibrated agreement, including when it is superseded.
     ...(report.complete && report.errors.length === 0 ? estimatesOf(report) : {}),
@@ -1031,116 +860,15 @@ function checkState(config: Config, set: string, report: RecipeReport, where: st
   return incomplete;
 }
 
-/** The fixture set of each recipe in a hybrid v2 report, which holds both folders of the run. */
-const HYBRID_SETS: Record<string, string> = {
-  faithfulness: 'ragtruth',
-  'answer-relevance': 'wikieval',
-};
-
-/**
- * What the name of a report file says: its set (absent when the report names several), its model,
- * the kind of run and the suffix that its ids carry.
- */
-function kindOf(
-  config: Config,
-  name: string,
-): { set: string | undefined; model: string; mode: Mode; variant: string } {
+/** The set and the model that the name of a report file says; the model `typesafe` is a decision client. */
+function kindOf(config: Config, name: string): { set: string; model: string } {
   const models = config.models.join('|');
   const found = new RegExp(`^holdout-(.+)-(${models})\\.json$`).exec(name);
   if (found === null) {
     throw new Error(`${join(config.reports, name)} is no holdout report of ${models}`);
   }
-  const [, named = '', model = ''] = found;
-  // Wave 3: `<set>-hybrid` is a hybrid run of `<set>`, and the model `typesafe` a decision client.
-  // `hybrid-v2` and `hybrid-v2-typesafe` are hybrid runs of both folders, with text or TypeSafe decisions.
-  if (config.wave === 3 && /^hybrid-v2(-typesafe)?$/.test(named)) {
-    return { set: undefined, model, mode: 'hybrid', variant: `+${named}` };
-  }
-  // `<set>-sent` is the sentence hybrid of `<set>`: model `deepseek` or `haiku` for the text decision
-  // step of that model, `typesafe` for TypeSafe decisions (at the threshold of its freeze).
-  if (config.wave === 3 && named.endsWith('-sent')) {
-    return { set: named.slice(0, -'-sent'.length), model, mode: 'hybrid', variant: '+hybrid-sent' };
-  }
-  // `<set>-claims` is the claims hybrid of `<set>`, with the decision step of the model as for `-sent`;
-  // TypeSafe runs with the extractor as its fallback.
-  if (config.wave === 3 && named.endsWith('-claims')) {
-    return {
-      set: named.slice(0, -'-claims'.length),
-      model,
-      mode: 'hybrid',
-      variant: '+hybrid-claims',
-    };
-  }
-  if (config.wave === 3 && named.endsWith('-hybrid')) {
-    return { set: named.slice(0, -'-hybrid'.length), model, mode: 'hybrid', variant: '+hybrid' };
-  }
-  return { set: named, model, mode: model === 'typesafe' ? 'decisions' : 'text', variant: '' };
-}
-
-/** The set of a recipe of a report: the one of the file name, or the one of the hybrid folders. */
-function setOf(named: string | undefined, recipe: string, name: string): string {
-  if (named !== undefined) return named;
-  const set = HYBRID_SETS[recipe];
-  if (set === undefined)
-    throw new Error(`${name}: no fixture set is known for the recipe ${recipe}`);
-  return set;
-}
-
-/**
- * The clients that a report of each kind of run names, in the order of their keys. TypeSafe with
- * claims also has the fallback, which must be the extractor.
- */
-function clientsOf(mode: Mode, model: string, variant: string): readonly string[] {
-  if (mode === 'text') return [];
-  if (mode === 'decisions') return ['decisions'];
-  return variant === '+hybrid-claims' && model === 'typesafe'
-    ? ['decisions', 'extractor', 'fallback']
-    : ['decisions', 'extractor'];
-}
-
-function checkClients(
-  name: string,
-  mode: Mode,
-  model: string,
-  variant: string,
-  clients: ReportFile['clients'],
-): void {
-  const wanted = clientsOf(mode, model, variant);
-  const found = Object.keys(clients).sort();
-  if (found.join() !== wanted.join()) {
-    throw new Error(
-      `${name}: a ${mode} run has ${wanted.join(' and ') || 'no extractor or decisions'}, the report has ${found.join(' and ') || 'neither'}`,
-    );
-  }
-  if (clients.fallback !== undefined && clients.fallback !== clients.extractor) {
-    throw new Error(
-      `${name}: its fallback is ${clients.fallback}, not its extractor ${clients.extractor}`,
-    );
-  }
-}
-
-/**
- * A hybrid report names the decision step that its file name says, for every kind of hybrid run:
- * TypeSafe (the model `typesafe`, or a name that ends in `-typesafe`, behind the extractor of the
- * model) or the text decision step of the same model as the extractor.
- */
-function checkDecisionStep(
-  name: string,
-  model: string,
-  variant: string,
-  { extractor = '', decisions = '' }: ReportFile['clients'],
-): void {
-  if (variant === '') return;
-  const typesafe = model === 'typesafe' || variant.endsWith('-typesafe');
-  const sameModel = model === 'typesafe' || extractor.includes(model);
-  const right = typesafe
-    ? decisions.startsWith('typesafe:') && sameModel
-    : decisions === `text-decisions:${extractor}` && sameModel;
-  if (!right) {
-    throw new Error(
-      `${name}: its decision step is ${decisions}, not the one of ${model}${typesafe ? ' (TypeSafe)' : ''}`,
-    );
-  }
+  const [, set = '', model = ''] = found;
+  return { set, model };
 }
 
 /** The cases of a decision-client report with the yes probabilities of the client. */
@@ -1157,51 +885,32 @@ function decisionCases(report: RecipeReport, where: string): CaseVerdict[] {
   });
 }
 
-/**
- * The cases of a hybrid report with claims: the claim verdicts, and whether the fallback decided it.
- * A case with no `decisionResults` entry is an error, never zero claims: an answer with no claim
- * has an entry with an empty list of questions.
- */
-function claimCases(report: RecipeReport, where: string): CaseVerdict[] {
-  const fallback = new Set(report.fallbackCases);
-  return report.cases.map((item) => {
-    const claims = report.claims.get(item.caseId);
-    if (claims === undefined)
-      throw new TypeError(`${where}: no decision result for ${item.caseId}`);
-    return { ...item, claims, ...(fallback.has(item.caseId) ? { fallback: true as const } : {}) };
-  });
-}
-
 async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
-  const { set: named, model, mode, variant } = kindOf(config, name);
+  const { set, model } = kindOf(config, name);
   const file = await readReportFile(join(config.reports, name));
-  checkClients(name, mode, model, variant, file.clients);
-  checkDecisionStep(name, model, variant, file.clients);
+  const decided = model === 'typesafe';
+  if (decided !== (file.decisions !== undefined)) {
+    throw new Error(
+      `${name}: a ${decided ? 'decisions' : 'text'} run has ${decided ? 'a decisions client' : 'no decisions client'}`,
+    );
+  }
   const entries: Entry[] = [];
   for (const report of file.reports) {
-    const set = setOf(named, report.id, name);
-    const where = `${set}/${report.id}/${model}${variant}`;
+    const where = `${set}/${report.id}/${model}`;
     const incomplete = checkState(config, set, report, where);
-    // A claims run extracts, so its judge is named after the extractor, also with TypeSafe decisions.
-    const judged =
-      variant === '+hybrid-claims' && model === 'typesafe' ? file.clients.extractor : model;
-    modelOf(report, judged ?? model, where);
+    modelOf(report, model, where);
     checkCounts(report, where);
     const fixture = await manifestFixture(config.manifests, set, report.id);
     const frozen = frozenFor(file, report.id, where);
     checkManifest(report, frozen.fixtureHash, fixture, where);
     const flags = await flagsOf(config, set, report.id, fixture);
-    let scored = report.cases;
-    if (mode === 'decisions') scored = decisionCases(report, where);
-    else if (variant === '+hybrid-claims') scored = claimCases(report, where);
+    const scored = decided ? decisionCases(report, where) : report.cases;
     const cases = scored.map((item) => ({ ...item, ...flags.get(item.caseId) }));
     entries.push(
       entryOf({
         set,
         model,
-        mode,
-        variant,
-        clients: file.clients,
+        decisions: file.decisions,
         status: incomplete ? 'incomplete' : 'complete',
         mapping: fixture.mapping,
         frozen,
@@ -1230,9 +939,6 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
   return entryOf({
     set: item.set,
     model: item.model,
-    mode: 'text',
-    variant: '',
-    clients: {},
     status: 'superseded',
     mapping: item.mapping,
     frozen,
@@ -1246,7 +952,11 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
 export async function summarize(config: Config): Promise<Summary> {
   const names = (await readdir(config.reports))
     .filter(
-      (name) => name.startsWith('holdout-') && name.endsWith('.json') && !name.endsWith('-py.json'),
+      (name) =>
+        name.startsWith('holdout-') &&
+        name.endsWith('.json') &&
+        !name.endsWith('-py.json') &&
+        !config.ignore?.test(name),
     )
     .sort();
   // One file after the other: the problem that stops the command is the one of the first file.
@@ -1257,9 +967,9 @@ export async function summarize(config: Config): Promise<Summary> {
     if (byId.has(entry.id)) throw new Error(`Two reports for ${entry.id}`);
     byId.set(entry.id, entry);
   }
-  const wanted =
-    config.wanted ??
-    config.order.flatMap((recipe) => config.models.map((model) => `${recipe}/${model}`));
+  const wanted = config.order.flatMap((recipe) =>
+    config.models.map((model) => `${recipe}/${model}`),
+  );
   const missing = wanted.filter((id) => !byId.has(id));
   if (missing.length > 0) throw new Error(`No holdout report for ${missing.join(', ')}`);
   const stale = config.incomplete.filter((id) => byId.get(id)?.status !== 'incomplete');
@@ -1373,6 +1083,34 @@ async function requestsCommand(config: Config, file: string): Promise<void> {
   process.stdout.write(`Checked the requests of ${checked} entries of ${file}\n`);
 }
 
+/**
+ * The hybrid entries of the committed `wave3.json`, which nothing can rebuild. A missing file has
+ * none: `--check` then reports the missing file.
+ */
+export async function frozenEntries(wave: number, file: string): Promise<Entry[]> {
+  if (wave !== 3) return [];
+  const text = await readFile(file, 'utf8').catch(() => undefined);
+  if (text === undefined) return [];
+  return (jsonOf(text, file) as Summary).entries.filter(({ mode }) => mode === 'hybrid');
+}
+
+/** The summary of the reports, then the frozen entries of the committed file as they are. */
+export async function summarizeWithFrozen(config: Config, file: string): Promise<Summary> {
+  const rebuilt = await summarize(config);
+  return { ...rebuilt, entries: [...rebuilt.entries, ...(await frozenEntries(config.wave, file))] };
+}
+
+/** `--check`: the file holds exactly this text. */
+export async function checkResults(file: string, text: string): Promise<void> {
+  const found = await readFile(file, 'utf8').catch(() => undefined);
+  if (found === text) return;
+  const where =
+    found === undefined
+      ? ' (the file is missing)'
+      : ` (first difference: ${firstDifference(JSON.parse(found), JSON.parse(text))})`;
+  throw new Error(`summarize --check: ${file} differs from the reports${where}`);
+}
+
 async function main(argv: readonly string[]): Promise<void> {
   const options = optionsOf(argv);
   const config: Config = {
@@ -1381,20 +1119,10 @@ async function main(argv: readonly string[]): Promise<void> {
     fixtures: options.fixtures,
   };
   if (options.requests) return requestsCommand(config, options.out);
-  const summary = await summarize(config);
+  const summary = await summarizeWithFrozen(config, options.out);
   const text = resultsText(summary);
-  if (options.check) {
-    const found = await readFile(options.out, 'utf8').catch(() => undefined);
-    if (found !== text) {
-      const where =
-        found === undefined
-          ? ' (the file is missing)'
-          : ` (first difference: ${firstDifference(JSON.parse(found), JSON.parse(text))})`;
-      throw new Error(`summarize --check: ${options.out} differs from the reports${where}`);
-    }
-  } else {
-    await writeFile(options.out, text);
-  }
+  if (options.check) await checkResults(options.out, text);
+  else await writeFile(options.out, text);
   const verb = options.check ? 'Checked' : 'Wrote';
   const incomplete = summary.entries.filter(({ status }) => status === 'incomplete').length;
   process.stdout.write(

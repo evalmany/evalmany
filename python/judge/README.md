@@ -311,9 +311,8 @@ refusal = metric_judge(
 | Option            | Default       | Meaning                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `metric`          | Required      | A constant of `trialkit.judge.metrics`, or `Metric(load_template(data))` for a custom template. The one positional argument.                                                                                                                                                                                  |
-| `model`           | `None`        | A `ModelClient`. Supply exactly one of `model`, `decisions`, or `hybrid`.                                                                                                                                                                                                                                     |
+| `model`           | `None`        | A `ModelClient`. Supply exactly one of `model` or `decisions`.                                                                                                                                                                                                                                                |
 | `decisions`       | `None`        | A `DecisionClient` for an unchanged built-in metric. Uses its versioned bounded questions instead of the prompt.                                                                                                                                                                                              |
-| `hybrid`          | `None`        | `HybridOptions(decisions=..., extractor=..., fallback=..., items=..., threshold=..., score_threshold=..., penalize_ambiguous_claims=...)`. Only for `faithfulness_v1` and `answer_relevance_v1`. See [Hybrid metric judges](#hybrid-metric-judges).                                                           |
 | `evidence`        | `None`        | `(case, output) -> Mapping` with the metric's fields. Without it, task output is that mapping. Metrics with `reference` call it only when `expected` is present.                                                                                                                                              |
 | `rubric`          | `None`        | Application constraints in the system prompt (`(none)` if unset). Blank strings raise `TypeError`. Required for `advice_policy_v1`, `domain_misuse_v1`, `forbidden_commitments_v1`, `instruction_following_v1`, `required_disclosure_v1`, `role_adherence_v1`, `tone_adherence_v1`, and `topic_adherence_v1`. |
 | `name`            | The metric id | Scorer name. Scorer names in one eval must differ.                                                                                                                                                                                                                                                            |
@@ -321,7 +320,7 @@ refusal = metric_judge(
 | `pass_label`      | `None`        | `(label) -> bool` for label metrics (non-label metrics raise `TypeError`). Called once per label at creation after other checks. Default passes at score `>= 0.5`.                                                                                                                                            |
 | `expected_labels` | `None`        | Selects one label or a nonempty sequence from `case.expected` instead of `pass_label`; label metrics only.                                                                                                                                                                                                    |
 | `prompt`          | `None`        | `{"system": ..., "user": ...}`: replaces system and user text. Only for `model`. See [Replace the prompt](#replace-the-prompt).                                                                                                                                                                               |
-| `threshold`       | `None`        | With `decisions` and a verdict metric only: the value of the verdict (the weighted mean of its question values) at which it passes, above 0 and at most 1 (default 0.5). Refused with `model`, `hybrid` (use `hybrid.threshold`) or a label metric. Part of the judge identity.                               |
+| `threshold`       | `None`        | With `decisions` and a verdict metric only: the value of the verdict (the weighted mean of its question values) at which it passes, above 0 and at most 1 (default 0.5). Refused with `model` or a label metric. Part of the judge identity.                                                                  |
 
 The evidence fields and their Python values:
 
@@ -391,51 +390,6 @@ The evidence fields and their Python values:
 - **Metric specs:** [The metrics](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics) define each label and edge case.
 - **Scope adherence and escalation:** For DeepEval scope adherence, use `topic_adherence_v1` with a scope rubric and `target` (returns a verdict and reason for out-of-scope answers or needless deflection). Put prior dialogue in `request` for single-reply metrics. Check tool handoffs deterministically with `tool_calls` before using `response_escalation_v1`.
 - **Typing:** `Metric[E]` wraps a metric template where `E` is a `TypedDict` of its evidence fields (excluding `spans`). `Tool` types one `tools` item. `target` is optional (`None` matches omitting it). Type checkers do not check `evidence` against `E`; `metric_judge` validates fields at run time.
-
-### Hybrid metric judges
-
-Experimental: calibration in progress; its API may change before 1.0.
-
-`hybrid` grades a `faithfulness_v1` or `answer_relevance_v1` answer item by item, as DeepEval's [`hybrid` eval mode](https://deepeval.com/docs/evaluation-eval-modes#hybrid) does: a `DecisionClient` answers one yes/no question per item in one request, and the score is the share of passing items. Faithfulness judges the sentences of the answer by default and needs no extractor; with items="claims", DeepEval's mode, a text `extractor` extracts the claims. Answer relevance always has the `extractor` extract its statements. An optional `fallback` model answers every question in one request when the decision client fails.
-
-```python
-from typing import Any
-
-from trialkit.core import DecisionClient, ModelClient, Scorer
-from trialkit.judge import HybridOptions, metric_judge
-from trialkit.judge.metrics import answer_relevance_v1, faithfulness_v1
-
-
-# Sentences are the default: code splits the answer and no extractor is needed.
-def hybrid_faithfulness(decisions: DecisionClient) -> Scorer[Any, Any, Any]:
-    return metric_judge(faithfulness_v1, hybrid=HybridOptions(decisions=decisions))
-
-
-# DeepEval's hybrid mode: the extractor extracts the claims. It must be asked for.
-def hybrid_faithfulness_claims(
-    extractor: ModelClient, decisions: DecisionClient
-) -> Scorer[Any, Any, Any]:
-    return metric_judge(
-        faithfulness_v1,
-        hybrid=HybridOptions(extractor=extractor, decisions=decisions, items="claims"),
-    )
-
-
-def hybrid_answer_relevance(
-    extractor: ModelClient, decisions: DecisionClient
-) -> Scorer[Any, Any, Any]:
-    return metric_judge(
-        answer_relevance_v1, hybrid=HybridOptions(extractor=extractor, decisions=decisions)
-    )
-```
-
-- **Options:** `HybridOptions(decisions=..., extractor=..., fallback=..., items=..., threshold=..., score_threshold=..., penalize_ambiguous_claims=...)` takes keyword arguments. `decisions` (`DecisionClient`) is required, and so is `extractor` (`ModelClient`) for answer relevance and for faithfulness with `items="claims"`. `items` is for faithfulness: `"sentences"` (default) judges the sentences that code splits and refuses an extractor, `"claims"` (DeepEval's hybrid mode) judges the claims the extractor returns and must be asked for. `fallback` (`ModelClient`, no default) answers every question in one request when the decision call fails. `threshold` (default 0.5, above 0 and at most 1) is the yes probability at which a check passes; claims refuse it. `score_threshold` (claims only; default 0.5) is the share of passing claims at which the verdict passes, and `penalize_ambiguous_claims` (claims only; default `False`) makes an `idk` claim fail. Accepts `name` and `evidence`; rejects `rubric`, `prompt`, `temperature`, and label options.
-- **Claims:** The extractor returns the factual claims of the answer in its own words, and the decision client answers whether the numbered sources support each one. The yes probability gives a verdict: above 0.65 is `yes`, below 0.35 is `no`, and anything between (the edges included) is `idk`, as in DeepEval's hybrid mode. A claim fails only on `no`, or on `idk` too with `penalize_ambiguous_claims`. The score is the share of passing claims; the verdict passes at `score_threshold`. Each claim's `verdict` is in `data["questions"]`. An answer with no claim scores 1 with no decision call.
-- **Sentences and answer relevance:** With `items="sentences"`, lines split at line breaks, then at `.`, `!` or `?` followed by a space and a character other than `a` to `z` or a digit ([the rule](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#sentences)); each sentence needs every factual claim supported at `threshold`, every item must pass, and an answer of more than 40 sentences is misuse. Answer relevance extracts statements, asks one question for each and one `coverage` question for the whole answer; every question must pass at `threshold`.
-- **Fallback:** When the decision call fails (a provider error, or a reply that does not answer every question), the fallback model gets one request with every question and answers `yes`, `no` or `idk` for each (probability 1, 0 or 0.5). `data["fallback"]` records the fallback model and the error name and message. Misuse and a cancelled trial never fall back. Usage from every client counts toward the budget, and the judge identity records the fallback id. `data.judge` records the models that answered the case as `replyModel` (extractor) and `decisionReplyModel` (decision client, or the fallback's model for a case it decided); `settingsHash` covers the configuration only, so a mixed run calibrates and `compare` reports a changed reply model.
-- **Errors:** Blank answers are misuse with no calls; invalid extraction, failed decisions without a fallback, and a failed fallback raise `InfrastructureError` that names the stage.
-- **DeepEval:** The [spec](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md#what-matches-deepeval) lists what matches and what does not, with the DeepEval pages as sources.
-- **Calibration:** [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#hybrid-faithfulness-with-claims) measured both modes. Claims at DeepEval's defaults were lenient on our data, so sentences are the default and claims must be asked for: on the FRANK holdout (100 cases) claims agreed with the labels on 67%, 61% and 64% of the cases (DeepSeek text decisions, Haiku text decisions, TypeSafe with the extractor as fallback), against 70%, 87% and 85% for sentences and 80%, 85% and 80% for the model alone; on RAGTruth the development runs agreed on 48%, 48% and 50% of 60 cases, and the holdouts are incomplete (1 to 6 of 300 cases stopped on an extraction reply that ended at the token limit). Sentences did not beat the model alone either ([results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#hybrid-faithfulness-over-sentences)); the sentence runs used a yes/no text step and, for TypeSafe, the threshold 0.35 picked on development, not the default 0.5. The [calibration example](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/README.md#calibrate-a-hybrid-judge) has the commands.
 
 ### Image metrics
 

@@ -1,0 +1,20 @@
+# Example: the share of supported claims
+
+Use this for long answers where you want "x% of the claims are supported", as FActScore reports. [`claims.ts`](claims.ts) is one file to copy. `supportedFraction({ model, decisions, answer, sources })` does three things:
+
+1. Your model extracts the factual claims of the answer (a short prompt in the file, not a library template).
+2. A decision client (TypeSafe Jev, or any `DecisionClient`) answers one yes/no question per claim against the sources, in one request.
+3. The score is the fraction of claims whose yes probability is at least `threshold` (default 0.5). An answer with no claim scores 1.
+
+## When to use it
+
+| You want                              | Use                                                                           |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| "x% of the claims are supported"      | this example                                                                  |
+| A pass or fail gate on a whole answer | `metricJudge(faithfulnessV1, { decisions, threshold })`, tuned on your labels |
+
+On the FActScore holdout (120 biographies), a claims run with TypeSafe decisions, which counted a claim as supported at a yes probability of at least 0.35 (not the 0.5 default of this file), had a mean absolute error of 0.10 from the human fraction, against 0.51 for whole-answer Jev. Whole-answer Jev ranks answers as well or better (Spearman 0.89 against 0.87) and is the better pass or fail gate once its threshold is tuned. [The results page](../metric-recipes/results/README.md#long-form-factscore-test-of-hybrid-removed) has the table, the data source and the license; [`longform.json`](../metric-recipes/results/longform.json) holds the statistics, and a test pins these numbers to it.
+
+The hybrid mode of the libraries, which extracted items and judged them in one scorer, was tested and removed.
+
+Run `pnpm --filter example-claims-decisions test`. The tests use fake clients and make no paid call.

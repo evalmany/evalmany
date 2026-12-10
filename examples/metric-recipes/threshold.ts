@@ -1,7 +1,6 @@
-// Picks the threshold of a decision or hybrid judge from a development report (spec/calibration.md).
-// A decision report is swept with the value that the decision judge computes from the recorded
-// question rows (weighted, not applicable rows skipped); a hybrid report with its smallest yes
-// probability.
+// Picks the threshold of a decision judge from a development report (spec/calibration.md). A case is
+// swept with the value that the decision judge computes from the recorded question rows (weighted,
+// not applicable rows skipped).
 // Run: node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]
 // It prints the sweep and the pick and writes nothing. Never run it on a holdout report.
 import { readFile } from 'node:fs/promises';
@@ -36,9 +35,6 @@ interface RecipeReport {
 interface Report {
   split?: unknown;
   complete?: unknown;
-  settings?: { items?: unknown };
-  decisions?: unknown;
-  extractor?: unknown;
   reports?: Partial<RecipeReport>[];
 }
 
@@ -90,19 +86,6 @@ function recipeOf(report: Report, recipe: string | undefined): RecipeReport {
   return found;
 }
 
-/** The yes probability of each check of a case. */
-function yesOf(id: string, caseId: string, questions: readonly Question[]): number[] {
-  return questions.map(({ name, probabilities }) => {
-    const yes = probabilities?.yes;
-    if (typeof yes !== 'number' || !(yes >= 0 && yes <= 1)) {
-      throw new Error(
-        `${id}: case ${caseId} question ${String(name)} has no finite yes probability from 0 to 1`,
-      );
-    }
-    return yes;
-  });
-}
-
 /**
  * The value that the decision judge gives a case, from the question rows that it recorded: the
  * weight-normalized mean of the values of the applicable rows, 1 when none applies. It repeats
@@ -134,41 +117,10 @@ function judgeValue(id: string, caseId: string, questions: readonly Question[]):
 }
 
 /**
- * What a case is swept by: the judge value of a decision report, or the smallest yes probability
- * of a hybrid report, whose judge passes a case when every check passes.
- */
-function statisticOf(
-  decision: boolean,
-  id: string,
-  caseId: string,
-  questions: readonly Question[],
-): number {
-  return decision ? judgeValue(id, caseId, questions) : Math.min(...yesOf(id, caseId, questions));
-}
-
-/** The pick is for sentences, the default: a report with no `settings.items` is one. */
-function checkSentences(report: Report, id: string): void {
-  const items = report.settings?.items;
-  if (items != null && items !== 'sentences') {
-    throw new Error(
-      `${id}: the threshold pick is for runs with settings.items "sentences" (the default); claims decide by a fixed band`,
-    );
-  }
-}
-
-/** A hybrid report is for faithfulness with sentences. */
-function checkHybridReport(report: Report, id: string): void {
-  if (id !== 'faithfulness') throw new Error(`${id}: the threshold pick is for faithfulness only`);
-  checkSentences(report, id);
-}
-
-/**
  * The sweep of the grid over a development report, and the threshold that it picks. A case passes at
- * a threshold `t` when its statistic reaches `t`, which is what the judge does with that threshold.
- * A decision report accepts any verdict recipe. A hybrid report is for faithfulness with
- * `sentences` only: claims decide by a fixed band. The
- * pick maximizes balanced accuracy. Among ties it takes the threshold nearest to 0.5 in grid
- * steps, the higher on a tie.
+ * a threshold `t` when the value of the decision judge reaches `t`, which is what the judge does
+ * with that threshold. Any verdict recipe is accepted. The pick maximizes balanced accuracy. Among
+ * ties it takes the threshold nearest to 0.5 in grid steps, the higher on a tie.
  */
 export function pickThreshold(report: Report, recipe?: string): Pick {
   const chosen = recipeOf(report, recipe);
@@ -176,8 +128,6 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
   if (chosen.trials !== undefined) {
     throw new Error(`${id}: the report has trials; pick the threshold on a single-trial run`);
   }
-  const decision = report.decisions !== undefined && report.extractor === undefined;
-  if (!decision) checkHybridReport(report, id);
   const decided = new Map(chosen.decisionResults.map((entry) => [entry.caseId, entry.questions]));
   const passes: number[] = [];
   const fails: number[] = [];
@@ -190,7 +140,7 @@ export function pickThreshold(report: Report, recipe?: string): Pick {
     const questions = decided.get(caseId);
     if (questions === undefined) throw new Error(`${id}: case ${caseId} has no decision result`);
     if (questions.length === 0) throw new Error(`${id}: case ${caseId} has no decision questions`);
-    (human ? passes : fails).push(statisticOf(decision, id, caseId, questions));
+    (human ? passes : fails).push(judgeValue(id, caseId, questions));
   }
   if (passes.length === 0 || fails.length === 0) {
     throw new Error(

@@ -14,7 +14,7 @@ import pytest
 import trialkit.judge.metrics as metrics
 from trialkit.core import DecisionReply, EvalCase, ScoreValue, from_decision_function
 from trialkit.core.testing import trial_context
-from trialkit.judge import HybridOptions, ModelReply, from_function, metric_judge
+from trialkit.judge import ModelReply, from_function, metric_judge
 from trialkit.judge._metric_decisions import SETS
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -77,7 +77,6 @@ def test_refuses_a_bad_threshold_when_the_judge_is_made(row: dict[str, Any]) -> 
                 "fake:judge", lambda _request: ModelReply(text="{}", model="fake")
             )
         },
-        "hybrid": {"hybrid": HybridOptions(decisions=client())},
         "decisions": {"decisions": client()},
     }
     metric = metric_of(row.get("metric", FIXTURE["metric"]))

@@ -298,12 +298,14 @@ uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.
 
 ## Wave 3 setup
 
-Results are in [Wave 3 results](#wave-3-results); the commands below are the plan, and that section lists the commands that ran (the version 1 hybrid runs use WikiEval alone; the version 2 runs use both folders). Wave 3 prepares two measurements with the models of Waves 1 and 2 (DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5 through OpenRouter, reasoning off, provider pinned), in both languages, with a total paid budget of USD 10:
+**Hybrid mode was removed from the libraries on 2026-12-10, after these runs.** The hybrid parts of this page are dated history: the judges, modules and commands that ran them no longer exist, so they cannot be rerun, and `wave3.json` is committed data that nothing regenerates. [The claims and decisions example](../../claims-decisions/README.md) shows the supported-claim fraction instead.
 
-- **Hybrid mode** for `faithfulness` and `answer-relevance` on the RAGTruth and WikiEval fixtures of Wave 1. The cases, labels and file bytes are those of the text-model runs, so hybrid and text-model agreement compare on identical cases. The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
+Results are in [Wave 3 results](#wave-3-results). Wave 3 measured two things with the models of Waves 1 and 2 (DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5 through OpenRouter, reasoning off, provider pinned), in both languages, with a total paid budget of USD 10:
+
+- **Hybrid mode** (since removed) for `faithfulness` and `answer-relevance` on the RAGTruth and WikiEval fixtures of Wave 1. The cases, labels and file bytes are those of the text-model runs, so hybrid and text-model agreement compare on identical cases. The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template, which favors the text-model run.
 - **`answer-correctness`** on two public sets that people labeled.
 
-**Label every hybrid number as hybrid wiring with a text-model decision step, not a probability-calibrated decision model.** The decision step of [the hybrid module](../model-module.md#hybrid-modules) asks the same text model for yes or no, so each probability is 1 or 0 and every confidence is 1. A second pass with TypeSafe decisions behind the same extractor has its own freeze, because its decision client id differs. Hybrid refuses a rubric and a temperature, so the fixture rubric does not reach it; the module sets the temperature of its settings in each request.
+**Every hybrid number is hybrid wiring with a text-model decision step, not a probability-calibrated decision model.** That decision step asked the same text model for yes or no, so each probability was 1 or 0 and every confidence was 1. A second pass with TypeSafe decisions behind the same extractor had its own freeze, because its decision client id differs.
 
 | Folder               | Recipe                                  | Source (pinned)                                                                                  | Sample    | License and decision                                                                                                                            | Cases per label, development / holdout                                                     |
 | -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -328,53 +330,6 @@ The two judges and both languages cost about USD 1.1. The TypeSafe pass adds the
 
 **The pilot is the development run.** The pilot command runs `faithfulness`, `citation-grounding` and `context-sufficiency` and nothing else, and hybrid mode has only the first, so it cannot run these sets. A development run has 40 to 120 cases and costs under USD 0.1: read its usage, reasoning tokens, cost and errors before holdout.
 
-The commands, in order. Make `eval-results/` as in [the paid smoke run](../README.md#run-the-paid-smoke-calibration), copy [the text model module](../model-module.md#text-model-through-openrouter) to `eval-results/judge.mjs` and `eval-results/judge.py`, and [the hybrid module](../model-module.md#hybrid-modules) to `eval-results/hybrid.mjs` and `eval-results/hybrid.py`. Run outside the doubled DeepSeek hours of Wave 1.
-
-```sh
-# 0. Once: rebuild the two manifest-only sets, and make a folder with faithfulness alone (hybrid has no path for context-alignment).
-mkdir -p eval-results/w3 eval-results/hybrid/ragtruth
-node examples/metric-recipes/real/ragtruth.ts --cache ../trialkit-cache
-node examples/metric-recipes/real/wikieval.ts --cache ../trialkit-cache
-cp eval-results/real/ragtruth/faithfulness.v1.json eval-results/hybrid/ragtruth/
-
-# 1. TypeScript development: answer-correctness on both sets, then hybrid, for each judge. Read the reports.
-for J in deepseek haiku; do
-  for SET in evouna answer-equivalence; do
-    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w3/freeze-$SET-$J.json eval-results/w3/dev-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
-  done
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-hybrid-$J.json eval-results/w3/dev-hybrid-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-done
-
-# 2. TypeScript holdout, once, with the same freezes.
-for J in deepseek haiku; do
-  for SET in evouna answer-equivalence; do
-    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w3/freeze-$SET-$J.json eval-results/w3/holdout-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
-  done
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-hybrid-$J.json eval-results/w3/holdout-hybrid-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-done
-
-# 3. Python: the same two steps with their own freezes. The summarizer ignores -py.json files.
-for J in deepseek haiku; do
-  for SET in evouna answer-equivalence; do
-    JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py development eval-results/w3/freeze-$SET-$J-py.json eval-results/w3/dev-$SET-$J-py.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
-  done
-  JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/hybrid.py development eval-results/w3/freeze-hybrid-$J-py.json eval-results/w3/dev-hybrid-$J-py.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-done
-for J in deepseek haiku; do
-  for SET in evouna answer-equivalence; do
-    JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/judge.py holdout eval-results/w3/freeze-$SET-$J-py.json eval-results/w3/holdout-$SET-$J-py.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
-  done
-  JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/hybrid.py holdout eval-results/w3/freeze-hybrid-$J-py.json eval-results/w3/holdout-hybrid-$J-py.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-done
-
-# 4. TypeScript with TypeSafe decisions behind the same extractor (set TYPESAFE_API_KEY and DECISION_MODEL; copy hybrid-typesafe.mjs).
-for J in deepseek haiku; do
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-hybrid-typesafe-$J.json eval-results/w3/dev-hybrid-typesafe-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-done
-for J in deepseek haiku; do
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/w3/freeze-hybrid-typesafe-$J.json eval-results/w3/holdout-hybrid-typesafe-$J.json --fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8
-done
-```
 
 Run each holdout once, after the development freezes; do not rerun it to choose a better result. The judge identities differ with the provider and the settings, so a change of either needs a new freeze.
 
@@ -414,7 +369,7 @@ These are public-data numbers. The labels are human, but the labelers of EVOUNA 
 
 ### Hybrid faithfulness with claims
 
-Claims is the DeepEval-compatible mode of hybrid faithfulness (`settings.items` of `"claims"`; it was the default when these runs were made and must be asked for now): the extractor lists the claims of the answer, the decision client gives each claim a verdict by the band 0.35 and 0.65 (`yes` above 0.65, `no` below 0.35, `idk` between), a claim fails on `no` alone, `idk` passes (`penalizeAmbiguousClaims` is off), and the answer passes when the share of passing claims reaches `scoreThreshold` 0.5. **The settings are DeepEval's, and no threshold or rule was picked, on development or on any other data.** It ran on RAGTruth (60 development and 300 holdout cases) and FRANK (20 and 100), each set with its own freeze, with three decision steps: DeepSeek and Haiku text decisions (the same model extracts and decides) and TypeSafe Jev (`jev-1.14.0`) behind the DeepSeek extractor, with the extractor as its fallback model, as a DeepEval user would run it. **The text decision step answers `yes`, `no` or `idk`, so each probability is 1, 0 or 0.5: every text-decision number is hybrid wiring, not a probability-calibrated decision model.** Python has no run of this mode: the shared offline fixtures cover the parity of the two languages. **Claims at DeepEval's defaults were lenient on our data, and the judge now takes `items: 'sentences'` as its default (claims must be asked for).**
+Claims was the DeepEval-compatible mode of hybrid faithfulness (`settings.items` of `"claims"`): the extractor listed the claims of the answer, the decision client gave each claim a verdict by the band 0.35 and 0.65 (`yes` above 0.65, `no` below 0.35, `idk` between), a claim failed on `no` alone, `idk` passed (`penalizeAmbiguousClaims` was off), and the answer passed when the share of passing claims reached `scoreThreshold` 0.5. **The settings are DeepEval's, and no threshold or rule was picked, on development or on any other data.** It ran on RAGTruth (60 development and 300 holdout cases) and FRANK (20 and 100), each set with its own freeze, with three decision steps: DeepSeek and Haiku text decisions (the same model extracts and decides) and TypeSafe Jev (`jev-1.14.0`) behind the DeepSeek extractor, with the extractor as its fallback model, as a DeepEval user would run it. **The text decision step answers `yes`, `no` or `idk`, so each probability is 1, 0 or 0.5: every text-decision number is hybrid wiring, not a probability-calibrated decision model.** Python has no run of this mode: the shared offline fixtures cover the parity of the two languages. **Claims at DeepEval's defaults were lenient on our data, and the judge now takes `items: 'sentences'` as its default (claims must be asked for).**
 
 Holdout, one run for each row with the freeze of its development run. Cells are percents with their 95% Wilson intervals; the fallback column counts the cases that the fallback model decided.
 
@@ -485,13 +440,13 @@ The 60 RAGTruth development cases and the 20 FRANK development cases (local repo
 
 **The aggregation differs.** Claims score the share of passing claims and pass the answer at 0.5, with `idk` passing, so an answer with a few unsupported claims among many still passes. Sentences need every item to pass, so a single unsupported sentence fails the answer. That is a likely reason why claims pass nearly every RAGTruth answer (about nine claims in a typical case) and fail more of the human failures on FRANK (about four); no run varied it, so this is a reading, not a measurement.
 
-**Limits.** The text decision step is a hard three-way answer, not a probability. Nothing was tuned for claims on either set, but the RAGTruth holdout guided the last change of the Wave 1 text template and shaped the earlier hybrid designs, so a comparison with the model alone on RAGTruth favors the model alone. The sentence runs used a yes/no text step and the threshold 0.8 of the version that they measured (TypeSafe at 0.35 for the pick); they were not rerun with the yes, no or idk text step or at the current default 0.5. The 500-token limit of the freeze stopped the longest RAGTruth answers, which the claims extraction needs more room for than the sentences design. I did not read the disagreements of the claims runs case by case. The labels are human, from the datasets of Wave 1, and carry the label gaps stated there.
+**Limits.** The text decision step is a hard three-way answer, not a probability. Nothing was tuned for claims on either set, but the RAGTruth holdout guided the last change of the Wave 1 text template and shaped the earlier hybrid designs, so a comparison with the model alone on RAGTruth favors the model alone. The sentence runs used a yes/no text step and the threshold 0.8 of the version that they measured (TypeSafe at 0.35 for the pick); they were not rerun with the yes, no or idk text step or at the default 0.5 that the mode had last. The 500-token limit of the freeze stopped the longest RAGTruth answers, which the claims extraction needs more room for than the sentences design. I did not read the disagreements of the claims runs case by case. The labels are human, from the datasets of Wave 1, and carry the label gaps stated there.
 
 ### Hybrid faithfulness over sentences
 
-**History of earlier designs (2026-12-09).** The hybrid sections below measured two designs that the judge no longer has: faithfulness over sentences with a default threshold of 0.8, and an extractor design whose items had to be verbatim excerpts and whose extraction check could leave a case unassessed. The judge now has sentences as its default, claims (DeepEval's mode) when asked for, a fallback model and a default threshold of 0.5, and `unassessed` is gone from the calibration command. The numbers stay as they were published. The claims mode is measured in [Hybrid faithfulness with claims](#hybrid-faithfulness-with-claims).
+**History of earlier designs (2026-12-09).** The hybrid sections below measured two designs that the judge no longer has: faithfulness over sentences with a default threshold of 0.8, and an extractor design whose items had to be verbatim excerpts and whose extraction check could leave a case unassessed. Before the removal the judge had sentences as its default, claims (DeepEval's mode) when asked for, a fallback model and a default threshold of 0.5, and `unassessed` was gone from the calibration command. The numbers stay as they were published. The claims mode is measured in [Hybrid faithfulness with claims](#hybrid-faithfulness-with-claims).
 
-Hybrid faithfulness (`faithfulness-hybrid@1`) splits the answer into sentences in code, with no extractor, and a decision client judges each sentence against the numbered sources. An answer passes when its smallest yes probability reaches `settings.threshold` (default 0.8), so no case is unassessed. It ran on RAGTruth (60 development and 300 holdout cases) and FRANK (20 and 100), each set with its own freeze, with DeepSeek and Haiku text decisions and with TypeSafe Jev (`jev-1.14.0`). **The text decision step is a hard yes/no, so the threshold changes nothing for it, and every number with it is hybrid wiring, not a probability-calibrated decision model.** Python has no run of this mode: the shared offline fixtures cover the parity of the two languages.
+Hybrid faithfulness (`faithfulness-hybrid@1`) split the answer into sentences in code, with no extractor, and a decision client judged each sentence against the numbered sources. An answer passed when its smallest yes probability reached `settings.threshold` (default 0.8), so no case was unassessed. It ran on RAGTruth (60 development and 300 holdout cases) and FRANK (20 and 100), each set with its own freeze, with DeepSeek and Haiku text decisions and with TypeSafe Jev (`jev-1.14.0`). **The text decision step is a hard yes/no, so the threshold changes nothing for it, and every number with it is hybrid wiring, not a probability-calibrated decision model.** Python had no run of this mode: the shared offline fixtures covered the parity of the two languages.
 
 Holdout, one run for each row with the freeze of its development run. Each cell is a percent with its 95% Wilson interval.
 
@@ -562,7 +517,7 @@ Development, 60 RAGTruth and 20 FRANK cases (the reports are local; development 
 
 ### Hybrid mode
 
-**Earlier extractor design, replaced.** Hybrid faithfulness now judges the sentences of the answer, with no extractor and no extraction check (`faithfulness-hybrid@1`; [the contract](../../../spec/decisions.md#sentences)); its results are in [Hybrid faithfulness over sentences](#hybrid-faithfulness-over-sentences). Everything below about hybrid faithfulness, including the versions 1 and 2 and the name `faithfulness-hybrid@2`, describes the removed extractor design and stays as dated history (2026-11 to 2026-12). Hybrid answer relevance is unchanged, and its rows describe the current recipe.
+**Earlier extractor design, replaced.** Hybrid faithfulness later judged the sentences of the answer, with no extractor and no extraction check (`faithfulness-hybrid@1`; [the contract at the last commit that had it](https://github.com/lzehrung/trialkit/blob/52b050f3f8b4dc414f81a78578212a359ed9c6c8/spec/decisions.md#sentences)); its results are in [Hybrid faithfulness over sentences](#hybrid-faithfulness-over-sentences). Everything below about hybrid faithfulness, including the versions 1 and 2 and the name `faithfulness-hybrid@2`, described the removed extractor design and stays as dated history (2026-11 to 2026-12). Hybrid answer relevance did not change, and its rows describe the recipe that it kept until the removal.
 
 **With extractor v1, hybrid answer relevance did not complete its holdout, and hybrid faithfulness could not be calibrated: extraction fails on long answers (development: 39/60, 50/60, 60/60 and 59/60 errors).** No version 1 hybrid agreement is published. Extractor v2 completed the DeepSeek holdouts, with a large unassessed share and a selected assessed subset: see [Hybrid with extractor v2](#hybrid-with-extractor-v2). Every hybrid number here is hybrid wiring with a text-model decision step, not a probability-calibrated decision model: the step answers yes or no, so each probability is 1 or 0 and every confidence is 1. The TypeSafe pass uses the same extractor with TypeSafe probabilities and has its own freeze.
 
@@ -575,7 +530,7 @@ Hybrid stops a case with an infrastructure error when its `extraction` decision 
 | DeepSeek extractor, TypeSafe decisions                 | 0                    | 60     | 60 extraction not covered                       |
 | Haiku extractor, TypeSafe decisions                    | 1                    | 59     | 42 extraction not covered, 17 item not verbatim |
 
-The failing answers are the longer ones: the answers that failed with the DeepSeek text run are 3,540 characters on average, and the answers that passed 2,469. With the DeepSeek extractor, TypeSafe gives the `extraction` question a yes probability below 0.8 on all 60 cases, and the DeepSeek text step accepted 21 of them. The recipes then were `faithfulness-hybrid@1` (with an extractor, later replaced) and `answer-relevance-hybrid@1`; a change to the extraction needed a new version and a new freeze. Version 2 of faithfulness (`faithfulness-hybrid@2`, with extractor `faithfulness-hybrid-extract.v2`) asks the extractor to copy each excerpt exactly and asks the `extraction` question only whether every factual claim has an item. A calibration run reports a case that fails that check as unassessed instead of an error ([the contract](../../../spec/calibration.md#hybrid-recipe-runs)). None of the numbers above is a version 2 result; those follow in [Hybrid with extractor v2](#hybrid-with-extractor-v2). The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template and is development data for any later hybrid faithfulness run. The version 2 design came from the development failures above, on the same folder, so the RAGTruth hybrid "holdout" below was already development data for version 2: treat its numbers as indicative, not as a clean holdout.
+The failing answers are the longer ones: the answers that failed with the DeepSeek text run are 3,540 characters on average, and the answers that passed 2,469. With the DeepSeek extractor, TypeSafe gives the `extraction` question a yes probability below 0.8 on all 60 cases, and the DeepSeek text step accepted 21 of them. The recipes then were `faithfulness-hybrid@1` (with an extractor, later replaced) and `answer-relevance-hybrid@1`; a change to the extraction needed a new version and a new freeze. Version 2 of faithfulness (`faithfulness-hybrid@2`, with extractor `faithfulness-hybrid-extract.v2`) asks the extractor to copy each excerpt exactly and asks the `extraction` question only whether every factual claim has an item. A calibration run reports a case that fails that check as unassessed instead of an error ([the contract](https://github.com/lzehrung/trialkit/blob/52b050f3f8b4dc414f81a78578212a359ed9c6c8/spec/calibration.md#hybrid-recipe-runs)). None of the numbers above is a version 2 result; those follow in [Hybrid with extractor v2](#hybrid-with-extractor-v2). The Wave 1 RAGTruth faithfulness holdout guided the last change of the text-model template and is development data for any later hybrid faithfulness run. The version 2 design came from the development failures above, on the same folder, so the RAGTruth hybrid "holdout" below was already development data for version 2: treat its numbers as indicative, not as a clean holdout.
 
 | Hybrid, WikiEval `answer-relevance`               | Split       | Cases with a verdict | Errors | Notes                                           |
 | ------------------------------------------------- | ----------- | -------------------- | ------ | ----------------------------------------------- |
@@ -691,7 +646,7 @@ The TypeSafe hybrid holdouts report no cost: the two version 2 runs sum both sta
 
 ### Reproduction
 
-`TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` are set for the TypeSafe commands; copy `typesafe.mjs`, `hybrid.mjs`, `hybrid-typesafe.mjs` and `hybrid-typesafe-fallback.mjs` from [the model module](../model-module.md). The runs before the claims step used the hybrid modules of their time: a yes/no text decision step and 500 output tokens, with no fallback. The current modules answer yes, no or idk and give 2,000 tokens, and `hybrid-typesafe.mjs` has no fallback (only `hybrid-typesafe-fallback.mjs` has), so a rerun with them is another freeze, and the commands name the modules by their current names. These commands ran, and every run whose numbers this page publishes is either listed here or named in the paragraph after the commands. The version 1 hybrid commands below use WikiEval alone, because the RAGTruth folder could not finish development with extractor v1. The version 2 commands use both folders, for DeepSeek only (a Haiku development run is incomplete, so no Haiku holdout ran), and their reports and freezes are named `*-hybrid-v2-*`. Each development run and each decision step has its own freeze path, and a holdout reuses the freeze of its development run.
+The text-model and TypeSafe commands of the `answer-correctness` runs are below; set `TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` for the TypeSafe commands and copy `typesafe.mjs` from [the model module](../model-module.md). The hybrid runs used modules and judges that no longer exist, so their commands are not kept. Each development run and each decision step has its own freeze path, and a holdout reuses the freeze of its development run.
 
 ```sh
 # Text model, both sets, then the decision client; TypeScript development, then holdout with the same freeze.
@@ -703,61 +658,34 @@ for SET in evouna answer-equivalence; do
   node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/dev-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
   node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/holdout-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
 done
-# Hybrid answer relevance with the text decision step; the report names end in -hybrid-<model>.
-for J in deepseek haiku; do
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-wikieval-hybrid-$J.json eval-results/w3/dev-wikieval-hybrid-$J.json --fixtures eval-results/real/wikieval --concurrency 8
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-wikieval-hybrid-$J.json eval-results/w3/holdout-wikieval-hybrid-$J.json --fixtures eval-results/real/wikieval --concurrency 8
-done
-# Hybrid v2 (after the v2 recipes): both folders, DeepSeek; the TypeSafe run uses hybrid-typesafe.mjs, DECISION_MODEL and its own names. The report names are holdout-hybrid-v2-deepseek.json and holdout-hybrid-v2-typesafe-deepseek.json.
-F="--fixtures eval-results/hybrid/ragtruth --fixtures eval-results/real/wikieval --concurrency 8"
-JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-hybrid-v2-deepseek.json eval-results/w3/dev-hybrid-v2-deepseek.json $F
-JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-hybrid-v2-deepseek.json eval-results/w3/holdout-hybrid-v2-deepseek.json $F
-JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-hybrid-v2-typesafe-deepseek.json eval-results/w3/dev-hybrid-v2-typesafe-deepseek.json $F
-JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs holdout eval-results/w3/freeze-hybrid-v2-typesafe-deepseek.json eval-results/w3/holdout-hybrid-v2-typesafe-deepseek.json $F
-# Sentence hybrid faithfulness: each set has its own freeze; the `-sent-` names. The text decision step uses hybrid.mjs.
-for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
-  for J in deepseek haiku; do
-    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-$1-sent-$J.json eval-results/w3/dev-$1-sent-$J.json --fixtures $2 --concurrency 8
-    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-$1-sent-$J.json eval-results/w3/holdout-$1-sent-$J.json --fixtures $2 --concurrency 8
-  done
-done
-# TypeSafe: development at the default threshold, the pick on the RAGTruth report, then development again with
-# the pick in settings (hybrid-typesafe-pick.mjs: hybrid-typesafe.mjs with threshold 0.35) and the holdout.
-for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
-  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-$1-sent-typesafe-0.json eval-results/w3/dev-$1-sent-typesafe-0.json --fixtures $2 --concurrency 8
-done
-node examples/metric-recipes/threshold.ts eval-results/w3/dev-ragtruth-sent-typesafe-0.json
-for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
-  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-pick.mjs development eval-results/w3/freeze-$1-sent-typesafe-pick.json eval-results/w3/dev-$1-sent-typesafe-pick.json --fixtures $2 --concurrency 8
-  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-pick.mjs holdout eval-results/w3/freeze-$1-sent-typesafe-pick.json eval-results/w3/holdout-$1-sent-typesafe.json --fixtures $2 --concurrency 8
-done
-# Claims hybrid faithfulness: each set has its own freeze; the `-claims-` names. The text decision step uses
-# hybrid.mjs and TypeSafe hybrid-typesafe-fallback.mjs (hybrid-typesafe.mjs with `export const fallback = extractor`).
-# These runs were made when claims was the default, with the modules unchanged; today the same judges are the
-# modules hybrid-claims.mjs and hybrid-typesafe-fallback-claims.mjs, which add `items: 'claims'` (the example README).
-for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
-  for J in deepseek haiku; do
-    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs development eval-results/w3/freeze-$1-claims-$J.json eval-results/w3/dev-$1-claims-$J.json --fixtures $2 --concurrency 8
-    JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid.mjs holdout eval-results/w3/freeze-$1-claims-$J.json eval-results/w3/holdout-$1-claims-$J.json --fixtures $2 --concurrency 8
-  done
-  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-fallback.mjs development eval-results/w3/freeze-$1-claims-typesafe.json eval-results/w3/dev-$1-claims-typesafe.json --fixtures $2 --concurrency 8
-  JUDGE=deepseek node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe-fallback.mjs holdout eval-results/w3/freeze-$1-claims-typesafe.json eval-results/w3/holdout-$1-claims-typesafe.json --fixtures $2 --concurrency 8
-done
-# The model-alone development reference of the sentence tables: the model-only recipe on the same development cases.
-for J in deepseek haiku; do for SET in "ragtruth eval-results/hybrid/ragtruth" "frank eval-results/real/frank"; do set -- $SET
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w3/freeze-$1-modelonly-$J.json eval-results/w3/dev-$1-modelonly-$J.json --fixtures $2 --concurrency 8
-done; done
-# Hybrid answer relevance, version 1, TypeSafe decisions: development only (the pair stopped there).
-for J in deepseek haiku; do
-  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/hybrid-typesafe.mjs development eval-results/w3/freeze-wikieval-hybrid-typesafe-$J.json eval-results/w3/dev-wikieval-hybrid-typesafe-$J.json --fixtures eval-results/real/wikieval --concurrency 8
-done
-# Python: the same text-model commands with calibrate.py, judge.py and -py.json names; the summarizer ignores them. Hybrid answer relevance ran in Python for development only.
-for J in deepseek haiku; do
-  JUDGE=$J uv run --no-sync python examples/metric-recipes/calibrate.py eval-results/hybrid.py development eval-results/w3/freeze-wikieval-hybrid-$J-py.json eval-results/w3/dev-wikieval-hybrid-$J-py.json --fixtures eval-results/real/wikieval --concurrency 8
-done
-# Hybrid has no Python v2, sentence or claims run.
 ```
 
 Runs whose numbers are published but not listed as commands: the first version 1 development runs of faithfulness and of answer relevance (`dev-hybrid-<model>.json`, `dev-hybrid-typesafe-<model>.json`) used both folders with the commands of the Wave 3 setup; they stopped on the extraction check, and the page publishes only their error counts (39 of 60, 50 of 60, 60 of 60 and 59 of 60 faithfulness cases). The Haiku version 2 development runs (`dev-hybrid-v2-haiku.json`, `dev-hybrid-v2-typesafe-haiku.json`) are the commands of the version 2 block with `JUDGE=haiku`, development only; they are incomplete, so no Haiku holdout ran. The reports of every development run are local, and development numbers are not results.
 
-`node examples/metric-recipes/results/summarize.ts --wave 3` writes `wave3.json` from `eval-results/w3/` (`--check` rebuilds and compares). A report named `holdout-<set>-<model>.json` is a text-model run, `holdout-<set>-typesafe.json` a decision-client run, `holdout-<set>-hybrid-<model>.json` a version 1 hybrid run of `<set>`, `holdout-<set>-sent-<model>.json` a sentence hybrid run of `<set>` and `holdout-<set>-claims-<model>.json` a claims hybrid run of `<set>` (`<model>` is `deepseek` or `haiku` for text decisions, and `typesafe` for TypeSafe decisions; a TypeSafe claims run has the extractor as its fallback), and `holdout-hybrid-v2-<model>.json` or `holdout-hybrid-v2-typesafe-<model>.json` a version 2 hybrid run whose one report holds both folders (RAGTruth faithfulness and WikiEval answer relevance); `--requests` rechecks the text-model entries only, since the requests of hybrid and decision runs are not the text requests.
+`node examples/metric-recipes/results/summarize.ts --wave 3` rebuilds and checks the answer-correctness entries of `wave3.json` from `eval-results/w3/` (`holdout-<set>-<model>.json` is a text-model run, `holdout-<set>-typesafe.json` a decision-client run); `--requests` rechecks the text-model entries. The hybrid entries are frozen as committed data and their reports are not read.
+
+## Long-form (FActScore) test of hybrid, removed
+
+Run on 2026-12-10, before hybrid was removed from the libraries; the code and commands that made these runs no longer exist. [`longform.json`](longform.json) is the committed result.
+
+The question: does hybrid faithfulness help on long answers, where an answer has many claims and a few are wrong? The test used FActScore biographies of 25 to 36 atomic facts, scored each answer as a fraction, and compared each judge with the human fraction. Hybrid would stay only if it cleared a rule fixed before any paid run, on 120 holdout answers, with nothing tuned on holdout.
+
+- **Data.** FActScore `data.zip` (human-labeled atomic facts of InstructGPT, ChatGPT and PerplexityAI biographies) and the English Wikipedia article of each entity at its last revision before 2023-04-01. The labels state no license (the repository is MIT); the articles are CC BY-SA 4.0. The data is manifest-only, so only statistics are committed: `longform.json` holds no case text and no case ids.
+- **Human fraction.** Supported / (Supported + Not-supported) of the labeled facts of an answer. An answer passes at a fraction of at least 0.8.
+- **Rule.** Hybrid stays only if some hybrid run (1) beats whole-answer Jev on Spearman with the paired 95% interval of the difference above 0, and (2) has a balanced accuracy at the human cutoff no worse than the best text model, with the upper end of the paired interval of the difference above 0. Intervals are 95% percentile bootstraps over entities.
+
+| Run               | Agreement with the pass label | Balanced accuracy   | Spearman with the human fraction | Mean absolute error |
+| ----------------- | ----------------------------- | ------------------- | -------------------------------- | ------------------- |
+| `model-deepseek`  | 0.63 (0.53 to 0.73)           | 0.52 (0.49 to 0.56) | n/a                              | n/a                 |
+| `model-haiku`     | 0.63 (0.53 to 0.73)           | 0.51 (0.50 to 0.54) | n/a                              | n/a                 |
+| `jev`             | 0.64 (0.54 to 0.74)           | 0.53 (0.49 to 0.58) | 0.89 (0.83 to 0.92)              | 0.51 (0.45 to 0.56) |
+| `sent-deepseek`   | 0.68 (0.58 to 0.76)           | 0.58 (0.52 to 0.65) | 0.84 (0.76 to 0.89)              | 0.25 (0.21 to 0.28) |
+| `sent-typesafe`   | 0.68 (0.59 to 0.77)           | 0.59 (0.53 to 0.66) | 0.84 (0.77 to 0.89)              | 0.26 (0.22 to 0.29) |
+| `claims-deepseek` | 0.79 (0.71 to 0.86)           | 0.82 (0.76 to 0.88) | 0.82 (0.75 to 0.88)              | 0.14 (0.12 to 0.17) |
+| `claims-typesafe` | 0.84 (0.78 to 0.90)           | 0.82 (0.76 to 0.89) | 0.87 (0.78 to 0.92)              | 0.10 (0.08 to 0.11) |
+
+`jev` is the whole-answer decision set `faithfulness@1`: its score is the mean yes probability of its questions. A hybrid score is the share of passing items. All runs have 120 cases and no errors.
+
+**Result: hybrid does not stay.** No hybrid run beat `jev` on Spearman (the paired differences are −0.02 to −0.06, with upper ends of 0.03 or below), so rule 1 failed for all four. The claims runs passed rule 2 (balanced accuracy 0.82 against 0.52). The claims fraction does estimate the human fraction better: its mean absolute error is 0.10 (TypeSafe) and 0.14 (DeepSeek), against 0.51 for whole-answer Jev, which scores far below the human fraction on average (bias −0.51). Whole-answer Jev ranks the answers as well or better. [The claims and decisions example](../../claims-decisions/README.md) keeps the one thing that hybrid gave, the fraction of supported claims, as code that a user copies.
+
+**Limits.** Annotators could follow links to other pages, and 3 of 30 sampled unsupported facts were true on the web (FActScore paper, A.5), so no judge reaches full agreement with the labels. The per-model rows of `longform.json` hold 36 to 43 answers each.

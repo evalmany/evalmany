@@ -124,6 +124,7 @@ const EXAMPLE_ORDER = [
   'config-from-db',
   'generate-cases',
   'metric-recipes',
+  'claims-decisions',
 ];
 
 /** Package order follows the README tables; examples follow the learning path. */

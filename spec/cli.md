@@ -482,10 +482,10 @@ A run with two `CaseCompleted` results for the same case id is malformed.
 
 ## Judge differences
 
-`compare` reports a difference of kind `judge` for each of these fields of `data.judge` whose values differ between the two series of a scorer: `template`, `model`, `promptHash`, `settingsHash`, `promptSource`, `replyModel` and `decisionReplyModel`. The names are `<scorer> template`, `<scorer> model`, `<scorer> prompt hash`, `<scorer> settings hash`, `<scorer> prompt source`, `<scorer> reply model` and `<scorer> decision reply model`.
+`compare` reports a difference of kind `judge` for each of these fields of `data.judge` whose values differ between the two series of a scorer: `template`, `model`, `promptHash`, `settingsHash`, `promptSource` and `replyModel`. The names are `<scorer> template`, `<scorer> model`, `<scorer> prompt hash`, `<scorer> settings hash`, `<scorer> prompt source` and `<scorer> reply model`.
 
 - A series has the sorted set of the values that its scores carry. Compare shows a set joined with `, `, and `-` for no value.
-- The two reply models are sets like the others: a series in which a fallback model decided some cases lists the fallback's model next to the decision client's, and a case that needed no decision adds none.
+- `replyModel` is a set like the others: a series whose cases were answered by two models lists both, and a case that records none adds none.
 - [`fixtures/cli/judge-reply-models.json`](fixtures/cli/judge-reply-models.json) pins this for both CLIs.
 
 ## Comparison gate

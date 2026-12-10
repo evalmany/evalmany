@@ -232,135 +232,20 @@ test('every feature row has a valid status, and only a gap has a plan', () => {
   }
 });
 
-test('distinguishes system_one parity from the two-metric hybrid pilot', () => {
+test('says that Jev hybrid mode was tested and removed, and links the evidence', () => {
   const { jevModes, jevHybrid } = data.checklists.DeepEval;
-  assert.equal(jevModes.status, 'parity');
-  assert.match(jevModes.feature, /system_one/);
   assert.doesNotMatch(jevModes.feature, /hybrid/i);
-  assert.equal(jevHybrid.status, 'parity');
-  assert.match(jevHybrid.feature, /for Faithfulness and Answer Relevancy$/);
-  assert.match(jevHybrid.trialkit.value, /hybrid faithfulness and answer relevance only/);
-  assert.match(
-    jevHybrid.trialkit.value,
-    /an optional fallback model answers every question in one request/,
-  );
-  assert.match(jevHybrid.trialkit.value, /yes above 0\.65, no below 0\.35, idk between/);
-  assert.match(jevHybrid.trialkit.value, /no truths_extraction_limit/);
-  assert.match(
-    jevHybrid.trialkit.value,
-    /Claims at DeepEval.s defaults were lenient on our data, so sentences are the default and claims must be asked for/,
-  );
-  assert.doesNotMatch(jevHybrid.trialkit.value, /claims design is in calibration|at its defaults/);
-  assert.match(
-    jevHybrid.trialkit.value,
-    /Hybrid faithfulness over sentences was calibrated in Wave 3 and is not recommended over the model alone for faithfulness/,
-  );
-  assert.match(
-    jevHybrid.trialkit.value,
-    /on RAGTruth \(indicative, not a clean holdout\) the model alone agrees more/,
-  );
-  assert.match(
-    jevHybrid.trialkit.value,
-    /on FRANK \(the clean measurement\) DeepSeek text decisions are worse than the model alone while Haiku text decisions and TypeSafe at 0\.35 are within its intervals/,
-  );
-  assert.doesNotMatch(jevHybrid.trialkit.value, /does not beat/);
-  assert.match(jevHybrid.trialkit.value, /earlier extractor design that sentence items replaced/);
-  assert.doesNotMatch(jevHybrid.trialkit.value, /awaits recalibration/);
-  assert.match(
-    jevHybrid.trialkit.value,
-    /answer relevance with a text-model decision step did not complete its first holdout/,
-  );
-  assert.match(jevHybrid.trialkit.value, /Unassessed cases are left out of the agreement/);
-  assert.doesNotMatch(
-    jevHybrid.trialkit.value,
-    /extractor v[12]|faithfulness-hybrid@2|has not been run/,
-  );
-});
-
-test('pins the claims numbers of the comparison row to wave3.json', () => {
-  const results = new URL('../../examples/metric-recipes/results/', import.meta.url);
-  const wave3 = JSON.parse(readFileSync(new URL('wave3.json', results), 'utf8'));
-  const { value } = data.checklists.DeepEval.jevHybrid.trialkit;
-  const percent = (number) => Math.round(number * 100);
-  const claims = (model) =>
-    wave3.entries.find((item) => item.id === `frank/faithfulness/${model}+hybrid-claims`);
-  const [deepseek, haiku, typesafe] = ['deepseek', 'haiku', 'typesafe'].map(claims);
-  assert.ok(
-    value.includes(
-      `on the FRANK holdout (${deepseek.n} cases) claims agreed with the labels on ${percent(deepseek.agreement)}%, ${percent(haiku.agreement)}% and ${percent(typesafe.agreement)}% of the cases`,
-    ),
-  );
-  // The RAGTruth holdouts are incomplete, with 1 to 6 extraction errors out of 300 cases.
-  const stopped = ['deepseek', 'haiku', 'typesafe'].map((model) =>
-    wave3.entries.find((item) => item.id === `ragtruth/faithfulness/${model}+hybrid-claims`),
-  );
-  assert.deepEqual(
-    stopped.map(({ status, errors, holdoutCases }) => [status, errors.count, holdoutCases]),
-    [
-      ['incomplete', 2, 300],
-      ['incomplete', 6, 300],
-      ['incomplete', 1, 300],
-    ],
-  );
-  assert.ok(value.includes('1 to 6 of 300 cases stopped on an extraction reply'));
-  assert.equal(typesafe.fallbackCases, 0);
-  assert.match(value, /no case used the fallback/);
-  assert.doesNotMatch(value, /recommend[^.]*claims|claims[^.]*recommend/);
-});
-
-test('pins the hybrid answer relevance numbers of the comparison row to wave3.json', () => {
-  const results = new URL('../../examples/metric-recipes/results/', import.meta.url);
-  const wave3 = JSON.parse(readFileSync(new URL('wave3.json', results), 'utf8'));
-  const { value } = data.checklists.DeepEval.jevHybrid.trialkit;
-  const percent = (number) => Math.round(number * 100);
-  const entry = (id) => wave3.entries.find((item) => item.id === id);
-  const clause = (id) => {
-    const { n, holdoutCases, unassessed, agreement, agreementInterval } = entry(id);
-    const { low, high } = agreementInterval;
-    return `${n} of ${holdoutCases} cases assessed (${unassessed.count} unassessed, ${percent(unassessed.count / unassessed.selected)}%), agreement on the assessed cases ${percent(agreement)}% (${percent(low)} to ${percent(high)})`;
-  };
-  for (const id of [
-    'wikieval/answer-relevance/deepseek+hybrid-v2',
-    'wikieval/answer-relevance/deepseek+hybrid-v2-typesafe',
-  ]) {
-    assert.ok(value.includes(clause(id)), `${id}: ${clause(id)}`);
-  }
-});
-
-test('pins the sentence hybrid faithfulness numbers of the comparison row to wave3.json and wave1.json', () => {
-  const results = new URL('../../examples/metric-recipes/results/', import.meta.url);
-  const read = (name) => JSON.parse(readFileSync(new URL(name, results), 'utf8'));
-  const [wave1, wave3] = [read('wave1.json'), read('wave3.json')];
-  const { value } = data.checklists.DeepEval.jevHybrid.trialkit;
-  const percent = (number) => Math.round(number * 100);
-  const hybrid = (set, model) => {
-    const entry = wave3.entries.find(
-      (item) => item.id === `${set}/faithfulness/${model}+hybrid-sent`,
+  assert.equal(jevHybrid.status, 'out of scope');
+  assert.match(jevHybrid.trialkit.value, /^Not provided: tested and removed\./);
+  for (const file of ['results/README.md', 'results/wave3.json']) {
+    const url = `https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/${file}`;
+    assert.ok(
+      [jevHybrid.trialkit.source, ...(jevHybrid.trialkit.also ?? [])].some((link) =>
+        link.startsWith(url),
+      ),
+      file,
     );
-    const { low, high } = entry.agreementInterval;
-    return `${percent(entry.agreement)}% (${percent(low)} to ${percent(high)})`;
-  };
-  const alone = (set, model) =>
-    `${percent(wave1.entries.find((item) => item.id === `${set}/faithfulness/${model}`).agreement)}%`;
-  for (const text of [
-    `RAGTruth with DeepSeek text decisions ${hybrid('ragtruth', 'deepseek')} [DeepSeek alone ${alone('ragtruth', 'deepseek')}]`,
-    `with TypeSafe decisions at the threshold 0.35 ${hybrid('ragtruth', 'typesafe')} [DeepSeek alone ${alone('ragtruth', 'deepseek')}]`,
-    `FRANK with DeepSeek text decisions ${hybrid('frank', 'deepseek')} [DeepSeek alone ${alone('frank', 'deepseek')}]`,
-    `with Haiku text decisions ${hybrid('frank', 'haiku')} [Haiku alone ${alone('frank', 'haiku')}]`,
-    `with TypeSafe decisions at 0.35 ${hybrid('frank', 'typesafe')} [DeepSeek alone ${alone('frank', 'deepseek')}]`,
-  ]) {
-    assert.ok(value.includes(text), text);
   }
-  assert.match(value, /The Haiku run on RAGTruth is incomplete/);
-  assert.match(
-    value,
-    /too strict for TypeSafe \(it passed 11 of 30 faithful RAGTruth development answers\)/,
-  );
-  assert.match(value, /0\.35 is the development pick, not a default/);
-  assert.match(
-    value,
-    /The RAGTruth holdout is indicative, because that set shaped the design; FRANK is the clean measurement/,
-  );
 });
 
 test('scopes responsiveness and reliability parity to the local exchange definitions', () => {

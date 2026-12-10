@@ -35,7 +35,7 @@ async function historyOf(dir: string, name: string) {
       scorers: [
         {
           name: 'faithfulness',
-          version: 'faithfulness-hybrid@1',
+          version: 'faithfulness@1',
           score: ({ evalCase }) => ({
             value: 1,
             pass: true,

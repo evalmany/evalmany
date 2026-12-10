@@ -1,0 +1,402 @@
+{
+  "description": "Long-form (FActScore) holdout test of the removed hybrid mode: the statistics of each run and the paired differences, with no case text. The data is manifest-only (FActScore labels, Wikipedia articles), so only statistics are committed. The libraries no longer have the hybrid runs. Source: examples/metric-recipes/results/README.md#long-form-factscore-test-of-hybrid-removed.",
+  "dataset": "FActScore human-labeled biographies (InstructGPT, ChatGPT, PerplexityAI), 120 holdout answers",
+  "hybridScore": "A claims run scores an answer as the share of its claims that did not get the verdict no: a yes probability of at least 0.35 supports a claim (https://github.com/lzehrung/trialkit/blob/52b050f3f8b4dc414f81a78578212a359ed9c6c8/spec/decisions.md#claims).",
+  "split": "holdout",
+  "cases": 120,
+  "runs": [
+    {
+      "name": "model-deepseek",
+      "kind": "model",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.6333333333333333,
+        "low": 0.532258064516129,
+        "high": 0.7295081967213115
+      },
+      "balancedAccuracy": {
+        "estimate": 0.5155555555555555,
+        "low": 0.4863013698630137,
+        "high": 0.5555555555555556
+      },
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "balancedAccuracy": 0.4630541871921182
+        }
+      ],
+      "usage": {
+        "inputTokens": 351296,
+        "outputTokens": 17330,
+        "cost": 0.020151081440000003
+      }
+    },
+    {
+      "name": "model-haiku",
+      "kind": "model",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.6333333333333333,
+        "low": 0.5338983050847458,
+        "high": 0.7327586206896551
+      },
+      "balancedAccuracy": {
+        "estimate": 0.5111111111111111,
+        "low": 0.5,
+        "high": 0.5394736842105263
+      },
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "balancedAccuracy": 0.5172413793103449
+        }
+      ],
+      "usage": {
+        "inputTokens": 592596,
+        "outputTokens": 23325,
+        "cost": 0.07092209999999999
+      }
+    },
+    {
+      "name": "jev",
+      "kind": "jev",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.6416666666666667,
+        "low": 0.5403225806451613,
+        "high": 0.7403846153846154
+      },
+      "balancedAccuracy": {
+        "estimate": 0.5266666666666667,
+        "low": 0.4924278846153846,
+        "high": 0.575139146567718
+      },
+      "spearman": {
+        "estimate": 0.8856872728299937,
+        "low": 0.8308255576638699,
+        "high": 0.9199133935583674
+      },
+      "meanAbsoluteError": {
+        "estimate": 0.5086690948542062,
+        "low": 0.4485900014013185,
+        "high": 0.5624312124179498
+      },
+      "bias": -0.5053565948542061,
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "spearman": 0.8876807607465762,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "spearman": 0.8259410184413818,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "spearman": 0.4494439440682031,
+          "balancedAccuracy": 0.480295566502463
+        }
+      ],
+      "usage": {
+        "inputTokens": 381677,
+        "outputTokens": 4560
+      }
+    },
+    {
+      "name": "sent-deepseek",
+      "kind": "hybrid",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.675,
+        "low": 0.5757575757575758,
+        "high": 0.7631578947368421
+      },
+      "balancedAccuracy": {
+        "estimate": 0.58,
+        "low": 0.5212089077412514,
+        "high": 0.6536796536796536
+      },
+      "spearman": {
+        "estimate": 0.8376339613970928,
+        "low": 0.7590772962962452,
+        "high": 0.8932213273621249
+      },
+      "meanAbsoluteError": {
+        "estimate": 0.25026473951961836,
+        "low": 0.2135485301583079,
+        "high": 0.28287851887377957
+      },
+      "bias": -0.23276013575774715,
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "spearman": 0.7869978264526186,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "spearman": 0.8983016227295147,
+          "balancedAccuracy": 0.5
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "spearman": 0.05720766525348028,
+          "balancedAccuracy": 0.4408866995073891
+        }
+      ],
+      "usage": {
+        "inputTokens": 439131,
+        "outputTokens": 10472,
+        "cost": 0.029881920879999992
+      }
+    },
+    {
+      "name": "sent-typesafe",
+      "kind": "hybrid",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.6833333333333333,
+        "low": 0.5862068965517241,
+        "high": 0.7747747747747747
+      },
+      "balancedAccuracy": {
+        "estimate": 0.5911111111111111,
+        "low": 0.5318237454100367,
+        "high": 0.6603995299647474
+      },
+      "spearman": {
+        "estimate": 0.8441783035404435,
+        "low": 0.7663341874292693,
+        "high": 0.8948624298229841
+      },
+      "meanAbsoluteError": {
+        "estimate": 0.2568575684176798,
+        "low": 0.22041097437256574,
+        "high": 0.2911818756081419
+      },
+      "bias": -0.24159521271782414,
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "spearman": 0.8432416930412124,
+          "balancedAccuracy": 0.5555555555555556
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "spearman": 0.8913115985893715,
+          "balancedAccuracy": 0.628968253968254
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "spearman": 0.10901102959264693,
+          "balancedAccuracy": 0.47783251231527096
+        }
+      ],
+      "usage": {
+        "inputTokens": 494208,
+        "outputTokens": 17127
+      }
+    },
+    {
+      "name": "claims-deepseek",
+      "kind": "hybrid",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.7916666666666666,
+        "low": 0.7142857142857143,
+        "high": 0.8629032258064516
+      },
+      "balancedAccuracy": {
+        "estimate": 0.8244444444444445,
+        "low": 0.7606679035250463,
+        "high": 0.8830698287220027
+      },
+      "spearman": {
+        "estimate": 0.8244875811394299,
+        "low": 0.75249888210573,
+        "high": 0.8795933746619434
+      },
+      "meanAbsoluteError": {
+        "estimate": 0.1426731151752649,
+        "low": 0.11825793317014022,
+        "high": 0.16957398551673075
+      },
+      "bias": 0.10263215391434964,
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "spearman": 0.7718891139709464,
+          "balancedAccuracy": 0.84375
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "spearman": 0.7783761552188355,
+          "balancedAccuracy": 0.8452380952380952
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "spearman": 0.4283853892561961,
+          "balancedAccuracy": 0.4827586206896552
+        }
+      ],
+      "usage": {
+        "inputTokens": 568854,
+        "outputTokens": 53382,
+        "cost": 0.04243425088000002
+      }
+    },
+    {
+      "name": "claims-typesafe",
+      "kind": "hybrid",
+      "n": 120,
+      "errors": 0,
+      "agreement": {
+        "estimate": 0.8416666666666667,
+        "low": 0.7777777777777778,
+        "high": 0.9026548672566371
+      },
+      "balancedAccuracy": {
+        "estimate": 0.8244444444444444,
+        "low": 0.7591093117408907,
+        "high": 0.8932995495495495
+      },
+      "spearman": {
+        "estimate": 0.8686319333665019,
+        "low": 0.7781555860107955,
+        "high": 0.9206882216266138
+      },
+      "meanAbsoluteError": {
+        "estimate": 0.09561891941258695,
+        "low": 0.07833837529235738,
+        "high": 0.11249183342159103
+      },
+      "bias": -0.03658967050217066,
+      "byModel": [
+        {
+          "model": "ChatGPT",
+          "n": 41,
+          "spearman": 0.9178915634456841,
+          "balancedAccuracy": 0.8020833333333333
+        },
+        {
+          "model": "InstructGPT",
+          "n": 43,
+          "spearman": 0.9155443790611248,
+          "balancedAccuracy": 0.7440476190476191
+        },
+        {
+          "model": "PerplexityAI",
+          "n": 36,
+          "spearman": 0.29769160938918426,
+          "balancedAccuracy": 0.6995073891625616
+        }
+      ],
+      "usage": {
+        "inputTokens": 643520,
+        "outputTokens": 67809
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "name": "sent-deepseek",
+      "spearmanOverJev": {
+        "estimate": -0.048053311432900925,
+        "low": -0.10003167917424871,
+        "high": -0.00031027088708857065
+      },
+      "balancedAccuracyOverModel": {
+        "estimate": 0.06444444444444442,
+        "low": 0.01315068493150684,
+        "high": 0.12856735159817356
+      },
+      "keeps": false
+    },
+    {
+      "name": "sent-typesafe",
+      "spearmanOverJev": {
+        "estimate": -0.04150896928955017,
+        "low": -0.09619580298856834,
+        "high": 0.0022609391584055283
+      },
+      "balancedAccuracyOverModel": {
+        "estimate": 0.0755555555555556,
+        "low": 0.02083333333333337,
+        "high": 0.1355311355311355
+      },
+      "keeps": false
+    },
+    {
+      "name": "claims-deepseek",
+      "spearmanOverJev": {
+        "estimate": -0.06119969169056383,
+        "low": -0.10892095045694183,
+        "high": -0.015679833364275364
+      },
+      "balancedAccuracyOverModel": {
+        "estimate": 0.308888888888889,
+        "low": 0.24031007751937983,
+        "high": 0.37222222222222223
+      },
+      "keeps": false
+    },
+    {
+      "name": "claims-typesafe",
+      "spearmanOverJev": {
+        "estimate": -0.017055339463491803,
+        "low": -0.08481436247220542,
+        "high": 0.03253866642331538
+      },
+      "balancedAccuracyOverModel": {
+        "estimate": 0.3088888888888889,
+        "low": 0.23780273780273775,
+        "high": 0.37720773759461734
+      },
+      "keeps": false
+    }
+  ],
+  "hybridStays": false,
+  "best": "model-deepseek"
+}

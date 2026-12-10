@@ -474,7 +474,7 @@ export interface HistoryRun {
 }
 export declare const JUDGE_FIELDS: readonly JudgeField[];
 export declare const JUDGE_NAMES: Record<JudgeField, string>;
-type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource' | 'replyModel' | 'decisionReplyModel';
+type JudgeField = 'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource' | 'replyModel';
 export type JudgeFields = Partial<Record<JudgeField, string>>;
 type OptionalJudgeField = Exclude<JudgeField, 'template' | 'model' | 'promptHash'>;
 export interface PairwiseCase extends PairwiseCounts {

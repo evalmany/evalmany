@@ -1,4 +1,4 @@
-"""Picks the threshold of a hybrid judge from a development report (spec/calibration.md).
+"""Picks the threshold of a decision judge from a development report (spec/calibration.md).
 
 Run: python examples/metric-recipes/threshold.py DEVELOPMENT_REPORT_JSON [--recipe ID]
 
@@ -24,6 +24,8 @@ GRID = (
 """The thresholds that the sweep tries: 0.05 to 1.00 in steps of 0.05."""
 DEFAULT_STEP = GRID.index(0.5)
 """The index of the default threshold of the judge, 0.5."""
+
+_MISSING: Any = object()
 
 
 USAGE = "Usage: python examples/metric-recipes/threshold.py DEVELOPMENT_REPORT_JSON [--recipe ID]"
@@ -57,21 +59,6 @@ def _recipe_of(report: Mapping[str, Any], recipe: str | None) -> Mapping[str, An
     return named[ids.index(recipe)]
 
 
-def _yes_of(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]) -> list[float]:
-    """The yes probability of each check of a case."""
-    result: list[float] = []
-    for question in questions:
-        probabilities = question.get("probabilities")
-        yes = probabilities.get("yes") if isinstance(probabilities, Mapping) else None
-        if isinstance(yes, bool) or not isinstance(yes, (int, float)) or not 0 <= yes <= 1:
-            raise ValueError(
-                f"{name}: case {case_id} question {question.get('name')} "
-                "has no finite yes probability from 0 to 1"
-            )
-        result.append(float(yes))
-    return result
-
-
 def _judge_value(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]) -> float:
     """The value that the decision judge gives a case, from the question rows that it recorded.
 
@@ -80,9 +67,10 @@ def _judge_value(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]
     this file runs the real judge against it.
     """
     for question in questions:
-        value, weight = question.get("value"), question.get("weight")
+        value, weight = question.get("value", _MISSING), question.get("weight")
         if value is not None and (
-            isinstance(value, bool)
+            value is _MISSING
+            or isinstance(value, bool)
             or not isinstance(value, (int, float))
             or not 0 <= value <= 1
             or isinstance(weight, bool)
@@ -104,41 +92,18 @@ def _judge_value(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]
     return min(1.0, total / weights) if weights else 1.0
 
 
-def _statistic(
-    name: str, case_id: str, questions: Sequence[Mapping[str, Any]], *, decision: bool
-) -> float:
-    """What a case is swept by: the judge value of a decision report, else its smallest yes."""
-    return (
-        _judge_value(name, case_id, questions)
-        if decision
-        else min(_yes_of(name, case_id, questions))
-    )
-
-
 def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict[str, Any]:
     """The sweep of the grid over a development report, and the threshold that it picks.
 
-    A case passes at a threshold `t` when its statistic reaches `t`, which is what the judge does
-    with that threshold. A decision report (`decisions`, no `extractor`) uses the value of the
-    decision judge and accepts any verdict recipe. A hybrid report uses its smallest yes
-    probability, and is for faithfulness with `sentences` only: claims decide by a fixed band. The
-    pick maximizes balanced accuracy. Among ties it takes the threshold nearest to 0.5 in grid
-    steps, the higher on a tie.
+    A case passes at a threshold `t` when the value of the decision judge reaches `t`, which is
+    what the judge does with that threshold. Any verdict recipe is accepted. The pick maximizes
+    balanced accuracy. Among ties it takes the threshold nearest to 0.5 in grid steps, the higher
+    on a tie.
     """
     chosen = _recipe_of(report, recipe)
     name = chosen["id"]
     if "trials" in chosen:
         raise ValueError(f"{name}: the report has trials; pick the threshold on a single-trial run")
-    decision = "decisions" in report and "extractor" not in report
-    if not decision:
-        if name != "faithfulness":
-            raise ValueError(f"{name}: the threshold pick is for faithfulness only")
-        items = report.get("settings", {}).get("items")
-        if items is not None and items != "sentences":
-            raise ValueError(
-                f'{name}: the threshold pick is for runs with settings.items "sentences" '
-                "(the default); claims decide by a fixed band"
-            )
     decided = {row["caseId"]: row["questions"] for row in chosen["decisionResults"]}
     passes: list[float] = []
     fails: list[float] = []
@@ -153,9 +118,7 @@ def pick_threshold(report: Mapping[str, Any], recipe: str | None = None) -> dict
         questions = decided[result["caseId"]]
         if not questions:
             raise ValueError(f"{name}: case {result['caseId']} has no decision questions")
-        (passes if human else fails).append(
-            _statistic(name, result["caseId"], questions, decision=decision)
-        )
+        (passes if human else fails).append(_judge_value(name, result["caseId"], questions))
     if not passes or not fails:
         raise ValueError(
             f"{name}: the threshold needs at least one human pass and one human fail, "

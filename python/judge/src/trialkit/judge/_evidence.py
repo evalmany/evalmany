@@ -279,8 +279,8 @@ def render_evidence(evidence: Mapping[str, _Part]) -> dict[str, str]:
     return parts
 
 
-def decision_state(evidence: Mapping[str, _Part], rubric: str | None = None) -> dict[str, object]:
-    state: dict[str, object] = {} if rubric is None else {"rubric": rubric}
+def decision_state(evidence: Mapping[str, _Part], rubric: str) -> dict[str, object]:
+    state: dict[str, object] = {"rubric": rubric}
     for field, part in evidence.items():
         if isinstance(part, str):
             state[field] = json.loads(part) if isinstance(part, _CheckedJson) else part

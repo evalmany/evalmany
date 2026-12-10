@@ -20,7 +20,6 @@ import {
   renderEvidence,
 } from './evidence.js';
 import { metricDecision, prepareMetricDecision } from './metric-decision.js';
-import { type HybridOptions, metricHybrid } from './metric-hybrid.js';
 import { temperatureOption } from './options.js';
 import {
   checkPromptText,
@@ -78,25 +77,14 @@ interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
   prompt?: PromptText | undefined;
 }
 
-/** Use one mode: generated text, bounded decisions, or extraction followed by decisions. */
+/** Use one model port: generated text or bounded decisions. */
 export type MetricJudgeOptions<
   Label extends string = never,
   E = unknown,
 > = MetricJudgeSharedOptions<Label, E> &
   (
-    | { model: ModelClient; decisions?: never; hybrid?: never; threshold?: never }
-    | { model?: never; decisions: DecisionClient; hybrid?: never; threshold?: number | undefined }
-    | {
-        model?: never;
-        decisions?: never;
-        hybrid: HybridOptions;
-        rubric?: never;
-        prompt?: never;
-        temperature?: never;
-        passLabel?: never;
-        expectedLabels?: never;
-        threshold?: never;
-      }
+    | { model: ModelClient; decisions?: never; threshold?: never }
+    | { model?: never; decisions: DecisionClient; threshold?: number | undefined }
   );
 
 /** A metric of any evidence and any labels, as the implementation reads it. */
@@ -108,7 +96,6 @@ type Picker = (evalCase: EvalCase<unknown, unknown>, output: unknown) => unknown
 const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | undefined }>({
   model: true,
   decisions: true,
-  hybrid: true,
   rubric: true,
   name: true,
   temperature: true,
@@ -120,14 +107,12 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
 });
 
 /**
- * Grades evidence against one metric (such as `faithfulnessV1`) using `model`, `decisions`, or
- * `hybrid` (supply exactly one). `decisions` accepts only unchanged built-in metrics, rejects
+ * Grades evidence against one metric (such as `faithfulnessV1`) using `model` or `decisions`
+ * (supply exactly one). `decisions` accepts only unchanged built-in metrics, rejects
  * `temperature` and `prompt`, and takes `threshold` (default 0.5) for a verdict metric: the value
- * of its verdict (the weighted mean of its question values) at which it passes. `hybrid` runs two-stage extraction
- * and decisions on supported metrics and rejects `rubric`, `prompt`, `temperature`, `passLabel`,
- * and `expectedLabels`.
+ * of its verdict (the weighted mean of its question values) at which it passes.
  * Returns a `Scorer`. In `model` mode its version is `<template id>@<template version>:reply`;
- * `decisions` and `hybrid` modes record their own versions.
+ * `decisions` mode records its own version.
  *
  * Without `evidence`, the task output (or second argument of `score`) is the evidence. Missing or
  * mistyped fields, missing `expected` when `reference` is required, missing recorded spans on a
@@ -162,7 +147,6 @@ export function metricJudge(
     name,
     model,
     decisions,
-    hybrid,
     temperature,
     rubric,
     passLabel,
@@ -172,14 +156,10 @@ export function metricJudge(
     evidence: pick,
   } = options;
   checkName(JUDGE, name);
-  checkMetricModel(model, decisions, hybrid);
+  checkMetricModel(model, decisions);
   checkFunction(JUDGE, 'evidence', pick);
   const prefix = `${JUDGE}: ${template.id}@${template.version}`;
   const select = prepareEvidence(prefix, fields, pick);
-  if (hybrid !== undefined) {
-    checkHybridMode(prefix, options);
-    return metricHybrid(template, name ?? template.id, hybrid, select);
-  }
   checkFunction(JUDGE, 'passLabel', passLabel);
   checkFunction(JUDGE, 'expectedLabels', expectedLabels);
   temperatureOption(JUDGE, temperature);
@@ -235,23 +215,6 @@ function metricClassifier(
     : { scores, expectedLabels: true };
 }
 
-function checkHybridMode(prefix: string, options: MetricJudgeOptions<string>): void {
-  for (const key of [
-    'rubric',
-    'prompt',
-    'temperature',
-    'passLabel',
-    'expectedLabels',
-    'threshold',
-  ] as const) {
-    const value = options[key];
-    if (value !== undefined)
-      throw new TypeError(
-        `${prefix}: ${key} is not available with hybrid, got ${describeValue(value)}`,
-      );
-  }
-}
-
 /** Only a verdict metric has a pass threshold, and only the decisions of the metric use it. */
 function checkThreshold(
   prefix: string,
@@ -269,13 +232,8 @@ function checkThreshold(
     throw new TypeError(`${prefix}: threshold must be a number above 0 and at most 1, got ${got}`);
 }
 
-/** Refuse multiple modes without changing the existing single-port validation. */
-function checkMetricModel(model: unknown, decisions: unknown, hybrid: unknown): void {
-  if (hybrid !== undefined) {
-    if (model !== undefined || decisions !== undefined)
-      throw new TypeError(`${JUDGE}: supply exactly one of model, decisions or hybrid`);
-    return;
-  }
+/** Refuse two ports without changing the model-only validation. */
+function checkMetricModel(model: unknown, decisions: unknown): void {
   if (decisions !== undefined && model !== undefined) {
     throw new TypeError(`${JUDGE}: model and decisions cannot be used together`);
   }

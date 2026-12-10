@@ -18,7 +18,6 @@ from typing import Any, cast
 
 from recipes import (
     Client,
-    HybridClients,
     LoadedRecipe,
     Mode,
     Recipe,
@@ -26,7 +25,6 @@ from recipes import (
     calibrate_recipe,
     check_decision_fixture,
     check_fixture,
-    check_hybrid_fixture,
     pilot_fixtures,
     read_fixture_folders,
     read_fixtures,
@@ -88,13 +86,7 @@ def _require_fixtures(fixtures: Sequence[LoadedRecipe]) -> None:
 
 
 def _client_ids(model: Client) -> dict[str, str]:
-    """The ids that a freeze records for the clients of a run."""
-    if isinstance(model, HybridClients):
-        return {
-            "extractor": model.extractor.id,
-            "decisions": model.decisions.id,
-            **({"fallback": model.fallback.id} if model.fallback is not None else {}),
-        }
+    """The id that a freeze records for the client of a run."""
     if hasattr(model, "decide"):
         return {"decisions": cast(DecisionClient, model).id}
     return {"model": model.id}
@@ -114,11 +106,7 @@ async def snapshot_of(
     for item in fixtures:
         fixture = item["fixture"]
         identity: dict[str, str] = {}
-        if isinstance(model, HybridClients):
-            requests, identity = await check_hybrid_fixture(
-                fixture, settings, with_fallback=model.fallback is not None
-            )
-        elif hasattr(model, "decide"):
+        if hasattr(model, "decide"):
             requests, identity = await check_decision_fixture(fixture, settings)
         else:
             requests = await check_fixture(fixture, settings)
@@ -145,14 +133,6 @@ async def snapshot_of(
     }
 
 
-def _missing_pins(snapshot: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> bool:
-    """A hybrid freeze pins the reply models of both stages."""
-    return any(
-        "replyModels" not in row or ("extractor" in snapshot and "extractorReplyModels" not in row)
-        for row in rows
-    )
-
-
 def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> dict[str, Any]:
     """Refuse a run that the freeze forbids, and write nothing.
 
@@ -170,15 +150,13 @@ def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> 
         and isinstance(frozen.get("recipes"), list)
     ):
         for row, saved in zip(compared["recipes"], frozen["recipes"], strict=False):
-            if isinstance(saved, dict):
-                for field in ("replyModels", "extractorReplyModels"):
-                    models = saved.get(field)
-                    if (
-                        field not in row
-                        and isinstance(models, list)
-                        and all(isinstance(value, str) for value in models)
-                    ):
-                        row[field] = models
+            models = saved.get("replyModels") if isinstance(saved, dict) else None
+            if (
+                "replyModels" not in row
+                and isinstance(models, list)
+                and all(isinstance(value, str) for value in models)
+            ):
+                row["replyModels"] = models
     if canonical_json(frozen) != canonical_json(compared):
         raise ValueError(
             "Frozen model, settings, templates, requests or fixtures changed; "
@@ -187,7 +165,7 @@ def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> 
     if (
         split == "holdout"
         and "decisions" in snapshot
-        and _missing_pins(snapshot, compared["recipes"])
+        and any("replyModels" not in row for row in compared["recipes"])
     ):
         raise ValueError(
             "Frozen decision reply models are missing; complete development before holdout"
@@ -232,23 +210,13 @@ async def calibrate_recipes(
             (row for row in snapshot["recipes"] if row["id"] == item["fixture"]["id"]), {}
         )
 
-        changed_client = (
-            None
-            if "decisions" not in snapshot
-            else "decision"
-            if _changed(row.get("replyModels"), report["replyModels"], complete=report["complete"])
-            else "extractor"
-            if _changed(
-                row.get("extractorReplyModels"),
-                report.get("extractorReplyModels", []),
-                complete=report["complete"],
-            )
-            else None
+        changed = "decisions" in snapshot and _changed(
+            row.get("replyModels"), report["replyModels"], complete=report["complete"]
         )
-        if changed_client is not None:
+        if changed:
             incomplete = "" if report["complete"] else f"; {_INCOMPLETE}"
             raise ValueError(
-                f"{item['fixture']['id']}: frozen {changed_client} reply models changed; "
+                f"{item['fixture']['id']}: frozen decision reply models changed; "
                 f"do not tune on holdout{incomplete}"
             )
     return {
@@ -258,17 +226,6 @@ async def calibrate_recipes(
                 **row,
                 "replyModels": next(
                     report["replyModels"] for report in reports if report["id"] == row["id"]
-                ),
-                **(
-                    {
-                        "extractorReplyModels": next(
-                            report["extractorReplyModels"]
-                            for report in reports
-                            if report["id"] == row["id"]
-                        )
-                    }
-                    if "extractor" in snapshot
-                    else {}
                 ),
             }
             if "decisions" in snapshot
@@ -288,8 +245,6 @@ _INCOMPLETE = (
     "Calibration is incomplete: require every case scored and zero errors; inspect the saved report"
 )
 
-TEXT_DECISIONS = "text-decisions:"
-"""The id prefix of a decision client that asks a text model: its probabilities are 1, 0 or 0.5."""
 MAX_CONCURRENCY = 32
 """The most calls at the same time: more makes rate-limit errors likely, and a run needs none."""
 USAGE = (
@@ -500,22 +455,11 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
     usage = report["usage"]
     reasoning = "n/a" if usage.get("reasoningTokens") is None else usage["reasoningTokens"]
     cost = "n/a" if usage.get("cost") is None else f"${fixed(usage['cost'], 4)}"
-    fallback_ids = [
-        result["caseId"] for result in report.get("decisionResults", []) if "fallback" in result
-    ]
     return [
         f"{recipe_id}: {verdicts}",
         f"{recipe_id}: {', '.join(rates)}",
         f"{recipe_id}: tokens in {usage['inputTokens']}, out {usage['outputTokens']}, "
         f"reasoning {reasoning}, cost {cost}",
-        *(
-            [
-                f"{recipe_id}: fallback decided {len(fallback_ids)} of {report['n']} cases",
-                f"{recipe_id}: fallback cases: {', '.join(fallback_ids)}",
-            ]
-            if fallback_ids
-            else []
-        ),
         *(
             [
                 f"{recipe_id}: trials {report['trials']}, "
@@ -529,11 +473,7 @@ def summary_lines(report: Mapping[str, Any]) -> list[str]:
 
 
 def _print_summary(
-    completed: Sequence[Mapping[str, Any]],
-    report_name: str,
-    snapshot: Mapping[str, Any],
-    *,
-    smoke: bool,
+    completed: Sequence[Mapping[str, Any]], report_name: str, *, smoke: bool
 ) -> None:
     """What a complete run prints: the summary of each recipe, the order flips, the report path."""
     for done in completed:
@@ -545,12 +485,6 @@ def _print_summary(
             flips = done["orderFlips"]
             ids = f": {', '.join(flips)}" if flips else ""
             print(f"{done['id']}: {len(flips)} order flips{ids}")
-    if "extractor" in snapshot and snapshot["decisions"].startswith(TEXT_DECISIONS):
-        print(
-            f"Hybrid wiring: extractor {snapshot['extractor']}, decisions {snapshot['decisions']}. "
-            "A text-model decision step gives probabilities of 1, 0 or 0.5; "
-            "it is not a probability-calibrated decision model."
-        )
     note = " This is smoke calibration, not accuracy validation." if smoke else ""
     print(f"Saved {report_name}. Inspect every disagreement.{note}")
 
@@ -573,26 +507,9 @@ def _exports(supplied: ModuleType) -> tuple[Client, dict[str, Any]]:
         raise TypeError(
             f"The supplied module must export exactly one of model or decisions; got {found}"
         )
-    hybrid = hasattr(supplied, "extractor")
-    if hybrid and has_model:
-        raise TypeError(
-            "The supplied module exports extractor with model; "
-            "hybrid mode needs extractor and decisions"
-        )
-    if hasattr(supplied, "fallback") and not hybrid:
-        raise TypeError(
-            "The supplied module exports fallback without extractor; fallback is for hybrid mode"
-        )
     if not hasattr(supplied, "settings"):
         raise TypeError("The supplied module must export settings")
     settings = settings_from(supplied.settings)
-    if hybrid:
-        clients = HybridClients(
-            extractor=supplied.extractor,
-            decisions=supplied.decisions,
-            fallback=getattr(supplied, "fallback", None),
-        )
-        return clients, settings
     return (supplied.model if has_model else supplied.decisions), settings
 
 
@@ -659,7 +576,7 @@ async def main() -> None:
         stream.flush()
         if failure is not None:
             raise RuntimeError("Calibration failed; inspect the saved failure record") from failure
-    _print_summary(completed, args.report_path, snapshot, smoke=smoke)
+    _print_summary(completed, args.report_path, smoke=smoke)
 
 
 if __name__ == "__main__":
