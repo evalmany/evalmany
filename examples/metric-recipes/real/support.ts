@@ -476,3 +476,6 @@ export function clip(text: string, limit: number): string {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length <= limit ? line : `${line.slice(0, limit - 1).trimEnd()}…`;
 }
+
+/** The text as a repeat compares it: lowercase, with one space between words. */
+export const textKey = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();

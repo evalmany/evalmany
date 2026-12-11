@@ -21,8 +21,9 @@ import type { Metadata } from '@trialkit/core';
 import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
-import type { Converter, FixtureSpec } from './shared/converter.ts';
+import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
+import { earlierRule, type Rerun } from './shared/earlier.ts';
 import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import { inStratum, NO_STRATUM, perStratum } from './strata.ts';
 import { type Stratified, selectBalanced, shippedRubric } from './support.ts';
@@ -198,10 +199,10 @@ export function evounaRows(fileText: string, source: Source): EvounaParsed {
 }
 
 /** The case of a row for the `answer-correctness` fixture. */
-export function evounaCase(row: EvounaRow, split: Split): RecipeCase {
+export function evounaCase(row: EvounaRow, split: Split, mapping: string = MAPPING): RecipeCase {
   const metadata: Metadata = provenance(EVOUNA, {
     group: row.group,
-    mapping: MAPPING,
+    mapping,
     source: row.source,
     model: row.model,
     row: row.index,
@@ -230,11 +231,14 @@ const PER_LABEL: Readonly<Record<Split, number>> = { development: 20, holdout: 1
 export function evounaFixture(
   parsed: EvounaParsed,
   rubric: string,
-  perLabel: Readonly<Record<Split, number>> = PER_LABEL,
+  rerun?: Rerun<Readonly<Record<Split, number>>>,
 ): FixtureSpec {
+  const perLabel = rerun?.perLabel ?? PER_LABEL;
+  const mapping = rerun?.mapping ?? MAPPING;
+  const rows = parsed.rows.filter((row) => !rerun?.earlier?.groups.has(row.group));
   const counts = (split: Split) =>
     perStratum({ pass: perLabel[split], fail: perLabel[split] }, STRATA);
-  const candidates: Stratified<EvounaRow>[] = parsed.rows.map((row) => ({
+  const candidates: Stratified<EvounaRow>[] = rows.map((row) => ({
     id: row.id,
     group: row.group,
     label: inStratum(row.label ? 'pass' : 'fail', `${row.source}-${row.model}`),
@@ -248,8 +252,9 @@ export function evounaFixture(
   return {
     recipe: RECIPE,
     rubric,
-    mapping: MAPPING,
+    mapping,
     rules: {
+      ...earlierRule(rerun?.earlier),
       redistribution:
         'committed: Apache-2.0 covers the labels; the Natural Questions text is CC BY-SA 3.0 and the notice credits it, and the providers of the answers may set terms',
       language: 'English benchmark',
@@ -269,9 +274,8 @@ export function evounaFixture(
           Object.fromEntries(
             [true, false].map((label) => [
               label ? 'pass' : 'fail',
-              parsed.rows.filter(
-                (row) => `${row.source}-${row.model}` === stratum && row.label === label,
-              ).length,
+              rows.filter((row) => `${row.source}-${row.model}` === stratum && row.label === label)
+                .length,
             ]),
           ),
         ]),
@@ -279,34 +283,34 @@ export function evounaFixture(
       limits: { evidenceBytes: MAX_EVIDENCE_BYTES },
     },
     cases: (['development', 'holdout'] as const).flatMap((split) =>
-      picked[split].map(({ value }) => evounaCase(value, split)),
+      picked[split].map(({ value }) => evounaCase(value, split, mapping)),
     ),
   };
+}
+
+/** Both files of the pinned repository, as the rows that the authors judged. */
+export async function evounaParsed(context: BuildContext): Promise<EvounaParsed> {
+  const parsed = await Promise.all(
+    SOURCES.map(async (source) => {
+      const { path, sha256 } = EVOUNA_FILES[source];
+      const { file } = await context.download(EVOUNA, path, sha256);
+      // The Natural Questions text is in the same file: the manifest lists it under its license too.
+      if (source === 'nq') await context.download(EVOUNA_NQ, path, sha256);
+      return evounaRows(await readFile(file, 'utf8'), source);
+    }),
+  );
+  const dropped = { improper: 0, noQuestionOrGold: 0, unjudged: 0, noAnswer: 0, bytes: 0 };
+  for (const { dropped: part } of parsed) {
+    for (const key of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[key] += part[key];
+  }
+  return { rows: parsed.flatMap(({ rows }) => rows), dropped };
 }
 
 export const evounaConverter: Converter = {
   name: 'evouna',
   datasets: [EVOUNA, EVOUNA_NQ],
   async build(context): Promise<FixtureSpec[]> {
-    const parsed = await Promise.all(
-      SOURCES.map(async (source) => {
-        const { path, sha256 } = EVOUNA_FILES[source];
-        const { file } = await context.download(EVOUNA, path, sha256);
-        // The Natural Questions text is in the same file: the manifest lists it under its license too.
-        if (source === 'nq') await context.download(EVOUNA_NQ, path, sha256);
-        return evounaRows(await readFile(file, 'utf8'), source);
-      }),
-    );
-    const dropped = { improper: 0, noQuestionOrGold: 0, unjudged: 0, noAnswer: 0, bytes: 0 };
-    for (const { dropped: part } of parsed) {
-      for (const key of Object.keys(dropped) as (keyof typeof dropped)[]) dropped[key] += part[key];
-    }
-    return [
-      evounaFixture(
-        { rows: parsed.flatMap(({ rows }) => rows), dropped },
-        await shippedRubric(RECIPE),
-      ),
-    ];
+    return [evounaFixture(await evounaParsed(context), await shippedRubric(RECIPE))];
   },
 };
 

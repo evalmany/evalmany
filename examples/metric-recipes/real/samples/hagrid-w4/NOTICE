@@ -1,0 +1,16 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+HAGRID (hagrid)
+  Source: https://huggingface.co/datasets/miracl/hagrid/tree/b2a085913606be3c4f2f1a8bff1810e38bade8fa
+  Revision: b2a085913606be3c4f2f1a8bff1810e38bade8fa
+  License: Apache-2.0 (https://huggingface.co/datasets/miracl/hagrid/blob/b2a085913606be3c4f2f1a8bff1810e38bade8fa/README.md)
+  Credit: HAGRID (Kamalloo et al., 2023; Apache-2.0); quotes: Wikipedia contributors via MIRACL (CC BY-SA 3.0)
+
+English Wikipedia passages in HAGRID (MIRACL corpus, dump of 1 February 2019) (hagrid-quotes)
+  Source: https://huggingface.co/datasets/miracl/hagrid/tree/b2a085913606be3c4f2f1a8bff1810e38bade8fa
+  Revision: b2a085913606be3c4f2f1a8bff1810e38bade8fa
+  License: CC-BY-SA-3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+  Credit: Wikipedia contributors (English Wikipedia, https://en.wikipedia.org), through MIRACL (https://huggingface.co/datasets/miracl/miracl-corpus); the docid of each quote is in metadata.quoteDocIds

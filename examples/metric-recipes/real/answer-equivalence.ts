@@ -21,8 +21,9 @@ import type { Metadata } from '@trialkit/core';
 import { describeValue, trimText } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
-import type { Converter, FixtureSpec } from './shared/converter.ts';
+import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
+import { earlierRule, type Rerun } from './shared/earlier.ts';
 import { sha256 } from './shared/hash.ts';
 import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import { inStratum, NO_STRATUM } from './strata.ts';
@@ -239,10 +240,14 @@ const RATIONALE: Record<Kind, string> = {
 };
 
 /** The case of a pair for the `answer-correctness` fixture. */
-export function answerEquivalenceCase(row: AnswerEquivalenceRow, split: Split): RecipeCase {
+export function answerEquivalenceCase(
+  row: AnswerEquivalenceRow,
+  split: Split,
+  mapping: string = MAPPING,
+): RecipeCase {
   const metadata: Metadata = provenance(ANSWER_EQUIVALENCE, {
     group: row.qid,
-    mapping: MAPPING,
+    mapping,
     qid: row.qid,
     goldIndex: row.goldIndex,
     sourceSplit: row.source,
@@ -278,9 +283,12 @@ const PER_LABEL: Readonly<Record<Split, number>> = { development: 20, holdout: 1
 export function answerEquivalenceFixture(
   parsed: AnswerEquivalenceParsed,
   rubric: string,
-  perLabel: Readonly<Record<Split, number>> = PER_LABEL,
+  rerun?: Rerun<Readonly<Record<Split, number>>>,
 ): FixtureSpec {
-  const candidates: Stratified<AnswerEquivalenceRow>[] = parsed.rows.map((row) => ({
+  const perLabel = rerun?.perLabel ?? PER_LABEL;
+  const mapping = rerun?.mapping ?? MAPPING;
+  const rows = parsed.rows.filter((row) => !rerun?.earlier?.groups.has(row.qid));
+  const candidates: Stratified<AnswerEquivalenceRow>[] = rows.map((row) => ({
     id: row.id,
     group: row.qid,
     label: inStratum(row.label ? 'pass' : 'fail', row.kind),
@@ -299,8 +307,9 @@ export function answerEquivalenceFixture(
   return {
     recipe: RECIPE,
     rubric,
-    mapping: MAPPING,
+    mapping,
     rules: {
+      ...earlierRule(rerun?.earlier),
       redistribution:
         'committed: Apache-2.0 covers the ratings; the SQuAD text is CC BY-SA 4.0 and the notice credits it',
       language: 'English benchmark',
@@ -326,7 +335,7 @@ export function answerEquivalenceFixture(
           Object.fromEntries(
             (['equivalent', 'different', 'removes'] as const).map((kind) => [
               kind,
-              parsed.rows.filter((row) => row.source === source && row.kind === kind).length,
+              rows.filter((row) => row.source === source && row.kind === kind).length,
             ]),
           ),
         ]),
@@ -334,24 +343,33 @@ export function answerEquivalenceFixture(
       limits: { evidenceBytes: MAX_EVIDENCE_BYTES },
     },
     cases: (['development', 'holdout'] as const).flatMap((split) =>
-      picked[split].map(({ value }) => answerEquivalenceCase(value, split)),
+      picked[split].map(({ value }) => answerEquivalenceCase(value, split, mapping)),
     ),
   };
+}
+
+/** Both files of the pinned repository, as the pairs with one clear label. */
+export async function answerEquivalenceParsed(
+  context: BuildContext,
+): Promise<AnswerEquivalenceParsed> {
+  const read = async (source: Split) => {
+    const { path, sha256: digest } = ANSWER_EQUIVALENCE_FILES[source];
+    const { file } = await context.download(ANSWER_EQUIVALENCE, path, digest);
+    // The SQuAD text is in the same file: the manifest lists it under its license too.
+    await context.download(ANSWER_EQUIVALENCE_TEXT, path, digest);
+    return readFile(file, 'utf8');
+  };
+  const files = { development: await read('development'), holdout: await read('holdout') };
+  return answerEquivalenceRows(files);
 }
 
 export const answerEquivalenceConverter: Converter = {
   name: 'answer-equivalence',
   datasets: [ANSWER_EQUIVALENCE, ANSWER_EQUIVALENCE_TEXT],
   async build(context): Promise<FixtureSpec[]> {
-    const read = async (source: Split) => {
-      const { path, sha256: digest } = ANSWER_EQUIVALENCE_FILES[source];
-      const { file } = await context.download(ANSWER_EQUIVALENCE, path, digest);
-      // The SQuAD text is in the same file: the manifest lists it under its license too.
-      await context.download(ANSWER_EQUIVALENCE_TEXT, path, digest);
-      return readFile(file, 'utf8');
-    };
-    const files = { development: await read('development'), holdout: await read('holdout') };
-    return [answerEquivalenceFixture(answerEquivalenceRows(files), await shippedRubric(RECIPE))];
+    return [
+      answerEquivalenceFixture(await answerEquivalenceParsed(context), await shippedRubric(RECIPE)),
+    ];
   },
 };
 

@@ -1,0 +1,10 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+HotpotQA (hotpotqa)
+  Source: https://huggingface.co/datasets/hotpotqa/hotpot_qa/tree/1908d6afbbead072334abe2965f91bd2709910ab
+  Revision: 1908d6afbbead072334abe2965f91bd2709910ab
+  License: CC-BY-SA-4.0 (https://huggingface.co/datasets/hotpotqa/hotpot_qa/blob/1908d6afbbead072334abe2965f91bd2709910ab/README.md)
+  Credit: Zhilin Yang, Peng Qi, Saizheng Zhang, Yoshua Bengio, William W. Cohen, Ruslan Salakhutdinov and Christopher D. Manning, HotpotQA: A Dataset for Diverse, Explainable Multi-hop Question Answering (EMNLP 2018), CC BY-SA 4.0; the paragraphs are English Wikipedia text (CC BY-SA)

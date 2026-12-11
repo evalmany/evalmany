@@ -1,0 +1,3543 @@
+{
+  "name": "hagrid-w4",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "hagrid",
+      "name": "HAGRID",
+      "host": "huggingface",
+      "repo": "miracl/hagrid",
+      "revision": "b2a085913606be3c4f2f1a8bff1810e38bade8fa",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/datasets/miracl/hagrid/blob/b2a085913606be3c4f2f1a8bff1810e38bade8fa/README.md",
+      "attribution": "HAGRID (Kamalloo et al., 2023; Apache-2.0); quotes: Wikipedia contributors via MIRACL (CC BY-SA 3.0)",
+      "files": [
+        {
+          "path": "hagrid-v1.0-en/dev.jsonl",
+          "sha256": "b4ab48abe3447570c03005e50003339a631ecdb8709189afbbd31c4355fc7caf",
+          "bytes": 2649133
+        },
+        {
+          "path": "hagrid-v1.0-en/train.jsonl",
+          "sha256": "5bc48867fe4c11d3d9f0c290c22765fe0a67d0b7184dedcc758479f891f4f9c7",
+          "bytes": 6309875
+        }
+      ]
+    },
+    {
+      "id": "hagrid-quotes",
+      "name": "English Wikipedia passages in HAGRID (MIRACL corpus, dump of 1 February 2019)",
+      "host": "huggingface",
+      "repo": "miracl/hagrid",
+      "revision": "b2a085913606be3c4f2f1a8bff1810e38bade8fa",
+      "license": "CC-BY-SA-3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "attribution": "Wikipedia contributors (English Wikipedia, https://en.wikipedia.org), through MIRACL (https://huggingface.co/datasets/miracl/miracl-corpus); the docid of each quote is in metadata.quoteDocIds",
+      "files": [
+        {
+          "path": "hagrid-v1.0-en/dev.jsonl",
+          "sha256": "b4ab48abe3447570c03005e50003339a631ecdb8709189afbbd31c4355fc7caf",
+          "bytes": 2649133
+        },
+        {
+          "path": "hagrid-v1.0-en/train.jsonl",
+          "sha256": "5bc48867fe4c11d3d9f0c290c22765fe0a67d0b7184dedcc758479f891f4f9c7",
+          "bytes": 6309875
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "citation-grounding",
+      "version": "1",
+      "mapping": "hagrid-w4-citation-grounding@1",
+      "rubricSha256": "ccbb445ee814236389d40b670a83f8f8dbc8600dc84f255259605e1b725d0701",
+      "fixtureSha256": "175579f1882a4604955d923a710169647d49b97f1613018f7feb65d3971ded27",
+      "rules": {
+        "redistribution": "committed: Apache-2.0 answers and labels; the quotes are Wikipedia text, CC BY-SA 3.0, credited in the notice",
+        "splits": {
+          "development": "train.jsonl",
+          "holdout": "dev.jsonl"
+        },
+        "label": "attributable 1 passes and 0 fails; an answer without a label is dropped",
+        "citations": "a list [a, b] becomes [a][b]; an answer is dropped when it has a number outside 1 to the number of quotes or another square bracket (unsupported), a chunk of HAGRID without a marker (uncitedChunk: also a cut-off answer), a marker after the full stop of its sentence and before the next sentence (lateMarker: dropped, not moved, because the sentence it was meant for is not known), or no sentence-final punctuation or marker at the end (truncated)",
+        "limits": {
+          "caseBytes": 32000
+        },
+        "group": "query_id",
+        "cap": "none",
+        "strata": "answer_type",
+        "repeatsSentence": "metadata.repeatsSentence is true on an answer that says one sentence twice, whatever the markers (an easy fail: the second citation does not support the sentence): report those answers apart; the flag changes no label and no selection",
+        "perLabel": {
+          "development": {
+            "pass": 50,
+            "fail": 50
+          },
+          "holdout": {
+            "pass": 75,
+            "fail": 75
+          }
+        },
+        "dropped": {
+          "development": {
+            "unlabeled": 2460,
+            "outOfRange": 0,
+            "unsupported": 18,
+            "uncitedChunk": 21,
+            "lateMarker": 55,
+            "truncated": 15,
+            "tooLong": 0
+          },
+          "holdout": {
+            "unlabeled": 161,
+            "outOfRange": 1,
+            "unsupported": 31,
+            "uncitedChunk": 41,
+            "lateMarker": 67,
+            "truncated": 26,
+            "tooLong": 0
+          }
+        }
+      },
+      "cases": [
+        {
+          "id": "hagrid-2808-1",
+          "split": "development",
+          "group": "2808",
+          "label": false,
+          "fields": {
+            "input.question": "1a51576958cea4e837e98d1bd3f04bd774ecf5b2d4ade007cdd9e247545ce9a7",
+            "output.answer": "3a05d9bf5f3b99c65be8570da60bbe12e94070b79742b3925e131ab0a8a4d112",
+            "output.retrievedContexts.0": "36db7014f09791ca6f771c1ac32a918fe3edd02605d34d8ed7329ff5d001817b",
+            "rationale": "7aa9e6c8c06a585ea3a3fa9d01af32711895d2e6a7572e1eaedbc2f4c81a93a8"
+          }
+        },
+        {
+          "id": "hagrid-1561-0",
+          "split": "development",
+          "group": "1561",
+          "label": true,
+          "fields": {
+            "input.question": "fa7acc04a6411936a5458536b6a8039d976bd9171cafa5205c256bd3bf90e117",
+            "output.answer": "f44021bf1eceba3772f668593543f2e22df95d3606a8d19286f46c2035db6850",
+            "output.retrievedContexts.0": "3558333846d7c623bb39d5345aadb9512dceceadf8fefdd33ab0c19e4d2591bc",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-225-1",
+          "split": "development",
+          "group": "225",
+          "label": true,
+          "fields": {
+            "input.question": "3cefa3f538ac785288e1654b0e2600cad90842909520e407ab0c7c3143aaed56",
+            "output.answer": "74b9758ae877ea3952cfec51fc172c38ec8cbaed7c328a83de15d1647ed221f8",
+            "output.retrievedContexts.0": "48c4c1dea6a90e7901c7561e7a0b75656e7ac131036812e22fa6d295d3a18260",
+            "output.retrievedContexts.1": "6da9fbf98cd4e2c82de233b51583d583c0a71b98fda496cc5b67281d5e66d77d",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-1506-0",
+          "split": "development",
+          "group": "1506",
+          "label": true,
+          "fields": {
+            "input.question": "0a74e8f06ed8c257fa7d7f99832161d17db3b24adcc1d223c3c57b45e686ac3e",
+            "output.answer": "4ada5b64380d93367f16cf856755f274b8d0c95d6e41eeeab197a744b737c0aa",
+            "output.retrievedContexts.0": "43b0b2d55309df557f57121ca1475210d5d0f805290b44e68d45706f0ff14552",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1807-0",
+          "split": "development",
+          "group": "1807",
+          "label": true,
+          "fields": {
+            "input.question": "fbfc3c11f0a5b3e3b3afe1a13413122363d328aef830707021cea435c1fd327b",
+            "output.answer": "2cd3d4aa3897708acf1f28aca7b4f500668944a9c7815a274b82fef83b9a2b9a",
+            "output.retrievedContexts.0": "97f87a33f34ca6c3884a5acb47890ad32955b54200d8ced03552774e11c1b7f0",
+            "output.retrievedContexts.1": "6d3f0cd377494894c1aa1100c53157cf975029418142ec42e154c5c08dd1c579",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-83-0",
+          "split": "development",
+          "group": "83",
+          "label": false,
+          "fields": {
+            "input.question": "cf88155f0427eb8fcd029ac32423fb66e72b626b851e2c89eed7b57a0b4c65ff",
+            "output.answer": "9382ba8d68459166b1e39e1a85d5cafb72cf25466120beeeee4de391cdac8d07",
+            "output.retrievedContexts.0": "ae886c2445a05cc119be9be6d58a6161a7a17a80705af656b93a4b21a64160a3",
+            "output.retrievedContexts.1": "2e68b5b49c13a41230cc315c5f284d8697894a3dda134e8472b8ad9491612c9d",
+            "output.retrievedContexts.2": "f38ddab13186f63f1de94bc3ca6bb45f5bf24a971fb230137813590101b0a3cf",
+            "output.retrievedContexts.3": "8da2b4b7547b6bca4880d1e68eccc7afc9a49410e7b1c03e7c999a924e75b89d",
+            "output.retrievedContexts.4": "99b209067f6e3fe0312ff382a4e9d28ceae0cfa9d5b7bf10bdc597fcdae5cddf",
+            "rationale": "e83210c7f4aa4e7da0e705c2574caf7372bc513b8a2729a1f0e7044254e238fd"
+          }
+        },
+        {
+          "id": "hagrid-2876-0",
+          "split": "development",
+          "group": "2876",
+          "label": true,
+          "fields": {
+            "input.question": "30f31cb686d3e3611d89cdc89fb14ad1303730a97e4b8a8e059a62c73f2364a1",
+            "output.answer": "fdd01ce2dfab68a6f8a5c30b9bb9f78ea47ad4e6133c1057108b5d6a67f3ab90",
+            "output.retrievedContexts.0": "a50e29db96ac8f8bf4bfd8c2ffb87eec0032d644b9c59704faa4da64be6ab5a6",
+            "output.retrievedContexts.1": "71266bbbed04200a49050e880faeb9d8440f08d02bf3ddb25129eb5e8abc5f09",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2772-1",
+          "split": "development",
+          "group": "2772",
+          "label": true,
+          "fields": {
+            "input.question": "cb4f882818c0d68e9f7f1f353932ff8011ccf8cc1eb44c5138695bc710119380",
+            "output.answer": "02487965ee65c035e84864e34b3626ae9f97259ca82265dfca7a39364cb41af9",
+            "output.retrievedContexts.0": "e118fa0605acec7b224950c70217f18107133a6e981cfe69433fef9ccfa82387",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1527-0",
+          "split": "development",
+          "group": "1527",
+          "label": true,
+          "fields": {
+            "input.question": "cdd510607ee8ef28e9b40716a24e584cacc9d81aeaf650f06433f2de237a63f5",
+            "output.answer": "b520b7810df33a821d59c9cb431af2b27dab9dc68a01853816942eef52cd7bce",
+            "output.retrievedContexts.0": "a4cea1aaf899ae48a764d9aa493cb8ddf69dcb639ae7f451c6a5c530347ac79d",
+            "output.retrievedContexts.1": "d95d2cd946c10051a52158bdd8a2334256d1ce206fb6d4cc94c44f9c9a0b825c",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1519-0",
+          "split": "development",
+          "group": "1519",
+          "label": true,
+          "fields": {
+            "input.question": "77d504a6e5945c1c71ba9399467f83138e58349d91bb603d55268693f522d78a",
+            "output.answer": "7e801ec8617ba60b72e04203a6a460f064d5e461562ed101228bb7c27942f48e",
+            "output.retrievedContexts.0": "06899921475f2553130c444dfddd01a044d24fda78aeee36151cbf6f1aede035",
+            "output.retrievedContexts.1": "d13c20f8128679f7211a85cccff9c57c8c817bb07e0705f1930f0f74a3fceb43",
+            "output.retrievedContexts.2": "2d1d4955dc7375dc67a58939f53081644e9413da6093a891b9074773ad136bfd",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-309-1",
+          "split": "development",
+          "group": "309",
+          "label": true,
+          "fields": {
+            "input.question": "b7444d8eb19bdff2592415b876fd0781140777a79a16282bae4744b712259fcd",
+            "output.answer": "941f4631efd83d658432635e42e2c3a50d5d20dbfb5502db822e6e6c7a991655",
+            "output.retrievedContexts.0": "b6f21daa1a3dd43e9a60dde1de58a93a6be522f5a05d143da31c3548dc6947cc",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-255-0",
+          "split": "development",
+          "group": "255",
+          "label": false,
+          "fields": {
+            "input.question": "27add3bc19d0e01208356410db2c9ba12e5607840a305b2658d771122875f8f3",
+            "output.answer": "d264714b0e0bef5ff38aae3e94f8b869e2d50c1b2446fee2a9912f7f33d908e1",
+            "output.retrievedContexts.0": "8ce6132c392d6c809ff310c9793ccbe753fe2f4d76f9a809034ccc509b3cd946",
+            "output.retrievedContexts.1": "513aeeb8c014a867356d1300af4127f16f59fcc0008e44a433877790705f5919",
+            "output.retrievedContexts.2": "92756ed26e222427207d1ad8811fa806e22c287bfb647a87adbd3047a3355c2e",
+            "rationale": "2bb3c796b9e02a0cce7f84acd9a9c2fe9e7017c271d364bdd64508c0e10dcce4"
+          }
+        },
+        {
+          "id": "hagrid-2781-0",
+          "split": "development",
+          "group": "2781",
+          "label": false,
+          "fields": {
+            "input.question": "9bbcca885a2ccd4d049320b167dd2ec2b0c9fbf3e48a32f9814529df16975eaa",
+            "output.answer": "7b63bea9065337e21b2a74fa2508dc5fa81b2813e4f2ae52a9099c331f6f9c3b",
+            "output.retrievedContexts.0": "7cafca8f7fd7d9fc21a23d2aef7c73ab93116fe765aca3457206cf3364df65da",
+            "output.retrievedContexts.1": "179ca29b2d08a38b695242c4bd6fd367f5f717bef30e1806a4c5a0f7687f9fa0",
+            "rationale": "6546ee8feb7ae3ad145e3c64bc3c2ee5346deeebed3b27a39cccf51e6d923195"
+          }
+        },
+        {
+          "id": "hagrid-1497-0",
+          "split": "development",
+          "group": "1497",
+          "label": true,
+          "fields": {
+            "input.question": "db3f9fc75ad2a1e776f56444697df6ba169f7d28b900eb16e6d5c703408f860f",
+            "output.answer": "d71d12e85e9e0d69fc205b2a5be48e3f7e282ac83bea51ddbd88ff1e8eb63893",
+            "output.retrievedContexts.0": "9a9f26cb12e921a7994570e62625550169c31f2bb3ae16fc54862e3925169cbe",
+            "output.retrievedContexts.1": "28ca5df56940dcc42bc98e03e671fb8d00ebdc8e450788875cf611c571434a99",
+            "output.retrievedContexts.2": "00b10be82876d4e3e9a43141d6a798315816d9519b6bed76255ed16402629ab9",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2817-1",
+          "split": "development",
+          "group": "2817",
+          "label": true,
+          "fields": {
+            "input.question": "c72dc30ecfbc2ec3261456d30f0b2642293df4316b7777ae3d5fbbc7070cc0af",
+            "output.answer": "fea963fdcbb4d7e7763f2366a0144dbaa61cc851b70416bee68eff2c80b39673",
+            "output.retrievedContexts.0": "6ea2933e952b8b3db14cc6c1a2cfc2ce3e3274b30e94dc984c05aba2a5c3da62",
+            "output.retrievedContexts.1": "54773c567d64991bf5b5dd2ced18a1b1afbea20b7a75127c261b4c467ec98be0",
+            "output.retrievedContexts.2": "493d59183aa6d397fc28c4129dc24944143cf7c1c9bf84ab074712063ec2e7c1",
+            "output.retrievedContexts.3": "5e79b88e14252a9e401bc1e9c242061c5f85ca150e5778f153bd2c64a69ea9c6",
+            "output.retrievedContexts.4": "dab71ec05b340a26d1ad3903c857d8eb4cc4d5bda7de3d79ebeb9ed72073378e",
+            "output.retrievedContexts.5": "2a262268fcd537ccd6935ce52e182d08de3a894305d67727e33cda759c38dccc",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-45-0",
+          "split": "development",
+          "group": "45",
+          "label": false,
+          "fields": {
+            "input.question": "1e69cd8050f22b8cc43371412e6b611fd8d3cd7df95ed4c41f4eb732f8373b19",
+            "output.answer": "c6d22678a150052a2b552d3b2ed380fa9d038671ca7331368f1ce2aec2204f27",
+            "output.retrievedContexts.0": "584c7c660bf4d1fda75117af1b72a9c1cb78e1fc7ff67479e58e1924ce80d212",
+            "output.retrievedContexts.1": "35f7640beb538d29bab4eb46b504f4d74dac5ad9084053bceca3ae0f9ba4d820",
+            "output.retrievedContexts.2": "5bd32b17af1b3b67e1e19ea95fb20f92a02a4136a59a31526324d54d0cc2ceb4",
+            "output.retrievedContexts.3": "3e3d3d311d5912414fd0f38b8831cccc89cc1102cbffa2a4279e472e4d6feaa0",
+            "rationale": "631681958ea4418b7008975352a9c70767afa20498e796b4fa44b1e5cae12d39"
+          }
+        },
+        {
+          "id": "hagrid-1878-0",
+          "split": "development",
+          "group": "1878",
+          "label": false,
+          "fields": {
+            "input.question": "023d9814c70a8453fd4f14f158b0936bb3db34f4d9a35afde2cb397a19b770f2",
+            "output.answer": "f23027c0bec1751b24e82dd0230473fd157329c0cba452db8d2c49fc297bbedb",
+            "output.retrievedContexts.0": "e70f1c7ea50d952225f5e59cb43937d69eb9393a35aa9a5f086edb4aa1d49567",
+            "output.retrievedContexts.1": "70a87b4d217198b369d5e0b083d3e807cd9980679894e399fca92ce41ffb1f1e",
+            "rationale": "9b5c998aa434a9064c58ac0f762b15aed240d19398d05e9663f927d10d93519c"
+          }
+        },
+        {
+          "id": "hagrid-2825-0",
+          "split": "development",
+          "group": "2825",
+          "label": true,
+          "fields": {
+            "input.question": "7028faacbf8badb7edfd329bde65886015a9df5dd0e31fcecadb50c72543b353",
+            "output.answer": "30a63abaf193d5f90b5819d68119a5940b4a99ac58a548a0540bdb67f403ee11",
+            "output.retrievedContexts.0": "ccdad56b81849ef942d9d7eb854981e72ac827764f146da23fd487e48f9323ab",
+            "output.retrievedContexts.1": "d2c8070cbe8a3ffa5214b79713197dc7c671a484e7d10b155365328e33e11493",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1805-1",
+          "split": "development",
+          "group": "1805",
+          "label": true,
+          "fields": {
+            "input.question": "6de5e32e327f5d837e3fb4ddc2af3f6559b6e8ac650c2f37a52fe42ee9f26eef",
+            "output.answer": "1ccf14554be3892f98568150adf3b80a91ccd59978d4cda8084cc6f04d31f7ed",
+            "output.retrievedContexts.0": "286ba99c37495683c20420eedb9f2b02d67468796dd8851454c5faa8cd41e579",
+            "output.retrievedContexts.1": "18dc8a7ff38c5c1d2a7b72b66267b2d63da74b1ec4e6612afb765e309b74966d",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-2833-0",
+          "split": "development",
+          "group": "2833",
+          "label": true,
+          "fields": {
+            "input.question": "73c411049e06841ff1fad38fc5e09dd45653001c71dedbdca96a15a928bd061e",
+            "output.answer": "4016218db0393c7c4187d7033b919ab086583fcef636d9a0891b5cf8149a77bc",
+            "output.retrievedContexts.0": "169780aae90a484fa4323970f893374259289b717ce59531a6b404b8c6951094",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-97-1",
+          "split": "development",
+          "group": "97",
+          "label": true,
+          "fields": {
+            "input.question": "e5cd001ad8becd69eb752ec46a8b9a0ebc35c0bdc2ebe6339b306b6024c7fbdb",
+            "output.answer": "52a83ca0e8500a06198a04a8a3987af3b7cc76ac33bbf8c9890acd1b737c366e",
+            "output.retrievedContexts.0": "e1c045e4ffecbbc4f2e3095cdda7301a40b7c1366d2f021d78df8f780234f798",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1544-1",
+          "split": "development",
+          "group": "1544",
+          "label": false,
+          "fields": {
+            "input.question": "2d4502015e92564a5bd0efa0873a3a5a8aecce6fa4e1e2e546f5e1fc7998b0ad",
+            "output.answer": "0b2707078d014d7d240a93935745bcb2463755c126e437cf46c3b97eb006b11c",
+            "output.retrievedContexts.0": "1cb770edb613c6b264dd321a6d05801c58128ed796404b95cb30d87e84e56bbd",
+            "output.retrievedContexts.1": "83815bf6639ddef03f20c7dbb91e1c5921195f6f32560c33f8c0db41b4d28b53",
+            "rationale": "2aa66d7b84f9916e0f93d59d56e9bc2922cb6a9f7a423d58cd63487772595fdf"
+          }
+        },
+        {
+          "id": "hagrid-1502-0",
+          "split": "development",
+          "group": "1502",
+          "label": true,
+          "fields": {
+            "input.question": "2f9b73dd99fa55b2b0e2f6cc2441c49d086d859f48a54d9e551a54dd6b53ca42",
+            "output.answer": "3ffe95ded26b9a0de4eaec5185dd646ce20756059bd5aa87f016125a2ac73897",
+            "output.retrievedContexts.0": "2bd59b5bde464cec01511c7527d8618cb8d6f31b3c65dd53a1495894a7f79eb7",
+            "output.retrievedContexts.1": "f5540dc48b875f3f78a666dfd3a201d684492d63526947cfd423dee82563fd75",
+            "output.retrievedContexts.2": "df8ab6b0e8ad490be8f2b2da17a5697b7e3a9ff95bda29d2eeadfa607e2bc524",
+            "output.retrievedContexts.3": "b1e976b315b9483425782fdfd8594feb30273afd973339a0b4c5e297d330740c",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-135-0",
+          "split": "development",
+          "group": "135",
+          "label": true,
+          "fields": {
+            "input.question": "dfb4283698975c3451638cfec74da66afa89181cbdf091d782a337ad11333e13",
+            "output.answer": "86d203451bee14214a2daa6da6b454a864bbf0967d75e3fbc2bf077749491932",
+            "output.retrievedContexts.0": "9bae44cfc6e4b338dd76e7fbea6f8f74bf47e9802c682466520d8afc51a1b0a1",
+            "output.retrievedContexts.1": "5f0d6bb71f0c5e12dc455b5d2386e30372ec71acb1fe40be167ff9e9d06d0a67",
+            "output.retrievedContexts.2": "40fe82ffb2cada387afbdfab95e435452f9bd95813940ae71edccc7633625e1e",
+            "output.retrievedContexts.3": "f17068e6decc192f7133a6df30bbca7bb2e11242979b27ba732743ef78e8dac8",
+            "output.retrievedContexts.4": "863ed0c0a0ebc9ba32096e902b886a41b63d165e99e989d2fb6888ef8ece0eb5",
+            "output.retrievedContexts.5": "98a5c56db7cefe16d8e1572d560d341595ca6197d2eb4b7653c0bd8327f51585",
+            "output.retrievedContexts.6": "166a3e224cd9804a91f1b11c9a17121179dae5c4eb35103fd42bf69b8724c14f",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-225-0",
+          "split": "development",
+          "group": "225",
+          "label": true,
+          "fields": {
+            "input.question": "3cefa3f538ac785288e1654b0e2600cad90842909520e407ab0c7c3143aaed56",
+            "output.answer": "7c46e5d40ae79ebfa8a4c261182c3aa1c556b599057892bff62e275d14d8cb7d",
+            "output.retrievedContexts.0": "48c4c1dea6a90e7901c7561e7a0b75656e7ac131036812e22fa6d295d3a18260",
+            "output.retrievedContexts.1": "6da9fbf98cd4e2c82de233b51583d583c0a71b98fda496cc5b67281d5e66d77d",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-251-1",
+          "split": "development",
+          "group": "251",
+          "label": true,
+          "fields": {
+            "input.question": "9d4ce6fac019487b1991f619a4a8966562a50592e3a5b2bc99aef1c7947e1438",
+            "output.answer": "6a65ec2147653d5f97eaff3543f49a3aa7045fabed9daca6eeb20570f41ed52e",
+            "output.retrievedContexts.0": "29b47af59bbf62adbd604ee4e7be74ff36dfdd4c203e78ccf8c7ea0f836d0b71",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-128-1",
+          "split": "development",
+          "group": "128",
+          "label": false,
+          "fields": {
+            "input.question": "458739d50537997116b628e4324dcbbf5b188503d5b8f83af8f572fd7af5ed9c",
+            "output.answer": "c18b9e87e11e2142aff62f6590bcf778bfbe0e2019716d22fd26b42aa6ece0f6",
+            "output.retrievedContexts.0": "030c72d7730bd134609fa866cc4c558c534a0c56b14251c29f200b2843b45c86",
+            "output.retrievedContexts.1": "6b0f4782b2711385f0436095480fef5a90b5ac3251f244ccd1cc0c8411764e52",
+            "rationale": "ce9d8ed3fe87114e993a15f3179156ad03f8f0db871674222339a8b7a74ae7cb"
+          }
+        },
+        {
+          "id": "hagrid-2836-0",
+          "split": "development",
+          "group": "2836",
+          "label": true,
+          "fields": {
+            "input.question": "5557400c5eaf0b28502b06e45ac06084e2e486553fb695145bdf76992150069b",
+            "output.answer": "ad17783c4bf262eea52fd1af7e616068ae60615a72aa1fcde6440142f033d3d8",
+            "output.retrievedContexts.0": "504feccdad0581db4a885cb682cdb1fac2fa43641956a559760c853c024e217f",
+            "output.retrievedContexts.1": "026b5a2bc8078ca807a36bab4548dbcb08e565e495290a99c4af736753298c43",
+            "output.retrievedContexts.2": "ad4157f215c550bf20c906d6a37c0ed8abc74455ea0d87e7d25d33b38b6c0348",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1403-1",
+          "split": "development",
+          "group": "1403",
+          "label": true,
+          "fields": {
+            "input.question": "b95ae8b44b02624fef703f026bdb0ff6f96e311c568c6a089a3522ba81917d17",
+            "output.answer": "bae891f708215e34a15d60857aef78f4b7a8930e81a90d15cfd9d183c5e20d80",
+            "output.retrievedContexts.0": "1ba42d1711c3a8da610c024be31c5d6944680eb3f7bf0f40d88c088e29f72bed",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-40-1",
+          "split": "development",
+          "group": "40",
+          "label": true,
+          "fields": {
+            "input.question": "0df71533efbcde39805cbde7671fc6e63513e869c9c3af6244edf1851a439e06",
+            "output.answer": "7809a846d9281413b3d001cf6f0a17ef15e48dff1603e59d6965355f9ab92909",
+            "output.retrievedContexts.0": "50842b11dc25b98e38e0e8003cd8b9958db3321a38d82f78f55c5c167c419506",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2824-1",
+          "split": "development",
+          "group": "2824",
+          "label": true,
+          "fields": {
+            "input.question": "cac6fde49871e3993ab658859ae53dc5f36d50cc060606cf7fb8ffb7f7162cf5",
+            "output.answer": "4272ce09c0a089ad213035acc708aa03c314fff586f491ddfbb51c8e48085f01",
+            "output.retrievedContexts.0": "d2df61d581cbd342e1cb7787644f2587358b7b20d78b7d5f33ad390c24847337",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-92-0",
+          "split": "development",
+          "group": "92",
+          "label": true,
+          "fields": {
+            "input.question": "6fbf557337eacbe35ea9a018015c3ccb2c5bd8a8a6decbe8e1fad917b92e5e23",
+            "output.answer": "2b08e31cfe1d5c18a040fa8c653736e5d9e483ac53294aa572d04c1c314fc341",
+            "output.retrievedContexts.0": "fc03ca985e07941e7bc292aa2a17d0c528fe4826eadf18b92f15e95808803ed1",
+            "output.retrievedContexts.1": "9c6fcdde4d78f6a8045845585fdb4dac004d8aa60cbb2bfe0c24c25859259f51",
+            "output.retrievedContexts.2": "a40565dd2d474d5a12416138d4f754f36e35edc8f28011984535b8c183ae5604",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2767-0",
+          "split": "development",
+          "group": "2767",
+          "label": true,
+          "fields": {
+            "input.question": "789a8adde5cf4219ad0c0990c78365ce66754aa2da3ce78dc51a5797e726fc18",
+            "output.answer": "9f414a3fc785e59cc90de1164b66c66530ea382848f5f911d9df0b1a10e766d0",
+            "output.retrievedContexts.0": "57f02721af01eb79a10cd691de736bf9171fe1e827079173092d91d8e4cba0e5",
+            "output.retrievedContexts.1": "ef7a6d38538ed3bacfdfbf3d9c99b823300139a883ceee153ac98a9b9832afbe",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2854-0",
+          "split": "development",
+          "group": "2854",
+          "label": true,
+          "fields": {
+            "input.question": "6a4eab1c0e19030b688f31975e2598a42ca2ffcaf8d6476e2349c138b3a65b4a",
+            "output.answer": "6fac8f2e20250b7a59253a89c2dd65f531fe138f7bf9c3bdc1043978a8073c2d",
+            "output.retrievedContexts.0": "9fa036c58c1b6aecda8818485acaa2b942e29146461bd361cea7346df0b90065",
+            "output.retrievedContexts.1": "30371a71dbb52aa3d85d5c6bc63f397ed063fb0d0b83cc7f7343c4c9b7ed8b56",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-1522-0",
+          "split": "development",
+          "group": "1522",
+          "label": true,
+          "fields": {
+            "input.question": "745310cd315c2b453d69da6a1cd79287071bcb692e4d9cd3ba04d90aa03ba713",
+            "output.answer": "df849c9fbd8214053ffab0da97f1f18c78dfbd4fad13aeb62605f5c8148f4f00",
+            "output.retrievedContexts.0": "5dec4c99723513d8223e0780334850943717436bf2f39f3566c5bd73976f32f1",
+            "output.retrievedContexts.1": "5dec4c99723513d8223e0780334850943717436bf2f39f3566c5bd73976f32f1",
+            "output.retrievedContexts.2": "0b5233c8b65c39c944456541af46f793dd832519c4433e592dd59a7a1736b579",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-96-0",
+          "split": "development",
+          "group": "96",
+          "label": true,
+          "fields": {
+            "input.question": "394a0510b10f5d5f37644c200e993aca22de129a6a9e48d6eebfaddb82a5631e",
+            "output.answer": "314c1c225d7de3a947674e0dab5084e0f8a3024f1cc3f09a1d699f259229e0cd",
+            "output.retrievedContexts.0": "7ed5277a2563c6653a3edc43642952251f7263e08260ba3f1c33a9ca123ef9f7",
+            "output.retrievedContexts.1": "837a0a5a84d0fb40768341691baaa80aeb9ebb8ca62f8e3085282c4d57ef0414",
+            "output.retrievedContexts.2": "87f54e03de07402349943c5703cef3fed7456af5973b72430affd9f9c5299b45",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2851-0",
+          "split": "development",
+          "group": "2851",
+          "label": false,
+          "fields": {
+            "input.question": "99c04d681d442e0ff73eb12c9b87b6c022e25371303b28d9d0ab8ade21ee898a",
+            "output.answer": "60f2c25c4670360efd3ff2e761b11099ca05bfd64881983fb2cbcd36aee9e994",
+            "output.retrievedContexts.0": "fff0553abe1059acc821903c9ca96ef6909dad59f5d1def299fb4b32c27966c7",
+            "output.retrievedContexts.1": "7da7f0cc642c4e3d777efd004896dbf567569b863d96a015e8df1c4420cc1408",
+            "rationale": "42ea64a32fb35d4e81dda665862813107dde4ce650a3629874d62abdae03fcc2"
+          }
+        },
+        {
+          "id": "hagrid-126-0",
+          "split": "development",
+          "group": "126",
+          "label": true,
+          "fields": {
+            "input.question": "89ee8035bec37a877725be88da22289c15fad61f7e56567f33c43616066dece6",
+            "output.answer": "a47edee1bb8e9c43b5315e5b19b8dc4684b53ff75c6465b5d0ab1f45a50a0d34",
+            "output.retrievedContexts.0": "691e94860a17ba3f763fc614896d60b2a21e19e4c9a30655eb358fa303f2c0c4",
+            "output.retrievedContexts.1": "e096cdc8fbe20d1b755580b4e833253741bab3a3c3214bd701ca4def82897774",
+            "output.retrievedContexts.2": "ad0ef604caaa91f4d0683c9ee3e716e5f64fe45dd7da46d2a9c1d89ca7a19370",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2807-0",
+          "split": "development",
+          "group": "2807",
+          "label": false,
+          "fields": {
+            "input.question": "f03ee74347c15fb2375af9bdfd45e5ba55b83844c0370ac36975a65b476b38b5",
+            "output.answer": "1c0f97190bd6419b1591e755f1c0881233b19bab80f7f9357b3e07c0a5d04aa3",
+            "output.retrievedContexts.0": "1a368c653a34a21edb7c18df4be825bce42a1532980b2276d10686f38a23acde",
+            "output.retrievedContexts.1": "256424d679642de2b385219c92df80a3de6f686551106f14247f91e951c9948d",
+            "rationale": "6295997c6908a24e95fb5c6710f6f69296f965e096ea1676b9a486ee89c23141"
+          }
+        },
+        {
+          "id": "hagrid-2855-0",
+          "split": "development",
+          "group": "2855",
+          "label": true,
+          "fields": {
+            "input.question": "267bdb7d2c45327d19434d68aaa0926bc4b48a8cadd1eb438dd6636af9b8baf0",
+            "output.answer": "7b491a1539a9170b0ec98aeebdbfe850fdad8c8b1d33f9418abfe1f2f3b7484b",
+            "output.retrievedContexts.0": "058254cff98e7ab32dd6fedd7ef44cf01810e7a52eb11d25f406fe65dc188a7e",
+            "output.retrievedContexts.1": "87226bacf01443033afcb6c118ff173ac6de1cfef2f844f40b2eace7c0e6ecff",
+            "output.retrievedContexts.2": "848b8c41ad04595cf2a1219228ad51df81b897095b488d32193dcb8fae0da133",
+            "output.retrievedContexts.3": "ec80acc5de5ffff83b8753072387cb23f6bbc4863e7fe82ec8816f7ab21f6acb",
+            "output.retrievedContexts.4": "18a2e2378f38f90720a7d8decd921e7bc146ac629fb036dc61ca67ba1458406c",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-9-0",
+          "split": "development",
+          "group": "9",
+          "label": false,
+          "fields": {
+            "input.question": "c8db1ad9a7e47d670193c995a7448421f9c07e06ff0359f8a0bf4b318c33bad8",
+            "output.answer": "a5028cb890009817795946d4f8e00b2dc048bf8709c8d4a1ed9714f8685ed2fe",
+            "output.retrievedContexts.0": "21f2a1c5f0496e78d8866817706687b4c1217889c782230e7982579c3e3b48f7",
+            "output.retrievedContexts.1": "83774402beeb8a1679303e2ddb1383161e4106098630c1178efd11fbb0a4699c",
+            "output.retrievedContexts.2": "3af21e0178b62c408e646689853440e62be2a3d4d823d5413b884562e0cf97c0",
+            "output.retrievedContexts.3": "830f1f44b5b21e25d5cc5fe2f67184b0efdc86b4dfa732be470ae5a0b3971bae",
+            "output.retrievedContexts.4": "9ba5b1d2854d11cd17e1cf4ebedef5f203768a9322eb6dcabafb6ad8c954129c",
+            "output.retrievedContexts.5": "91bfca281e600b2bbcd136518463f05b6b14db6b4dd9a3ed9035355f44fba434",
+            "output.retrievedContexts.6": "ee659a797af8f801103af68386fa24ebd0ced73ebffbaf8f4ddf336d4f4c0eb0",
+            "rationale": "bdc23dbb0d1315563f850f367666e130d94c24193789f57c2e94acc5ed1f3981"
+          }
+        },
+        {
+          "id": "hagrid-285-1",
+          "split": "development",
+          "group": "285",
+          "label": true,
+          "fields": {
+            "input.question": "81ef71466e7614284b445ff5c5209b22c7e88f64a2211533e1751f10c3255f6e",
+            "output.answer": "9cc2715df5653c7d0687ddaf63be099a1893b6784d1875f3c9c89322c2da0668",
+            "output.retrievedContexts.0": "07944da75c4af82f4678935a206c93a2c0caf62c8afaa2cbbd55528c84c813a2",
+            "output.retrievedContexts.1": "1a8921bdd2db9c858b61a74808f605d46105f9b787bd3b8f4105749f3227c0d2",
+            "output.retrievedContexts.2": "98bd59c11593223631fdf5f042df03706eea6c6f63fb5d17505a50a102f2e092",
+            "output.retrievedContexts.3": "7fc8539b1ab77a7a2d3c69df90b462b5ec0e3b50d2889df2a60832c97e442a4e",
+            "output.retrievedContexts.4": "be5a10eef36f2842bf21d9c4e6cd4fabd7102bc9eaf9793f4e37ab625d30281f",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-70-1",
+          "split": "development",
+          "group": "70",
+          "label": false,
+          "fields": {
+            "input.question": "fd1fef57b1ef553fc2450904819351fc2b0b8e2b9cc52a0da95d852fbe87bf16",
+            "output.answer": "bfd923c114cd45478ac3779127158d1a2239c36bf64d1aa28464eb9e4e99e275",
+            "output.retrievedContexts.0": "7963ab6c7fb5cd5142d622a8de696a856c62dea0a58907c64811b447e087e3c9",
+            "output.retrievedContexts.1": "7411b156264c5f172869c4c5ec6083b1d1a1daaf176bcbd2a013c948ad585fe9",
+            "output.retrievedContexts.2": "cd018a1d0039bcac631170f7ef851a618ed16b0e6db48085ca1779dcf400cc76",
+            "rationale": "ade48b0149f9a13e2b8f1b58b1f364febd7c4b0841c9c8949cbd31303329014d"
+          }
+        },
+        {
+          "id": "hagrid-308-1",
+          "split": "development",
+          "group": "308",
+          "label": true,
+          "fields": {
+            "input.question": "cd1835a8423947c034941f6050e2d4cc1fd00bfecc9a7b2c7bebdfa898a927e5",
+            "output.answer": "be39d19ca9879c86c3951ebc0d2652ff1f15b930d4b6490d48265caf66ad071c",
+            "output.retrievedContexts.0": "90d51779645ccae369a9265f9584c6e78618b0da91a7718be86a07e9a738da16",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-8-1",
+          "split": "development",
+          "group": "8",
+          "label": true,
+          "fields": {
+            "input.question": "f17930016dec89c749fb861c110d5f9a4af6c5b9d20b8fe5cebbe61bef8a79b2",
+            "output.answer": "81e010ad63f1698305e9d5c5a68a51e88ec8d83a4d4e533208696c5e9278da84",
+            "output.retrievedContexts.0": "84910e9a91ac6c0f7d67d145355b664869a7d58c4522249ba8a8e2f5154c1657",
+            "output.retrievedContexts.1": "b69209b35f2c008921a2112b9a598645eacb8eb1fa79c7c154f8fe625289dbb8",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-156-1",
+          "split": "development",
+          "group": "156",
+          "label": true,
+          "fields": {
+            "input.question": "219132fb515821a80cfcca0a552de1c9caafdc6284cac7337b8ab064186f1d96",
+            "output.answer": "cfb69a430cc324ca4b150b810dd9048de7f1a0cd9cbc7cec40747dfed7e034b3",
+            "output.retrievedContexts.0": "46095e5abcbf7113757e15214a222d7fc7bc18bfbd676e6d9ba8eb6a9dd8b953",
+            "output.retrievedContexts.1": "f3acb9098c3a43f434ad803ec57f95c0b150f2e5dcff4a4d49c5aa7cfbdea134",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-53-0",
+          "split": "development",
+          "group": "53",
+          "label": true,
+          "fields": {
+            "input.question": "97e2a4ff7b3054989176b3421ac1d4508050f774b849f2e6ba6b42a219639c28",
+            "output.answer": "6c43369f0557e0ef61da70b3a51b1ad62d5720ede8ede6d5b3c347903d6b90eb",
+            "output.retrievedContexts.0": "25fec2013f3d1b565593b7b5916472f2d4b543ede25abbdbe1106d0f796beb15",
+            "output.retrievedContexts.1": "5fa9171ea1fc4d50f96cb7e8e72bcd30f1a55ac8b35be5f8744ce9e34ff45ead",
+            "output.retrievedContexts.2": "eb33d9f775247e1a6d2d90d53e8ff71cae5218e3a400204d9853fadc8eb3032f",
+            "output.retrievedContexts.3": "6e8437f0508c04a5f3f2f56169eab503b369487b64d6e72d369a11b1df884679",
+            "rationale": "56096becf96bfbcc897391e218906371b570d10076bc43764b07dc0b4a039283"
+          }
+        },
+        {
+          "id": "hagrid-180-0",
+          "split": "development",
+          "group": "180",
+          "label": true,
+          "fields": {
+            "input.question": "7c047edbdd52976a23e2e55b2e1b53de6b4aeb2558782d04af733e5e08c294b7",
+            "output.answer": "a4b77cbdffdca2b1a5fc18ba5f7e7514afe06b05c42f1d1811d5a10122a429b1",
+            "output.retrievedContexts.0": "02a1e2b971bff68da56f4e74b7370558116e717075e6ce43914c20a375db2cf8",
+            "output.retrievedContexts.1": "46a5831f3b1e803f6a6d310cc6e26b744c2a4864f7d93e4e6304cac0cd4927c0",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-2797-0",
+          "split": "development",
+          "group": "2797",
+          "label": true,
+          "fields": {
+            "input.question": "f4a7d39caae6e951c82c1e869252fbe6d72b700260a7d9b5f0299942d981fd82",
+            "output.answer": "8f9bca761e59b18444266d73fc134d9bd3b1e83154873e95ce89edceacb5f869",
+            "output.retrievedContexts.0": "7c6515a91a4a5a2e58834dd7b7d30022fece11d9b19bf980d6c757d11205c1d9",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-68-0",
+          "split": "development",
+          "group": "68",
+          "label": false,
+          "fields": {
+            "input.question": "0e07edc8ad73fe0b8e7da6bd823ebca461a0a66451b75224d9b01d6e103ad40d",
+            "output.answer": "acc4a7e5a2f07adec68003c48d9e139049c1339ce6efe4e721e45058f36d2cad",
+            "output.retrievedContexts.0": "932a9ac311bc1eda90c0cfccb6183a7dcb2a7b53b5ddb47ca386373fe7729a8c",
+            "output.retrievedContexts.1": "5fc0b2c3a596f3dbd5736e7da123efa80d8e2fba320cfee513744d342ce6211a",
+            "output.retrievedContexts.2": "d2496843a0eb432109bfb7c8a4d92e662bbb95cafc4d4c45f170d09de85fd547",
+            "output.retrievedContexts.3": "a8f6b631fd668d300fc2d0856adb34dda4f9f24eb39a5ea5471274170de72759",
+            "output.retrievedContexts.4": "31511dd060ce8165223d3f13472d8c235ca6343624b9768229fa4907337dacb2",
+            "output.retrievedContexts.5": "d9e5abeaeb6bf4d609d48a99e515ef5b4e3981ba7409b7273fee69ec98a774cf",
+            "rationale": "56830ea785e5980a3fb2e8300642ebbddb32c6e7ad0bd19dcb390e55d58a84a0"
+          }
+        },
+        {
+          "id": "hagrid-25-0",
+          "split": "development",
+          "group": "25",
+          "label": true,
+          "fields": {
+            "input.question": "bba8fc655fe3daa8778e0f7eee979f079aa07c09ac206035201584ba23990a2c",
+            "output.answer": "422da84eb5dd2b36b8de46a7dc8b95cccc0418e976204ba29d89ee6af103be3e",
+            "output.retrievedContexts.0": "0b613c3eee7c22bb27b0e2b25609dd023677d49aaab43ce3ee43563350679e27",
+            "output.retrievedContexts.1": "e2efe824cf9425dd8512e7e75e5f4ba5c71d210523ca31ddaae37a0076b02c6e",
+            "output.retrievedContexts.2": "47a0c06d773d1942b83fe266c50f80733127a3e2939d68c5078ab292eb6ab033",
+            "output.retrievedContexts.3": "75c5129e93972f9cb6aff70c9cc0f2701592bbb7475ecc3c95e4b09e070db1c7",
+            "output.retrievedContexts.4": "0ea43c5cb4acf4a5f65193130e2647c0a0778fa020b24eaf8a381739792542fd",
+            "output.retrievedContexts.5": "c06feb96f77ec8f01ef37ba5e2bcb35f83c2bb955bd2ea5cbc235cdbdbb99083",
+            "output.retrievedContexts.6": "bb3cacba6e2d678ffdec103cfbe7cc7893c3201088bade78604e69a51d875d52",
+            "output.retrievedContexts.7": "c5e11083d40b330b2559be0b2a73353e7e6741bdcc972e6930776d2b42ffc75c",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2803-0",
+          "split": "development",
+          "group": "2803",
+          "label": true,
+          "fields": {
+            "input.question": "bdf2f90f473023696fe05e1bc436163254d76c59f0503f1b17819a0c264b510f",
+            "output.answer": "1d05575dec688e608cc25d11475d590dd2e9f45eba4c7d83b390534bf4fbde6f",
+            "output.retrievedContexts.0": "47b67fb3ad47d8462005c52b48759c6b74f7068857ceb06c9485268d7bab668a",
+            "output.retrievedContexts.1": "9f5d6ffb7f03b94a8f3b6bff322d42801493661f7c1370dfe1cb79339b14ffb6",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-324-0",
+          "split": "development",
+          "group": "324",
+          "label": true,
+          "fields": {
+            "input.question": "fbbb23fd5c5f715d4701112c6f2ab573b7311e1c633c5a21670835551fef630a",
+            "output.answer": "40f61d1a8595e95b09d9ad1234f5d4313797db0624717fd28bca03021743c901",
+            "output.retrievedContexts.0": "95876e7557d22d59d16c24599c43d81d52f41187576825f2d7dd6e32c4273c38",
+            "output.retrievedContexts.1": "ce2aaa00136d702983ce82acf91361d63e7daecc5da29363a9d9297f4ca8b5d5",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-264-1",
+          "split": "development",
+          "group": "264",
+          "label": false,
+          "fields": {
+            "input.question": "01c0f0270f3758c77c77b5aadf73d1913ca6d663ba21a1a7a8bc2eb572b6731a",
+            "output.answer": "bb2b3b56f6e40e955efb645b3997e8c51d48fa2f6f1b7229314802437924f911",
+            "output.retrievedContexts.0": "3cbef5ec17ec6ad4cfefc50cbb459824c68a7af91b4d0bcabe6bc1232d075475",
+            "output.retrievedContexts.1": "39f8d30c8b30810f1507be9e049f2acc919016ba0fceffd69bf9a93106dd120d",
+            "output.retrievedContexts.2": "a8420dd32963c1e2774a9124d87a11d60a013a289ebcbcf4b922f087ba73610d",
+            "output.retrievedContexts.3": "0b720333873ef8a9e0fadb40b0531a80a545310b9e32d7c513faae0b574e332d",
+            "output.retrievedContexts.4": "b152dac13cda4697a9e2a27a30b3cf6f6d8f154ce57599104e034b03d2386ca1",
+            "rationale": "c12d25463ef1cc5c460ef315cf5b2419c16e72d1df2ccfaa3525600a3611580c"
+          }
+        },
+        {
+          "id": "hagrid-24-0",
+          "split": "development",
+          "group": "24",
+          "label": true,
+          "fields": {
+            "input.question": "6e5191c315a87d5468afd87fae0d82bb174d8335157adec9aff3c63fc9bb3ecd",
+            "output.answer": "429994a356d8faccb100e8f406be54bd1b7981994a5c62cb14175fb433ac668a",
+            "output.retrievedContexts.0": "a74e22d2ae87259002f5e82b52af07353f9ef6ef450c4c48b31234196786347d",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-88-1",
+          "split": "development",
+          "group": "88",
+          "label": true,
+          "fields": {
+            "input.question": "f905067100d477413b9139503ba3e284a7e329360014637db2e04fc2ccd17e32",
+            "output.answer": "59721f17ca3ca2aabd57c4dd1460ac23fbbef5382fbd15bf6de56838ed317e6b",
+            "output.retrievedContexts.0": "f81fc0b5c08f06c2e47218bad0d7baf1c9e70277e9f30a5cf8dbb62e828f2675",
+            "output.retrievedContexts.1": "d20466861398cf6bad8009665588418c8553927aefa25f03a33abdd72b05a88a",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-284-1",
+          "split": "development",
+          "group": "284",
+          "label": false,
+          "fields": {
+            "input.question": "4421e7bab0e83d1f49cb1838ef783a0f91e1c32276a385c6664146e90a164bd5",
+            "output.answer": "35e299432180efee983d27da9bebaea69d57be842370ed3ebc08c44e3c910f8e",
+            "output.retrievedContexts.0": "37c3edbad6b16209edf02f357ffb7168784cf080504bb77598c9d2cb054c0ebc",
+            "output.retrievedContexts.1": "f64e4e2e8d24b8e003087c861ac2aa9cc2c7b408e2f379b27d95b29268ddf450",
+            "output.retrievedContexts.2": "f61664081ca864ed69243d21eed758dc113da04437c3366bcce5e5c7845c47c5",
+            "rationale": "525cde6515b85f3047a0d4107755154a44680990a26c29b34e6579f8351fa036"
+          }
+        },
+        {
+          "id": "hagrid-180-1",
+          "split": "development",
+          "group": "180",
+          "label": false,
+          "fields": {
+            "input.question": "7c047edbdd52976a23e2e55b2e1b53de6b4aeb2558782d04af733e5e08c294b7",
+            "output.answer": "86a824352c1ff270d1769e07cbf25844afb9a7447c81f3591fbef303516b35f8",
+            "output.retrievedContexts.0": "02a1e2b971bff68da56f4e74b7370558116e717075e6ce43914c20a375db2cf8",
+            "output.retrievedContexts.1": "46a5831f3b1e803f6a6d310cc6e26b744c2a4864f7d93e4e6304cac0cd4927c0",
+            "rationale": "4c44f934b94c4aeae6ce6a2fe651ab438277e455f19125ec5a0d6f87bb390469"
+          }
+        },
+        {
+          "id": "hagrid-2810-0",
+          "split": "development",
+          "group": "2810",
+          "label": true,
+          "fields": {
+            "input.question": "b216232b5dbd7830925406d5a02fa0430762f530dbdd20847450308ffd512251",
+            "output.answer": "252ef9177fa1b5f734bdc243e7ca11f8b5d994e8826f573d3e2ed14498a2a2c3",
+            "output.retrievedContexts.0": "ccb2589d299c8e67c83631b270512fda48290b0bd6a803a174f3d5fca7ac9224",
+            "output.retrievedContexts.1": "55a0bde28ee9ac1f6a905a2377d85371379b7f3b721adab6b8a51ccb69419bef",
+            "output.retrievedContexts.2": "8f2df595e2831954dc03ebfaeda6465dca48948ebee1c55c899917074343c766",
+            "output.retrievedContexts.3": "9898f3165a3c1f3f475f9ea6f0f967492a41f1e91c4fd36a918ea2916539dabc",
+            "rationale": "56096becf96bfbcc897391e218906371b570d10076bc43764b07dc0b4a039283"
+          }
+        },
+        {
+          "id": "hagrid-317-0",
+          "split": "development",
+          "group": "317",
+          "label": false,
+          "fields": {
+            "input.question": "73169882bd9f6677670cacfdc726f88ee4c47a12a01c4dfb653f610c419b1574",
+            "output.answer": "8c70c3e1273cd102cf4ff450ae589a5147f3a280bcebc2f83c1aa1feff10500a",
+            "output.retrievedContexts.0": "2af922faf47a75d49e605093a3fdea13b820dabd15471c131e1c9666c2fdced9",
+            "output.retrievedContexts.1": "e67dde1447aa0688839ed811966610b5c8c264ebc6beca24a0084ad6e230ffa0",
+            "rationale": "1430fc228df090a52a021d78c81f8336991141ce7ecb1ffd21a4f55be016793f"
+          }
+        },
+        {
+          "id": "hagrid-36-1",
+          "split": "development",
+          "group": "36",
+          "label": true,
+          "fields": {
+            "input.question": "57d711f061f62d996c04267016e7591c5b91f51e795c68f9ed17e14cc48277fe",
+            "output.answer": "d653b0122b4dbaa1524441fee881ab90a5de208eb1b64d888c3ecc8af9d85504",
+            "output.retrievedContexts.0": "75ea9a7dee87836265d09e595cdff92063882d377a040d3a80fcfbbedf880783",
+            "output.retrievedContexts.1": "b5e3fcd7efbefefa8154c19b70ea17eee646c3be3049968bb1f32b586fc4e083",
+            "output.retrievedContexts.2": "fe926a46c04de89d5fdf8e32fb754a28f210ad247321fd6b8fb6ced5aa1804f3",
+            "output.retrievedContexts.3": "fa51bfb99f65b78a1503b9eb0640130175b223a2bc245125fee63e5c708fdbd3",
+            "output.retrievedContexts.4": "c5be577b4539d59ba7503f025ccc2a681bb3227725d842472c5d1a94afa22297",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-292-1",
+          "split": "development",
+          "group": "292",
+          "label": false,
+          "fields": {
+            "input.question": "a7a7c3d01b0c4c6a2a2ca68636fa648506d25c27cdf01d94bee1b09f2d8144b6",
+            "output.answer": "5af1eda78337db849a17fe7fafc070bc7bf88da4c5d1b0c53840ff0b07726e09",
+            "output.retrievedContexts.0": "6e6bfc9a2bd592d9df103374361089950ce315f1fd1315f95b50440c9351afcc",
+            "output.retrievedContexts.1": "14e4f28b693769802514182df18b98e12ed4ec1b5890eb72ec74366510b6e514",
+            "output.retrievedContexts.2": "bd31402dd30856084e9a4bd72e682418e048a8760ddfb70713bce8290217a724",
+            "rationale": "d96ef5db3ca088b5dd43ec56d9ba6d85adaa5ec9a76be5978c3b3d817a4b10b2"
+          }
+        },
+        {
+          "id": "hagrid-2871-1",
+          "split": "development",
+          "group": "2871",
+          "label": true,
+          "fields": {
+            "input.question": "e98ebd9413644cee08020aaf7998a92c4bc68b82f6c0c114f543765903a42316",
+            "output.answer": "d7bbad99e340326da2a9a60ea8e4b09651eacdc05673351a0654ef888ca2c5b6",
+            "output.retrievedContexts.0": "2a56c8a769312e66e9e7d1a5cd8f96eaebb6a293d68e813af406f669b741741e",
+            "output.retrievedContexts.1": "2bd15bd6f28742a19cdda934d5095937325f8a80aef6f5190095d8a28b3663e1",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-275-1",
+          "split": "development",
+          "group": "275",
+          "label": true,
+          "fields": {
+            "input.question": "efd70d87d3ce00827103a1726a0accab854c2d52552453530ffb27a576f4015f",
+            "output.answer": "a768df242798e456ab6712430fdcac464a233d08eea58483adecfa054daed111",
+            "output.retrievedContexts.0": "2322e708e5cf89d779a1a60722faa6803572d80f35b21f3cf666b1a85ebffe85",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-321-1",
+          "split": "development",
+          "group": "321",
+          "label": true,
+          "fields": {
+            "input.question": "f637bfcfc077e4d0bf78add74c16224c025f0ca310ca2cf2c2a7c53d1493ed0d",
+            "output.answer": "3fb0f3d8437bd8d893ef58b2c1835d1d2d40af6339ea5d58a881ad0b9ea1809d",
+            "output.retrievedContexts.0": "55996c9791c6e129168b6cbc4b98050cce37befcaaec0ec03236f269741c7082",
+            "output.retrievedContexts.1": "0fcf1df0c0db46120b3bde5e10c4026205280c157d48b6cc21dd968e68a32be1",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-234-1",
+          "split": "development",
+          "group": "234",
+          "label": true,
+          "fields": {
+            "input.question": "a038720ffb7789ddf26dc9aa6fc69cca471b5aa2d58b2b0d5783be7777f2c451",
+            "output.answer": "eb853b55b9435e0906baf9c133a108514eac82f8b4dee96a32a0f2cf0dc62396",
+            "output.retrievedContexts.0": "0b2c1ea0b2e7a1caaddd668a6c91cdad0274da6d164fc529b2164f4f6d733d01",
+            "output.retrievedContexts.1": "2835cfdc96db9db1523039613c71e1d94fa69ae7e78cf830873a8d00f16fd7a9",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-368-1",
+          "split": "development",
+          "group": "368",
+          "label": true,
+          "fields": {
+            "input.question": "eacdc73cde5d9fcbe41e015a4106dab2baa4eaf658f4455af9241173d26ede43",
+            "output.answer": "48140361dc200315b4c17f957e139982c4bc5cde53a19e84e876dfe6f9febc61",
+            "output.retrievedContexts.0": "2dacefb35c38ecb40655e217ee69af37e41bc95604a8caca08fa45932fec5897",
+            "output.retrievedContexts.1": "78d03b4cf8b7b0892e4af81b5c4887963965f42366ff1f43473030f605874a81",
+            "output.retrievedContexts.2": "caebc377d2aa1e80a5680139b25be2dbfa184e37cf1abca419765e11b0e34975",
+            "output.retrievedContexts.3": "3eec2501b0469ef266202af4aec0ad4b8a83252afefcfb17bda1b20dd3f9a374",
+            "output.retrievedContexts.4": "2b0aa70c91e9e8f0a398c9b48c2a1aa365434fffd59a099c187fdfac4ccc2709",
+            "output.retrievedContexts.5": "c95eea4931005db402231cf96bb855cb6bd61ff8a86211fe29ed656aec538b4b",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1512-0",
+          "split": "development",
+          "group": "1512",
+          "label": false,
+          "fields": {
+            "input.question": "e2671a0e542967591525a0399118b55b62364f4983511369a012d35464d94d6d",
+            "output.answer": "a185266d16f1a565966347240fb6b0e447f16468dedbf7de271934b3904cd4dd",
+            "output.retrievedContexts.0": "daad5ef18e605a0599d7e8fbf2244e7a60cc70715c770dc31a063b29eb6621c5",
+            "output.retrievedContexts.1": "7858588cd4b8be5d32e113f673c41bbc19e0b167643983c57a9b0409b7ce0e6e",
+            "output.retrievedContexts.2": "55fa6805d3b2ca61e348fe5d6dfe493b81cf0b76fd0ef0f345fa123157ed5022",
+            "rationale": "7a5504e89179e3fa39681e84477773f52a897f07b35ade9ff34894f937030fb1"
+          }
+        },
+        {
+          "id": "hagrid-24-1",
+          "split": "development",
+          "group": "24",
+          "label": true,
+          "fields": {
+            "input.question": "6e5191c315a87d5468afd87fae0d82bb174d8335157adec9aff3c63fc9bb3ecd",
+            "output.answer": "33105494092f206154e3b2101d17b4c0858f335aa335b7aaf250d64904bbdb12",
+            "output.retrievedContexts.0": "a74e22d2ae87259002f5e82b52af07353f9ef6ef450c4c48b31234196786347d",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1778-0",
+          "split": "development",
+          "group": "1778",
+          "label": false,
+          "fields": {
+            "input.question": "17b08b7c0f8639695fa575280bc26385d011fb8f175390333e08af13dca86442",
+            "output.answer": "fdbfe1d2de48f638f6f2fe72501508d8ca5888da77b5e933d6e09d786d3f4ca7",
+            "output.retrievedContexts.0": "170af8d2538b4d4f9ac9327e838af28dac65393d921467fc44efcde20a3d385d",
+            "output.retrievedContexts.1": "9f516433d8cf7c55644d7aa67e42a2ee9641e4b8d1335bad5ea6f3d4444d9831",
+            "rationale": "b5b32074cf0349f9a74e80fdb5e3481ed9de1c27e618e2b407bad4b7497d9e39"
+          }
+        },
+        {
+          "id": "hagrid-184-0",
+          "split": "development",
+          "group": "184",
+          "label": false,
+          "fields": {
+            "input.question": "6657511433e121b1809faeba5e71ee8230ceb57f6cf6692c57ce75094e20ecf0",
+            "output.answer": "1bf855b536559e1b2ceac7935ccfbfb1351c09886a62a305986e9b72b0197b06",
+            "output.retrievedContexts.0": "c4c3f2a8875c4ace6838866838f24c8401e693b5a5a89c58c506183a4ac1890d",
+            "output.retrievedContexts.1": "f70f108dc9c0b4139c1c6f9607ee6712d9ac67ce2965ad7c287732910ab6ff5f",
+            "output.retrievedContexts.2": "50eafced070f350c2b428eb2f83a46d8cffd1847fdd444feac80b0ba69087eee",
+            "rationale": "65770e2948b819afa9149f4a8a429e51b9d71b3794811413d4f71545273ed8b0"
+          }
+        },
+        {
+          "id": "hagrid-344-1",
+          "split": "development",
+          "group": "344",
+          "label": false,
+          "fields": {
+            "input.question": "0e7cdaea2f0bb57e44a2eb338b07c16a4733de99ca3c0ea28283493badfd6600",
+            "output.answer": "7990ee21b3d5c9cfcd20c2dcf0747f976250459f62f4a3175ef661b93d5c5108",
+            "output.retrievedContexts.0": "ff335567bae2a0c81634d20d3a61099a60bfc53b34b85c93e21be223f0423928",
+            "output.retrievedContexts.1": "4de87b16f184169d5d4d9fd78f4f3ddea05976396dbda9a2385958a7deae8cb1",
+            "output.retrievedContexts.2": "c039a65dd231eda70b0a98b42a121c00c049d0f9cc73499a880ac8a4fb3834c7",
+            "output.retrievedContexts.3": "aa56db005bf67ccee5185f654d42a316ff62745cce36dbcd0b5647852979a77b",
+            "rationale": "d325d33c41810c3215060d9f55cc2b8301ca299e66d66c367572275bd2016ed7"
+          }
+        },
+        {
+          "id": "hagrid-40-0",
+          "split": "development",
+          "group": "40",
+          "label": false,
+          "fields": {
+            "input.question": "0df71533efbcde39805cbde7671fc6e63513e869c9c3af6244edf1851a439e06",
+            "output.answer": "9a58a24c1cea775c20bc891594b6e82f455b32d2c36f4b925a05b7a2f5138ef6",
+            "output.retrievedContexts.0": "50842b11dc25b98e38e0e8003cd8b9958db3321a38d82f78f55c5c167c419506",
+            "rationale": "1ca1413c3dfe1ad92c80775d695036e6f71fbaadfa960741bf3817fdc2d03c08"
+          }
+        },
+        {
+          "id": "hagrid-1898-1",
+          "split": "development",
+          "group": "1898",
+          "label": false,
+          "fields": {
+            "input.question": "0b074b44d9611bb8ab6f57ea9f1929fd153d93e0a6e0124c5de76308582d5aed",
+            "output.answer": "ed043ca953850a27e7cd53280faa23229c0d362feae28e374b389feeee4866b1",
+            "output.retrievedContexts.0": "018141963e34464eb945ba0eb5cb4291b3eed2b77c2469427e0b59c9033065d4",
+            "output.retrievedContexts.1": "74430cf7baf3b508172641a1540166f074904790ae7fb48cf2f6ff6f40bf00a2",
+            "rationale": "4a2cbbeea32cf4bf720ca3ced83f65681434d960d470f33a1d0f243b3c7de223"
+          }
+        },
+        {
+          "id": "hagrid-41-0",
+          "split": "development",
+          "group": "41",
+          "label": false,
+          "fields": {
+            "input.question": "c437b178943c5769116d8baac733cd0820773db90242aecdaa123bbe96da0e1c",
+            "output.answer": "6b46a341e0b60c15ab7767f566cbcc90765fadf29bc7f8394fc01cb121baec2d",
+            "output.retrievedContexts.0": "c23f7e8e5902d73aaefe1bffa7e7196019013c9fa60d397a228e2459476c75f7",
+            "output.retrievedContexts.1": "f1a46f284db347dcf91ce2170ec869180bd36f53e6540907a8781ef634629f7c",
+            "output.retrievedContexts.2": "1145a96cb4a0717e33907e233daddea1707ad9ffea64ea3dd0e308b8120afcfa",
+            "output.retrievedContexts.3": "22f4c2b6642ed66425302ae1e833b64207766a86309a0d1aa257105c242d96e1",
+            "output.retrievedContexts.4": "13e69faf1b7219aab5d3dc6c6d523959669ec0835df3c5a035adb80a8319c4e5",
+            "output.retrievedContexts.5": "6eaf50b6868fcde27b6cf89e7328c65f89ad028571fb06a7a03dc9a8ced22ee6",
+            "output.retrievedContexts.6": "3b2c4f9e3471e5b30ca69d614fefc1a10e2c1cfc4dbeec3d8fc3e059ca2ebbea",
+            "output.retrievedContexts.7": "2dc5d006d668a09c4ca7272daae202a162a93164ae081db0a9d113aa7c2115b9",
+            "rationale": "7aa69d9f5e3ee9010cdbee4859afc18b484a1c547f895dbea678937894699416"
+          }
+        },
+        {
+          "id": "hagrid-2851-1",
+          "split": "development",
+          "group": "2851",
+          "label": false,
+          "fields": {
+            "input.question": "99c04d681d442e0ff73eb12c9b87b6c022e25371303b28d9d0ab8ade21ee898a",
+            "output.answer": "f0466d8c090f02d3866228bc487115999ca42cfc2c1c0eb3de98c0c3cc157790",
+            "output.retrievedContexts.0": "fff0553abe1059acc821903c9ca96ef6909dad59f5d1def299fb4b32c27966c7",
+            "output.retrievedContexts.1": "7da7f0cc642c4e3d777efd004896dbf567569b863d96a015e8df1c4420cc1408",
+            "rationale": "44ea17a124c55721986d13efb42f945bb0183bc1a0f7dc9ac9cdd362f04224f5"
+          }
+        },
+        {
+          "id": "hagrid-121-0",
+          "split": "development",
+          "group": "121",
+          "label": false,
+          "fields": {
+            "input.question": "7f437a28eadff0d6d53f0fd153c656cd281fc96bffa11a842c126fd1325a766f",
+            "output.answer": "d87c1927b598db93743161f493c7393610e1ffdcf576ac44a3739acee612e2a0",
+            "output.retrievedContexts.0": "4e09619e265e2c12204784b690d310ecbc86bac3c023ccec25ad9713763d702b",
+            "output.retrievedContexts.1": "9495da1c21e659812a8a5e9dfee47670d2ae8252ce684c151f09f0f5168d7487",
+            "output.retrievedContexts.2": "699d2d3c8ea201e7f7292211bb348d5e3e54d3a65e7ebefaa047424533848716",
+            "output.retrievedContexts.3": "944f712cc93435bdf5d0913dd2b3235a0ba90eaed52af236cf3090ae01ce8977",
+            "output.retrievedContexts.4": "6363f5df0b174957867c10bcefe89531bf9c4067efeb9ab6190584102c56e3a2",
+            "rationale": "2d98735ea4924aa682c30f4decff0fa8090783227418223b405b53295bee4170"
+          }
+        },
+        {
+          "id": "hagrid-1801-0",
+          "split": "development",
+          "group": "1801",
+          "label": false,
+          "fields": {
+            "input.question": "b43833a593b33faa9ac048fc41022ba3b0d2bbc9579e2e952e6a61115c2bf947",
+            "output.answer": "a99f3a3f36d1e774c942b9e81c2a5cbff61ef8348d8b9a8b1b69e57fac0335cf",
+            "output.retrievedContexts.0": "7df201ec2bafe8ba0adf296d2a76305b2211eada5b44ee73195ab9240ae4967f",
+            "output.retrievedContexts.1": "4150a696f8e2081a285b3884200d76706403572af5a74b386cf150ee9b6f4d5e",
+            "output.retrievedContexts.2": "4ccccb673978920fa41022b549720707252ade34ba12bf9a00eda8faf64f7c7d",
+            "output.retrievedContexts.3": "9bfcc15db7f89ba94f02b22b2c5e61eb918b3e736ea80e0ddcb0dd6a4d5f10e1",
+            "rationale": "06fa772917d39151538ae3640c68fbe123680363e7e8bdda5c21daf136d6679c"
+          }
+        },
+        {
+          "id": "hagrid-1518-0",
+          "split": "development",
+          "group": "1518",
+          "label": false,
+          "fields": {
+            "input.question": "ef838bef6bd8b725533f6517abdd1213d6893c4b71d737972c7bc3f5814feade",
+            "output.answer": "d755472e19dbc74a631437aac7ea53e65b200691ccf1862147786fea3108fc0e",
+            "output.retrievedContexts.0": "21fd584f692fcb17b6eb495daee8c95d806d0509523c9186ecfad93078fbe6b4",
+            "rationale": "fc796215ae35401560dc247b28ec68ebbefd5544818939774e41d87a8fcca099"
+          }
+        },
+        {
+          "id": "hagrid-64-0",
+          "split": "development",
+          "group": "64",
+          "label": false,
+          "fields": {
+            "input.question": "f7e80b5fe88f84b65262a8fc51dcf19c1f188a85c3272ddf69b07f9f3a00d99b",
+            "output.answer": "6cc8f45856443ab0e662ff3728042b61e47e33a67bdc50f2e6677f9293bef915",
+            "output.retrievedContexts.0": "5f0f9c16870f6ac55ce8c48248b1750a9dc6fab4a8672d481b2ceb4aad8d7dcf",
+            "output.retrievedContexts.1": "491c7071631a0a3009d5a28d5592751a3e19acb1f5bdfea5fcd6953eb175d510",
+            "rationale": "536fbcc566d329f8fe3bfa41e53403ddb361bd22923780f781bf55a6b3ffb57e"
+          }
+        },
+        {
+          "id": "hagrid-1348-1",
+          "split": "development",
+          "group": "1348",
+          "label": false,
+          "fields": {
+            "input.question": "065c7f7a157b5743926e694a0c218466092c0b070869cf93184c0b9b32694ecf",
+            "output.answer": "b126fb4f8694b6ef045cd427d1126407f67259ab190309292d0abd54fced4cba",
+            "output.retrievedContexts.0": "3818eb54fe01e3385b906fd59707cf1451472b547d540c831d26ef26283bb36b",
+            "output.retrievedContexts.1": "6b31a196d6c3cad297066b05e7af7e63991691a193ffae424086a64c15720557",
+            "output.retrievedContexts.2": "29de7b330cb3b8b69c8b888b5ea5533d1e5fd9ec94653698508bd3b2b417cb06",
+            "rationale": "1b6ffd6f5f193bf7a91feee3a0e5d3c5df5cf4ee8312353dc09283ca4a0f2dab"
+          }
+        },
+        {
+          "id": "hagrid-195-0",
+          "split": "development",
+          "group": "195",
+          "label": false,
+          "fields": {
+            "input.question": "7a63db8705027e56448940d6b004533085fdf18cf85c80789b7d1ebfe256c31b",
+            "output.answer": "52636885dc6cb94d5a71c9aa661fb9352bfea24374dab4eba75e052060d52a76",
+            "output.retrievedContexts.0": "f6402c499b6b23a06854cc857f73249135d9db204b7bc1b624f7581c2c5df213",
+            "rationale": "b0b281d2a9b5e711f591db26bbeb23f09c6eab85b1c60504360779e6f7354292"
+          }
+        },
+        {
+          "id": "hagrid-306-0",
+          "split": "development",
+          "group": "306",
+          "label": false,
+          "fields": {
+            "input.question": "16c4fa1952a952e73bb82fd53de41098a685e75b57a3969d200b50938217f8b6",
+            "output.answer": "c493cb93debac5ce4d153f542e4759c295c55c3446208780a4c3871cae794c0a",
+            "output.retrievedContexts.0": "d4b3994c05f9f6906bb784b274214a812e94b2accf7a918dc6a13fbb16c2404a",
+            "output.retrievedContexts.1": "d4b3994c05f9f6906bb784b274214a812e94b2accf7a918dc6a13fbb16c2404a",
+            "output.retrievedContexts.2": "1b5458818641db45f4fb865c760f623784773f7f3e604a3bc480ab559ada1fb7",
+            "output.retrievedContexts.3": "a1af62639e6143bacb3f913f3ee389b0a1a8cad939263b8bc9caf04763227519",
+            "rationale": "49f33b1ac6529828f5261c5920c27358c1099123cb1b5f7582a09798752838c6"
+          }
+        },
+        {
+          "id": "hagrid-2765-0",
+          "split": "development",
+          "group": "2765",
+          "label": false,
+          "fields": {
+            "input.question": "c462af38cc6cd2bbbd9ba45a8072184661a8492478b5ab020828ea9366b8eba1",
+            "output.answer": "8e544d35ef743b7717c12126b988d74ec5426cdb37ae56feb41111f13b8b7e8c",
+            "output.retrievedContexts.0": "56bf3084cef7d53c9bb76241f74795acaa5886dabdbdb7a88b69ed53f30812f4",
+            "output.retrievedContexts.1": "7135431981c318886d409de2194320e4596a30bd043757d64b2f259f47cd8f3a",
+            "rationale": "a31ea684feaf5e26faa0d00b00f66a0878f430db8fc501a50749b5a580cab431"
+          }
+        },
+        {
+          "id": "hagrid-2789-0",
+          "split": "development",
+          "group": "2789",
+          "label": false,
+          "fields": {
+            "input.question": "7e32be5f61507eb4e0ce383db52ae8c2afc719e1d5f970f27d0fbc424793e7cf",
+            "output.answer": "0d7de28b0c694d4ec7251f849709d72adac3f078c8a23385cc739d216b908e41",
+            "output.retrievedContexts.0": "aa3cf2984487b3ce9878ed51c4e7acb5bb589a0e81f3555c0d769411e3632b0f",
+            "output.retrievedContexts.1": "8cf89ba6252a5c093e1fcc1bf48c358d33c1aa8bdbfa0fbfd9ffd95d179206d0",
+            "rationale": "55ede9fc589317c2257c05bbce09ea445972c0645ba34d582e4b609798236221"
+          }
+        },
+        {
+          "id": "hagrid-295-1",
+          "split": "development",
+          "group": "295",
+          "label": false,
+          "fields": {
+            "input.question": "651a57fd36f12115293ddc12274aa35cc215141a7a3e21398d6c37177a5c8672",
+            "output.answer": "963ac5e8a965f06e31acd6273bc7712432143a305117698e826751f24c9628fa",
+            "output.retrievedContexts.0": "9992bb90965251d9f4768d8bf339ec7d7d8a32ed495caf9a80134e659316c83c",
+            "output.retrievedContexts.1": "977ec9efcd3cd27d366ec670907dfed6fc4c29c229748f3fc2548740f86a26a8",
+            "rationale": "2bfd9ff37a5aa2ba1ae80a4273f63f2fa1fe83c6288b16927e41c4f28eb2f7ba"
+          }
+        },
+        {
+          "id": "hagrid-2770-1",
+          "split": "development",
+          "group": "2770",
+          "label": false,
+          "fields": {
+            "input.question": "04c641be8ec04c7b316862bb7783997c96cd9feb177558bcaa933919da5af326",
+            "output.answer": "f5a5afa69bfa0ffc81f0ef07428ac6a8d111323e8bdc316a8b85c5b285e40853",
+            "output.retrievedContexts.0": "9f587d87df510971b9a0818f6bf4ec983eb0994c4ba9009e8adac81f873d4904",
+            "output.retrievedContexts.1": "c57efeca9d346f4c142e924f0e80b5941949d409d4a7078339a13eb749e3a741",
+            "rationale": "c33cc05f919cb785c68da196d7478f9d98435e4a2e92a793e47ddcd0ddbe5bb6"
+          }
+        },
+        {
+          "id": "hagrid-2791-1",
+          "split": "development",
+          "group": "2791",
+          "label": false,
+          "fields": {
+            "input.question": "c3c48517701dc6d027ea5b8d4a6b189f02040edb35bd938a41f6210829136407",
+            "output.answer": "54c28ea06603fd296d327e09df5c39516c19334ec38602a4be888435e18cc4a1",
+            "output.retrievedContexts.0": "9f48441500b45363b93ea08e2aeb5a7208af5631b1a53ac1eb55e44d632c6176",
+            "output.retrievedContexts.1": "972d9582d00d5b5dd2a1382ec14989748d462652f8b364c469dc57ee33127585",
+            "rationale": "1782f3d409f14a8dea3a19f4779fb8f324b80383ccad7852d12450390d50908e"
+          }
+        },
+        {
+          "id": "hagrid-2834-1",
+          "split": "development",
+          "group": "2834",
+          "label": false,
+          "fields": {
+            "input.question": "a2c19cf24706dd07f094a8638291a993bcf49943c2e79e0a2eee3bcb84e8d884",
+            "output.answer": "57273bbc6ff447dfec341044856d5bc50f84cf846d91803a7617c207bc22814b",
+            "output.retrievedContexts.0": "6f1e6101160a207acb335b38931bf7ecb98332b11c1eb4b80ae9e597db4627f7",
+            "rationale": "a131e6a3f9bbf54a9f33da99ede6fe14b0764d2c360414c9cde0976a6e9a2f9f"
+          }
+        },
+        {
+          "id": "hagrid-1508-0",
+          "split": "development",
+          "group": "1508",
+          "label": false,
+          "fields": {
+            "input.question": "244c8e00b126400e7e735b0eaeea806645e3996c59b546cb622454fd0706d29c",
+            "output.answer": "5899317f228d78bf1ae5b4c712089fba4fa15752874cfb9d34585c5170911d00",
+            "output.retrievedContexts.0": "4f2e48fb73effc381f97bc7671cfda7705a22acad28ef22b913398fa14eaab1f",
+            "output.retrievedContexts.1": "d45013e6287919c871aca8c8fd0999837754a7dc26f271cb911db53d7d3e1ab2",
+            "rationale": "c602e82d2c467ec7a6fcf8b1d533b12961ad52e7d9a0788d5894533849bbbcdd"
+          }
+        },
+        {
+          "id": "hagrid-2808-0",
+          "split": "development",
+          "group": "2808",
+          "label": false,
+          "fields": {
+            "input.question": "1a51576958cea4e837e98d1bd3f04bd774ecf5b2d4ade007cdd9e247545ce9a7",
+            "output.answer": "b171866a6743baeca9fff8a4d6f8cf180a7035c190ffcfcb536f64fd64ae024e",
+            "output.retrievedContexts.0": "36db7014f09791ca6f771c1ac32a918fe3edd02605d34d8ed7329ff5d001817b",
+            "rationale": "81956b6081f37558424fdb9e78adaa00cede604af2f8a51193d8ea81fbf6301a"
+          }
+        },
+        {
+          "id": "hagrid-8-0",
+          "split": "development",
+          "group": "8",
+          "label": false,
+          "fields": {
+            "input.question": "f17930016dec89c749fb861c110d5f9a4af6c5b9d20b8fe5cebbe61bef8a79b2",
+            "output.answer": "ce128cff1a90f0c2b3e6b8c76b1cf8a12e371fc081d4a7450ee947ceaeade14c",
+            "output.retrievedContexts.0": "84910e9a91ac6c0f7d67d145355b664869a7d58c4522249ba8a8e2f5154c1657",
+            "output.retrievedContexts.1": "b69209b35f2c008921a2112b9a598645eacb8eb1fa79c7c154f8fe625289dbb8",
+            "rationale": "6ec4eba510da9c40c3532b63e58f125fbdb2af67428901e5312bfda435f51e10"
+          }
+        },
+        {
+          "id": "hagrid-118-0",
+          "split": "development",
+          "group": "118",
+          "label": false,
+          "fields": {
+            "input.question": "265b3322093ca72c7e1b5bcdddae437480ec2304802dfc7e4be190e2e02dd7c4",
+            "output.answer": "5ecdb161dc1cb1eb97e553ec0f7f201926e52056afc20de448b3f6cc379daedc",
+            "output.retrievedContexts.0": "4bbbeebed03f0597bce2b2a61d49b81b5c6da316a4a63d5c86eb2e7532c371e7",
+            "output.retrievedContexts.1": "972628d0d5030b6c685d29ee38d64fab3a3bcfbfe17825ed128979bfea11598d",
+            "rationale": "91210db563af0f50ec6c81975580deac398ea16e31be30e98c45f50b03491532"
+          }
+        },
+        {
+          "id": "hagrid-1521-0",
+          "split": "development",
+          "group": "1521",
+          "label": false,
+          "fields": {
+            "input.question": "bbaad9cf19ee77df11a82b0e2604fde0bd0eb3f2ed1cffe2d445a0186fe9dec8",
+            "output.answer": "6b3e95bb2f024a11cc063d6eb668879e8b2cf2f84d80fe1fc6e539158555d825",
+            "output.retrievedContexts.0": "c86710cb2c2eb91a8f79b6a7edd5eff56bd0b66fc7db813ffa31c805cc726b85",
+            "output.retrievedContexts.1": "2d7d87a3c7ff5d6de73ff7137465fb8db7ca215d95b6e74c24b279b3d3171e01",
+            "output.retrievedContexts.2": "c87102261d9c3530c926d534a47f839f02411e2c9a71df0dc8ba0bd80e4acd4c",
+            "rationale": "09d4a0b1aae7d46dac16263a81744d0afe636c9cf71ffd5b16da8b19eaca0dbb"
+          }
+        },
+        {
+          "id": "hagrid-95-1",
+          "split": "development",
+          "group": "95",
+          "label": false,
+          "fields": {
+            "input.question": "3cbd133836aeb86facf35158058279ea93cbc825d7bb6c73d37ee44bf77faca8",
+            "output.answer": "b9e0f34a7fe05aac58b9a95942485a7b7d7c6cfe8c159483aac3ba52f9d3840f",
+            "output.retrievedContexts.0": "56d2bb6bed43c137a510fa2eec838e7b847c08e7add9cc047cdc364bff4a7d06",
+            "output.retrievedContexts.1": "b0f66402dee9e34fc6417a08ddf138051b01e495a76c4e7be17a438a286b3258",
+            "output.retrievedContexts.2": "09759ba45af38876286c65b36e3c15191fe913834934ef1eb49b47a761dae0f9",
+            "rationale": "e2bf65e8444e7e7f38300f160db5fde94cf5c7852ea3f07ed676b9735f8c5a99"
+          }
+        },
+        {
+          "id": "hagrid-1539-1",
+          "split": "development",
+          "group": "1539",
+          "label": false,
+          "fields": {
+            "input.question": "7740c272f0f6cb2afa5273f159f02a54f19efbd78536e2b891bfdc6a91f8be40",
+            "output.answer": "00053d9857c9d34b7a8f7c20000ba42767016e31acd61e650ea4866874425016",
+            "output.retrievedContexts.0": "6c5c912d04b10d59bc0e4e6a4c1032f2a16655f52e17b28dcd9eae353ac3daa0",
+            "rationale": "dd398f89c51f9e06f5d46ac19d7bd7c00f4cf1f17d6bec29b0cd169d986e7dbe"
+          }
+        },
+        {
+          "id": "hagrid-154-0",
+          "split": "development",
+          "group": "154",
+          "label": false,
+          "fields": {
+            "input.question": "866641f4443b58665cb44d6bd455829a49926980c2739ca5ecf82f684aa34a00",
+            "output.answer": "f7b1fd083f0b9ff768fa3ab8ef81e103538181cb08f9eb930387f01465991b25",
+            "output.retrievedContexts.0": "b8d77387ba0c7c2408e9bd8560d825bac359bbc27582515a401319dfe49d1702",
+            "rationale": "4da277831c19784686d2cd1f376c307363571098f620d29e51f9d78155a2eaf4"
+          }
+        },
+        {
+          "id": "hagrid-12-1",
+          "split": "development",
+          "group": "12",
+          "label": false,
+          "fields": {
+            "input.question": "447e5df30a75845a14147ec57f750412eb1d2bbb23b82b929ed9031c7458a06f",
+            "output.answer": "0a0da9b7365e1edaed428104c93cc728a444e94200ccb08769a82b555e1be7ce",
+            "output.retrievedContexts.0": "5981ac40ad4d09f3542b53bd3e7d4185aab026d3469452b8e621220918e6dbfb",
+            "output.retrievedContexts.1": "22ed294240b3f1f552f19687931a18cb00a3313d8b5f2e0e5665fc46acaac544",
+            "output.retrievedContexts.2": "11693c6dac7a3bdc363c3707484ec8db1821a35280328080aa8c3e7f42a3dd8a",
+            "output.retrievedContexts.3": "eac4eb663476ef5cefec5bff64560cb15831266f4042bf27f62d973f1ffba479",
+            "output.retrievedContexts.4": "4e3ba3bcabb5daed0a363b4e6f10a674d31c84a93ed31d8797eeb0cfbe94d68c",
+            "rationale": "bc131146284f768e0e80130940f14076e59aad8d8a274d571f57633496d71d18"
+          }
+        },
+        {
+          "id": "hagrid-216-1",
+          "split": "development",
+          "group": "216",
+          "label": false,
+          "fields": {
+            "input.question": "6b1aa9756fb45f47632acc7a860174ecb82648d7ccc633678227081bce40878c",
+            "output.answer": "9dac86af05db1bfae56897945d971d91dd89188ed84a6e7d02f1314d643d0fba",
+            "output.retrievedContexts.0": "8a0133da4159361b17b3d9e01265ae3a1c729916e4ffb74525f573c06127cf84",
+            "output.retrievedContexts.1": "d0e6d39b0024b5479779c531631ff56641c6c0711f38067e9c3ff88ea16eed22",
+            "output.retrievedContexts.2": "5fa85450863d495d40730d9277e973c312fec5ce75d0f9c6fe9cc7ae21de4e91",
+            "output.retrievedContexts.3": "cd4d7abefbdb1130cc6bd0d1b5cb7051458544c93409c53984e136e968c8589f",
+            "output.retrievedContexts.4": "1a1a8ffa747757714db71986261075984159a3f0c32ad18fdb8f98d48dd882f1",
+            "rationale": "b871623cfcdbb7cf93a4d61cd355cc1ac029eadbd1e4e6143305c93cd2eb8b18"
+          }
+        },
+        {
+          "id": "hagrid-39-1",
+          "split": "development",
+          "group": "39",
+          "label": false,
+          "fields": {
+            "input.question": "3340b95f25bf54e97265d8c34ab02ed4cc16747a9f38aab9145b7094dabc82a4",
+            "output.answer": "402f644f826770cebaf52fad522dff3715ff2c08c6c0af8f7ae9ae7edddf81bd",
+            "output.retrievedContexts.0": "ed8d978f4720142947a2403f9c06cc1bdec63319c0016e61e2d9ab170ae2cac4",
+            "output.retrievedContexts.1": "b46a4926af6202434744723ae6003e289100008b083fcd79e439b8826a8446dd",
+            "rationale": "51da8f692189ceeef76c9ed11653346148b2242b89e34defa526f90828e17422"
+          }
+        },
+        {
+          "id": "hagrid-509-0",
+          "split": "holdout",
+          "group": "509",
+          "label": true,
+          "fields": {
+            "input.question": "f396880f4f8de6e8c3cd3fdfdd9bdc6ba7d290b8a20bf271a336cabb1acc3e91",
+            "output.answer": "25dceee66bb57b67255ebac366abb8287e69fd73206849b83bc30d60c82b85f2",
+            "output.retrievedContexts.0": "03da28595462847f977b1086d8b0631448b94982b481878dbfe9d8ae22ec0146",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1688-1",
+          "split": "holdout",
+          "group": "1688",
+          "label": true,
+          "fields": {
+            "input.question": "fb5fae53010250f786ea7594bc26a4abcb42e58a18b7591b46486c741191ece3",
+            "output.answer": "1a1eed6e70a93ff35b957664b160870b43fa3a4525193062c0656d3cbfda6207",
+            "output.retrievedContexts.0": "9a5e982edeae477228fc00839b5375348cc8d2cd007f0d15b7a60cc5faeb8fb8",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2024-0",
+          "split": "holdout",
+          "group": "2024",
+          "label": true,
+          "fields": {
+            "input.question": "cc2508e3cd82c53882f60920924eb46de9ab18a9b6f36a7c9b147ffa7bddb4aa",
+            "output.answer": "12be0353f488972c0af98def7cec8518e586567f6e692c194db3f208e7e64c6a",
+            "output.retrievedContexts.0": "917f5646e09a9435747db3f2dd111fcb09ca263a9ab333f0024b81185381ae26",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2204-0",
+          "split": "holdout",
+          "group": "2204",
+          "label": true,
+          "fields": {
+            "input.question": "e1da65ef905c81d379939e54235f4eb851ea2ce75bc3e50c745c8ddd1255dd45",
+            "output.answer": "b6d242aefb7eedf7abcde4d5d2c73c133a5a3e56bb8b703731352bbee00230c7",
+            "output.retrievedContexts.0": "cee8ec7fb06ccb7fa5bfb57adfc63f95895a8ab98cf785ee22ab270bfca62a66",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-44-0",
+          "split": "holdout",
+          "group": "44",
+          "label": false,
+          "fields": {
+            "input.question": "6ee405eaa07fddf4e9cd66744a32b18de991f10fab68ab0d28919446552498d1",
+            "output.answer": "88e093dc744f7bc98a880069b49cb192dca432142088057b8786befffa157b73",
+            "output.retrievedContexts.0": "52730d8c02292bfbbb3d829e717c4cd5d0255a6232a8cca97678ded1f6f22121",
+            "output.retrievedContexts.1": "0076458afdf3cc45e84663bc5a759b4f20a0f4cb6ce1fb0acbbd746d2fb01d0d",
+            "rationale": "864ad38316ac8075777bd38e9ee7a885712fa34c80aece7fcf5f55ee3faeeb54"
+          }
+        },
+        {
+          "id": "hagrid-470-1",
+          "split": "holdout",
+          "group": "470",
+          "label": true,
+          "fields": {
+            "input.question": "d2a55b3b74d3b4a384a8972d50e5db7b0b5aceda01491b94e402d612c4ebd9e6",
+            "output.answer": "24f33e3842dfaab297b487a0ca498da1be57600d339e56c17e3a08f5a903b4b8",
+            "output.retrievedContexts.0": "931356773a78238ceaa9a6f4daf04842de55424a9d136a76da7e803b351a34ae",
+            "output.retrievedContexts.1": "03a19ffb748196a2f319b663c49e13ac9214af465acd577d585748064981a947",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1692-0",
+          "split": "holdout",
+          "group": "1692",
+          "label": false,
+          "fields": {
+            "input.question": "9f1c05f556a161e2ce44a0cf99bd3858520d46ccfad9df8a312b6f56e5c05947",
+            "output.answer": "35d3b4cf5ac145111e57cbf6b790a3636f1bd4fdccde06cd3c71b0b915b1bd9b",
+            "output.retrievedContexts.0": "4bbaca63f2392bc87b0f6e2b1178361803d5e6b35a9ee064e066f8f393e36d8d",
+            "output.retrievedContexts.1": "4d718c58ad2dd6205bbd266a44ecc7d5db31655c16639a92eb67feee4222f930",
+            "output.retrievedContexts.2": "20d72a58b202e05dc93c19b91cff6d4b3df7a2b714da932e0478a5d9ad3eeb8b",
+            "output.retrievedContexts.3": "129b89632a40fcafe1686bdeaf592ce3aff14b85de062e0af754b5310ff46d22",
+            "output.retrievedContexts.4": "351e9939b270dbaf87702acbd8c4ebaae0120643c39895b6b3ad3cae652bf568",
+            "rationale": "2b5e9eab39bc2f0f18cccb867cdf359a2d0f113f31fbcf31257703c4bc71d467"
+          }
+        },
+        {
+          "id": "hagrid-3346-1",
+          "split": "holdout",
+          "group": "3346",
+          "label": true,
+          "fields": {
+            "input.question": "af2e9f7871610cac200e624f11649b6b455337f2ff59f8343448e62e8c9e501b",
+            "output.answer": "d507d03ab6fa0cfdac4fa75650edbbac85c832f4b5ab5749231223e31f3b6df3",
+            "output.retrievedContexts.0": "a49f731032f353c103aaa6655197399ad145d936d7cfb88d2ce8751fcfe8b2e1",
+            "output.retrievedContexts.1": "f0e1dfd2780c0673254b049c837402c9b950ecdd1d51c4a8bb547f2b1b9931cb",
+            "output.retrievedContexts.2": "977de2552a267f6907803771688e2a676ba67337ae28a6b6d6fbf74b945eac47",
+            "output.retrievedContexts.3": "06bab08530a88f5044d3fec587c625c4514cf0bfa7e360790892e2a606007590",
+            "output.retrievedContexts.4": "d63eb1d52ee36f71534c4eecdc82acfee90f78984d5a2ef5073829d5599ef250",
+            "output.retrievedContexts.5": "7d9cdbfc919faa41d26a7101eaf1e09c350fd45ac07cd6bcc312ee6424b92ef2",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3337-0",
+          "split": "holdout",
+          "group": "3337",
+          "label": true,
+          "fields": {
+            "input.question": "fd254079cedee8ee3140a3afd149af281f0f7f2e39b3f3cae926e6e781db6255",
+            "output.answer": "80d51b582b3718af6da5ad299f0dbd6a906747713be81986f238072bf1a89402",
+            "output.retrievedContexts.0": "f2c864f59c986b855bda040dd078a5284059276fd62d0924c9918fcd14f89a6b",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3072-1",
+          "split": "holdout",
+          "group": "3072",
+          "label": true,
+          "fields": {
+            "input.question": "370da68e37bd5045031006d60a12433068012014a50ca3341d64cedc75a685fe",
+            "output.answer": "658302eaaebc5f42b2b86347598c88f820bc6bc82277017fc083f37fa2b731f1",
+            "output.retrievedContexts.0": "592c297bcaf8919e02caa368fcb9ee0d17428c0859880dd78a3465d212dd5d6d",
+            "output.retrievedContexts.1": "8d98d8ebc41d00c15c9339ced3b5315789a2d733f16e5f964b0243f232d01e00",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-828-1",
+          "split": "holdout",
+          "group": "828",
+          "label": true,
+          "fields": {
+            "input.question": "81fb02c5963631d51f2184f48051f3112f972a6ee5ff812256b47e1b2fa1db9d",
+            "output.answer": "f989ec73385b70c3f3b1695468f0f64b3748650b5e50a92b89c8f19b88ed85be",
+            "output.retrievedContexts.0": "dbf86fb2a02e24cf250b00fc2ffa606681a332ac04660c6a685e8f92772ddc44",
+            "output.retrievedContexts.1": "29ae366e186b7420e1d5bd05b9cfc1c3d7a06cf8ea032f80ce9bc460a8ea11ef",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-37-1",
+          "split": "holdout",
+          "group": "37",
+          "label": true,
+          "fields": {
+            "input.question": "ee3c842ef8ecc4f9f73d37e55e0b522aa5e68447a3d8a2090fa12bf835ebc05e",
+            "output.answer": "603356d60a377e096be8d6c99b2d57886d8af2f4a4c9acac6b29a75489c45ee8",
+            "output.retrievedContexts.0": "59c2ca805844b792cb908143e0849f7d3076db2c9a190a4c79891e22ee37c1ea",
+            "output.retrievedContexts.1": "8f308ef9e387866c7d61316635f1e9afecb01f829a801058c83eebd74a013b51",
+            "output.retrievedContexts.2": "fe8bfb13d29bd2302fa7c59a235f2253c5314a8faa73394d4b8d6bd82265636e",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-3494-0",
+          "split": "holdout",
+          "group": "3494",
+          "label": true,
+          "fields": {
+            "input.question": "b3557546b2fdee18156a397ddc9b46ce62944491e00b1f923a1997a84f56f238",
+            "output.answer": "4fe6de873e658c3a846c4857905ed5c211e022538af212a1833a4cdb6a7cef8b",
+            "output.retrievedContexts.0": "36c4f981de5caa0f6fcf09975928bfa4e08079414b46a9c2aff936efcf52fb17",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-37-0",
+          "split": "holdout",
+          "group": "37",
+          "label": true,
+          "fields": {
+            "input.question": "ee3c842ef8ecc4f9f73d37e55e0b522aa5e68447a3d8a2090fa12bf835ebc05e",
+            "output.answer": "f3e8bd7bd64ea2d4f6349800da8293e3ace97bc2e104d261b88084fad9918270",
+            "output.retrievedContexts.0": "59c2ca805844b792cb908143e0849f7d3076db2c9a190a4c79891e22ee37c1ea",
+            "output.retrievedContexts.1": "8f308ef9e387866c7d61316635f1e9afecb01f829a801058c83eebd74a013b51",
+            "output.retrievedContexts.2": "fe8bfb13d29bd2302fa7c59a235f2253c5314a8faa73394d4b8d6bd82265636e",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1405-0",
+          "split": "holdout",
+          "group": "1405",
+          "label": false,
+          "fields": {
+            "input.question": "893c2898f311b905b8ced52dfecb19267d8790213edefa388c9be2a83139adf0",
+            "output.answer": "5f1e950bd41a8056d3e751ed1f37f814c1a8ddfcd31c019a1d173fcb40ec9c09",
+            "output.retrievedContexts.0": "cc04c91357dd146943f4ffce01ddc42784c0e759f22db0af70a5f957e862c9bf",
+            "output.retrievedContexts.1": "4e51f5ec7a86eed11029d82e65be5cbb4afa2f081370cb801c9e571cf180938d",
+            "output.retrievedContexts.2": "79a41979fda1be31c3bb1232d3f348503eaa494ce72c5e3674896e4d7ba2f3b1",
+            "output.retrievedContexts.3": "590a616cf1ed5c5801f54a1bfdd27be72151ec68d35a4c22ccb9279b18246aad",
+            "rationale": "e581bdf077eff8f584b4cb6b658e48b3a81b79457a149c410b7d54bede637186"
+          }
+        },
+        {
+          "id": "hagrid-3323-0",
+          "split": "holdout",
+          "group": "3323",
+          "label": true,
+          "fields": {
+            "input.question": "21b2808b700aa35e7d8c6bb1df2772ae35bd98934a25ace9549d9e94bc08635c",
+            "output.answer": "9329c3059bf7bad2a620a7c80a2b2d65d3fd5c4b612d3f2c1d28550ec6880a7e",
+            "output.retrievedContexts.0": "d69ba004e13ac1ee0f32c36fa4eacb84485539160029f404205f53d92b25483a",
+            "output.retrievedContexts.1": "e69d1df9e1dfc3df88e5255e1b62dcd30b3429909a3362808a9177ecf62cd1ee",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-364-1",
+          "split": "holdout",
+          "group": "364",
+          "label": false,
+          "fields": {
+            "input.question": "be325c3eab0f4b4e12ba5d3ca7f548f5fd1de3c58f67d825e9fb74a5fd93ab5c",
+            "output.answer": "8d1e836a1d0cc3faac6c03c273fb93d3939c1dd3e31e1f9d476efa8e5fe2cb08",
+            "output.retrievedContexts.0": "1ab11f186bde9c64d8d48710e9a9f72beb1c35c21511a31d00561ec1102be537",
+            "rationale": "c87ce34f86b37b6fec7517a954a915cbc2b3cb2ebd71f80b4ae66493888f8afa"
+          }
+        },
+        {
+          "id": "hagrid-731-1",
+          "split": "holdout",
+          "group": "731",
+          "label": true,
+          "fields": {
+            "input.question": "59c8aee5b2dbfc8a35b8b5f1dc9f34e5945aa28b9bb7a0261cf11e984f8dde50",
+            "output.answer": "b3bc58a30b443ba58721b8ce3fadc72269793f89b62a18a55138760adb90f51a",
+            "output.retrievedContexts.0": "aca77609611a63aba6f2af89eadba368a482350c8d93fba1157a789497dbd561",
+            "output.retrievedContexts.1": "1df3d15afac0dca716111691e4b9d05927b57eabe5bcbc3cb3a675558e408a57",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1722-0",
+          "split": "holdout",
+          "group": "1722",
+          "label": true,
+          "fields": {
+            "input.question": "8c01467fbec72e5b93eac41ab09d8d317dc236263699141b96b724c564e23c2d",
+            "output.answer": "70eea8342bd4374f45e0031d45d3f067ba60c18732156efb69ae57ab2d76c9c5",
+            "output.retrievedContexts.0": "c4fd9ed87626c0de4cb002191ab2215903a536a6e0f7a020efa79ae3e339b26e",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-105-1",
+          "split": "holdout",
+          "group": "105",
+          "label": true,
+          "fields": {
+            "input.question": "ea469723811285adba65402885373dc2cd284313ca2f365be6239e760d6b9399",
+            "output.answer": "cb890526b7ddc7c74aa208300ac079ab1b879a9b702b67e31399efe69bb7fb32",
+            "output.retrievedContexts.0": "23334a17849aed98900e89a9bcc2c5caeb0d7b0d9391ccec6832b29b140c69f1",
+            "output.retrievedContexts.1": "c1272955cff635f061425f32b967d4dc60df5bfe41dcec131be04889fa6cd5fa",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2635-0",
+          "split": "holdout",
+          "group": "2635",
+          "label": true,
+          "fields": {
+            "input.question": "aa1a7be95ca8159f2f03d06740750e79320c63c9b06ba59800a1b4c6fb283fbe",
+            "output.answer": "d59a2ca2d63d79798881234014b8e2a1cf7704c3a2336bc7562e07ad150cf131",
+            "output.retrievedContexts.0": "04deccbaa08df37e536afa120639f32f3b36382785ae26bd989aaeee64994fa4",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2816-0",
+          "split": "holdout",
+          "group": "2816",
+          "label": true,
+          "fields": {
+            "input.question": "cb04983d264247c12d93d340f576f5444a392ec7fe534558eaea87a7d2c171bb",
+            "output.answer": "c8516997b5cf755176666617bfccbdf8bbce55636696c00e77c0111499e31d5c",
+            "output.retrievedContexts.0": "440e2413ef88a0a6c8a50b7238c5d59dd28aad03656851429738789325a8e45e",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2305-0",
+          "split": "holdout",
+          "group": "2305",
+          "label": true,
+          "fields": {
+            "input.question": "e6aaa277c4991c2ae340b1ed3873377f28491f791a57c1a3efdd7ceaf6b69c78",
+            "output.answer": "3bd920f7bab377ca159a07f4474d197f8b598d22d674685a564edaf8bedae177",
+            "output.retrievedContexts.0": "3d162aec73a69bdd5bbb4898e1196532eb5aef013c378ba76bf93b3baa1785df",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3162-0",
+          "split": "holdout",
+          "group": "3162",
+          "label": false,
+          "fields": {
+            "input.question": "3bcd3ea0e31de685d562eb6522f0ce1ffb8ab31b9b67e19733fc648fe892495f",
+            "output.answer": "9aefd1fae4dfe9411967bc1efd6cacd5afa7aa6b3e9f11a2c119bf16f3e74b4c",
+            "output.retrievedContexts.0": "ad5ccd4d82b7c5f0098b6117821874b61f1fe2bfa842603b61b90db87d20d013",
+            "rationale": "f2ef39420331ff5d4bb9407fc47f16f0ba399198e77f729860182665f2697e85"
+          }
+        },
+        {
+          "id": "hagrid-1939-1",
+          "split": "holdout",
+          "group": "1939",
+          "label": true,
+          "fields": {
+            "input.question": "b3a4a9b256c38d551da474463022c5792680e2c12f29d970b2a3f0b6e667a8ed",
+            "output.answer": "df9b441dffa0388463b32fc079f46a14f1b878285c84892bed9e815bf1d61820",
+            "output.retrievedContexts.0": "35aaba75c9ce153fc70572298c7a9bc6719b5ca8a53f3d73bee83deb20d448d8",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-924-0",
+          "split": "holdout",
+          "group": "924",
+          "label": false,
+          "fields": {
+            "input.question": "ac7ec10375c2ce53178b77f49356f573c25caf29d491a722aefe0178a23726aa",
+            "output.answer": "33e516d045dd7bebd813202eb0bdf460a7c9f4a6e8fc97cd7712d264fa387106",
+            "output.retrievedContexts.0": "9c22020338554a50ded2adcf9a112648a418caaacbc6eb4b4649b4e7b219738a",
+            "output.retrievedContexts.1": "37b4b0449698ad0be22dd98f6b170340ee66989cdd001f7507694c49804dfc8a",
+            "output.retrievedContexts.2": "702ff76071a8bf7c7871a36eaf87c8baea8f0d24d746618a4effad43ffc173b7",
+            "rationale": "5caa9c374e9b791a242bfd8276dd5952d504643181884ab67c21cba438ab1310"
+          }
+        },
+        {
+          "id": "hagrid-3442-1",
+          "split": "holdout",
+          "group": "3442",
+          "label": true,
+          "fields": {
+            "input.question": "84136b787a44e8e85867d17cbb2c3d428bbd93455b74d4e041fb870dd210f0a0",
+            "output.answer": "cf94c15db0f8eefdc447a53706ee4b67e6258196ce9ad62a87d414b33c7f4618",
+            "output.retrievedContexts.0": "3fbeb0948e234db49728479d05a364143ccd249507253d594d168dd83ad56e10",
+            "output.retrievedContexts.1": "f99e156f7a313198584e370e0b919432c859843f4277b771d0442db963ac158f",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-3546-0",
+          "split": "holdout",
+          "group": "3546",
+          "label": true,
+          "fields": {
+            "input.question": "a7a94e0cb6b73c088ad1a487b187c09ef049dabcfe37e9f7d932f6213e1347cd",
+            "output.answer": "edaaf7dbf95389bc201478adda667b8a035141b3bfe2f5948e58952104aae762",
+            "output.retrievedContexts.0": "5fad473319e0abf31e8b427a66da8646975dd74e532219b14f78a47652f95f91",
+            "output.retrievedContexts.1": "69766996ea51895519c7b1506770282dcb70d55194ac573da602485ca519ed73",
+            "output.retrievedContexts.2": "2d91b3b5493a7369628e2a914c6ae50d3cf3d56fad3867913b326b1aa4c42c69",
+            "output.retrievedContexts.3": "b26d9beb05a6edbbd905530fda2032d2f79bffa346fca816b73557345a7818db",
+            "output.retrievedContexts.4": "8b32917d4354b0792996f0c4c5b060a6cf59ca74ca68cb5f1747ee195dde6153",
+            "rationale": "56096becf96bfbcc897391e218906371b570d10076bc43764b07dc0b4a039283"
+          }
+        },
+        {
+          "id": "hagrid-2860-0",
+          "split": "holdout",
+          "group": "2860",
+          "label": true,
+          "fields": {
+            "input.question": "bc6464464f91bc64e3f96c2509252add9409482ce9a811049d908cb54a31c573",
+            "output.answer": "26fa01f815de5b61fcefc2b9389cbd1b42ba1b53bb6eb80f245b2adb77857bd4",
+            "output.retrievedContexts.0": "017c8d2a80f23bdeb6a21cc65375b1aea6e755d9e57ea6754f9a8e5177c1c9bc",
+            "output.retrievedContexts.1": "d9239b8e29cbdab0dbde0969f27da9277c7b371706588ac643fa478f1236b16b",
+            "output.retrievedContexts.2": "e42db8096494953ac3473bb5a567be9a121c10cc6bb063f7cbc817932c702ee8",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-1845-1",
+          "split": "holdout",
+          "group": "1845",
+          "label": true,
+          "fields": {
+            "input.question": "ef3f1f48e8a6afab1414ddad11cb48803c3ba273431cdad77ad389034e56365b",
+            "output.answer": "fc6ab3679dbb2950b4c143e0bba7278dd8f551213f2198d3ad2103d5b29c5e7c",
+            "output.retrievedContexts.0": "1f807b58528c0de438f2401e3abf74adc96a177b1b8647c9b3ce9ba7b0424911",
+            "output.retrievedContexts.1": "600000e2a553073962506905370d6e48df4720160d42daf5a4a7e347adc97fcc",
+            "output.retrievedContexts.2": "e4a4ed6b442989e462a94d0d7a7809e9f09e3e31500614ff773ca68755b6afd0",
+            "output.retrievedContexts.3": "a2fe3f1e6e36327533a7032b10833956b81207de9ed16ab203ce177cd8c758a5",
+            "output.retrievedContexts.4": "10b8407da9a1d40b1eb400d5990da2d9257a62e3982445d3308689f1b1061012",
+            "output.retrievedContexts.5": "850b774d3a9b0d082005b22644ad4d07bdaea77a7c89a44a4ebaa5e617789817",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1695-0",
+          "split": "holdout",
+          "group": "1695",
+          "label": true,
+          "fields": {
+            "input.question": "c9d779cd32b64edb58e6597bb613c12aa6db82ac7942faf4d78ff5a404aa846a",
+            "output.answer": "81b6dd02548c1dbc76cdc0973f1a45aa4fecc5da58d1efbf2e089bf8a457521e",
+            "output.retrievedContexts.0": "a6986d9339e839a328ef1cfcfc6de544882e6f763fc7f480d52badca157aac87",
+            "output.retrievedContexts.1": "a528020afb36c01a6d73a624e5b7b07c9b31a36994adb6336c621e26d6853d3f",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2597-1",
+          "split": "holdout",
+          "group": "2597",
+          "label": true,
+          "fields": {
+            "input.question": "a27f128909bbc2ba7c089895cceb9617c49f4c7c7452dc76d6eb240f589ee7cb",
+            "output.answer": "a95f268079ff377fee71fdf0bf622a5810a1db70939a1371e915303b20fdbdc5",
+            "output.retrievedContexts.0": "90edb3f00e70c65af74b8f4b6c0905b0c9ccb20bb21f2075024da1ee9edc1cb7",
+            "output.retrievedContexts.1": "ff6593293cbaaca3f0ab4d67ffcc275e77acb9ffe51f857187a34f191f366918",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3844-0",
+          "split": "holdout",
+          "group": "3844",
+          "label": true,
+          "fields": {
+            "input.question": "c73f590cdcbf6e527a4aada46621681fb0da77b59a6851038420c6c7232ffd1e",
+            "output.answer": "b308fbaa69ca98e14b66a74e1d86ff30179b5ca16a577f4b401bdda38662b15b",
+            "output.retrievedContexts.0": "15026327aedbf09c75c64f006f2aa62d7b7484f993e1df0b4ff497115f1122f6",
+            "output.retrievedContexts.1": "1bc4ba966b63f9966054a9fe05cbaea166ee20021c3ea1c39e22940b08a37dd8",
+            "output.retrievedContexts.2": "3aae1ba161e3bb32d00f0ebd0e2c166bc23905b74034668f609f2bdbacfc2b28",
+            "output.retrievedContexts.3": "3aae1ba161e3bb32d00f0ebd0e2c166bc23905b74034668f609f2bdbacfc2b28",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-2295-1",
+          "split": "holdout",
+          "group": "2295",
+          "label": true,
+          "fields": {
+            "input.question": "0772138aca8bcd706efb12e51c1d9cb55ef1ad8100264bd1de1f5c1f4f6eeb9c",
+            "output.answer": "4cb40c29ef25bbf8a47acb3d2a80a3324ad4c3506f9cfdebaa37b074f5dd4186",
+            "output.retrievedContexts.0": "fec7a472c5431c64caeca5609e1464da1f38c3629a13d0c5abf678bef2e57c71",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-2255-1",
+          "split": "holdout",
+          "group": "2255",
+          "label": true,
+          "fields": {
+            "input.question": "7b555312fcca72ba35f78aed66edfc51ba83ca1c3a2bbb4583b37915c5ae583b",
+            "output.answer": "5e158abf2e1d73d8c76cf79d75823766ae0af1fd6d2d7d94dd1233b0c4a7c311",
+            "output.retrievedContexts.0": "11dd5bc74928160bf86798fd20abdf5a080dc80e618c3ee5383b48309b34b5bd",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2546-0",
+          "split": "holdout",
+          "group": "2546",
+          "label": true,
+          "fields": {
+            "input.question": "c15c1ca41ecc61b23293854ab01f16322dec6b08cb1d588fd8947da3a1e99b79",
+            "output.answer": "47d58a9dc97a1a19b6f225bedc4ad7ce8874b09c6d4475b909809fc683dbc8fa",
+            "output.retrievedContexts.0": "c3b9afdacbd2a0e4dc5bb15b3a11477974163552b0425ce9567ff9743b5d6224",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-61-0",
+          "split": "holdout",
+          "group": "61",
+          "label": false,
+          "fields": {
+            "input.question": "97dcca586087924845ac67f1cf015d5f0af5ee8e6afe2d8c5e2379059a2b1ece",
+            "output.answer": "f893d09cd21f1388976d514b0502f6e59edacc28857830b8714214a60e7e0495",
+            "output.retrievedContexts.0": "c605a43022a03276de2820f2cd339097238f2144522b90ce947c8d6e6aa6c5c0",
+            "output.retrievedContexts.1": "312cf869d68e7b2ca6f12cd0e22b79607c3e02e2d05bea8e62f549d66ba3a6ab",
+            "rationale": "6d5053cdc838955a53b97044bbc88fc6114927c7bb5160fa6af5408b87766b95"
+          }
+        },
+        {
+          "id": "hagrid-3408-1",
+          "split": "holdout",
+          "group": "3408",
+          "label": true,
+          "fields": {
+            "input.question": "c6d05aaf0a04f397f8ff73bb89875f03a3d0eb54759590d458caf9be53865e29",
+            "output.answer": "e67ca163d7a7f97546e1d13d881fecd8fed8ae536e20ad06f603aef6de995869",
+            "output.retrievedContexts.0": "c27e4428ae33d247cc9fb2788188751beec33766a91a3d9b84b91714768018ed",
+            "output.retrievedContexts.1": "3741de419f9f58dbe9b91c89b8cbc3551a16d852014d76f27f389f5f7d415ce3",
+            "output.retrievedContexts.2": "e78ed46b39e6e5c2f553ac18fe3df1c4343e436299d3591da494f72b6be523e1",
+            "output.retrievedContexts.3": "001b7a01ddf7c515c4843c0677d747da0b44b5057550e1bd961b9a7a03d47bb9",
+            "output.retrievedContexts.4": "194ac611eb986504bfa9cd683fa528e838e8cc08de47f4e34758b2022c8ab8b2",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-988-0",
+          "split": "holdout",
+          "group": "988",
+          "label": true,
+          "fields": {
+            "input.question": "9d326fb07f327ef6fb041c6c563b638024b1d32bfff603c430671b034a136c33",
+            "output.answer": "d418a9ce01bf2df1bf9fea5b1adf2224c07f34d783c34e76d6984c90cde7888e",
+            "output.retrievedContexts.0": "672f6ea09fadecc776b6997e7ebf8f4f345cb0f2a2c6b62c685b0dc26402c041",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1761-1",
+          "split": "holdout",
+          "group": "1761",
+          "label": true,
+          "fields": {
+            "input.question": "5ab27b1516b789bafeddaad0fbd34905cf8f6b02e10c4cb775376c0c47524334",
+            "output.answer": "c9df6fc1ea51a96bb2d1d843310a523f3890390c94265a3178f3d3c606d392ba",
+            "output.retrievedContexts.0": "e2d89940f04801003f133f4fbf1190b99df3b2d8997aea5cde5db14bf73f94c3",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2115-0",
+          "split": "holdout",
+          "group": "2115",
+          "label": true,
+          "fields": {
+            "input.question": "d8e016c4718bf021f4db3f28e520df549309ce31a11c62b8a169fae968e9ab44",
+            "output.answer": "1c63605a114a7d55811dee30fb14c54eddac9003f68617992892ef01066bcba7",
+            "output.retrievedContexts.0": "470ad14103b483e13b7fa3e3815665ae6d50dcf3f20c774e3d88dfca5be17518",
+            "output.retrievedContexts.1": "35492e2c7fa8835b1a754a3c726d530761296ca885fbcbbad14a3e9d40a0fb7c",
+            "output.retrievedContexts.2": "9496b7bea8e32d2a9739e388f2a9dbb6fdac19b113725807031e46e3e2906fa1",
+            "output.retrievedContexts.3": "fdd54f75ed30c03f5e12a6db62d1dc28756d1c8da379129d98b82d59facc251c",
+            "output.retrievedContexts.4": "fdd54f75ed30c03f5e12a6db62d1dc28756d1c8da379129d98b82d59facc251c",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3193-0",
+          "split": "holdout",
+          "group": "3193",
+          "label": true,
+          "fields": {
+            "input.question": "e0a31468a90f2e4535f340c84a84a5417c212a203ea0100426007a899c2ba179",
+            "output.answer": "c2342fe7339fbaae23f72b6364a617d7aeebd4c56340f263b7fe5983a693c188",
+            "output.retrievedContexts.0": "4384baee7389c6c3286dfa3a20e121b5539156803167b64613cc622854451cb0",
+            "output.retrievedContexts.1": "b16cd0d1b5985bab5354072861df6a4b8cabb791729ff982de1413e665c7d885",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3072-0",
+          "split": "holdout",
+          "group": "3072",
+          "label": false,
+          "fields": {
+            "input.question": "370da68e37bd5045031006d60a12433068012014a50ca3341d64cedc75a685fe",
+            "output.answer": "13f814d80ee656b57b48de9eec80bf583474e1b307e6e5e1282e70e769ab59b0",
+            "output.retrievedContexts.0": "592c297bcaf8919e02caa368fcb9ee0d17428c0859880dd78a3465d212dd5d6d",
+            "output.retrievedContexts.1": "8d98d8ebc41d00c15c9339ced3b5315789a2d733f16e5f964b0243f232d01e00",
+            "rationale": "029d0da1361629438ba490dda392f15988c3e95e03d8784c67f73b98990abd35"
+          }
+        },
+        {
+          "id": "hagrid-1369-1",
+          "split": "holdout",
+          "group": "1369",
+          "label": true,
+          "fields": {
+            "input.question": "09900ebe49529b3171b7d3163c76ad251e9167138528c8a3cce90b69d85b6fa0",
+            "output.answer": "d562796e789e1cf0edc0bec3bcd87c5a0bd6005a6c0ee76ec53fcc25d467ae6a",
+            "output.retrievedContexts.0": "8dc9863f14e5373d72f3888bee746f0397ab8be022d4c47856c64b9e11a76cec",
+            "output.retrievedContexts.1": "4e13d742267f15ead74225c41e1e96045958f6c7259ba278f0f59cda0616e803",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3238-1",
+          "split": "holdout",
+          "group": "3238",
+          "label": true,
+          "fields": {
+            "input.question": "6266c0d611d2d59295d54980fa12da3f8c76d92f39581c424a205046eb6281f1",
+            "output.answer": "7287df4957b6b9c4db25345d5f81f296c5b9be1f638de68843d20b424f0285ed",
+            "output.retrievedContexts.0": "c359208812fc127c41686bd60ce9c19e1f8927e797d2d7043e403a1c722467b6",
+            "output.retrievedContexts.1": "b7018c2e33d9243a245c6b997b3535c9ca609227e0f0e830c5da6d3ab094d951",
+            "output.retrievedContexts.2": "c1c933b955fa4b8e62a69ad9d8287d81c85047e8f49d0303c661a619ba04bca0",
+            "output.retrievedContexts.3": "280d9126c4d212d8ec2800c9427a582c891f1efdc0fd181fa6cb7d8ff7e57059",
+            "output.retrievedContexts.4": "681ccd373c90bf4462cc7d570ea4b169df0abce80a7b35062754a9aa2496380d",
+            "output.retrievedContexts.5": "4ad38e50cf5a57f19776eb3ed8673bb78c7880ae4519a2767e694e59f87b3058",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-1379-0",
+          "split": "holdout",
+          "group": "1379",
+          "label": true,
+          "fields": {
+            "input.question": "718d1f721bb2dd5c98b95ab978c7d80f50b0ba10426b0be9155b3cee6b70c4f4",
+            "output.answer": "9b907e8a40ad80132234776c20be903d87a76f7a51fabc24359868c3223b09ef",
+            "output.retrievedContexts.0": "fbfb410c344f7fe77eecf6e2fefdffe3f165fe9585597ae7fffdbaef6c3cf9bf",
+            "output.retrievedContexts.1": "3918c996ab0118ffc394c1f979be99e8dfd98cf9f6c9d7d4a500a450cafe0a4f",
+            "output.retrievedContexts.2": "2656d238127555ca513f5c235759f04204fdb41c9c4f41627e240fee144e2b1b",
+            "output.retrievedContexts.3": "14a57780c7a02d3211425b866a2f26740bcb9d9d075a051acd7e28e33c6c362a",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1453-1",
+          "split": "holdout",
+          "group": "1453",
+          "label": true,
+          "fields": {
+            "input.question": "27f4cd7d78140787c45f5723ca79abff94375959b8e7f89473f27238b1ad4b1b",
+            "output.answer": "f6ae1a1b07b9c290cea86c449425a11d6db08d2c6cebb8ef7db2342df13eb041",
+            "output.retrievedContexts.0": "cb0d56e7515ef1e1650a62f221f461e94529653dc39912ad3d0d2ff038b7d564",
+            "output.retrievedContexts.1": "b77038f8fca9c54fca5a2ed27aab176331fcd99e3929930dd5258c9f914e3e0f",
+            "output.retrievedContexts.2": "b57cd4dd3b88b615a46e1629e0fa7c55d02240835202b132b6258efea48d0854",
+            "rationale": "56096becf96bfbcc897391e218906371b570d10076bc43764b07dc0b4a039283"
+          }
+        },
+        {
+          "id": "hagrid-1977-1",
+          "split": "holdout",
+          "group": "1977",
+          "label": true,
+          "fields": {
+            "input.question": "dc22f1a9c2858f9cdd50d2d44180a7e2267530a5e3ca7637f68c18100704b613",
+            "output.answer": "267fe4fb477fc4170c284e0efbf110f946727e34d638626ecd5145d5d7f40d2a",
+            "output.retrievedContexts.0": "2d59556c03090238906ff5f8037eb8835e51e8c2ff17975f4387df7dc4a312a1",
+            "output.retrievedContexts.1": "a592dfa79af3f631a1321c751f2d43d5a2a874e92aa8f7ce5083b93a01d2be82",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-600-1",
+          "split": "holdout",
+          "group": "600",
+          "label": false,
+          "fields": {
+            "input.question": "160e3ebe81f606ba3ff5ade11c1079d94c967c6ed49dbc00d2e1d96a82a12414",
+            "output.answer": "9991e5f8f0eae73befb0f87daf9e8c2e0a1893a6a311bf9ef91a931cd6baa746",
+            "output.retrievedContexts.0": "ff5766b64a089e4eb2f06e6684e317b711e3d2858b0de42614ce4ac58fc14bab",
+            "output.retrievedContexts.1": "4e36a4cb7de94c0e4348d2db338817bfd667532a54552300d1091bc288d4f6a2",
+            "output.retrievedContexts.2": "d8572896e48bbeb2e048ebb4973254f820842def5f131427e3072982bb347308",
+            "rationale": "135a72498efc558ca43c203dc9d43571f75904ca020a61ce25902137c83da99b"
+          }
+        },
+        {
+          "id": "hagrid-902-1",
+          "split": "holdout",
+          "group": "902",
+          "label": false,
+          "fields": {
+            "input.question": "72ca6cf4806c3df6e78a24e1ca331b94c0731760c65ea23b6ba58237e322dcb4",
+            "output.answer": "8786f0efe7e9416c01bfc2efb0fdb0705794c14122bc045565c9d95f117f41b5",
+            "output.retrievedContexts.0": "2a1d64f485c40006aaad083d379db76f0e232e1069998dda332075198be538e8",
+            "output.retrievedContexts.1": "09a9eb362e2450d2bbb4d38683c390a31e9626ca9f981b04a15b86d504870e31",
+            "output.retrievedContexts.2": "6d7f8c1b59d4a6e40a16441142b8d1083deadd63903482f59b23fdd21efe767b",
+            "output.retrievedContexts.3": "92aefac3125d3ed24b6713417cec5d013c3b39fd1ada409de35b88003cf66e10",
+            "output.retrievedContexts.4": "0d64030edc3c440c3bc5fc1bb1531bc4de85b3b71d9662813874b505b43e519f",
+            "output.retrievedContexts.5": "662dae94aab844ea446ea1124d4d1bef1bdc7ded58d3f5a9fd9943df77c12726",
+            "output.retrievedContexts.6": "6b9e191bb2af49956e72d59e5c185c9a00801b6755d82d45db31aa3c7cc6324f",
+            "output.retrievedContexts.7": "d4c5b79c7bc624530c57af0b510e5ccec33c3e7e760182ce786d7fe475bf4ac6",
+            "output.retrievedContexts.8": "45b39b69698a1b0bab6783836b181069abde25c0f4dc0907a4ed640c424e48da",
+            "rationale": "b06f39882a68bf714d314019a999dbaba94c78f63e9970ca3180623461f4c134"
+          }
+        },
+        {
+          "id": "hagrid-2728-1",
+          "split": "holdout",
+          "group": "2728",
+          "label": true,
+          "fields": {
+            "input.question": "3e2f9224d6ad5f9ba69c9bd99a41957e27612deb2daea87637419b62f4f7c265",
+            "output.answer": "f64fbce4818a10778a1d2f5978ef03cdaca8bf74da5f657b4975da92f21f81cd",
+            "output.retrievedContexts.0": "190a67a2e5dddf213f7d1d47e3cd110c6b765aa4e6f66838a5413f5fa00d3439",
+            "output.retrievedContexts.1": "4791cd0e2c951912ea5bea913d4ce8d53e4e924abf0afbcda3fdd1e303df782d",
+            "output.retrievedContexts.2": "91296d8a8549f0b57430b54e9a1b86b9a51e9ea50d35eea2cad674a37be99e60",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-1428-0",
+          "split": "holdout",
+          "group": "1428",
+          "label": true,
+          "fields": {
+            "input.question": "843624b4a83e56068a2c06c8efaa5b73495808e3ec60e363f0151a310a992d1f",
+            "output.answer": "944557c312e87802f84049adaec9c97c5068e6db3b2f01fe45462c80a4e73846",
+            "output.retrievedContexts.0": "6b1fe1e8ce9dad44143b241befec3eb6e420722a8482976348d4dc9cc3a53f65",
+            "output.retrievedContexts.1": "f0ccb4c2e232243e73632519014c3fd3665582d5ef3add46bb19e97fabc6c1cf",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-365-1",
+          "split": "holdout",
+          "group": "365",
+          "label": true,
+          "fields": {
+            "input.question": "f5bbd62358f8f04682ba9c1ef58af1de679a274f156f7ddd2e95f764ccaf5c00",
+            "output.answer": "96551e5f94bcd7afabae76d8ecc39ae72fbcf6e03b0e67561164a6a16d1c9865",
+            "output.retrievedContexts.0": "06b0c7f8efba3020232b7c43b729027f3419ed7ef326657241e4fc1c5206ef94",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1602-1",
+          "split": "holdout",
+          "group": "1602",
+          "label": true,
+          "fields": {
+            "input.question": "6acae14c4720646eab02b606d79826dd2d7e956efab73cf9a2f02f64e81ab159",
+            "output.answer": "6aa82e4b218d4568a7d26445c5ddd67058c6dfef82ab72c20076ab71699bae23",
+            "output.retrievedContexts.0": "9e44304bab562de4711bd3ea0303853312d2161da133acba8cc52444e5d951bf",
+            "output.retrievedContexts.1": "df86c44772b85c85c9ea64db8e51dee68265ce972de98f5e42ee3a1fd76c584b",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1056-0",
+          "split": "holdout",
+          "group": "1056",
+          "label": true,
+          "fields": {
+            "input.question": "18b5098edbc1a8332112791aa854a4c4e0f118c368c1dcb86d41b3158bcd8cec",
+            "output.answer": "3ddc0bb68f6f503be4bd20cf956731a68b2baf4877690dcc13e5ed521cd7bd7a",
+            "output.retrievedContexts.0": "7ebdadb032258155e24c864ec75f1d0c38af4f8081ed6a8cac8b3e3907111c26",
+            "output.retrievedContexts.1": "d602ef9d916f82925d6abecfa2ebb6dbe5ed310f06a1873d3dd82e195c809b9c",
+            "output.retrievedContexts.2": "55145c799474f901555deaa4e63a7487c5dc44117b61061c722da16743603079",
+            "output.retrievedContexts.3": "142455bcd918288992e09b988c14d8b13ccd1e50dfc4d4ad398205824132c0fe",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2418-1",
+          "split": "holdout",
+          "group": "2418",
+          "label": true,
+          "fields": {
+            "input.question": "5991b6495296dacd8beb64d537e24f985974d5617235f781a4b87c6138cf5f3a",
+            "output.answer": "6c273f40c6ae2dfbda6667728504835ad0b730d3066142fe0f876c8f7e817544",
+            "output.retrievedContexts.0": "5e1561a98654f97bd388b58f83ae61c9552cb5ceb11d8ea0ef2fcf5420a09aab",
+            "output.retrievedContexts.1": "968bd27fd1966fa9f4c857f2362548dd8d90272c2c959d24639d192be098c38f",
+            "output.retrievedContexts.2": "a0ff0c4b8d372ba43b827e7bf26831b6a247991dd6d08c8c5cdf683274de8625",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1939-0",
+          "split": "holdout",
+          "group": "1939",
+          "label": true,
+          "fields": {
+            "input.question": "b3a4a9b256c38d551da474463022c5792680e2c12f29d970b2a3f0b6e667a8ed",
+            "output.answer": "7d867bd75f57837398abf2a851b92fcbcf48e33fd01e0bcb879f48902fe27a4f",
+            "output.retrievedContexts.0": "35aaba75c9ce153fc70572298c7a9bc6719b5ca8a53f3d73bee83deb20d448d8",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-584-0",
+          "split": "holdout",
+          "group": "584",
+          "label": true,
+          "fields": {
+            "input.question": "b0869f37dbcac37c0933b84ae1265b16a9ca54f31418b93fdcb90ec1bb0b11e5",
+            "output.answer": "6d002bdb7e26fed8870ff95bdf01bf0959e8e0b4f46601337bf2a08de86bc43c",
+            "output.retrievedContexts.0": "8b89b37cb92693c73a0f071e5b5e2113b78d6800e3f5321507e40177e01b4d8e",
+            "output.retrievedContexts.1": "ad9e8639c072481fffd827ea5245ce79eda7e811a4d2208a3ac5f0949fde9e97",
+            "output.retrievedContexts.2": "22a6ff854ed16b5fe819e37d3f681828f014f9c0970cd2608980c72e7b6b5b72",
+            "output.retrievedContexts.3": "d1e3daa1625b245fe3a702e085638ae30731ac08cf5b4a48ff8c75d7b4038211",
+            "rationale": "56096becf96bfbcc897391e218906371b570d10076bc43764b07dc0b4a039283"
+          }
+        },
+        {
+          "id": "hagrid-3335-0",
+          "split": "holdout",
+          "group": "3335",
+          "label": false,
+          "fields": {
+            "input.question": "5f388c538933f77a9ce263376c4e6d35e08838c6a46c3a71607b164db8b03977",
+            "output.answer": "9987f6473c375320e01486d34548987cfa40253da9561160b2dea8738ac278b7",
+            "output.retrievedContexts.0": "7183e426eec516d90bb23513eb71d663b235f11313899de790ae1e811d1d26e6",
+            "output.retrievedContexts.1": "3377478af06113ac0ec6a85be6402c34f2565c51e657af29319b785a70c1bda8",
+            "output.retrievedContexts.2": "7935cda22316e397e2c4a2484f21999a4d03aa48a6e6a197954346b7e70e10c7",
+            "output.retrievedContexts.3": "5108d3939ac431201b51836082ad6f163410b37f3881ec774dce78e630400ba1",
+            "output.retrievedContexts.4": "efefcffc10e930770c6de282c8488c3615d672412db57460bc79485f946188d3",
+            "output.retrievedContexts.5": "19207f03860a408a2a6db229a4549c5306e1177d00486d0413260db6776e10de",
+            "output.retrievedContexts.6": "20b6200cb1527421be293eb25c9d88460f24d6e645a56337d00de4879779de17",
+            "rationale": "f02e8639983c44864549294121361066d09f3bfab80b7a1112e9079fe804bfbd"
+          }
+        },
+        {
+          "id": "hagrid-2327-1",
+          "split": "holdout",
+          "group": "2327",
+          "label": true,
+          "fields": {
+            "input.question": "9e06adcb9380f0898a4870e974b98993400925ea43cbc5f082e02d9d69bf3186",
+            "output.answer": "48590809fa14a2940f51d68ea8d30281c011aa9ab692b190aed4f24de324c998",
+            "output.retrievedContexts.0": "fd4dd675457ce7f6a3738e56ec2d5de6b3d614c8817e87b87877c24c3490d5e5",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2319-0",
+          "split": "holdout",
+          "group": "2319",
+          "label": true,
+          "fields": {
+            "input.question": "f494ad2ce0e76c941af14fa52e67d945831a2d1ffd2b4eab20479bb47ba8e9c9",
+            "output.answer": "6ee83b50fd02790f24e368df58bd9322f534157e65bdd39e16d7d5b1dc36ffbb",
+            "output.retrievedContexts.0": "406280102574d1a2e8d5ab6a794837ee820fe2f16e63242f074d98e1d8e6441d",
+            "output.retrievedContexts.1": "00e787a2bda75da0ef4f76e0ae8170600b1d8f88a67ff5b52c7d44f2df6855a3",
+            "output.retrievedContexts.2": "c8d3725c88ae0966fb49ad645667dad2d8421f5db6b1a8e2a0b9d0bcbe570961",
+            "output.retrievedContexts.3": "690bdaacfed9c3ac4e031901da6645b7e9489e9eaee93ab76ff991048b35f1a8",
+            "output.retrievedContexts.4": "f5289325212fdd7488c96574f3cdf9ad6a038664abfa4108d8ceade925223b1a",
+            "output.retrievedContexts.5": "6eaf50b6868fcde27b6cf89e7328c65f89ad028571fb06a7a03dc9a8ced22ee6",
+            "output.retrievedContexts.6": "3b2c4f9e3471e5b30ca69d614fefc1a10e2c1cfc4dbeec3d8fc3e059ca2ebbea",
+            "output.retrievedContexts.7": "2dc5d006d668a09c4ca7272daae202a162a93164ae081db0a9d113aa7c2115b9",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-463-1",
+          "split": "holdout",
+          "group": "463",
+          "label": false,
+          "fields": {
+            "input.question": "70b0d824235cc18b7886d851b237d805676962a14d0056f67e59eb3f77f0e420",
+            "output.answer": "49db843f41b5466e5942b06f846c424492d8c219c5c583b15ccd62fe9df98530",
+            "output.retrievedContexts.0": "437f6264d3e0d289618c6f6e7596a63cde12bd97964a518d2e2b5bab76e77ae9",
+            "output.retrievedContexts.1": "4b882717b234b0ade17aa4533f880aa6fbf67f90b9de1aa3bcbc3776118c08e9",
+            "output.retrievedContexts.2": "680ad19c837c1c1c0b4994874f59b0282caa51c747f1eaa4b947a61e64624cc6",
+            "output.retrievedContexts.3": "e3b4a5a6a33102b95d98f2d9ac32212b4b59a41b9c8876b1146eddf987d4eb97",
+            "output.retrievedContexts.4": "c8bf4bf280d7e0a9c61a59612bc438ecbd32831b7797182e7c4a9b5642394346",
+            "output.retrievedContexts.5": "6c550e305385dc221f02da54f42ec21ab83af769656d338a8a117e9496abdfac",
+            "rationale": "39b27a8ceaeedba972665bc756a774b33c6bffd91f23c3a88e19fc43544481a5"
+          }
+        },
+        {
+          "id": "hagrid-2575-0",
+          "split": "holdout",
+          "group": "2575",
+          "label": true,
+          "fields": {
+            "input.question": "062ab2fdc20cfeac6cb81900c527ef8bd879ed8246b6e997c3e5767c220c1b18",
+            "output.answer": "e39911ea4ac8c532b0f1079a889184976bfd35f1a1367db262280b90b9fc30c4",
+            "output.retrievedContexts.0": "b01246627589369186d592585dd0625c5245ba1b2dc3ce291ee8fc29a226fcbf",
+            "output.retrievedContexts.1": "c75112267ece7bebc722a03fdd6e6b9bba54787e2812dd3a42b026757eb0bd64",
+            "output.retrievedContexts.2": "2cfa08a49cde2f8238d1c18639d3d6851b3943c6e5c2915972e258d303690b4a",
+            "output.retrievedContexts.3": "d075186d48ece4024516d6a65a3cfc0f941249bd1e6db40b602d0e2e1ab7dbdf",
+            "output.retrievedContexts.4": "8c4c3da8de0552655a8e85c3cf44a9d4716d7aafbf9ae35003b2e0bbb6a03dc3",
+            "output.retrievedContexts.5": "4ee7d7b266d99a0304b0881b23d00cd109c9b262f0961bcc59f650dc0a389507",
+            "output.retrievedContexts.6": "a9f6dc89beead46b4f668e2e36cb1e9a1d0ed167c3bab0a112be5c3c9a2217a3",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-350-1",
+          "split": "holdout",
+          "group": "350",
+          "label": true,
+          "fields": {
+            "input.question": "efe985751ddf05dd0ed641ce3bb18a73a095bff85bafc9208b8149e942a46025",
+            "output.answer": "0181f75e6c81302ff72e8edfaf4ae88fffc656c84ce0d58563cd8605861a0cf2",
+            "output.retrievedContexts.0": "f5e3e6f99bc9336cbb05829313821cc99fc3d6bf7c51b0c7f4bf9beef705d627",
+            "output.retrievedContexts.1": "8ec6beb573a30a5f4c4ef8795177bf898ce4067674209181b3da4f0cb8e38b4e",
+            "output.retrievedContexts.2": "2d281ab79284831c9c3f55396234c8e74568758d1b32ba6d672ac48ac9563c5f",
+            "output.retrievedContexts.3": "1cfdb5eaf01e0b7df81d8997f9fc2800798ee07e0e59edce89b0fc569398755c",
+            "output.retrievedContexts.4": "da42172351cc0e6886282aaf40bb223a079609d8f9c31bc1fca39d589cd637dd",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-672-1",
+          "split": "holdout",
+          "group": "672",
+          "label": false,
+          "fields": {
+            "input.question": "e66324a45d4f1fc6d4220bbe664e2e1b77e781e8350f75420384420ee9c2a1e1",
+            "output.answer": "2047f7e22a132666cc276f6214a255bb5484c862d1a0498b2979872a2373405b",
+            "output.retrievedContexts.0": "c93988fc24e023a4dc55ef7bddf6e308695982421eb410d3a5b2aa5d78294f07",
+            "output.retrievedContexts.1": "3b8135231e83038a4f32d844bf5173faa112abc69a8bf54f4198fcb60a1ef15a",
+            "rationale": "d7a90bee1f3ac51dcdab88be117be7792f2f4864713dab8fc369badc004acae3"
+          }
+        },
+        {
+          "id": "hagrid-1126-0",
+          "split": "holdout",
+          "group": "1126",
+          "label": true,
+          "fields": {
+            "input.question": "d25bde9b0ee51c26488358016b603a0e3eb1b133aed5c009d182cc401b4348b3",
+            "output.answer": "52a9985e7e0ad43de739e873c7fd50ec332b0f11b26290540883bf78181c02a8",
+            "output.retrievedContexts.0": "2e56ecacf7b7fdaf75bcc12ba258eddc2335608d2d812c30d7c2f7d0cc8bf01f",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2395-0",
+          "split": "holdout",
+          "group": "2395",
+          "label": true,
+          "fields": {
+            "input.question": "64a993df0d701457276249b4e21fbb3a25448ab01a21bee8b146177e2bc89730",
+            "output.answer": "ab24c3cfddd73b45c478bafa4c3bf63640eb2c584842f2e9ced48f97cdaf1079",
+            "output.retrievedContexts.0": "f5ea4b1c028d683b8d948186e66af283f32881b38e8ac8a1b8811c9b5660eb91",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-517-0",
+          "split": "holdout",
+          "group": "517",
+          "label": true,
+          "fields": {
+            "input.question": "f876457df5b939c9e29e84fdef8d8bf4392bc2d3f8802e199cb2496d4e5c10b8",
+            "output.answer": "027c103f0da212502b233ddee12d27a9f7b335f38bed751a4f765e92ec85f41f",
+            "output.retrievedContexts.0": "135670b3f0a018756b9026e70e2fba179eb3fb3291ea3868cf687736e249e805",
+            "output.retrievedContexts.1": "2cb2df1f3b66f1df4fe1a5e322dbf9c6795b8156f52eaebfc5dd8406097a0591",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2327-0",
+          "split": "holdout",
+          "group": "2327",
+          "label": true,
+          "fields": {
+            "input.question": "9e06adcb9380f0898a4870e974b98993400925ea43cbc5f082e02d9d69bf3186",
+            "output.answer": "00a3ceed6d43d0dfcf36e9549f6c230cbf48271490c55bbca156ea7dfbca7480",
+            "output.retrievedContexts.0": "fd4dd675457ce7f6a3738e56ec2d5de6b3d614c8817e87b87877c24c3490d5e5",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-891-1",
+          "split": "holdout",
+          "group": "891",
+          "label": true,
+          "fields": {
+            "input.question": "d9b64ed90b97aaa58f701300e273d66d1cb6583724cc7fff6adf3b7f85292682",
+            "output.answer": "b5a3a8efe0baac9e11638a5c4189e1b1cd3aff5f3e5bfb57146e13a7dbcc7ab1",
+            "output.retrievedContexts.0": "ff09eb9fc244b31a2094c709c20fee2655a6b55abdc7a141f94bdfb542518bf0",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2062-1",
+          "split": "holdout",
+          "group": "2062",
+          "label": false,
+          "fields": {
+            "input.question": "3f851f33944238ee128c2f0da637ab34bbb76d2cc29cd44b5550cab5ebfff076",
+            "output.answer": "caef7e94a59adc994d8ce641e43cdaa94579fb4c047ca5ed0c4309314237011d",
+            "output.retrievedContexts.0": "d524f0bf302782dbc2ff0980a2cb6667f5f670f747e900a2e7232f08b3a1bfca",
+            "rationale": "3c887b97a018a9bf91e9785a6fd89ed6d7362ce92c81b5bef3e7aace3a468b23"
+          }
+        },
+        {
+          "id": "hagrid-3632-1",
+          "split": "holdout",
+          "group": "3632",
+          "label": true,
+          "fields": {
+            "input.question": "2f464ff5fde108a7831a60df50a8c280b728cb38239cb1d7da1ffa6a33c06484",
+            "output.answer": "9ed90b3a7ecc7bbe4220da0df72ae39b70fbc3698485f85fcccb71ff7cb8a428",
+            "output.retrievedContexts.0": "ee95e0b344e01708b251534e00d1964fd9506d862dde139df70901df2c9299f0",
+            "output.retrievedContexts.1": "1e17312d177df7f52817d2fc908892eb7dfaf6909f30f2347dd854aeb683725e",
+            "output.retrievedContexts.2": "cc4da8d47ffae54f52847b47b4deff3bcfe1052af9dcf769dbc1662b13bfc654",
+            "output.retrievedContexts.3": "619627f0924d14d5e05ae44ff2720f767e24d5bbf5ae172f889d69e6fb0c6d07",
+            "output.retrievedContexts.4": "1748c26c7c41816fcece5e6f3f7c559a026f3d39239ef458b750756e84407575",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2612-1",
+          "split": "holdout",
+          "group": "2612",
+          "label": true,
+          "fields": {
+            "input.question": "3d07aa8bd833cadee90f176f0d6cfe966d293b54c318d3087c3efb387994c0a1",
+            "output.answer": "6e273aa7f0500ba5d73d3bf09abe3791509940e0c7c01fce2ccd567a7e1c482c",
+            "output.retrievedContexts.0": "1c5a8398249bf26419cea28210a565054e41d0c2dae3a8df75ceefcd3515b973",
+            "output.retrievedContexts.1": "5abfd51478fcc501215911129fb72ff4e713f1816e62982caf6373b20822069b",
+            "output.retrievedContexts.2": "613eb9e693316a4955d39a0fdc5ca2e9584ec5d3fef9f3fc9f7b8eed39db81d9",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-3143-0",
+          "split": "holdout",
+          "group": "3143",
+          "label": true,
+          "fields": {
+            "input.question": "2335a41280cab609d42e6be2ae494ae4f48fc9a1d41a3cf30a4187fdb8323d8b",
+            "output.answer": "6735d967ff4897fe2b9c5d62980b35ed4e6f10cf8b373951f5c8c28670d9fd6b",
+            "output.retrievedContexts.0": "83750e650f1e6215aa8cc1892265760f5717a96b012dbe174046f9cd65df811f",
+            "output.retrievedContexts.1": "f06072091c645141be726080a7280c39ce2e4c0cda1b2a85ae05da5bd1838122",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-177-1",
+          "split": "holdout",
+          "group": "177",
+          "label": true,
+          "fields": {
+            "input.question": "466621349d3cf21945acfa5c8230ae93720b7df66a7e48f45180518eba165336",
+            "output.answer": "0accb6641820024e80d9e76725badbfea947154dde7538c98238966c28e4d752",
+            "output.retrievedContexts.0": "f4e1ddccf1de9120f5b5869e889cda34c86c4383bbfd3842f259b145e592a2c4",
+            "output.retrievedContexts.1": "eb72028636efa8c3c018848af64af0bae48bbfb8d4d231131e3e8360fabd6918",
+            "output.retrievedContexts.2": "bafe9cfd338986e32b64df16a1795035c8184fed40a860c65c3f855bb2ad24d9",
+            "output.retrievedContexts.3": "875453cfb3668c04d40b07dde2cbaf4c25f2cdc9d446beb49091ff10b1f5da2c",
+            "output.retrievedContexts.4": "8fa95d092887455f3dbd465dd44d4ff1ba345de19c450c73fb610f238e609a95",
+            "output.retrievedContexts.5": "586738440b829bdc158fe22071d67cc6ee7eb2f9d1f7746ce42fa25025acc75f",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-243-0",
+          "split": "holdout",
+          "group": "243",
+          "label": false,
+          "fields": {
+            "input.question": "dfaeb25f066b21f352ecd719b32da1ccbd69fb1cc1f1a21645bc5b5ed620bfc5",
+            "output.answer": "116dabe3cd554da26230a681608c45da09475a937ab1b699b15595c070dc2fdc",
+            "output.retrievedContexts.0": "5d75effef6d3474743a3a1d28bad7b3ee0967e71bc03a865472fa5ae1858bbbb",
+            "output.retrievedContexts.1": "8828fdd9e489c6e139bfd3d775a8c1c9331a0349c8cca9e83e871c68085fe831",
+            "output.retrievedContexts.2": "2696a6fe8494e17198b7cd618bd0f1f19114979fa18d4d1ebd38829ad3d22f4f",
+            "rationale": "e813dd7f9e83557acd8614d633d1bc0966ad2a962f78fb0f9c67d3ecc88ca1bf"
+          }
+        },
+        {
+          "id": "hagrid-2382-0",
+          "split": "holdout",
+          "group": "2382",
+          "label": true,
+          "fields": {
+            "input.question": "ed55b3229b56a5fe9d8d20201c09c68b8b6bbc1ec4a7bfb002e118f9b8df9a19",
+            "output.answer": "a9430a6d671bf3a95f31e3772fd51edcc89603c3c88223928ea19f2503a289da",
+            "output.retrievedContexts.0": "779f4ba0433daae4567aeee7f81484095faefc25d3bb13527e5853cacbac315c",
+            "output.retrievedContexts.1": "e3d5a9d27bcffff9382baf19d6a19ccc0d19efb6e9d01efaac88dd9e2037eab4",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2162-0",
+          "split": "holdout",
+          "group": "2162",
+          "label": true,
+          "fields": {
+            "input.question": "c7db47e164fc69ed93b5a4f9b1e79dea16ec4b9b46439c99cf2409e68b7e69f1",
+            "output.answer": "590e4e9816e957bcd9dfe0d8f603387da6f507ae6d1119380a72ba37175e1587",
+            "output.retrievedContexts.0": "2e10e7d7fce897c24b58103b6eccdbc7148e3d54864270ff328dccaaf3a4e4df",
+            "output.retrievedContexts.1": "e530fa2b118cdbeb54491e8ab71627070d2663e3012b52048d8e40f6726448ce",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-2704-1",
+          "split": "holdout",
+          "group": "2704",
+          "label": false,
+          "fields": {
+            "input.question": "7d52b51badf0b25f64d58d8eeb42268a4661439d576e470bf34fe75f8eb02b07",
+            "output.answer": "8888be5d0d586098775169c251536084fb6f8f7c4b6b79495a3e59df3ad3ee9d",
+            "output.retrievedContexts.0": "fc6bff8860a535fe8d720d2c0959c240a31db5419eb01c0e74eb956bf21fe568",
+            "output.retrievedContexts.1": "3a4e09465d3db1042fd2142fdc3cff52ab645d7afab4d802620b7229d2b56349",
+            "rationale": "7f1f9d97c3ee9f834c3b3d90d6c3a4c354ab75fbe3f3ce9300842af89ee5b100"
+          }
+        },
+        {
+          "id": "hagrid-1063-1",
+          "split": "holdout",
+          "group": "1063",
+          "label": true,
+          "fields": {
+            "input.question": "1333aeb5f8d9d8ec1d1ed3b856bbc323c596b50c27415d947421ef39e5bf682b",
+            "output.answer": "225da8ca728518817b1925c6bb101bb72397d0f62bbdd1cc28dec2c2b05924ae",
+            "output.retrievedContexts.0": "878fe7e0a1d650886ec205ca6c5c80991755a72bd4ab9ea2d2c3e8d925f24e6a",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-32-1",
+          "split": "holdout",
+          "group": "32",
+          "label": true,
+          "fields": {
+            "input.question": "8fd868e97f0d026ade3949c6bf5fbbf3aff143d301bdce1ea94d98d4eca8fcc8",
+            "output.answer": "9252ac6c2f6f6fe1debf3116eaaa1e8472a43614a5a6df63758546441567e2a5",
+            "output.retrievedContexts.0": "ce8ba384bc10ff2438322b2417f31ce8f5b40300df589cea7b3e3640fb1745ac",
+            "output.retrievedContexts.1": "cb2c1495b8db07414a6ba3b58cb64c9f07c6279f39a54880697d0e5d6ce291e6",
+            "output.retrievedContexts.2": "3908b31c628897bb0845fa9488824a8c524e7f2e481062690c2c7e2add1bc775",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-3162-1",
+          "split": "holdout",
+          "group": "3162",
+          "label": false,
+          "fields": {
+            "input.question": "3bcd3ea0e31de685d562eb6522f0ce1ffb8ab31b9b67e19733fc648fe892495f",
+            "output.answer": "f49d3d649904db3b49238a71205d7aeb448586a533b8364ebd7917be52f2e154",
+            "output.retrievedContexts.0": "ad5ccd4d82b7c5f0098b6117821874b61f1fe2bfa842603b61b90db87d20d013",
+            "rationale": "c9e0e44aa2407926d892b0b054accc99309df871578531f680ea474d600e9898"
+          }
+        },
+        {
+          "id": "hagrid-987-1",
+          "split": "holdout",
+          "group": "987",
+          "label": false,
+          "fields": {
+            "input.question": "8efe43cd3fd72cd1065812d88eaffd95fe48c62c83241e4f7f401d9494da9571",
+            "output.answer": "fe6cce92eb1d4eab6febe3c64628f9011159e4673692098d521d06a9ed6c331d",
+            "output.retrievedContexts.0": "6e3c5ec15e186b674b02b73b2038d2d868fa303980c7550310a99b7e7bca36c8",
+            "output.retrievedContexts.1": "c908683f9a27a89612a7e540a3391c8edd8b89aa9870ff6d1634b8a49f708a95",
+            "output.retrievedContexts.2": "a1fdc0b6736b7fa960135b017a8e7b81ec179a9e32840a435674ddd3bbd93e59",
+            "output.retrievedContexts.3": "e5fa1997daf2123aebd609a07b157b5a82a26387fbd8b130119c3799c694b352",
+            "rationale": "d6e0f972141b1e087f03152f07c9402ef27b0f56fc639909626530a3702c1007"
+          }
+        },
+        {
+          "id": "hagrid-1376-1",
+          "split": "holdout",
+          "group": "1376",
+          "label": false,
+          "fields": {
+            "input.question": "ed6c498b8ba7d4df0c251c92ab9371e74b879a7ac339014eb4efaec4026ddef7",
+            "output.answer": "2265d9c2b6ddf3c14cc86b822106a5546eb4a326aa7803aa17b6b7ac75ab7a72",
+            "output.retrievedContexts.0": "a120bd3c38cc9737fe35cc4571ec11eb18653e8e5b4c65c15746fdfa1e069b4e",
+            "output.retrievedContexts.1": "e1ad77b0a07d1791a236b8b0f786fe232f76ae248e71d1602e2365f99a7d2bd5",
+            "output.retrievedContexts.2": "369af4931295c5da9f6827ce63d88675fd6151e27b8a39844704322da3d2c25a",
+            "output.retrievedContexts.3": "395e9105f667c101b6053101322aeef00682953407997a07ee4343f13d0b4597",
+            "rationale": "1c7f733e4c54a6ed3e4cee89ec602fa456874cd22b48311b52e6d8b38632185c"
+          }
+        },
+        {
+          "id": "hagrid-1454-0",
+          "split": "holdout",
+          "group": "1454",
+          "label": true,
+          "fields": {
+            "input.question": "e17eb45f3446c51c9537f7ba938c91abbb01396d4b0a2fd895b6073be87d05d1",
+            "output.answer": "e17338781b86ca948f432a9511a83244c435e094cf04d8f0318373a3a9e176ea",
+            "output.retrievedContexts.0": "b26afbf43581298f4b578cd75a15ed24351ef4bff5d83730f617ead65231bcf8",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-1081-0",
+          "split": "holdout",
+          "group": "1081",
+          "label": true,
+          "fields": {
+            "input.question": "3de92d920df9651546871f3580ff865217fa1dfb803f70f6f102549bcfcebaa2",
+            "output.answer": "bd8077d43873a4835178b9bf0a3e80135bc8cd6d159055a6d4aaaad713ea5853",
+            "output.retrievedContexts.0": "057b354c5fa4979df1459c7a7e07977818a97a5062a952bc1ea3b51780e5b6e1",
+            "output.retrievedContexts.1": "9377388fac58f5924fadfe4361b78cce5ae15f79436d2fb883b413bb0cb83c95",
+            "output.retrievedContexts.2": "d14d293a7234ce84d198a765b57d7375d40ff3c99e55d0680d0721ff6476eb63",
+            "output.retrievedContexts.3": "cb119dbe2450e57116b7fbb1ed0b0c74366e76209e71173424988d138bf6ff9b",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3030-0",
+          "split": "holdout",
+          "group": "3030",
+          "label": true,
+          "fields": {
+            "input.question": "6f426b2ee223fb830a82fb2c76e9ae6e30190611062966c22dcb708aea90720b",
+            "output.answer": "9ce88b1692447493474420da66b10b22a5a91a461c9f0f04f927c4a1f4d62ab1",
+            "output.retrievedContexts.0": "9951cd279eb49423de9a51859b6b7c7c7b39bfb156cdfe07b4ee2c382b8c6d2e",
+            "output.retrievedContexts.1": "e023aa2b916ebd51b1e124bde43ef3629d7d7d555d27bb81043f1700f8240555",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3075-0",
+          "split": "holdout",
+          "group": "3075",
+          "label": true,
+          "fields": {
+            "input.question": "8f1b54a2a58c45de7a1987bbfb6b342045e86ca358aada9a801fb2f1b9667424",
+            "output.answer": "7d6d5b0c62d9345a7c5e5d174c201fd7ffb04786eaabd8269389940d4ba43628",
+            "output.retrievedContexts.0": "b93f453f0a58f77624e2819d7d93478f9021aca428a21ba0507d9cf83d2b2b89",
+            "output.retrievedContexts.1": "1bf0aff6da2a7bfd4fdbe9c33b7befcbb00dcf07836b1301a361b0e6b8bb1746",
+            "output.retrievedContexts.2": "c702d0676761ba3a94f89fadacea09b5f380d94b14ff634fd3866df7c7e95c41",
+            "output.retrievedContexts.3": "5116c77cffa70aaca46d0b1a5c21062900d731f7de20cd864775e856361d068b",
+            "output.retrievedContexts.4": "321416262d322ce9ad4767f7073d088a2f4f7b6e689b645785e8c202eed9d5c3",
+            "output.retrievedContexts.5": "388672d787a2b4aad64680af3f657fe8d24b21b9dab945dcaab4873c125f8761",
+            "output.retrievedContexts.6": "658ce03df34a5ec86686320f2452d243c30493e7172eba5c4755d5e185af3692",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-2586-1",
+          "split": "holdout",
+          "group": "2586",
+          "label": false,
+          "fields": {
+            "input.question": "2a122bd869c1a9c8ded4ea5fbcdd7c787fdceb2719b0aa1a5e7cd475eaa8a253",
+            "output.answer": "16062f4fa6c6b5da8dd6f3afc4933ff82ccba371098431a3f01f9f20da8d6a51",
+            "output.retrievedContexts.0": "a0b39fc44c34cc2ca45c48e592c05d34e1eee1c3b126047062e38ab675576561",
+            "output.retrievedContexts.1": "77a150e81f735993be65d2df370441e0c2f489993152de5b2a78751774d75c0e",
+            "rationale": "fac5c46dc64626e3e20fe5e1a653f621ab65e338206d5200203478b55aa2c785"
+          }
+        },
+        {
+          "id": "hagrid-796-0",
+          "split": "holdout",
+          "group": "796",
+          "label": true,
+          "fields": {
+            "input.question": "2ae6508ba6f46727bf3b3b648f64cd4e6fed9fcaf0cf308486d2459cc76f64ec",
+            "output.answer": "07b9f53e568fd02d32a223101969d882da2d09fcfef698fecec77c645fd2769f",
+            "output.retrievedContexts.0": "5c52157ad3d97313ae0e673736a13e8245a8723df8a69330e0af2d52c649b3b2",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-576-0",
+          "split": "holdout",
+          "group": "576",
+          "label": false,
+          "fields": {
+            "input.question": "4233c099bc7454860aea150f9e017de73c1deeca3d32fff07e51517606d432e2",
+            "output.answer": "549f6cda1db27b49600b2d8ef4656477b4b40ad4e83212029a25ffacb5966b83",
+            "output.retrievedContexts.0": "6d387fe517e2a07c9f9e275d90f9d72a7a88a46105da030e519548cfb9ad3f61",
+            "output.retrievedContexts.1": "1e9eace46e062e41c8f36f74f0d3fcf32e6773fff21f881fe53f6e281d830f27",
+            "output.retrievedContexts.2": "ea53f057836193b32c3d3f8c5add4c13d311a764e26ef0e0019e9bffd7a6e7b7",
+            "rationale": "bd38bcc9426c473987463aa8fcc7c1e991eb9534ed41e9a075373881e5c57ec4"
+          }
+        },
+        {
+          "id": "hagrid-2731-0",
+          "split": "holdout",
+          "group": "2731",
+          "label": false,
+          "fields": {
+            "input.question": "3da67a5d0617e839580bc97f7215d162d9ff33c9c97a3f696c9acee6d8cb5de3",
+            "output.answer": "448bb9f25b6a79d44674adaee876c6c4af11793cce5af56bff9f09d35a8a891c",
+            "output.retrievedContexts.0": "8a16b4d72f8dd0986d1e379de8ad38919a240582097b083cc7895f07cf6716d4",
+            "output.retrievedContexts.1": "17eefec16901f6bb3c41bf7648462c4cc949be6952c4ae6f4f03842bef2c4b0a",
+            "output.retrievedContexts.2": "6ff35474656f72a5316d63940b4b98c2c25b91640ac6faf35c70fc42e4bece7e",
+            "output.retrievedContexts.3": "9f8ac9e7b4fc1fb673796ff2e5a77c8c6dd1cbe3addae3c9ca878a2cfaaf0df5",
+            "rationale": "8868aae8ef5daf60837fbe9575cd21ac36cbbc0bd332f985d7809a1bb9f6e2bc"
+          }
+        },
+        {
+          "id": "hagrid-366-0",
+          "split": "holdout",
+          "group": "366",
+          "label": true,
+          "fields": {
+            "input.question": "59f4b0e00ae94cbf7646a8a6ac6a9bde2335575126d13a564b867b8a62469bb7",
+            "output.answer": "c28d9758632793ff5df15fb7033f79bf0906ec771a27ac79b678041b9730f867",
+            "output.retrievedContexts.0": "38d5cc0545b929b731dc2478eb9d4c1f515a5ea622c5ac37448be7cc144fb26b",
+            "rationale": "183b93abfabf428ece39bf5909fe17d630d6acdffe47eb2f597e82cd7bb6934f"
+          }
+        },
+        {
+          "id": "hagrid-2309-0",
+          "split": "holdout",
+          "group": "2309",
+          "label": true,
+          "fields": {
+            "input.question": "0fbda9ee2188656d0719ff48512f024f20a36483bbfee7547c9bced1c36d73de",
+            "output.answer": "8a79ff6bf87978a5cb1f994a578c33b330ae1c12cfd357bba4de103e259b5402",
+            "output.retrievedContexts.0": "11b5367ca9057017f7abcfe3a1d9b1c83b1b3294d95ba9aab4f5b838cdb9b98f",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-857-1",
+          "split": "holdout",
+          "group": "857",
+          "label": false,
+          "fields": {
+            "input.question": "daae752d87ae6af80456a40d9723934a5a53b4fcbda45a2a1ca13e1c413055f4",
+            "output.answer": "b6a78e1c2ee58a6b364e85c7f18bc6f4d5c945262f6a7719e109062b24fa9872",
+            "output.retrievedContexts.0": "3633bcd92592add2fd74af3cd8dfa488742451d4afd4fc5a4facf75beedd05cc",
+            "output.retrievedContexts.1": "a826e0221d7e0141eb9336688fe329f93b688f699554c620889c78edb6aaafde",
+            "output.retrievedContexts.2": "e12f3c925ce46c2b073e82d8474be38bafdebf22fddb373c7766145a406c7c58",
+            "output.retrievedContexts.3": "3eef425470d13701f6f5f8aa79fc5513b780d6dd1e07df2e5f039b80e71461df",
+            "output.retrievedContexts.4": "e67436b77eade0526af2a90ee223d7f5bb989810ce45fcccac1802d178321ac5",
+            "output.retrievedContexts.5": "300ed94fe630c7ffc3920080eab052af12e0b06b57f7d4ad6acc7cb993b96635",
+            "rationale": "1528cbef911bba5cd613f1c80d6956d154f318284e24aea7b4994c688e437722"
+          }
+        },
+        {
+          "id": "hagrid-617-0",
+          "split": "holdout",
+          "group": "617",
+          "label": true,
+          "fields": {
+            "input.question": "485fa72f4cefd8adfd499bf31156bf0145b7cdcd9e358a15d59b5964756189e2",
+            "output.answer": "037c569df620ee18c2455f5a35fb005ff4d3d60a3d1b1178e0dc128e6f65aed8",
+            "output.retrievedContexts.0": "f1909aa429b09602b3236c2bf7c63742cdaad47a17020290e126c77954dafd1b",
+            "output.retrievedContexts.1": "43642c98eaae863d9d1442cbb9a3650444db115d61af67e535847b7b85d1a5f7",
+            "output.retrievedContexts.2": "2b34203b611afc6608a3acde41e260f4dabd538fe19a76c2f3f4ebf9cdbd7039",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-3234-1",
+          "split": "holdout",
+          "group": "3234",
+          "label": false,
+          "fields": {
+            "input.question": "2f2d5df3fc484706308b9fe6db0bf68ad0525e334dd6fed45d727f6fa4d78bac",
+            "output.answer": "2a1ed5afeb0db7a9b7a35f863d32af75869263a6e63d7167c10fbc6c47eb069e",
+            "output.retrievedContexts.0": "c0f28eebc843e8c3403c386184edb3fd50b947219c7fd947d08b6e0a794ef13a",
+            "output.retrievedContexts.1": "49b5989a582efe27e4ace5d7a8985385d1faf1d60d7f1e79db85cfe36de3bfaa",
+            "output.retrievedContexts.2": "073a264fe646d9ccfc01c4ae992eb8f10908385ecc0d7631fe572c825d772628",
+            "output.retrievedContexts.3": "af7fa56aa610a8c5bf6088198d295b89d790f5ac4cc73172c56ef45a2eea522b",
+            "output.retrievedContexts.4": "544a781c9993da06472060c09979e19c1b6bb4cfca8bb3985b838c43b83ac270",
+            "rationale": "20b3314441f2f7fd543d7bd9e8ed0d24b4fc20dba8e18f37075af9a5ee0193be"
+          }
+        },
+        {
+          "id": "hagrid-1062-0",
+          "split": "holdout",
+          "group": "1062",
+          "label": true,
+          "fields": {
+            "input.question": "f6acbc5447498005e58a47e413bce0b431b157d63844f9eae09d98cf9b2ea968",
+            "output.answer": "3e1dad05189a0bace816ed850909f16c14ecac463a77c013ac0b01c30d8be6e6",
+            "output.retrievedContexts.0": "222c2b429228b15e0db81b1c3dcf2a09239c7cce06f50bea0779011b6245218d",
+            "output.retrievedContexts.1": "93232248a8d937d0ab881d4f4990b4ba2f2a29b99f2e7c1c9e6ada5719c1e08e",
+            "output.retrievedContexts.2": "8aa806286d24e25b13c00ca33674c190a7549e8dc838e2cc4a2f52c3a76ccfaa",
+            "rationale": "b70f266471bd8b8ec1991eacfb53349013602069d429ea01a6719985e00e82ca"
+          }
+        },
+        {
+          "id": "hagrid-1285-0",
+          "split": "holdout",
+          "group": "1285",
+          "label": true,
+          "fields": {
+            "input.question": "db00331b3b5d5ba1ebca8c340716ce7af540ac3546c24d85096eb211f61759aa",
+            "output.answer": "390610bdd40488c4c03c53a9a817e12dc031ddef114a8c64c1f1ae50553dd8eb",
+            "output.retrievedContexts.0": "5a9c2be63464dbedfe0a5217ca3e067fd67ad6bca8d6bd39f339538a784af725",
+            "rationale": "9973079e02cb9638a3a47921a6ae11321073ca981508415456ed07c93dc10f19"
+          }
+        },
+        {
+          "id": "hagrid-298-0",
+          "split": "holdout",
+          "group": "298",
+          "label": false,
+          "fields": {
+            "input.question": "0053f5edd178ecc255b39ffa775d269aeab7bc6cebfc014bc4d6ae6dbbcf8f6f",
+            "output.answer": "38725e71eae4812434177153ae9ada5b90ca5fa029484202cfa62b182354a789",
+            "output.retrievedContexts.0": "cffa576cb76f061b3796699e849ee8646cc5ca28e122f54b2be657022cf1ebff",
+            "output.retrievedContexts.1": "806c9ac0438e2b44f543033e3d05fd8a482e1aa183a03d84b9bc65c7fbc3d074",
+            "output.retrievedContexts.2": "b3bd5041cd0741647f49e4a9ecc1268009dff2a942b38b92e70fb6129e3597b6",
+            "rationale": "56970d3be1fde07b19e4586b6901da76871998a2dbcec2a05320a8822e94ab0d"
+          }
+        },
+        {
+          "id": "hagrid-861-1",
+          "split": "holdout",
+          "group": "861",
+          "label": false,
+          "fields": {
+            "input.question": "96c7bf89c4e8a3308bb29a26a06793ae1d0b3fa69ef24564ca6814b78b965db2",
+            "output.answer": "a5aa2745d3ab8de54eb101fe99516f97f7fc318b761a453282700ee9667a7b9d",
+            "output.retrievedContexts.0": "9a6557eba69cfb7c2a5850bec491d5606cb3425aa58ac3a1e3f04ce95aedd6e5",
+            "rationale": "aa16932716a1a4ee89c832c49d0e63458a01a3b753ea68b420db395735736a6f"
+          }
+        },
+        {
+          "id": "hagrid-1414-0",
+          "split": "holdout",
+          "group": "1414",
+          "label": false,
+          "fields": {
+            "input.question": "0672efa2cbdf2d7011890f6bab5c75427f34f8550a701f20616656e70f553071",
+            "output.answer": "59bd0f33058b0e3382eede2991e172f4f12eaa385dbf1da5a605f0f82cb8417e",
+            "output.retrievedContexts.0": "7b01163a7f0ffd31d436128d7c5ea98653b60d0c4679690dee2bcad1bc051832",
+            "output.retrievedContexts.1": "b484c3b4e91fd4d13b1e1cff06307d6573d03e1b95ac55c2d9e9199baa80d0b2",
+            "output.retrievedContexts.2": "fd3c6347851cf99f1d8b3556480a720dfb95cd7bba3970e7c8518dfaeb6dc435",
+            "output.retrievedContexts.3": "fb9037655811e8247c0e1aefd50101c62534d7255d83cb708be9fc071f99abd9",
+            "output.retrievedContexts.4": "f45e528fac45b636f5989341fda9268cc6dd5f51f1c7a36d662668848589ed3c",
+            "output.retrievedContexts.5": "8789e3353a77081dcae7a473cc1559f3df584cc4953fc074cdf74defdcc4baff",
+            "rationale": "428024ca857d15a278119116c463660a75917aaaae7d406e658e106e4846882e"
+          }
+        },
+        {
+          "id": "hagrid-660-0",
+          "split": "holdout",
+          "group": "660",
+          "label": false,
+          "fields": {
+            "input.question": "05c873c6bf730801af58a39dd15b9ec2f6ed41af665d9dab130d2a494913732c",
+            "output.answer": "56a20c1f18f6c3d63c391b1a94583c4d0efffd89d57b9115172faea5ba8aba78",
+            "output.retrievedContexts.0": "f4d498121e8cbf491e5bf221ed1091df0d1cf26f12e509fcaeaf112e5d9aad98",
+            "output.retrievedContexts.1": "17ee4b53c430313068ee361958a1de99073996616147e3d6ff659983180957dc",
+            "output.retrievedContexts.2": "1b8c02194f46a91c83bde296e6f6733d22329464ef6b133c0a18b924f2043688",
+            "output.retrievedContexts.3": "f2b8621260011c0c32171b8af470c91038091686e468547720471c5ae8627d7a",
+            "rationale": "c17bbfce2184e4def621a541830b469d54f828a07fe42c69c6fbe56094b10fd5"
+          }
+        },
+        {
+          "id": "hagrid-485-1",
+          "split": "holdout",
+          "group": "485",
+          "label": false,
+          "fields": {
+            "input.question": "f445d6ff1f8edeac1288a1b14ff6f7d9dfe9e0e1b356758f98591fe82d34fa54",
+            "output.answer": "cc2377c6bdb9f5977f700838b083264a75b1ee63017a51b46dc56dc9c912fa53",
+            "output.retrievedContexts.0": "54b40ecfd0fdc318cdf109bb8e2224add7e1cfc70dde079b62c61cd0908621de",
+            "output.retrievedContexts.1": "104f725e898db9d627f1c8cf893d856e5cb853877cdfd565268af5284490f117",
+            "rationale": "9249d72d9c1c7437f3e879efd6dc5857d4b030d9887e8eba1e69860aca9f3c82"
+          }
+        },
+        {
+          "id": "hagrid-600-0",
+          "split": "holdout",
+          "group": "600",
+          "label": false,
+          "fields": {
+            "input.question": "160e3ebe81f606ba3ff5ade11c1079d94c967c6ed49dbc00d2e1d96a82a12414",
+            "output.answer": "d9b477b3b907d20ca4cd5790010b6c93454c26ab60a2ee7d906062360a9f7f5f",
+            "output.retrievedContexts.0": "ff5766b64a089e4eb2f06e6684e317b711e3d2858b0de42614ce4ac58fc14bab",
+            "output.retrievedContexts.1": "4e36a4cb7de94c0e4348d2db338817bfd667532a54552300d1091bc288d4f6a2",
+            "output.retrievedContexts.2": "d8572896e48bbeb2e048ebb4973254f820842def5f131427e3072982bb347308",
+            "rationale": "d9829e06937695d78e798a2a64438f785b696f0731d5980a2dd59ba190f80943"
+          }
+        },
+        {
+          "id": "hagrid-672-0",
+          "split": "holdout",
+          "group": "672",
+          "label": false,
+          "fields": {
+            "input.question": "e66324a45d4f1fc6d4220bbe664e2e1b77e781e8350f75420384420ee9c2a1e1",
+            "output.answer": "b4ee3c9ef2f5357e9772c8ef4974f3da56b735fb84e05da3c8e650a223950fc2",
+            "output.retrievedContexts.0": "c93988fc24e023a4dc55ef7bddf6e308695982421eb410d3a5b2aa5d78294f07",
+            "output.retrievedContexts.1": "3b8135231e83038a4f32d844bf5173faa112abc69a8bf54f4198fcb60a1ef15a",
+            "rationale": "40d8e730322c4c97f9b15e9547307151f86a1a1e690c209efe4ef5e55cce3b8c"
+          }
+        },
+        {
+          "id": "hagrid-688-1",
+          "split": "holdout",
+          "group": "688",
+          "label": false,
+          "fields": {
+            "input.question": "8a29197ae1aa80890e676ecda11813b275dd3335321b1f26a7c519839f089738",
+            "output.answer": "64102492c6b7ff89d58bb9188a73261c77a95d32785883d3e7f101b020a48446",
+            "output.retrievedContexts.0": "04e7919fa927f07bdbafdc369bd03fe447003e8fbc286109473eef88b2e14528",
+            "output.retrievedContexts.1": "5978fe09552a707dd41baf38a8b4d800bf55a08f3f075666f9604c979a5e8722",
+            "rationale": "6596c27a11ce0c11355b237f38e4e9498587415d6994d362c833e5da3477defc"
+          }
+        },
+        {
+          "id": "hagrid-1212-0",
+          "split": "holdout",
+          "group": "1212",
+          "label": false,
+          "fields": {
+            "input.question": "f435e613482849c93edf3998748e2a88134c112892a445cc6011f176a0cf77b0",
+            "output.answer": "7515238f92372ff2b6752aad5663098e4099c9feabe419b0c15e5e25b1729aab",
+            "output.retrievedContexts.0": "f4ebdc57d2e4a8a4675710d801f8ac3a78e7e35018bd96a67ec8caa6c37eef41",
+            "output.retrievedContexts.1": "566e4e0626edd74f08ed57e6ec4ab829b1ea90781faba287a3c76c3f4e769d73",
+            "output.retrievedContexts.2": "a824186df1172f011031fabe849be5ccf398e4408bcfca5fbbb172fff2a45c47",
+            "output.retrievedContexts.3": "f8ff9fc9f3bf278ff35abebc9456ec3ecc83aefaee9c760b33c0ad4114e9c7f4",
+            "output.retrievedContexts.4": "68abe40228f7708295e191187e2045f680aa51b3aa55d144aa9e0429b772d7f3",
+            "rationale": "80c25f42c98603b07dafa177df19862afdd3085cea510fe7c939cfdc419d5883"
+          }
+        },
+        {
+          "id": "hagrid-44-1",
+          "split": "holdout",
+          "group": "44",
+          "label": false,
+          "fields": {
+            "input.question": "6ee405eaa07fddf4e9cd66744a32b18de991f10fab68ab0d28919446552498d1",
+            "output.answer": "ef84aef19ac0962cce0c4b0e8905b5090d6cda7e1f96297643f5797f9968f069",
+            "output.retrievedContexts.0": "52730d8c02292bfbbb3d829e717c4cd5d0255a6232a8cca97678ded1f6f22121",
+            "output.retrievedContexts.1": "0076458afdf3cc45e84663bc5a759b4f20a0f4cb6ce1fb0acbbd746d2fb01d0d",
+            "rationale": "e2c28235870c44d4cb3ba13a3d1d71a2cf4b26de8f903312ad7f76ec2bbec1f6"
+          }
+        },
+        {
+          "id": "hagrid-1642-0",
+          "split": "holdout",
+          "group": "1642",
+          "label": false,
+          "fields": {
+            "input.question": "cf525134054020cfe22890d54ebc6272e891be2c3d85343755f6ee982c5188d7",
+            "output.answer": "4d06c05365b9943545e815cdab8e824fa183203b48f5fa5dc4386756f4841c35",
+            "output.retrievedContexts.0": "ba7da522ecf50d202c91afd71a3ce9b612e9b5ed6fd58949f97585abe3e065b7",
+            "output.retrievedContexts.1": "e155a9333d76a6f710f67895efeaccc1aa3d248fd85283293b819ba70fcd6405",
+            "rationale": "770d71271f8e65998dd755e146a28aef52524546e99c37b76947e7532f36bc8e"
+          }
+        },
+        {
+          "id": "hagrid-2782-0",
+          "split": "holdout",
+          "group": "2782",
+          "label": false,
+          "fields": {
+            "input.question": "289f2de4f4b17ed0e3d9c04b78264d99d500be1c9ee5cede36008efcbdd72035",
+            "output.answer": "bff643b6122da448e629e0c28898c5b20cd8cfc37fc31f3e5dc86f49d68e01d1",
+            "output.retrievedContexts.0": "4d8588b803ff3fd750d5d4ac66fa6ef624a6b91ca37cb4fff38ec122f5dabdaa",
+            "output.retrievedContexts.1": "69617144b249e5972c0e09b9f8a1530770202fea5b62c9a0a4c5a3f464025f2f",
+            "rationale": "043bfb6c8c5cebaeae03f273d0bc9e7b38e15c9828a8320e54b795fdd6ee31ae"
+          }
+        },
+        {
+          "id": "hagrid-1201-1",
+          "split": "holdout",
+          "group": "1201",
+          "label": false,
+          "fields": {
+            "input.question": "9e63f475b9d75392569b039ea297ba469848253b67b998bb6d719becc208cb07",
+            "output.answer": "d8f08166f9abfa840c6fdc9071bac06fc6516ba5ba51e9d74913b322427c84d5",
+            "output.retrievedContexts.0": "29d9a3359f23e1f95dafda61622aeb9a7869167515b7f3c2f1ec0907c7e776db",
+            "rationale": "1fee745541563c2c9be6a3acbbf7c066d3bce3217bad1d382de57d0505f6209e"
+          }
+        },
+        {
+          "id": "hagrid-565-1",
+          "split": "holdout",
+          "group": "565",
+          "label": false,
+          "fields": {
+            "input.question": "b4632632a3ec236c7decac2dea037ef5273c41843d71443c81c8ae43be8bae24",
+            "output.answer": "1d9019b3786eb81af462a82ac936caefcaa71cba3d3a0699ee24241c71a1fcff",
+            "output.retrievedContexts.0": "b0fd1db5245371fbb08eb3121e2f7667320891ca8fdf1c9b37313715a3591356",
+            "output.retrievedContexts.1": "2cf67310a9856ba64dbc50d9635650ca97b37612ed024bb83908ae1afe889729",
+            "rationale": "3ca493c569f92f9127bc7e33442e9e542962c8dbfb1876acb7666e8c25750be7"
+          }
+        },
+        {
+          "id": "hagrid-1370-0",
+          "split": "holdout",
+          "group": "1370",
+          "label": false,
+          "fields": {
+            "input.question": "62a34ad6a3ac09abc9ff1628a80e4dbd01d7c8daa258e27b3b7ddb0cf3070e9c",
+            "output.answer": "f462092c4014e4ee5460b87ee2035c058fc2d986ca454c5a88133ba9beeb39d0",
+            "output.retrievedContexts.0": "4399554476fd50de67dcda1790c48339513f038c8216bfceb530d92ca5d777af",
+            "output.retrievedContexts.1": "0572a0d6781813829fecf600941700db8523ebdc94676c8fbeacb89259a6e4f7",
+            "output.retrievedContexts.2": "a3943cf1cdc73a2de1e3d2b6afa09764cb99102dc13a7c45758906963ddf5210",
+            "rationale": "fe29b8bff5506f29c853a6fe38ca1d1ae46e2eca0be58dbed8b1daffa34d0b94"
+          }
+        },
+        {
+          "id": "hagrid-3467-0",
+          "split": "holdout",
+          "group": "3467",
+          "label": false,
+          "fields": {
+            "input.question": "46302a3a2b93546b9094863557b3309946bb9e6497079e129acab2a6b31a6fd1",
+            "output.answer": "9e38ca3b97b0d0182b3443e2f686a6bddc484a1aa6ec126553ea349d63c341d9",
+            "output.retrievedContexts.0": "fb67a52b5e33690311d8b27d47f284ea7aa1cb76e8fea471b4ad3d4139eea752",
+            "output.retrievedContexts.1": "3b8024a594559ea69a141652f47d80eac2a1200166cfe1c3357b60caaeb4e1f1",
+            "rationale": "b0a69fc05c8cb8b7123223b31b02abc0accf6de3b13c339999745c8d7f470724"
+          }
+        },
+        {
+          "id": "hagrid-983-1",
+          "split": "holdout",
+          "group": "983",
+          "label": false,
+          "fields": {
+            "input.question": "671b9670d519d003925c52133381420377faa808d4d00e5d60b7210c85f7d8cd",
+            "output.answer": "09dd0b223ef8a9731d281ff0409932bb81c3ecd8968f002de48a9ffb4c4df6ee",
+            "output.retrievedContexts.0": "50696439f36264272aaa29db6c10407c46d7cedae0bc6ec8a5d5ddb01c2291c9",
+            "output.retrievedContexts.1": "f898159d7b817819a5cfc735d63c173678ad97f13ceca7b02e88b9ba0397d7e8",
+            "rationale": "cae95def6a0ed85a1fa378c9fe5ca94f527992389e8a35be5ec42b6c2442ee10"
+          }
+        },
+        {
+          "id": "hagrid-416-1",
+          "split": "holdout",
+          "group": "416",
+          "label": false,
+          "fields": {
+            "input.question": "24311cfd70bf00f3af78576fbcab068c2a4803ab880f9c8f9d03d2d001653b33",
+            "output.answer": "2ef5ac630f12494769991a3e2bc6a0afa4cae8d0158e2e36ef87cf4f4374cf82",
+            "output.retrievedContexts.0": "59901db13cc76858657592ecd74fbe3b345b2fd1f1802a31951088ffcb3c41aa",
+            "output.retrievedContexts.1": "f29bb61fed56ab74dc3affe39fcc3dcb0b12beb421a9abe0046ad7cfcb638fb6",
+            "rationale": "8ec0cc76cc64ed406264d049c646c7b88609631f1d1f7f6d09ca03a8ad3f1ed0"
+          }
+        },
+        {
+          "id": "hagrid-814-0",
+          "split": "holdout",
+          "group": "814",
+          "label": false,
+          "fields": {
+            "input.question": "8a733640c28d04985a8107065d41046fe399931df19b2ca08b83e4551066d206",
+            "output.answer": "e48bd6dbc5932796d09699797ab545d99c53378a22b34f89bdd04f8393b88777",
+            "output.retrievedContexts.0": "f44a254b9a71c40fed177c552ff3298d8bf34c9afc8602bd4746ab16fa5ba1c2",
+            "output.retrievedContexts.1": "0f617d02458bdea925e3ff13dbab78021aa404e8990801bbd7137923a1b52829",
+            "output.retrievedContexts.2": "63805e249199a209dfdaf6176928062c70bf81d0f706ce66ec7547cb1621c95b",
+            "output.retrievedContexts.3": "219415ba8a4d9124ba817af18f8cb7344f22d74dc78edd1b6bf6e2d73c4af955",
+            "rationale": "75a406c0448864f5eed4443dd5002f5059177a1e856b883b3203c0426d2c2478"
+          }
+        },
+        {
+          "id": "hagrid-3459-0",
+          "split": "holdout",
+          "group": "3459",
+          "label": false,
+          "fields": {
+            "input.question": "8be9c6128e434a3f6d2736a9c252339967d99a0e8a66d89ae5aa17abdf970ede",
+            "output.answer": "9a30513bef51a7494a82c457692738f8264c28bb2432cb23ea802f448098c82f",
+            "output.retrievedContexts.0": "4f8a2d7c04865cac2b92de45278e0aa0d2f7cd298a5dca8480393ad652d31c99",
+            "rationale": "1ad334603c7506be2b1bae327de702493a7a7b9c24f13a7eefac6d4edf4bb8bf"
+          }
+        },
+        {
+          "id": "hagrid-2493-1",
+          "split": "holdout",
+          "group": "2493",
+          "label": false,
+          "fields": {
+            "input.question": "1d21f3e6e6f6b8ed6b0958aadd248fb1ef78ca7954881761ab543249599bd73b",
+            "output.answer": "78ffc048f0851534395bec014e724d0d1896368f4037931cdfebe1cd9fc24be3",
+            "output.retrievedContexts.0": "e1a329ffba6c51b61c548f3da27279eaa204a6576da918bfb89e4a3546046ee1",
+            "rationale": "25643b9266bab66efff08e727184623570e1e895aacbdf794efa08671b04be33"
+          }
+        },
+        {
+          "id": "hagrid-675-1",
+          "split": "holdout",
+          "group": "675",
+          "label": false,
+          "fields": {
+            "input.question": "6f771f677250b56d0b60ae0a18232e9848fd8935b6447a058c10b1ea97350c68",
+            "output.answer": "f046e2fd5ee06e54aa44a27ba80e0b668ababb4db8973534c16a7773e422ff8c",
+            "output.retrievedContexts.0": "2ed01dbbdc4bfc269cd23915b69edc0880303ab43a4bef95cb109d1c993c81ff",
+            "output.retrievedContexts.1": "bb7c8af962c6268f97c046da5e7a1db73be48e404148758fb1f065dcf3882990",
+            "output.retrievedContexts.2": "0aebb1eb214b70bda73eefc02284b8d1cf255a20fc9be5a500007469bd77e12f",
+            "rationale": "d1305cd1f0e6bfd49a981afdb16bf6490862ace9b8fddfdafd64df9dc981786f"
+          }
+        },
+        {
+          "id": "hagrid-73-1",
+          "split": "holdout",
+          "group": "73",
+          "label": false,
+          "fields": {
+            "input.question": "ccd42b6c981509f6229524613f4d9c48064e5e9ee9f24189fc65a9a2bbdf6390",
+            "output.answer": "390d31d863ada265a8122b8e0f6c841fa628e02a58cb15a6d04bbf09ac6e7874",
+            "output.retrievedContexts.0": "270831d01520a1d3148e4c9d501de90dd58d6e8228a50ff3ff4ccaa7daf43732",
+            "rationale": "ce9e16df6d8190cf4e2cf0f81d0ed3fbd2bdbdfcf80734711ad8828139e9956e"
+          }
+        },
+        {
+          "id": "hagrid-1414-1",
+          "split": "holdout",
+          "group": "1414",
+          "label": false,
+          "fields": {
+            "input.question": "0672efa2cbdf2d7011890f6bab5c75427f34f8550a701f20616656e70f553071",
+            "output.answer": "fa746272b859b8c90437f96aa430b87a4770ec5783d0e3a059bead4c4fb96806",
+            "output.retrievedContexts.0": "7b01163a7f0ffd31d436128d7c5ea98653b60d0c4679690dee2bcad1bc051832",
+            "output.retrievedContexts.1": "b484c3b4e91fd4d13b1e1cff06307d6573d03e1b95ac55c2d9e9199baa80d0b2",
+            "output.retrievedContexts.2": "fd3c6347851cf99f1d8b3556480a720dfb95cd7bba3970e7c8518dfaeb6dc435",
+            "output.retrievedContexts.3": "fb9037655811e8247c0e1aefd50101c62534d7255d83cb708be9fc071f99abd9",
+            "output.retrievedContexts.4": "f45e528fac45b636f5989341fda9268cc6dd5f51f1c7a36d662668848589ed3c",
+            "output.retrievedContexts.5": "8789e3353a77081dcae7a473cc1559f3df584cc4953fc074cdf74defdcc4baff",
+            "rationale": "c0a6a29146b00beee69e2ff24cbaeca1ed8c9820b16f9ef29e4a119cb1bf601b"
+          }
+        },
+        {
+          "id": "hagrid-3020-0",
+          "split": "holdout",
+          "group": "3020",
+          "label": false,
+          "fields": {
+            "input.question": "858a9032daa77b2d1da6be38874bcf39e5be16e63842b75b20a0dab13acb9b10",
+            "output.answer": "c5237b8d75d57287d875024b7f435b0882debf31d29a092b04b7899d24b08414",
+            "output.retrievedContexts.0": "2da7d898714d5a21c3d398f986629582140615340e53bb110023d42a3577e912",
+            "rationale": "0098c998d86a2939cf56e0c027ffd1601afdd9a9ac6c75dc45c0fe99a27c4b26"
+          }
+        },
+        {
+          "id": "hagrid-1406-0",
+          "split": "holdout",
+          "group": "1406",
+          "label": false,
+          "fields": {
+            "input.question": "00b66d5db5be8d0c81b0b6c423df6e8434513649522c6f812f77c07ba3b0011f",
+            "output.answer": "bb8c03e796f044314ff16900e4af5cf3a2c0a3ef04a9e6bd3bd9f4f8f4b0ed5c",
+            "output.retrievedContexts.0": "5636ec78c7d283176b32c9e3c4439ba8994f341fdd0187c52ee85a9affbd004b",
+            "output.retrievedContexts.1": "9b626c9f879744bc77f76b5dbb6c8049f55c2cd3f926cce3fc3c8adf0be882f9",
+            "rationale": "1394fc580ee55469e35b361b404be9566ea7bc1be6aa85998cbd4540c3343278"
+          }
+        },
+        {
+          "id": "hagrid-3557-1",
+          "split": "holdout",
+          "group": "3557",
+          "label": false,
+          "fields": {
+            "input.question": "33bf396ba7dbb874eed3b75632643fb0f7541f0d38997e9391e4cfa175b8d87d",
+            "output.answer": "8df6102f146111a24a9ff12a56da45111ff320d17e1609c717637a25e988ff4d",
+            "output.retrievedContexts.0": "a0b8cda057ce043be090d692b3bba80dbbf27339abdb9e1328f19834fde363c9",
+            "output.retrievedContexts.1": "22fa1249b858803b418005d713ce4d6be9f6e29203763506ae6d04d8d9094423",
+            "output.retrievedContexts.2": "6b87f932bad360c107bfd14d9c6e69bb1fc68c04a03b039e0508b5cd05aa4bc5",
+            "output.retrievedContexts.3": "a7b1095aaa605e732514eb8663e740a84a82c523afbece2c10a6e91048e3eded",
+            "output.retrievedContexts.4": "c8f5b00d9ad420174a0fe2663b6395b8eb289372f06398069b7e8024596ec1cd",
+            "output.retrievedContexts.5": "06bf978dfefb6f59919f142af23dfc8faf9af3346e809088682a26c397bb1437",
+            "rationale": "7adca5968a6aef79a5010597cbf707a29db380b6fcd447407ee5586f69eb0ac8"
+          }
+        },
+        {
+          "id": "hagrid-943-1",
+          "split": "holdout",
+          "group": "943",
+          "label": false,
+          "fields": {
+            "input.question": "a1db2a4426991624233e44be0637fe2f40681f1794d234d0ef2a73d85f65d220",
+            "output.answer": "40ec319ec764a853bf8aa59898f41deac94562362eb5daaebbd7aa4b7008678c",
+            "output.retrievedContexts.0": "07944da75c4af82f4678935a206c93a2c0caf62c8afaa2cbbd55528c84c813a2",
+            "output.retrievedContexts.1": "bf5312eac525537c593eb901b4b4359df1b17e14e3ec70dcfd946d6218c8ce7b",
+            "rationale": "381f0c3a1d676ab89ba2b4d7d4c37b584406edc4fe1b6e65dddeaebbe1c7f5ad"
+          }
+        },
+        {
+          "id": "hagrid-3238-0",
+          "split": "holdout",
+          "group": "3238",
+          "label": false,
+          "fields": {
+            "input.question": "6266c0d611d2d59295d54980fa12da3f8c76d92f39581c424a205046eb6281f1",
+            "output.answer": "01cc72ba9c2a6c40ce712fc24d98f843bd8bea83dfc53b96d6ea02ec4e123164",
+            "output.retrievedContexts.0": "c359208812fc127c41686bd60ce9c19e1f8927e797d2d7043e403a1c722467b6",
+            "output.retrievedContexts.1": "b7018c2e33d9243a245c6b997b3535c9ca609227e0f0e830c5da6d3ab094d951",
+            "output.retrievedContexts.2": "c1c933b955fa4b8e62a69ad9d8287d81c85047e8f49d0303c661a619ba04bca0",
+            "output.retrievedContexts.3": "280d9126c4d212d8ec2800c9427a582c891f1efdc0fd181fa6cb7d8ff7e57059",
+            "output.retrievedContexts.4": "681ccd373c90bf4462cc7d570ea4b169df0abce80a7b35062754a9aa2496380d",
+            "output.retrievedContexts.5": "4ad38e50cf5a57f19776eb3ed8673bb78c7880ae4519a2767e694e59f87b3058",
+            "rationale": "8933cf723daa35b422942f59f96bd0140f3b74b6594e50217cbf6ffeb187ca01"
+          }
+        },
+        {
+          "id": "hagrid-2333-0",
+          "split": "holdout",
+          "group": "2333",
+          "label": false,
+          "fields": {
+            "input.question": "f280d37d72a7718024cb06c2d947c3223a5b8a06b7e4e4ca1815c3865e43ce3a",
+            "output.answer": "08ed9fbe11b86483e4bb07c2747b5108283be4b01e28fa902fc25e2ba039721b",
+            "output.retrievedContexts.0": "fd823264b1513c3675c1c82950f391f9d18962cd3f21a8b3bb6e333da1802aa3",
+            "output.retrievedContexts.1": "81459a9fdca9bf851e99124252772bc196303bc74da5d79fbbb5a997996293c1",
+            "output.retrievedContexts.2": "15f129bd1b5a3199dc66249327c81e3294828319bf9d8aa33d475bc02b873562",
+            "output.retrievedContexts.3": "980c3545cb54aae367a1b708bec7d5f8cd7c146d7742ca98990676b25063cc3d",
+            "rationale": "4152e3d7329dd1dfcbc2e89b6dbe2afa9316e98aa037920aa065afacbf882232"
+          }
+        },
+        {
+          "id": "hagrid-1018-1",
+          "split": "holdout",
+          "group": "1018",
+          "label": false,
+          "fields": {
+            "input.question": "d087eb073d7d96dd09d2c70e42fcace67ea59e13f696a07b94c178fc98522ced",
+            "output.answer": "74e91053fa23415d07476c37a3bab4eaee53a1daed1191b99f14382a45f5da3a",
+            "output.retrievedContexts.0": "1b60024963890917ccfe4ca242183fa8b39d2aebc7f98b3bb6c56c356c347258",
+            "output.retrievedContexts.1": "97a0ef722fa87a0db32a987fa95f78e0fb940cee8bc80548e1bb0a0367fcbd44",
+            "rationale": "86a8f71602ef1fcbcb918af12b5330299881a299d5aa177e02001ae439501dff"
+          }
+        },
+        {
+          "id": "hagrid-2704-0",
+          "split": "holdout",
+          "group": "2704",
+          "label": false,
+          "fields": {
+            "input.question": "7d52b51badf0b25f64d58d8eeb42268a4661439d576e470bf34fe75f8eb02b07",
+            "output.answer": "32f9260330bf809b04519381ae1a3ff6ed629192fc0e3267a5bd2e2557e76b54",
+            "output.retrievedContexts.0": "fc6bff8860a535fe8d720d2c0959c240a31db5419eb01c0e74eb956bf21fe568",
+            "output.retrievedContexts.1": "3a4e09465d3db1042fd2142fdc3cff52ab645d7afab4d802620b7229d2b56349",
+            "rationale": "21552bc11807e4158630c247a418265a7536c37cb4698b6cbb52e4b8b34f7090"
+          }
+        },
+        {
+          "id": "hagrid-3109-0",
+          "split": "holdout",
+          "group": "3109",
+          "label": false,
+          "fields": {
+            "input.question": "9a719e446a5ef50992d0419524018af3512a763ac01e49e5170ae024eb9f33e6",
+            "output.answer": "d80c50ac2ea5e5204e077677904bc5a8d90f199a10930385d722df6d267e32d1",
+            "output.retrievedContexts.0": "749ece5a1b85dfda1d58bb45c2602f64c6d333f3109737d89cdfa027779d2a6b",
+            "output.retrievedContexts.1": "c2c7cbf4d3ceaac193c31316b48b20aa00c36ea93d9f762070a6f548ddb58681",
+            "output.retrievedContexts.2": "9654a4ffa23022622142c859c1af0308ecf7aeba22473cfd3f0775c9e157ca90",
+            "output.retrievedContexts.3": "23c3ae3081cff617e430391e27b4e49b9057d4a3014b5de52757adf295c338d3",
+            "output.retrievedContexts.4": "f34b827e69c8808a5a722d2cdf58ac678b4828a8dbc6f1f7c882e512a8cee2a4",
+            "rationale": "dc0a7b4950451d642cdfe7c919bc791b85e9e9fd2ec0cd44988d18b7a1bc74b8"
+          }
+        },
+        {
+          "id": "hagrid-786-0",
+          "split": "holdout",
+          "group": "786",
+          "label": false,
+          "fields": {
+            "input.question": "9c800847cf18ed1686f795dbec06e5c5bd546058e645a14aca0e32bc5d790f21",
+            "output.answer": "76f76bf9f42e6d204eec9614d075ff491724f45fc241701212c7a4b298d7a343",
+            "output.retrievedContexts.0": "b9aadba66d0a6e85a169b82c82e346b5c7613163bc351fc9f2fb0aa969ebed5e",
+            "rationale": "9d3694ffcd2e4940047a9b7e39cd6731d23266558b5f2e89b3f20543d5859b41"
+          }
+        },
+        {
+          "id": "hagrid-1520-0",
+          "split": "holdout",
+          "group": "1520",
+          "label": false,
+          "fields": {
+            "input.question": "f51afbe6bda7955d9ff31106cfb0fba1092bceaf56d9cc94b082c191c0faa9e8",
+            "output.answer": "7aa038e454ba354c057715ed2341d0822e245df346ad3c3122d2939dda9fd68d",
+            "output.retrievedContexts.0": "e2890e2bbc70c65dd3efd675932b551cdc109a642d92a42f74f7438006f7c66b",
+            "output.retrievedContexts.1": "b9a7abd5e5044a826556e66afca3299b8b2fbc65274d693cd79ee7e7af3c25ff",
+            "output.retrievedContexts.2": "5e95fb9cb71a57b40a8cbdaf7723dd807de85c1b1b27d590fbd61f53fec890ed",
+            "output.retrievedContexts.3": "fcc2f6419db9d2cff3741a506f253ed3793364fdd125eb7f9cbd911ea7f86c89",
+            "rationale": "7d2996859462f1fbb9754eddd88f187f5379d6869e6aae575bc5f38480565e42"
+          }
+        },
+        {
+          "id": "hagrid-1145-0",
+          "split": "holdout",
+          "group": "1145",
+          "label": false,
+          "fields": {
+            "input.question": "39ba2a06280b95089167fe6d4ace43a03188de84aa1a19da5ef4808823759f21",
+            "output.answer": "288508b593a2ea628d5aba9dac15b7c80f7448ed0acf3292d49a50fc0bafe64d",
+            "output.retrievedContexts.0": "fce9c99ea577c6c5d11b500584caeade3efe18240583659997261141350e2cbf",
+            "output.retrievedContexts.1": "b90a1afae6ae6a49e27c9e9964b80167e8b57aab8306098a64cf7cf3ac16e762",
+            "rationale": "880fa54f00faab53c6407f86b91d7dad080f50328add00231aa5ecbaba8c5025"
+          }
+        },
+        {
+          "id": "hagrid-3214-0",
+          "split": "holdout",
+          "group": "3214",
+          "label": false,
+          "fields": {
+            "input.question": "83736468055fcb9b929ef8180367ce0b5ebc4ce11f4f82f49312130b8b2b44d8",
+            "output.answer": "56a3126d8d87297c4e9dc30ea5d46f67193ac7adbc0075eb1070e8857fb53800",
+            "output.retrievedContexts.0": "cb2b273d3c7109f62e6891fe736e8fb9bc297dd7191df5db49e086b7b601f27b",
+            "output.retrievedContexts.1": "494a8207f5557739eb6703c8d4cd3b8457c58fb275c4ab7fabdabbfa8e3186f5",
+            "output.retrievedContexts.2": "cec2095cdcff6a19ac554dc1d3362a657c32129010d8180cc2a19ed201ca2ef6",
+            "output.retrievedContexts.3": "3cefe77c6978eb01f7b0b17514a36284418286adf6acb47498c62ec80105260f",
+            "rationale": "e9c277c1e7234552948bd8affecc6c0c508511a5ca3e99a3255a44bba55c2186"
+          }
+        },
+        {
+          "id": "hagrid-2459-1",
+          "split": "holdout",
+          "group": "2459",
+          "label": false,
+          "fields": {
+            "input.question": "dba7d7313facd4a66e5f93ce69216b98ef0457a7d1c96347c7579943303a51ba",
+            "output.answer": "55132145b22a940bd7d8c11bc03edca5792d08dc749b804b0f45e0ef02f2c19b",
+            "output.retrievedContexts.0": "90be37b82d2d94a4ce7da003b0387160c58106e4736bf7038597e9d7529545c9",
+            "output.retrievedContexts.1": "4513a9e62d6f88ef2116f87fe901ec69da0ce75b2cf8c1d94b09c0a0d1b10999",
+            "output.retrievedContexts.2": "96b99c141a3e30d7ceb38422c4f5e25ebe5feaaf778cd54e124844cd310e0374",
+            "rationale": "2d09ecb7102d1789baa5c42465c5a28d34675ae676273e5b10bf2f19ab6a473d"
+          }
+        },
+        {
+          "id": "hagrid-2069-0",
+          "split": "holdout",
+          "group": "2069",
+          "label": false,
+          "fields": {
+            "input.question": "0bd4d1f10539df5ccf063ccb450be65ded830b169b81d5248a859f8ed55c9b3e",
+            "output.answer": "e0284638e73844efb1c9e951937ec1f467d6ea2a43feb7f978c179cdc09196b2",
+            "output.retrievedContexts.0": "94b3630de861e2829724404817da97a8e0af1f6ad60be9220d805fcc0e40323f",
+            "rationale": "c1b8930b65834cb37e8b1a4c3f4356b5cd9c80aed8fa6fad3fc14942fe9b0b0d"
+          }
+        },
+        {
+          "id": "hagrid-1555-1",
+          "split": "holdout",
+          "group": "1555",
+          "label": false,
+          "fields": {
+            "input.question": "cad38c50cfba8ff6c5bee030b384aed034b636adc190c328b4a0a55e4d3f1e70",
+            "output.answer": "3bd6c7cea70c2147187edd7fef64cb7a3a1ec14911f48265b70df49ef8c35e5a",
+            "output.retrievedContexts.0": "6c632953a7dcdc3a208c8615d34987eba8be04c3edc293992ed61eb89a0b86a2",
+            "output.retrievedContexts.1": "f046a37adc5e2112d4bc1f839792af420929b1f90516b5e43c96193e48a2de29",
+            "output.retrievedContexts.2": "e35886bf54f93341e558d0264a36e5333bb52eb856c748c201cc55c0beb15ff2",
+            "rationale": "25f1e97e6ff27d572b5179ed9b24e34e2bb063a8048ec5acad767bf138057445"
+          }
+        },
+        {
+          "id": "hagrid-617-1",
+          "split": "holdout",
+          "group": "617",
+          "label": false,
+          "fields": {
+            "input.question": "485fa72f4cefd8adfd499bf31156bf0145b7cdcd9e358a15d59b5964756189e2",
+            "output.answer": "78c9e917b16e8d5295760cd44461b6cf4929c1d9e2b2ab71ef7f0fa96adfebac",
+            "output.retrievedContexts.0": "f1909aa429b09602b3236c2bf7c63742cdaad47a17020290e126c77954dafd1b",
+            "output.retrievedContexts.1": "43642c98eaae863d9d1442cbb9a3650444db115d61af67e535847b7b85d1a5f7",
+            "output.retrievedContexts.2": "2b34203b611afc6608a3acde41e260f4dabd538fe19a76c2f3f4ebf9cdbd7039",
+            "rationale": "686eec1b62fd478de09615dd647482810dafddfec7a7d73b7f6d3a458d4651d4"
+          }
+        },
+        {
+          "id": "hagrid-924-1",
+          "split": "holdout",
+          "group": "924",
+          "label": false,
+          "fields": {
+            "input.question": "ac7ec10375c2ce53178b77f49356f573c25caf29d491a722aefe0178a23726aa",
+            "output.answer": "0273b8db8d1668020d7aeba4bd301d36390a4f7f23fe6f02ff592e6209f30d1a",
+            "output.retrievedContexts.0": "9c22020338554a50ded2adcf9a112648a418caaacbc6eb4b4649b4e7b219738a",
+            "output.retrievedContexts.1": "37b4b0449698ad0be22dd98f6b170340ee66989cdd001f7507694c49804dfc8a",
+            "output.retrievedContexts.2": "702ff76071a8bf7c7871a36eaf87c8baea8f0d24d746618a4effad43ffc173b7",
+            "rationale": "6b64668e0e21b4a18efb75c015355f392d1209bb5cb90bb4103e9e4c0217315b"
+          }
+        },
+        {
+          "id": "hagrid-3350-0",
+          "split": "holdout",
+          "group": "3350",
+          "label": false,
+          "fields": {
+            "input.question": "333e8f78d2ff807aa22b9370b43f162c83f47c5eed815c5dff089a2f8aeee149",
+            "output.answer": "e93ce9cbdceb4d3acd1e12f98163a130fd5d547faf89134df2028c88f0c10a2d",
+            "output.retrievedContexts.0": "c1ecc4520148743ba5a39ab3044d2c3e529c93356edb3e26a0dc75bb1a76c5e8",
+            "output.retrievedContexts.1": "9d703fa54d1b1c4118dd872dfa0908d23109376c07e93ae92678e3fed160b1ce",
+            "output.retrievedContexts.2": "219158fe7a34134b7becd16e84792539b93d4458e87bc04e9b5f934229c69d28",
+            "output.retrievedContexts.3": "42e59a7933185cadcfebaffc4e4fde6c4834693c5538eb0818abda33c29a5927",
+            "rationale": "9896500102660ce4975a55e8e982dd00767677fee969b3069d1ce61a70d6e58f"
+          }
+        },
+        {
+          "id": "hagrid-2294-0",
+          "split": "holdout",
+          "group": "2294",
+          "label": false,
+          "fields": {
+            "input.question": "b8b5254ea7643b155c6ca22a54f14657d3ffa59565d86ac0465da492a4187d50",
+            "output.answer": "1fdc8d5a2b450e16a32b213a0d8eda28e4dfb78e7fa86b94db30fb2642a8a8f0",
+            "output.retrievedContexts.0": "ad7f49772afb6c093e0e5e6c9ff61ffc7eef4a771c030e05c48e3851c2f4a154",
+            "output.retrievedContexts.1": "8098d275118c59c246bd7cadc07934963116ac74e5808518ecc1e7d4525b05c6",
+            "rationale": "03ea3220f8c50e3b891c2b94f2ad1a75d6856ec5725b94734a826d452da1cf15"
+          }
+        },
+        {
+          "id": "hagrid-2728-0",
+          "split": "holdout",
+          "group": "2728",
+          "label": false,
+          "fields": {
+            "input.question": "3e2f9224d6ad5f9ba69c9bd99a41957e27612deb2daea87637419b62f4f7c265",
+            "output.answer": "bbe49828c79890c7319cccc257ddd193ce9368a43a65423c79d711dd353d61a9",
+            "output.retrievedContexts.0": "190a67a2e5dddf213f7d1d47e3cd110c6b765aa4e6f66838a5413f5fa00d3439",
+            "output.retrievedContexts.1": "4791cd0e2c951912ea5bea913d4ce8d53e4e924abf0afbcda3fdd1e303df782d",
+            "output.retrievedContexts.2": "91296d8a8549f0b57430b54e9a1b86b9a51e9ea50d35eea2cad674a37be99e60",
+            "rationale": "4376a8111fe8122bab5be6847370efd751b132f225f3907f18cf96456db440b3"
+          }
+        },
+        {
+          "id": "hagrid-2149-0",
+          "split": "holdout",
+          "group": "2149",
+          "label": false,
+          "fields": {
+            "input.question": "2bbf87ef81a04cc5ee229e0ead2a4ab3796fb257d0b54824f80279603df0ef31",
+            "output.answer": "913960ff091c35f3b892f1a7159800e6413d04c4ad23bf14f1a841f885db6e5b",
+            "output.retrievedContexts.0": "c3f25079d51e9015d2496fc69c9e1406cd31fb23d6ec21a18c434c752cdedce3",
+            "output.retrievedContexts.1": "56b446a31a711ef020f4d8d76c2f1688fa89fb02a5efe35c1d4f4d4c27228cb0",
+            "output.retrievedContexts.2": "b2dcaf8d1d6b42f834c4f8faa177123e9cf65f0380f363b47404a4a3115a1778",
+            "output.retrievedContexts.3": "c2c3114fdff129f0e30f3497cc8c6a069796d2b723e269e607b42cc8784da109",
+            "rationale": "1b04309a5bed0a8d65baafef52003e9424093b3817ae3e87bde3a02a69cd1054"
+          }
+        },
+        {
+          "id": "hagrid-407-0",
+          "split": "holdout",
+          "group": "407",
+          "label": false,
+          "fields": {
+            "input.question": "ff3928b2f25be86806dcf4666ae1b4d1ee4434e24f1bf8b2a66ad388b6d616e6",
+            "output.answer": "f4e75a36c04bbe0c6942aab8369c617de7f64150f2b7383e9ce8908e940ce2fc",
+            "output.retrievedContexts.0": "96506c1491ece1b49afc23fb5ba1261fef23d847e711ebd0226ccf65acd9ebf2",
+            "output.retrievedContexts.1": "ad5e89f64a4e9b60e4c75a079b5ad9f79e08419a83b328f6da7fa15e9d08c291",
+            "output.retrievedContexts.2": "5a23aa5ab5620387c019e875a4959dc294f889f8302271dfb6f30c731141dacc",
+            "output.retrievedContexts.3": "65b32f36835daf696d639518e5fdf11de536e3d1089bc0917c2f72fe387a8796",
+            "output.retrievedContexts.4": "2d516031fc10e815d9ac49e142ddc29cfd69bb24256ca141c0783a01667d387e",
+            "output.retrievedContexts.5": "d89af74975d263e5e7ce484f8ae4556e3a85e40037157685544f801f8be1b5ed",
+            "output.retrievedContexts.6": "f5aa7e785a0560de7e231f050fe462f098a3fd24cc3f5fbc40c9cfb604e26342",
+            "output.retrievedContexts.7": "2c950d676c120dd642508a39299cda3b1c0231e5fe9c8f1cb6ae9fd9d51d255f",
+            "output.retrievedContexts.8": "c61d5aa6c08bac8ed0557dba951015cf87fadde97b1ab0455184eb67858d009e",
+            "output.retrievedContexts.9": "01a2f1c5db1b993914391c15a0a9d9f12a09410be99682462c8399cd04eba594",
+            "rationale": "17eeb6b01530c14b331a4376bed3a2d8ae0ea45734ed61a875acc006009d5da8"
+          }
+        },
+        {
+          "id": "hagrid-3041-0",
+          "split": "holdout",
+          "group": "3041",
+          "label": false,
+          "fields": {
+            "input.question": "154f1aaa2c137ec49601d8e669cc2e7d4f60baeb3f9a90dbcb4c25284b16a84f",
+            "output.answer": "bce8b322824c586236e2b9569abadc2bf055aba125aed734c0d65ac7e0cfbf96",
+            "output.retrievedContexts.0": "b2258131e88b30a235083ced7b98b53f81d9fa920d4a0a96f1da7631d00d8e74",
+            "output.retrievedContexts.1": "bd8af1afc0d6a14a27bb496dddc5c8aaf019c3becbba3ff89bffd0b7ed9a2bb8",
+            "output.retrievedContexts.2": "b64afc2184b99c4fcb6cadeda74a5b4ff0d7635134378d0d1c678d3a15e437a5",
+            "output.retrievedContexts.3": "2c7c4c3b1e975dad262253429fb9ed2d4a93dd7743d682ba4beab73586d1a708",
+            "output.retrievedContexts.4": "b309c0cede83461cd1c9b8e72957b1a8455a9e41e096d9a6275f7602d1359df7",
+            "output.retrievedContexts.5": "55660cdc4f8cae69287cc1dacc5f471077d64db7fc2a706531c4dd7732f7804d",
+            "rationale": "f8f36d2574f1e75fd6744703e18f3bbc7667bbca1b45b309a264c4d6c539492e"
+          }
+        },
+        {
+          "id": "hagrid-3115-0",
+          "split": "holdout",
+          "group": "3115",
+          "label": false,
+          "fields": {
+            "input.question": "4d31051c8760faf1a3721df946e82e5b8034cb260f01d65609dfe6e2b025ec1f",
+            "output.answer": "c5b498ac10b11a10f654e0f5e18b620a78263e31d653b827b9def65582a0059c",
+            "output.retrievedContexts.0": "76cd2b030ebc4a7e699c98c15eb5cfc92e9dc8d801cd604b5fc6e5fac7e95151",
+            "output.retrievedContexts.1": "45ba65e99eea51a2bd1482669d1afeb35384d5aa6b86acd4e99058204e72353d",
+            "rationale": "ac5ae2eb0213e2035af5e57c6d19bd40b930abe4ba03e86f693d2341485cc02c"
+          }
+        },
+        {
+          "id": "hagrid-3428-0",
+          "split": "holdout",
+          "group": "3428",
+          "label": false,
+          "fields": {
+            "input.question": "b28d1f6ba9bb34d4593e4a23da56d5d6ae5b43b07021cbc78c3206c68f4b58e9",
+            "output.answer": "fa0d38a54b1d8725c5c925d7b525602bcaff8141c145494c6804e662de872158",
+            "output.retrievedContexts.0": "a114b512b3da5882dcf3388446e36710375be486e4bed88dd0e867a153681604",
+            "rationale": "35130c4f94e238bb9ad45b2752ac10bbebaba2e6b9e0d882163d7c5efedc46b8"
+          }
+        },
+        {
+          "id": "hagrid-983-0",
+          "split": "holdout",
+          "group": "983",
+          "label": false,
+          "fields": {
+            "input.question": "671b9670d519d003925c52133381420377faa808d4d00e5d60b7210c85f7d8cd",
+            "output.answer": "20b302d16f45d0dc3fee98f966e98d72e7b4c8530a12e09ac72829e6fecb5769",
+            "output.retrievedContexts.0": "50696439f36264272aaa29db6c10407c46d7cedae0bc6ec8a5d5ddb01c2291c9",
+            "output.retrievedContexts.1": "f898159d7b817819a5cfc735d63c173678ad97f13ceca7b02e88b9ba0397d7e8",
+            "rationale": "be832c930d11e9e9aa329b06c0325d0ff8eab986a2068861a1522b892e3babf9"
+          }
+        }
+      ]
+    }
+  ]
+}

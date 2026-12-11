@@ -16,8 +16,9 @@ import { readFile } from 'node:fs/promises';
 import type { Metadata } from '@trialkit/core';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
-import type { Converter, FixtureSpec } from './shared/converter.ts';
+import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
+import type { Rerun } from './shared/earlier.ts';
 import { evidenceFits, MAX_EVIDENCE_BYTES, SEED } from './shared/selection.ts';
 import {
   arrayAt,
@@ -295,10 +296,10 @@ function rationaleOf({ label, sentences }: Row): string {
   return `${marked}. Not fully supported by a cited quote: sentence ${shown.join(', ')}${more}.`;
 }
 
-function caseOf(row: Row, split: Split): RecipeCase {
+function caseOf(row: Row, split: Split, mapping: string): RecipeCase {
   const metadata: Metadata = provenance(HAGRID, {
     group: String(row.queryId),
-    mapping: MAPPING,
+    mapping,
     datasetSplit: row.datasetSplit,
     queryId: row.queryId,
     answerIndex: row.answerIndex,
@@ -336,16 +337,22 @@ function candidates(rows: readonly Row[], split: Split): Stratified<Row>[] {
 }
 
 /** The `citation-grounding` fixture from the rows of the two files. */
-export function specOf(train: Parsed, dev: Parsed, rubric: string): FixtureSpec {
+export function specOf(
+  train: Parsed,
+  dev: Parsed,
+  rubric: string,
+  rerun: Rerun<typeof PER_LABEL> = { mapping: MAPPING, perLabel: PER_LABEL },
+): FixtureSpec {
+  const { perLabel } = rerun;
   const picked = selectBalanced(
     { dataset: HAGRID.id, recipe: RECIPE, seed: SEED },
     [...candidates(train.rows, 'development'), ...candidates(dev.rows, 'holdout')],
-    { perLabel: PER_LABEL },
+    { perLabel },
   );
   return {
     recipe: RECIPE,
     rubric,
-    mapping: MAPPING,
+    mapping: rerun.mapping,
     rules: {
       redistribution:
         'committed: Apache-2.0 answers and labels; the quotes are Wikipedia text, CC BY-SA 3.0, credited in the notice',
@@ -359,28 +366,32 @@ export function specOf(train: Parsed, dev: Parsed, rubric: string): FixtureSpec 
       strata: 'answer_type',
       repeatsSentence:
         'metadata.repeatsSentence is true on an answer that says one sentence twice, whatever the markers (an easy fail: the second citation does not support the sentence): report those answers apart; the flag changes no label and no selection',
-      perLabel: PER_LABEL,
+      perLabel,
       dropped: { development: train.dropped, holdout: dev.dropped },
     },
     cases: (['development', 'holdout'] as const).flatMap((split) =>
-      picked[split].map(({ value }) => caseOf(value, split)),
+      picked[split].map(({ value }) => caseOf(value, split, rerun.mapping)),
     ),
   };
+}
+
+/** Both files of the pinned repository, as the labeled answers of `train` and `dev`. */
+export async function hagridParsed(context: BuildContext): Promise<{ train: Parsed; dev: Parsed }> {
+  const read = async (split: Split) => {
+    const { path, sha256, name } = FILES[split];
+    const { file } = await context.download(HAGRID, path, sha256);
+    // The quotes are in the same file: the manifest lists it under their license too.
+    await context.download(HAGRID_QUOTES, path, sha256);
+    return rowsOf(await readFile(file, 'utf8'), name);
+  };
+  return { train: await read('development'), dev: await read('holdout') };
 }
 
 export const hagridConverter: Converter = {
   name: 'hagrid',
   datasets: [HAGRID, HAGRID_QUOTES],
   async build(context): Promise<FixtureSpec[]> {
-    const read = async (split: Split) => {
-      const { path, sha256, name } = FILES[split];
-      const { file } = await context.download(HAGRID, path, sha256);
-      // The quotes are in the same file: the manifest lists it under their license too.
-      await context.download(HAGRID_QUOTES, path, sha256);
-      return rowsOf(await readFile(file, 'utf8'), name);
-    };
-    const train = await read('development');
-    const dev = await read('holdout');
+    const { train, dev } = await hagridParsed(context);
     return [specOf(train, dev, await shippedRubric(RECIPE))];
   },
 };

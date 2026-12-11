@@ -1,0 +1,16 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+Answer Equivalence dataset (answer-equivalence)
+  Source: https://github.com/google-research-datasets/answer-equivalence-dataset/tree/5032298f3fe69bebab4a013de5606231a948cebc
+  Revision: 5032298f3fe69bebab4a013de5606231a948cebc
+  License: Apache-2.0 (https://github.com/google-research-datasets/answer-equivalence-dataset/blob/5032298f3fe69bebab4a013de5606231a948cebc/LICENSE)
+  Credit: Jannis Bulian, Christian Buck, Wojciech Gajewski, Benjamin Börschinger and Tal Schuster, Tomayto, Tomahto. Beyond Token-level Answer Equivalence for Question Answering Evaluation (EMNLP 2022); Apache-2.0 covers their ratings and compilation
+
+SQuAD text in the Answer Equivalence dataset (English Wikipedia) (answer-equivalence-text)
+  Source: https://github.com/google-research-datasets/answer-equivalence-dataset/tree/5032298f3fe69bebab4a013de5606231a948cebc
+  Revision: 5032298f3fe69bebab4a013de5606231a948cebc
+  License: CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
+  Credit: SQuAD (Rajpurkar et al., Stanford) questions and answers over English Wikipedia text, CC BY-SA 4.0, through the Answer Equivalence dataset of Google Research

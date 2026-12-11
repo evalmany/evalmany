@@ -1,0 +1,16 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+EVOUNA (Evaluating Open-QA Evaluation) (evouna)
+  Source: https://github.com/wangcunxiang/QA-Eval/tree/90007d39d4ef0720984f80d56a586c66d6241e70
+  Revision: 90007d39d4ef0720984f80d56a586c66d6241e70
+  License: Apache-2.0 (https://github.com/wangcunxiang/QA-Eval/blob/90007d39d4ef0720984f80d56a586c66d6241e70/LICENSE)
+  Credit: Cunxiang Wang, Sirui Cheng, Qipeng Guo, Yuanhao Yue, Bowen Ding, Zhikun Xu, Yidong Wang, Xiangkun Hu, Zheng Zhang and Yue Zhang, Evaluating Open-QA Evaluation (NeurIPS 2023 Datasets and Benchmarks); Apache-2.0 covers their labels and compilation. The TriviaQA questions are under the license that the TriviaQA authors state (Apache-2.0); the answers are outputs of DPR+FiD, GPT-3.5, ChatGPT, GPT-4 and Bing Chat, whose providers may set terms
+
+Natural Questions questions and golden answers in EVOUNA (evouna-nq)
+  Source: https://github.com/wangcunxiang/QA-Eval/tree/90007d39d4ef0720984f80d56a586c66d6241e70
+  Revision: 90007d39d4ef0720984f80d56a586c66d6241e70
+  License: CC-BY-SA-3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+  Credit: Natural Questions (Kwiatkowski et al., Google, 2019), questions and golden answers, CC BY-SA 3.0; EVOUNA/NQ.json holds them

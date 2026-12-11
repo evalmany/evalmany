@@ -21,9 +21,10 @@ import { readFile } from 'node:fs/promises';
 import type { Conversation } from '@trialkit/judge';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
-import type { Converter, FixtureSpec } from './shared/converter.ts';
+import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';
 import { parseCsv } from './shared/csv.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
+import type { Rerun } from './shared/earlier.ts';
 import { sha256 } from './shared/hash.ts';
 import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from './shared/selection.ts';
 import { NO_STRATUM } from './strata.ts';
@@ -228,7 +229,7 @@ export function humodPool(rows: readonly HumodRow[]): Stratified<HumodRow>[] {
 }
 
 /** The input is the complete history; only the appended, human-rated reply is the target. */
-export function humodCase(row: HumodRow, split: Split): RecipeCase {
+export function humodCase(row: HumodRow, split: Split, mapping: string = MAPPING): RecipeCase {
   const { seed, complete, target } = humodConversation(row);
   return {
     evalCase: {
@@ -237,7 +238,7 @@ export function humodCase(row: HumodRow, split: Split): RecipeCase {
       tags: [HUMOD.id, String(row.label)],
       metadata: provenance(HUMOD, {
         group: row.group,
-        mapping: MAPPING,
+        mapping,
         dialogueId: row.id,
         ratings: row.label ? '5,5,5' : '1,1,1',
       }),
@@ -252,8 +253,12 @@ export function humodCase(row: HumodRow, split: Split): RecipeCase {
 /** Group-isolated development and holdout cases from the strict, history-capped pool. */
 export function humodFixture(
   parsed: HumodParsed,
-  perLabel: Readonly<Record<Split, number>> = { development: 20, holdout: 75 },
+  rerun: Rerun<Readonly<Record<Split, number>>> = {
+    mapping: MAPPING,
+    perLabel: { development: 20, holdout: 75 },
+  },
 ): FixtureSpec {
+  const { mapping, perLabel } = rerun;
   const pool = humodPool(parsed.rows);
   const picked = selectBalanced(SELECTION, pool, {
     perLabel: {
@@ -265,7 +270,7 @@ export function humodFixture(
   return {
     recipe: RECIPE,
     rubric: RUBRIC,
-    mapping: MAPPING,
+    mapping,
     rules: {
       redistribution: 'manifest-only: no stated license; third-party Cornell movie-dialogue text',
       language: 'English benchmark',
@@ -302,17 +307,22 @@ export function humodFixture(
       limits: { evidenceBytes: MAX_EVIDENCE_BYTES },
     },
     cases: (['development', 'holdout'] as const).flatMap((split) =>
-      picked[split].map(({ value }) => humodCase(value, split)),
+      picked[split].map(({ value }) => humodCase(value, split, mapping)),
     ),
   };
+}
+
+/** The rows of the pinned file that carry one unanimous extreme. */
+export async function humodParsed(context: BuildContext): Promise<HumodParsed> {
+  const { file } = await context.download(HUMOD, HUMOD_FILE.path, HUMOD_FILE.sha256);
+  return humodRows(await readFile(file, 'utf8'));
 }
 
 export const humodConverter: Converter = {
   name: 'humod',
   datasets: [HUMOD],
   async build(context): Promise<FixtureSpec[]> {
-    const { file } = await context.download(HUMOD, HUMOD_FILE.path, HUMOD_FILE.sha256);
-    return [humodFixture(humodRows(await readFile(file, 'utf8')))];
+    return [humodFixture(await humodParsed(context))];
   },
 };
 
