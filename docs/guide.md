@@ -540,7 +540,7 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 
 - Pass evidence as the second argument of `score` (`await score(faithful, { request, answer, sources })`) or set an `evidence` picker in a definition. Python: `metric_judge(faithfulness_v1, model=model)`.
 - Choose acceptable labels for each case when correctness depends on the behavior (for example, when a refusal should pass). Pass plain JSON evidence and select a conversation turn by ID. The [judge reference](../packages/judge/README.md#metric-judges) lists the options; the [evidence contract](../spec/metric-evidence.md) sets the limits.
-- Calibrate on your own labels before you gate on a metric. The [person-run example](../examples/metric-recipes/README.md) shows paid calibration for both languages. CI runs none.
+- Calibrate on your own labels before you gate on a metric. [How we checked the judge metrics](../examples/metric-recipes/results/SUMMARY.md) lists what we measured on public data. The [person-run example](../examples/metric-recipes/README.md) shows paid calibration for both languages. CI runs none.
 
 ## Set checks and thresholds
 

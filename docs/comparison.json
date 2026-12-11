@@ -1283,13 +1283,13 @@
         },
         "trialkit": {
           "value": "Not provided: tested and removed. Hybrid faithfulness and answer relevance did not beat whole-answer decisions on the Wave 3 holdouts (FRANK, 100 cases: claims agreed with the labels on 67%, 61% and 64% of the cases against 80%, 85% and 80% for the model alone), so the libraries no longer have the mode. The claims and decisions example shows the supported-claim fraction of a long answer instead",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#removed-experiments",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave3.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/claims-decisions/README.md"
           ],
           "retrieved": "2026-12-10",
-          "method": "Read the measured Wave 3 holdout runs of 2026-12-08 in wave3.json and its README; the hybrid code was removed on 2026-12-10",
+          "method": "Read the measured Wave 3 holdout runs of 2026-12-08 in wave3.json and the removed experiments of its README; the hybrid code was removed on 2026-12-10",
           "verified": true
         }
       },

@@ -10,7 +10,7 @@
 //   CONTRIBUTING.md                           ->  contributing
 //   spec/README.md                            ->  spec
 //   examples/history/outcomes/README.md       ->  evidence/pr-outcomes
-//   examples/metric-recipes/results/README.md ->  evidence/calibration  (one page for each `##` section)
+//   examples/metric-recipes/results/SUMMARY.md ->  evidence/calibration
 //   packages/*/README.md                      ->  reference/typescript/<name>  (`judge` split by `##`)
 //   python/*/README.md                        ->  reference/python/<name>  (`judge` split by `##`)
 //   examples/*/README.md                      ->  examples/<name>
@@ -142,10 +142,9 @@ function sourcesOf(root, rank = []) {
       label: 'Full PR comments',
     },
     {
-      file: 'examples/metric-recipes/results/README.md',
+      file: 'examples/metric-recipes/results/SUMMARY.md',
       route: 'evidence/calibration',
-      split: true,
-      label: 'Overview',
+      label: 'Calibration results',
     },
   ];
   for (const [dir, group, labelled] of [

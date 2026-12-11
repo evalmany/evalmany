@@ -6,7 +6,16 @@ import { BASE } from '../scripts/repo.mjs';
 test('the expanded Start path leads from install to the first report', () => {
   assert.deepEqual(
     sidebar.map(({ label }) => label),
-    ['Start', 'Guides', 'Compare and migrate', 'Reference', 'Examples', 'Evidence', 'Contributors'],
+    [
+      'Start',
+      'Guides',
+      'Compare and migrate',
+      'Design',
+      'Reference',
+      'Examples',
+      'Evidence',
+      'Contributing',
+    ],
   );
   assert.equal(sidebar[0].collapsed, false);
   assert.deepEqual(sidebar[0].items, [
@@ -45,15 +54,17 @@ test('sidebar links start at the site root, because Starlight adds the base', ()
 
 test('top-level groups and guide subgroups start expanded; long package lists stay collapsed', () => {
   assert.deepEqual(
-    sidebar.map(({ label, collapsed }) => [label, collapsed]),
+    sidebar
+      .filter(({ items }) => items !== undefined)
+      .map(({ label, collapsed }) => [label, collapsed]),
     [
       ['Start', false],
       ['Guides', false],
       ['Compare and migrate', false],
+      ['Design', false],
       ['Reference', false],
       ['Examples', false],
       ['Evidence', false],
-      ['Contributors', false],
     ],
   );
   const guides = sidebar.find(({ label }) => label === 'Guides');
@@ -63,9 +74,23 @@ test('top-level groups and guide subgroups start expanded; long package lists st
   const reference = sidebar.find(({ label }) => label === 'Reference');
   assert.equal(reference.items.find(({ label }) => label === 'TypeScript').collapsed, true);
   assert.equal(reference.items.find(({ label }) => label === 'Python').collapsed, true);
-  const contributors = sidebar.find(({ label }) => label === 'Contributors');
-  assert.equal(
-    contributors.items.find(({ label }) => label === 'Design decisions').collapsed,
-    true,
-  );
+});
+
+test('Design lists the design decisions as direct entries, then the shared contracts; Contributing is a single page at the end', () => {
+  const design = sidebar.find(({ label }) => label === 'Design');
+  assert.deepEqual(design.items, [
+    { autogenerate: { directory: 'design' } },
+    { slug: 'spec', label: 'Shared contracts' },
+  ]);
+  assert.deepEqual(sidebar.at(-1), { slug: 'contributing', label: 'Contributing' });
+  assert.ok(!sidebar.some(({ label }) => label === 'Contributors'));
+  // A page has one place in the sidebar: the Design group lists the design pages.
+  const slugs = [];
+  const stack = [...sidebar];
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (item.slug !== undefined) slugs.push(item.slug);
+    if (Array.isArray(item.items)) stack.push(...item.items);
+  }
+  assert.equal(new Set(slugs).size, slugs.length);
 });

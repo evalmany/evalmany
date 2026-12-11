@@ -1,6 +1,6 @@
 # trialkit: design
 
-Decisions and their reasons. The [README](../README.md) and the [guide](guide.md) show how to use trialkit. Each contract lives in one package README or in [`spec/`](../spec/README.md), and a link says which.
+Decisions and their reasons. [Section 1](#1-problem) says why trialkit exists. The [README](../README.md) and the [guide](guide.md) show how to use trialkit. Each contract lives in one package README or in [`spec/`](../spec/README.md), and a link says which.
 
 - Name: `trialkit`. npm packages `@trialkit/*`; PyPI distributions `trialkit-*`, imported as `trialkit.*`. (`evalkit` is taken on npm and PyPI, and someone else published `@evalkit/core`.)
 

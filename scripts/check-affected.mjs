@@ -121,9 +121,6 @@ function main() {
   const worktree = worktreeChanges(ref);
   const steps = planAffected(worktree);
   console.log('Affected pre-check. Run pnpm check:merge before merging.');
-  if (worktree.changes.some(({ path }) => path.startsWith('site/'))) {
-    console.log('Site tests are not part of pnpm test. Run pnpm --filter site test separately.');
-  }
   if (steps.length === 0) console.log('No affected checks.');
   for (const step of steps) console.log(`  ${step.map(showArgument).join(' ')}`);
   for (const step of steps) {

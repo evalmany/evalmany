@@ -375,14 +375,13 @@ describe('local affected check', () => {
     ]);
   });
 
-  it('prints the separate site test command when a site module is deleted', () => {
+  it('runs the site tests in the TypeScript lane when a site module is deleted', () => {
     const path = 'site/scripts/navigation.mjs';
     const repo = repository({ [path]: '' });
     repo.git('rm', path);
     const result = runPlan(repo);
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(9);
     expect(result.stdout).toMatch(/pnpm test:typescript[\s\S]*child output/);
-    expect(result.stdout).toMatch(/pnpm --filter site test[\s\S]*child output/);
   });
 
   it('builds the changed workspaces before checking the combined API', () => {

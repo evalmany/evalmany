@@ -58,6 +58,10 @@ it('makes Biome warnings fail instead of passing the check', () => {
   expect(biome).toContain('--error-on-warnings');
 });
 
+it('runs the site tests in the TypeScript lane of the gate', () => {
+  expect(testCommands).toContainEqual(['pnpm', '--filter', 'site', 'test']);
+});
+
 describe('the pytest worker cap', () => {
   it('prepares Python before standalone tests and only reads it during the prepared tests', () => {
     expect(scripts.test).toContain('pnpm sync:python && pnpm test:prepared');
@@ -102,7 +106,9 @@ describe('the pytest worker cap', () => {
 
 describe('example runner limits', () => {
   it('runs at most two local example workspaces at once', () => {
-    const args = testCommands.find((command) => command[0] === 'pnpm' && command.includes('test'));
+    const args = testCommands.find(
+      (command) => command[0] === 'pnpm' && values(command, '--filter').includes('./examples/*'),
+    );
     expect(values(args, '--filter')).toEqual(['./examples/*']);
     expect(values(args, '--workspace-concurrency')).toEqual(['2']);
   });

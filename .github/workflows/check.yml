@@ -165,6 +165,11 @@ jobs:
         if: steps.scope.outputs.typescript == 'true'
         timeout-minutes: 15
         run: node scripts/run-offline.mjs "pnpm exec vitest run"
+      # Needs the built trialkit: the site makes its HTML reports with it.
+      - name: Test the site
+        if: steps.scope.outputs.typescript == 'true'
+        timeout-minutes: 5
+        run: node scripts/run-offline.mjs "pnpm --filter site test"
       # On PRs, replay the same examples on both revisions even when only Python changed.
       - name: Test the examples
         id: examples

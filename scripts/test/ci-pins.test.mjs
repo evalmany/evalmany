@@ -173,6 +173,7 @@ describe('the check and the manual matrix', () => {
       offline('pnpm smoke'),
       offline('pnpm test:contract'),
       offline('pnpm check:changed'),
+      offline('pnpm --filter site test'),
     ]) {
       expect(step?.if).toBe(tsLane);
     }
@@ -208,6 +209,10 @@ describe('the check and the manual matrix', () => {
       expect(step.if).toBeUndefined();
       expect(steps.indexOf(step)).toBeGreaterThan(steps.indexOf(build));
     }
+    // The site tests make their HTML reports with the built `trialkit`.
+    const site = offline('pnpm --filter site test');
+    expect(site).toBeDefined();
+    expect(steps.indexOf(site)).toBeGreaterThan(steps.indexOf(build));
   });
 
   it('replays the examples on both PR revisions even on a Python-only PR', () => {

@@ -71,6 +71,11 @@ export const sidebar = [
     ],
   },
   {
+    label: 'Design',
+    collapsed: false,
+    items: [{ autogenerate: { directory: 'design' } }, { slug: 'spec', label: 'Shared contracts' }],
+  },
+  {
     label: 'Reference',
     collapsed: false,
     items: [
@@ -96,20 +101,8 @@ export const sidebar = [
       { slug: 'guide/what-a-reviewer-sees-on-a-pull-request', label: 'Read a PR outcome' },
       { slug: 'evidence/pr-outcomes', label: 'Full PR comments' },
       { slug: 'guide/an-example-report', label: 'Model-comparison report' },
-      { label: 'Calibration', items: [{ autogenerate: { directory: 'evidence/calibration' } }] },
+      { slug: 'evidence/calibration', label: 'Calibration results' },
     ],
   },
-  {
-    label: 'Contributors',
-    collapsed: false,
-    items: [
-      { slug: 'contributing', label: 'Contributing' },
-      {
-        label: 'Design decisions',
-        collapsed: true,
-        items: [{ autogenerate: { directory: 'design' } }],
-      },
-      { slug: 'spec', label: 'Shared contracts' },
-    ],
-  },
+  { slug: 'contributing', label: 'Contributing' },
 ];

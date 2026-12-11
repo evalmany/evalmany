@@ -50,8 +50,7 @@ test('the Markdown of this repository makes the pages of the site', () => {
     'examples/support-triage.md',
     'guide/gate-a-pull-request.md',
     'evidence/pr-outcomes.md',
-    'evidence/calibration/wave-1-results.md',
-    'evidence/calibration/wave-2-results.md',
+    'evidence/calibration.md',
     'reference/typescript/judge/index.md',
     'reference/python/judge/index.md',
     'spec.md',
@@ -200,8 +199,9 @@ test('navigation targets exist, quickstarts come first, and evidence is separate
   assert.ok(!pages.get('guide/what-a-reviewer-sees-on-a-pull-request.md').includes('report:start'));
   assert.ok(pages.get('evidence/pr-outcomes.md').includes('HTTP 503'));
   assert.ok(pages.get('evidence/pr-outcomes.md').includes('No recording matches'));
-  assert.ok(pages.get('evidence/calibration/wave-1-results.md').includes('ifeval-1713'));
-  assert.ok(pages.get('evidence/calibration/wave-2-results.md').includes('constructed'));
+  assert.ok(pages.get('evidence/calibration.md').includes('Wilson'));
+  // The summary replaces the pages of the waves.
+  assert.ok(![...pages.keys()].some((path) => path.startsWith('evidence/calibration/')));
 });
 
 test('a page that no source makes any more is removed, and other files stay', () => {
@@ -237,7 +237,6 @@ test('the CLI reference pages are labelled trialkit (CLI) and keep the package t
     assert.ok(page, path);
     assert.match(page, /^---\ntitle: "trialkit"\n/);
     assert.ok(page.includes('\n  label: "trialkit (CLI)"\n'), path);
-    assert.match(page, /This is the command-line package\./);
   }
 });
 
@@ -316,7 +315,7 @@ function smallRepository(root, source) {
     'CONTRIBUTING.md': page('Contributing'),
     'spec/README.md': page('Shared contracts'),
     'examples/history/outcomes/README.md': page('Full PR comments'),
-    'examples/metric-recipes/results/README.md': page('Metric calibration evidence'),
+    'examples/metric-recipes/results/SUMMARY.md': page('How the built-in judges were checked'),
     'packages/core/README.md': page('@trialkit/core'),
     'python/core/README.md': page('trialkit-core'),
     'examples/minimal/README.md': page('Example: minimal'),

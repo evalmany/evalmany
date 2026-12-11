@@ -372,7 +372,7 @@ describe('the links and the home page that the site needs', () => {
       'CONTRIBUTING.md': page('Contributing'),
       'spec/README.md': page('Shared contracts'),
       'examples/history/outcomes/README.md': page('Full PR comments'),
-      'examples/metric-recipes/results/README.md': page('Metric calibration evidence'),
+      'examples/metric-recipes/results/SUMMARY.md': page('How the built-in judges were checked'),
       'packages/core/README.md': page('@trialkit/core'),
       'python/core/README.md': page('trialkit-core'),
       'examples/minimal/README.md': page('Example: minimal'),
