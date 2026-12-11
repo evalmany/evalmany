@@ -18,7 +18,7 @@ const DEFAULT_STEP = GRID.indexOf(0.5);
 const USAGE =
   'Usage: node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]';
 
-interface Question {
+export interface Question {
   name?: unknown;
   probabilities?: { yes?: unknown };
   value?: unknown;
@@ -32,7 +32,7 @@ interface RecipeReport {
   decisionResults: { caseId: string; questions: Question[] }[];
 }
 
-interface Report {
+export interface Report {
   split?: unknown;
   complete?: unknown;
   reports?: Partial<RecipeReport>[];
@@ -92,7 +92,7 @@ function recipeOf(report: Report, recipe: string | undefined): RecipeReport {
  * `gradeDecisionRows` of `@trialkit/judge`, in the same order of operations. The test of this
  * file runs the real judge against it.
  */
-function judgeValue(id: string, caseId: string, questions: readonly Question[]): number {
+export function judgeValue(id: string, caseId: string, questions: readonly Question[]): number {
   let scale = 0;
   for (const { value, weight } of questions)
     if (value !== null) scale = Math.max(scale, Number(weight));

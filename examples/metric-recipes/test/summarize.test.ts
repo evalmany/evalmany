@@ -18,6 +18,7 @@ import {
   summarize,
   summarizeWithFrozen,
   WAVE3,
+  WAVE4,
 } from '../results/summarize.ts';
 import { kappaStats, realFixture } from './support.ts';
 
@@ -851,5 +852,194 @@ describe('the frozen hybrid entries of wave 3', () => {
     ];
     expect(ignored.filter((name) => !WAVE3.ignore?.test(name))).toEqual([]);
     expect(kept.filter((name) => WAVE3.ignore?.test(name))).toEqual([]);
+  });
+});
+
+describe('wave 4: text-only sets, choice questions and the threshold evidence', () => {
+  const judge = {
+    template: 'faithfulness@1',
+    model: 'typesafe:toy-1',
+    promptHash: HASH,
+    settingsHash: HASH,
+    promptSource: 'built-in',
+    questionsHash: HASH,
+    replyModel: 'toy-1',
+  };
+  /** One yes/no question per case, with the value of the decision judge: 0.9 for a pass, 0.55 for a fail. */
+  const decisionResults = IDS.map((caseId, index) => {
+    const value = LABELS[index] ? 0.9 : 0.55;
+    return {
+      caseId,
+      questions: [
+        {
+          name: 'q1',
+          kind: 'yesNo',
+          value,
+          weight: 1,
+          probabilities: { yes: value, no: 1 - value },
+        },
+      ],
+    };
+  });
+  const decisionRun = (threshold: number, split = 'holdout') => ({
+    ...runFile(
+      recipeReport({
+        verdicts: IDS.map((_, index) => (LABELS[index] ? 0.9 : 0.55) >= threshold),
+        extra: { judge, decisionResults },
+      }),
+      { decisions: 'typesafe:toy-1', settings: { threshold }, split },
+    ),
+  });
+  /** The fixture of the toy set with a group for each case, as the converters of Wave 4 write it. */
+  const grouped = `${JSON.stringify(
+    {
+      id: 'faithfulness',
+      rubric: 'Toy.',
+      real: true,
+      cases: IDS.map((id, index) => ({
+        evalCase: {
+          id,
+          input: {},
+          metadata: { group: `group-${id}`, repeatsSentence: index >= 6 },
+        },
+        output: {},
+        label: LABELS[index],
+        rationale: 'Toy.',
+        split: 'holdout',
+      })),
+    },
+    null,
+    2,
+  )}\n`;
+  const groupedSha = createHash('sha256').update(grouped).digest('hex');
+  const groupedFrozen = { recipes: [frozen(`sha256:${groupedSha}`)] };
+  const withGroups = (file: Record<string, unknown>) => ({ ...file, ...groupedFrozen });
+
+  async function setupGrouped(files: Record<string, unknown>, options: Partial<Config> = {}) {
+    const config = await setup(files, {
+      manifest: manifest(groupedSha),
+      wave: 4,
+      models: ['deepseek', 'haiku', 'typesafe'],
+      ...options,
+    });
+    await writeFile(join(config.samples, 'toy', 'faithfulness.v1.json'), grouped);
+    return config;
+  }
+  const ground = (file: Record<string, unknown>) => withGroups(file);
+
+  it('needs no decision-client report for a recipe in textOnly, and needs one for any other', async () => {
+    const files = Object.fromEntries(
+      Object.entries(both()).map(([name, file]) => [name, ground(file)]),
+    );
+    const textOnly = await setupGrouped(files, { textOnly: ['toy/faithfulness'] });
+    const { entries } = await summarize(textOnly);
+    expect(entries.map(({ id }) => id)).toEqual([
+      'toy/faithfulness/deepseek',
+      'toy/faithfulness/haiku',
+    ]);
+    await expect(summarize(await setupGrouped(files))).rejects.toThrow(
+      'No holdout report for toy/faithfulness/typesafe',
+    );
+  });
+
+  it('gives a choice question its value as the credit of the case, in the order of the questions', async () => {
+    const results = IDS.map((_, index) => ({
+      caseId: `toy-${index}`,
+      questions: [
+        {
+          name: 'q1',
+          kind: 'yesNo',
+          value: 0.9,
+          weight: 1,
+          probabilities: { yes: 0.9, no: 0.1 },
+        },
+        {
+          name: 'q2',
+          kind: 'choice',
+          value: 0.8,
+          weight: 1,
+          probabilities: { valid: 0.8, invalid: 0.2 },
+        },
+      ],
+    }));
+    const run = runFile(
+      recipeReport({ verdicts: AGREE, extra: { judge, decisionResults: results } }),
+      { decisions: 'typesafe:toy-1', ...groupedFrozen },
+    );
+    const files = { ...both(), 'holdout-toy-typesafe.json': run };
+    const grouped4 = Object.fromEntries(
+      Object.entries(files).map(([name, file]) => [name, ground(file)]),
+    );
+    const { entries } = await summarize(await setupGrouped(grouped4));
+    expect(entries[2]?.cases[0]?.yes).toEqual([0.9, 0.8]);
+    const broken = results.map((item) => ({
+      ...item,
+      questions: [item.questions[0], { ...item.questions[1], value: 1.2 }],
+    }));
+    const bad = runFile(
+      recipeReport({ verdicts: AGREE, extra: { judge, decisionResults: broken } }),
+      {
+        decisions: 'typesafe:toy-1',
+        ...groupedFrozen,
+      },
+    );
+    await expect(
+      summarize(await setupGrouped({ ...grouped4, 'holdout-toy-typesafe.json': bad })),
+    ).rejects.toThrow(/value must be from 0 to 1, got 1\.2/);
+  });
+
+  it('adds the sweeps and the rule for a metric whose runs picked a threshold, and refuses another threshold', async () => {
+    const developmentReport = {
+      split: 'development',
+      complete: true,
+      reports: [
+        recipeReport({
+          verdicts: AGREE,
+          extra: { judge, decisionResults },
+        }),
+      ],
+    };
+    const files = (threshold: number) => ({
+      ...Object.fromEntries(Object.entries(both()).map(([name, file]) => [name, ground(file)])),
+      'holdout-toy-typesafe.json': ground(decisionRun(threshold)),
+      'holdout-toy-typesafe-run2.json': ground(decisionRun(threshold)),
+      'development-toy-typesafe.json': developmentReport,
+    });
+    const thresholds = [{ recipe: 'faithfulness', sets: ['toy'] }];
+    const config = await setupGrouped(files(0.6), { thresholds, ignore: /-run2\.json$/ });
+    const summary = await summarize(config);
+    const [metric] = summary.thresholds?.metrics ?? [];
+    expect(summary.thresholds?.rule).toMatchObject({ seed: 20261211, resamples: 2000 });
+    expect(metric).toMatchObject({ recipe: 'faithfulness', candidate: 0.6, changesDefault: true });
+    expect(metric?.holdout).toMatchObject({
+      n: 8,
+      groups: 8,
+      agreedAtDefault: 4,
+      agreedAtCandidate: 8,
+    });
+    expect(metric?.stability).toMatchObject({ verdictFlipsAtCandidate: 0, agreedAtCandidate: 8 });
+    // The text of the file keeps them.
+    expect(JSON.parse(resultsText(summary)).thresholds.metrics[0].candidate).toBe(0.6);
+    // A run frozen at another threshold than the pick of the development reports is not evidence for it.
+    await expect(
+      summarize(await setupGrouped(files(0.7), { thresholds, ignore: /-run2\.json$/ })),
+    ).rejects.toThrow('the sweep of the development reports picks 0.6');
+    // A second run with another freeze is refused.
+    const other = { ...files(0.6), 'holdout-toy-typesafe-run2.json': ground(decisionRun(0.55)) };
+    await expect(
+      summarize(await setupGrouped(other, { thresholds, ignore: /-run2\.json$/ })),
+    ).rejects.toThrow('the second run does not have the freeze of the first');
+  });
+
+  it('ignores the second run of each set and no other report', () => {
+    expect(WAVE4.ignore?.test('holdout-evouna-w4-typesafe-run2.json')).toBe(true);
+    for (const name of [
+      'holdout-evouna-w4-typesafe.json',
+      'holdout-evouna-w4-deepseek.json',
+      'holdout-hotpotqa-haiku.json',
+      'development-evouna-w4-typesafe.json',
+    ]) {
+      expect(WAVE4.ignore?.test(name), name).toBe(false);
+    }
   });
 });

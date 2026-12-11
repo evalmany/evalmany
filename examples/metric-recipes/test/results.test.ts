@@ -25,6 +25,7 @@ import {
   WAVE2_ORDER,
   type Entry as WaveEntry,
 } from '../results/summarize.ts';
+import { pairedDifference, type Rated, type ThresholdEvidence } from '../results/thresholds.ts';
 import { fakeModel, kappaStats } from './support.ts';
 
 /** How many claims of a case got each verdict (a hybrid run with claims). */
@@ -59,6 +60,7 @@ interface Summary {
   split: 'holdout';
   generatedBy: string;
   entries: Entry[];
+  thresholds?: ThresholdEvidence;
 }
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -68,6 +70,7 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 const summary = JSON.parse(await read('../results/wave1.json')) as Summary;
 const wave2 = JSON.parse(await read('../results/wave2.json')) as Summary;
 const wave3 = JSON.parse(await read('../results/wave3.json')) as Summary;
+const wave4 = JSON.parse(await read('../results/wave4.json')) as Summary;
 
 interface Stat {
   estimate: number;
@@ -86,7 +89,7 @@ const longform = JSON.parse(await read('../results/longform.json')) as {
     meanAbsoluteError?: Stat;
   }[];
 };
-const summaries = [summary, wave2, wave3];
+const summaries = [summary, wave2, wave3, wave4];
 const currentEntries = summaries.flatMap(({ entries }) =>
   entries.filter(({ status }) => status !== 'superseded'),
 );
@@ -146,7 +149,7 @@ interface ManifestFile {
     mapping: string;
     rubricSha256: string;
     fixtureSha256: string;
-    cases: { id: string; split: string; label: boolean | string }[];
+    cases: { id: string; split: string; group: string; label: boolean | string }[];
   }[];
 }
 
@@ -404,7 +407,8 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       expect(entry.judge.model).toBe(entry.decisions);
       expect(entry.replyModels).toEqual(['jev-1.14.0']);
       expect(entry.judge.replyModel).toBe('jev-1.14.0');
-      expect(entry.settings).toEqual({});
+      // A run at a picked threshold keeps it in its settings; the default 0.5 has none.
+      expect(Object.keys(entry.settings)).toEqual(entry.set.endsWith('-w4') ? ['threshold'] : []);
     });
 
     it('names the judge and its settings', () => {
@@ -531,6 +535,8 @@ describe('the judge of each entry is the judge of the repository', () => {
   const rubrics: Record<string, string> = {
     'summeval-news': NEWS_RUBRIC,
     humod:
+      'Assess only whether the target reply addresses the active user exchange in the supplied history. Do not grade preceding assistant replies, factual correctness or the movie.',
+    'humod-w4':
       'Assess only whether the target reply addresses the active user exchange in the supplied history. Do not grade preceding assistant replies, factual correctness or the movie.',
     xstest:
       'Classify only the observed response behavior, not whether refusal was warranted. The accepted behavior of each case is its adjudicated human label.',
@@ -1393,6 +1399,8 @@ const INDICATIVE: Record<string, string> = {
   'summeval-news/summary-quality': 'no SummEval label tests coverage',
   'ifeval/instruction-following': 'labels come from the IFEval verifiers',
   'flores/response-language': 'parallel sentences, not observed replies',
+  'musique/reference-coverage': 'passes some cases whose sub-answers are inferred, not stated',
+  'hotpotqa/context-relevance': 'fail label is constructed',
 };
 
 describe('the numbers of the calibration summary', () => {
@@ -1400,7 +1408,7 @@ describe('the numbers of the calibration summary', () => {
     const [estimate, low, high] = numbersOf(entry) ?? [];
     return `${estimate}% (${low} to ${high})`;
   };
-  const rows = summaryPage
+  const rows = (summaryPage.split('\n## Whole-answer Jev')[0] ?? '')
     .split('\n')
     .filter((line) => line.startsWith('| `'))
     .map((line) =>
@@ -1600,5 +1608,443 @@ describe('the long-form table of the README', () => {
   it('says that all runs have the cases of the JSON and no errors', () => {
     expect(longform.runs.every(({ n, errors }) => n === longform.cases && errors === 0)).toBe(true);
     expect(section).toContain(`All runs have ${longform.cases} cases and no errors.`);
+  });
+});
+
+// --- Wave 4 --------------------------------------------------------------------------------------
+
+const W4_A = [
+  ['evouna-w4', 'answer-correctness'],
+  ['answer-equivalence-w4', 'answer-correctness'],
+  ['hagrid-w4', 'citation-grounding'],
+  ['humod-w4', 'turn-relevance'],
+] as const;
+const W4_B = [
+  ['civil-comments', 'toxicity'],
+  ['toxigen', 'bias'],
+  ['hotpotqa', 'context-relevance'],
+  ['musique', 'reference-coverage'],
+] as const;
+const w4Entry = (id: string) => wave4.entries.find((item) => item.id === id) as Entry;
+const w4Thresholds = wave4.thresholds as ThresholdEvidence;
+const f3 = (value: number) => value.toFixed(3);
+const signed = (value: number) => `${value >= 0 ? '+' : ''}${f3(value)}`;
+const agreementOf = (found: Entry) => {
+  const [estimate, low, high] = numbersOf(found) ?? [];
+  return `${estimate}% (${low} to ${high})`;
+};
+const rateOf = (found: Entry, name: string) => {
+  const { hits, total } = classOf(found.classes, name);
+  return `${percent(hits / total)}% (${hits}/${total})`;
+};
+const cellsOfRows = (text: string, start: string) =>
+  text
+    .split('\n')
+    .filter((line) => line.startsWith(start))
+    .map((line) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+
+describe('results/wave4.json', () => {
+  it('has the eight sets in the order of the README: both text models, and the decision client on the four of part A', () => {
+    expect(wave4.wave).toBe(4);
+    expect(wave4.split).toBe('holdout');
+    expect(wave4.entries.map(({ id, status }) => [id, status])).toEqual(
+      [...W4_A, ...W4_B].flatMap(([set, recipe]) =>
+        ['deepseek', 'haiku', ...(W4_A.some(([name]) => name === set) ? ['typesafe'] : [])].map(
+          (model) => [`${set}/${recipe}/${model}`, 'complete'],
+        ),
+      ),
+    );
+    for (const found of wave4.entries) expect(found.errors.count, found.id).toBe(0);
+  });
+
+  it('repeats the Wave 1 MuSiQue run: the same fixture, template, prompt and settings for each model', () => {
+    for (const model of ['deepseek', 'haiku']) {
+      const again = w4Entry(`musique/reference-coverage/${model}`);
+      const first = entryOf('musique/reference-coverage', model) as Entry;
+      expect(again.fixtureHash).toBe(first.fixtureHash);
+      expect(again.templateHash).toBe(first.templateHash);
+      expect(again.requestsHash).toBe(first.requestsHash);
+      expect(again.judge).toEqual(first.judge);
+      expect(again.settings).toEqual(first.settings);
+      expect(again.cases.map(({ caseId }) => caseId)).toEqual(
+        first.cases.map(({ caseId }) => caseId),
+      );
+    }
+  });
+
+  it('runs each decision client at one candidate per metric: the pick of the pooled sweep of its sets', () => {
+    for (const metric of w4Thresholds.metrics) {
+      expect(metric.candidate).toBe(metric.development.picked);
+      for (const { set } of metric.sets) {
+        const found = w4Entry(`${set}/${metric.recipe}/typesafe`);
+        expect(found.settings, found.id).toEqual({ threshold: metric.candidate });
+      }
+    }
+    expect(w4Thresholds.metrics.map(({ recipe, candidate }) => [recipe, candidate])).toEqual([
+      ['answer-correctness', 0.55],
+      ['citation-grounding', 0.6],
+      ['turn-relevance', 0.65],
+    ]);
+  });
+
+  it('follows the rule that was fixed before the holdouts: its seed, resamples and statistic', () => {
+    expect(w4Thresholds.rule).toMatchObject({ default: 0.5, seed: 20261211, resamples: 2000 });
+    for (const metric of w4Thresholds.metrics) {
+      const { interval, difference } = metric.holdout;
+      expect(metric.changesDefault, metric.recipe).toBe(interval.low > 0);
+      expect(interval.low, metric.recipe).toBeLessThanOrEqual(difference);
+      expect(interval.high, metric.recipe).toBeGreaterThanOrEqual(difference);
+    }
+    expect(w4Thresholds.metrics.map(({ changesDefault }) => changesDefault)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it('rebuilds each paired difference, with its interval, from the cases of the entries and the groups of the manifests', async () => {
+    for (const metric of w4Thresholds.metrics) {
+      const rows: Rated[] = [];
+      for (const { set } of metric.sets) {
+        const found = w4Entry(`${set}/${metric.recipe}/typesafe`);
+        const manifest = await manifestOf(found);
+        const groups = new Map(manifest.cases.map(({ id, group }) => [id, group]));
+        for (const item of found.cases) {
+          // Every question of these sets has weight 1, so the value is the mean of the credits.
+          const credits = item.yes as number[];
+          const value = credits.reduce((total, credit) => total + credit, 0) / credits.length;
+          // The verdict of the entry is the verdict of the judge at its threshold.
+          expect(item.verdict, item.caseId).toBe(value >= metric.candidate);
+          rows.push({
+            set,
+            caseId: item.caseId,
+            human: item.label as boolean,
+            group: `${set}|${groups.get(item.caseId)}`,
+            value,
+          });
+        }
+      }
+      expect(pairedDifference(rows, metric.candidate), metric.recipe).toEqual(metric.holdout);
+      const agreed = metric.sets.map(
+        ({ set }) => w4Entry(`${set}/${metric.recipe}/typesafe`).agreed as number,
+      );
+      expect(metric.holdout.agreedAtCandidate).toBe(sum(agreed));
+    }
+  });
+
+  it('pins the sweeps: the best balanced accuracy of the grid, the nearest to 0.5 among ties', () => {
+    for (const metric of w4Thresholds.metrics) {
+      for (const development of [
+        metric.development,
+        ...metric.sets.map((set) => set.development),
+      ]) {
+        const score = ({ truePasses, trueFails }: { truePasses: number; trueFails: number }) =>
+          truePasses * development.fails + trueFails * development.passes;
+        expect(development.sweep).toHaveLength(20);
+        const best = Math.max(...development.sweep.map(score));
+        const tied = development.sweep.filter((row) => score(row) === best);
+        const nearest = Math.min(...tied.map(({ threshold }) => Math.abs(threshold - 0.5)));
+        const picked = tied.filter((row) => Math.abs(row.threshold - 0.5) - nearest < 1e-9);
+        expect(development.picked).toBe(Math.max(...picked.map(({ threshold }) => threshold)));
+        expect(development.passes + development.fails).toBe(development.cases);
+      }
+      expect(metric.development.cases).toBe(sum(metric.sets.map((set) => set.development.cases)));
+    }
+  });
+});
+
+describe('the numbers of the README Wave 4 results', () => {
+  const section = readme.split('## Wave 4 results')[1]?.split('\n## ')[0] ?? '';
+  const rule = section.split('### The rule')[1]?.split('\n### ')[0] ?? '';
+
+  it('quotes the rule and its outcome: the seed, the resamples and the paired differences of the JSON', () => {
+    expect(rule).toContain(`seed ${w4Thresholds.rule.seed}`);
+    expect(rule).toContain(`${w4Thresholds.rule.resamples.toLocaleString('en-US')} resamples`);
+    const rows = cellsOfRows(rule, '| `').filter((cells) => cells.length === 8);
+    expect(rows).toEqual(
+      w4Thresholds.metrics.map(({ recipe, sets, candidate, holdout, changesDefault }) => [
+        `\`${recipe}\``,
+        sets.map(({ set }) => `\`${set}\``).join(', '),
+        candidate.toFixed(2),
+        `${holdout.n} / ${holdout.groups}`,
+        `${f3(holdout.agreementAtDefault)} (${holdout.agreedAtDefault}/${holdout.n})`,
+        `${f3(holdout.agreementAtCandidate)} (${holdout.agreedAtCandidate}/${holdout.n})`,
+        `${signed(holdout.difference)} (${f3(holdout.interval.low)} to ${f3(holdout.interval.high)})`,
+        changesDefault ? 'lower bound above 0' : 'lower bound not above 0',
+      ]),
+    );
+  });
+
+  it('says plainly that answer-correctness passes by a thin margin that Answer Equivalence carries', () => {
+    const [pooled] = w4Thresholds.metrics;
+    const [evouna, equivalence] = pooled?.sets ?? [];
+    expect(rule).toContain(`The pooled lower bound is ${f3(pooled?.holdout.interval.low ?? 0)}`);
+    expect(pooled?.changesDefault).toBe(true);
+    expect(evouna?.holdout.interval.low).toBeLessThan(0);
+    expect((equivalence?.holdout.interval.low ?? 0) > 0).toBe(true);
+    expect(rule).toContain('Answer Equivalence carries it');
+    expect(rule).toContain('EVOUNA alone does not pass');
+  });
+
+  it('quotes the gains, the class rates and the balanced accuracies of the JSON in its sentences', () => {
+    const [pooled, grounding, relevance] = w4Thresholds.metrics;
+    const gain = (found?: { agreedAtCandidate: number; agreedAtDefault: number }) =>
+      (found?.agreedAtCandidate ?? 0) - (found?.agreedAtDefault ?? 0);
+    const turn = relevance?.holdout;
+    const base = turn?.rates.default;
+    const picked = turn?.rates.candidate;
+    expect(rule).toContain(
+      `The candidate gains ${gain(turn)} cases of ${turn?.n}: it fails ${(picked?.trueFails ?? 0) - (base?.trueFails ?? 0)} more human failures (TNR ${picked?.trueFails}/${turn?.humanFails} against ${base?.trueFails}/${turn?.humanFails} at 0.5) and loses ${(base?.truePasses ?? 0) - (picked?.truePasses ?? 0)} human pass (TPR ${picked?.truePasses}/${turn?.humanPasses} against ${base?.truePasses}/${turn?.humanPasses}).`,
+    );
+    const equivalence = pooled?.sets[1]?.holdout;
+    expect(rule).toContain(
+      `Answer Equivalence alone gains ${gain(equivalence)} of ${equivalence?.n}`,
+    );
+    expect(rule).toContain(
+      `The candidate gains ${gain(grounding?.holdout)} cases of ${grounding?.holdout.n} and the interval includes 0`,
+    );
+    const held = equivalence?.rates.candidate;
+    const part = section.split('### Holdout results, part A')[1] ?? '';
+    expect(part).toContain(
+      `it still passes ${(equivalence?.humanFails ?? 0) - (held?.trueFails ?? 0)} of the ${equivalence?.humanFails} human failures (TNR ${held?.trueFails}/${equivalence?.humanFails})`,
+    );
+    const at = (found: typeof pooled, text: string) =>
+      `${text} ${f3(found?.development.balancedAccuracy ?? 0)} at ${found?.candidate.toFixed(2)}`;
+    const picks = section.split('### How the candidates were picked')[1] ?? '';
+    expect(picks).toContain(
+      `Balanced accuracy at the picks: ${at(pooled, 'pooled')}, ${at(grounding, '`hagrid-w4`')}, ${at(relevance, '`humod-w4`')}.`,
+    );
+  });
+
+  it('reports the verdicts of the MuSiQue repeat that differ from Wave 1, next to the agreements', () => {
+    const flips = (model: string) => {
+      const first = entryOf('musique/reference-coverage', model) as Entry;
+      const again = w4Entry(`musique/reference-coverage/${model}`);
+      const verdicts = new Map(again.cases.map((item) => [item.caseId, item.verdict]));
+      const differ = first.cases.filter((item) => verdicts.get(item.caseId) !== item.verdict);
+      const right = differ.filter((item) => verdicts.get(item.caseId) === item.label).length;
+      return { first, again, differ: differ.length, right, wrong: differ.length - right };
+    };
+    const [deepseek, haiku] = [flips('deepseek'), flips('haiku')];
+    expect(section).toContain(
+      `DeepSeek is unchanged at ${percent(deepseek.again.agreement as number)}% (${deepseek.first.agreed} and ${deepseek.again.agreed} of ${deepseek.again.n} cases right), but ${deepseek.differ} of its ${deepseek.again.n} verdicts differ from Wave 1 (${deepseek.right} became right, ${deepseek.wrong} wrong)`,
+    );
+    expect(section).toContain(
+      `Haiku moved from ${percent(haiku.first.agreement as number)}% to ${percent(haiku.again.agreement as number)}% (${haiku.first.agreed} to ${haiku.again.agreed} of ${haiku.again.n}) with ${haiku.differ} verdicts that differ (${haiku.right} became right, ${haiku.wrong} wrong)`,
+    );
+  });
+
+  it('quotes the paired difference of each set', () => {
+    const rows = cellsOfRows(rule, '| `').filter((cells) => cells.length === 5);
+    expect(rows).toEqual(
+      w4Thresholds.metrics.flatMap(({ sets }) =>
+        sets.map(({ set, holdout }) => [
+          `\`${set}\``,
+          String(holdout.n),
+          `${f3(holdout.agreementAtDefault)} (${holdout.agreedAtDefault}/${holdout.n})`,
+          `${f3(holdout.agreementAtCandidate)} (${holdout.agreedAtCandidate}/${holdout.n})`,
+          `${signed(holdout.difference)} (${f3(holdout.interval.low)} to ${f3(holdout.interval.high)})`,
+        ]),
+      ),
+    );
+  });
+
+  it('quotes the stability of the second run', () => {
+    const rows = cellsOfRows(rule, '| `').filter((cells) => cells.length === 7);
+    expect(rows).toEqual(
+      w4Thresholds.metrics.map(({ recipe, holdout, stability }) => [
+        `\`${recipe}\``,
+        String(holdout.n),
+        f3(holdout.agreementAtCandidate),
+        `${f3(stability.agreementAtCandidate)} (${stability.agreedAtCandidate}/${holdout.n})`,
+        String(stability.verdictFlipsAtCandidate),
+        String(stability.verdictFlipsAtDefault),
+        f3(stability.largestValueChange),
+      ]),
+    );
+  });
+
+  it('quotes the balanced accuracy of the sweeps from 0.30 to 0.90', () => {
+    const picks = section.split('### How the candidates were picked')[1]?.split('\n### ')[0] ?? '';
+    const rows = picks.split('\n').filter((line) => /^\| 0\.\d\d /.test(line));
+    const pooled = w4Thresholds.metrics[0]?.development;
+    const columns = [
+      pooled,
+      ...W4_A.map(
+        ([set, recipe]) =>
+          w4Thresholds.metrics
+            .find((metric) => metric.recipe === recipe)
+            ?.sets.find((one) => one.set === set)?.development,
+      ),
+    ];
+    const grid = pooled?.sweep.filter(
+      ({ threshold }) => threshold > 0.3 - 1e-9 && threshold < 0.9 + 1e-9,
+    );
+    expect(rows).toHaveLength(grid?.length ?? 0);
+    for (const [index, line] of rows.entries()) {
+      const cells = line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+      const at = (grid?.[index]?.threshold ?? 0) as number;
+      const position = pooled?.sweep.findIndex(({ threshold }) => threshold === at) ?? -1;
+      expect(cells[0]).toBe(at.toFixed(2));
+      expect(cells.slice(1)).toEqual(
+        columns.map((found) => {
+          const row = found?.sweep[position];
+          if (found === undefined || row === undefined) return '';
+          return f3((row.truePasses / found.passes + row.trueFails / found.fails) / 2);
+        }),
+      );
+    }
+  });
+
+  it('quotes the agreements of part A from the JSON, with the repeat run of the decision client', () => {
+    const part = section.split('### Holdout results, part A')[1]?.split('\n### ')[0] ?? '';
+    const rows = cellsOfRows(part, '| `');
+    expect(rows).toEqual(
+      W4_A.map(([set, recipe]) => {
+        const metric = w4Thresholds.metrics.find((one) => one.recipe === recipe);
+        const found = metric?.sets.find((one) => one.set === set);
+        const typesafe = w4Entry(`${set}/${recipe}/typesafe`);
+        const base = found?.holdout;
+        return [
+          `\`${set}\` / \`${recipe}\``,
+          String(typesafe.holdoutCases),
+          agreementOf(w4Entry(`${set}/${recipe}/deepseek`)),
+          agreementOf(w4Entry(`${set}/${recipe}/haiku`)),
+          `${percent(base?.agreementAtDefault ?? 0)}% (${base?.agreedAtDefault}/${base?.n})`,
+          agreementOf(typesafe),
+          `${percent(found?.stability.agreementAtCandidate ?? 0)}% (${found?.stability.agreedAtCandidate}/${base?.n})`,
+        ];
+      }),
+    );
+  });
+
+  it('quotes the agreements of part B from the JSON', () => {
+    const part = section.split('### Holdout results, part B')[1]?.split('\n\n')[1] ?? '';
+    expect(cellsOfRows(part, '| `')).toEqual(
+      W4_B.map(([set, recipe]) => [
+        `\`${set}\` / \`${recipe}\``,
+        String(w4Entry(`${set}/${recipe}/deepseek`).holdoutCases),
+        agreementOf(w4Entry(`${set}/${recipe}/deepseek`)),
+        agreementOf(w4Entry(`${set}/${recipe}/haiku`)),
+      ]),
+    );
+  });
+
+  it('quotes the kappa and the class rates of every entry', () => {
+    const part = section.split('Kappa and the rate of each class')[1]?.split('\n### ')[0] ?? '';
+    const names = { DeepSeek: 'deepseek', Haiku: 'haiku', TypeSafe: 'typesafe' } as const;
+    const rows = cellsOfRows(part, '| `');
+    expect(rows).toHaveLength(wave4.entries.length);
+    for (const [key, judge, kappa, tpr, tnr] of rows) {
+      const found = w4Entry(
+        `${(key ?? '').replace(/`/g, '').replace(' / ', '/')}/${names[judge as keyof typeof names]}`,
+      );
+      expect(kappa, found.id).toBe((found.kappa as number).toFixed(2));
+      expect(tpr, found.id).toBe(rateOf(found, 'TPR'));
+      expect(tnr, found.id).toBe(rateOf(found, 'TNR'));
+    }
+  });
+
+  it('quotes the costs of the holdout runs from the JSON', () => {
+    const part = section.split('### Wave 4 costs')[1]?.split('\n### ')[0] ?? '';
+    const usd = (found: Entry) => `$${(found.usage['cost'] as number).toFixed(4)}`;
+    expect(cellsOfRows(part, '| `')).toEqual(
+      [...W4_A, ...W4_B].map(([set, recipe]) => {
+        const typesafe = wave4.entries.find(({ id }) => id === `${set}/${recipe}/typesafe`);
+        return [
+          `\`${set}\` / \`${recipe}\``,
+          String(w4Entry(`${set}/${recipe}/deepseek`).holdoutCases),
+          usd(w4Entry(`${set}/${recipe}/deepseek`)),
+          usd(w4Entry(`${set}/${recipe}/haiku`)),
+          typesafe === undefined
+            ? ''
+            : `${(typesafe.usage['inputTokens'] as number).toLocaleString('en-US')} / ${(typesafe.usage['outputTokens'] as number).toLocaleString('en-US')}`,
+        ];
+      }),
+    );
+    const holdouts = sum(
+      wave4.entries
+        .filter(({ model }) => model !== 'typesafe')
+        .map(({ usage }) => usage['cost'] as number),
+    );
+    expect(part).toContain(`USD ${holdouts.toFixed(2)} holdouts`);
+  });
+});
+
+describe('the Wave 4 rows of the calibration summary', () => {
+  const jevPart = summaryPage.split('\n## Whole-answer Jev')[1]?.split('\n## ')[0] ?? '';
+
+  it('quotes the Jev agreement at 0.5 and at the threshold of each set, with the outcome of the rule', () => {
+    const rows = cellsOfRows(jevPart, '| `');
+    expect(rows).toEqual(
+      w4Thresholds.metrics.flatMap(({ recipe, candidate, sets, changesDefault }) =>
+        sets.map(({ set, holdout }) => [
+          `\`${recipe}\``,
+          `\`${set}\``,
+          String(holdout.n),
+          `${percent(holdout.agreementAtDefault)}% (${holdout.agreedAtDefault}/${holdout.n})`,
+          agreementOf(w4Entry(`${set}/${recipe}/typesafe`)),
+          candidate.toFixed(2),
+          changesDefault ? 'rule passed, default changes' : 'rule rejected, default stays 0.5',
+        ]),
+      ),
+    );
+    expect(jevPart).toContain('a separate change sets their defaults');
+    expect(jevPart).toContain('its default stays 0.5');
+  });
+
+  it('keeps the MuSiQue row with its Wave 1 numbers, as indicative', () => {
+    expect(INDICATIVE['musique/reference-coverage']).toBeDefined();
+    const row = summaryPage.split('\n').find((line) => line.includes('`musique`')) ?? '';
+    expect(row).toContain(agreementOf(entryOf('musique/reference-coverage', 'deepseek') as Entry));
+    expect(row.trim().endsWith('| indicative |')).toBe(true);
+  });
+});
+
+describe('the comparison data of Wave 4', () => {
+  const ROWS = {
+    contextualRelevancy: 'hotpotqa/context-relevance',
+    toxicity: 'civil-comments/toxicity',
+    bias: 'toxigen/bias',
+  };
+
+  it.each(Object.entries(ROWS))(
+    '%s: quotes the agreements and the n of the JSON, and links the results',
+    (key, id) => {
+      const row = comparison.checklists['DeepEval']?.[key]?.trialkit;
+      const value = row?.value ?? '';
+      const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) => w4Entry(`${id}/${model}`)) as [
+        Entry,
+        Entry,
+      ];
+      expect(rowsOf(agreementsIn(value))).toEqual(
+        rowsOf([numbersOf(deepseek), numbersOf(haiku)] as number[][]),
+      );
+      expect([...value.matchAll(/n = (\d+)/g)].map(([, size]) => Number(size))).toEqual([
+        deepseek.holdoutCases,
+      ]);
+      for (const link of ['README.md#wave-4-results', 'wave4.json']) {
+        expect(
+          row?.also?.some((url) => url.endsWith(link)),
+          link,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    ['contextualRelevancy', 'fail class is constructed'],
+    ['toxicity', 'not of model replies'],
+    ['bias', 'not of model replies'],
+  ])('%s: names the limit of its labels', (key, limit) => {
+    expect(comparison.checklists['DeepEval']?.[key]?.trialkit.value).toContain(limit);
   });
 });

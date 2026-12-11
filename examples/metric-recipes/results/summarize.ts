@@ -5,11 +5,12 @@
 // file holds no text of a dataset, so Git keeps it. Its inputs are local, Git ignores them, and this
 // command is their only reader: `--check` rebuilds the file from them and compares.
 //
-// - `--wave 1|2|3` (default `1`): the table, known incomplete runs, report folder and output file.
+// - `--wave 1|2|3|4` (default `1`): the table, known incomplete runs, report folder and output file.
 // - `--reports DIR` (default `eval-results/w<N>/`): the report of each holdout run, named
 //   `holdout-<set>-<model>.json`, where `<set>` is the fixture folder and `<model>` is in `MODELS`.
 //   The model `typesafe` is a decision-client run (`holdout-evouna-typesafe.json`).
-//   Python reports (`-py.json`), logs, development reports and freezes are not inputs.
+//   Python reports (`-py.json`), logs and freezes are not inputs. A development report is an input
+//   only for the threshold evidence of `--wave 4` (below).
 // - `--fixtures DIR` (default `eval-results/real/`): the fixtures that the converters rebuilt for the
 //   manifest-only sets. A committed set is read from `real/samples/`. A fixture must have the bytes
 //   that its manifest pins, and the command copies `FLAGS` from the metadata of each holdout case.
@@ -27,7 +28,12 @@
 // `wave3.json` keeps its hybrid entries as committed data (their judge no longer exists): `--wave 3`
 // rebuilds and checks the answer-correctness entries and leaves the hybrid entries as they are.
 //
-// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2|3] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
+// `--wave 4` also publishes `thresholds` (`results/thresholds.ts`): for each metric of `WAVE4`, the
+// sweep of the development reports `development-<set>-typesafe.json` (at the default threshold), the
+// candidate that it picks, and the rule that compares the candidate with 0.5 on the first holdout run
+// `holdout-<set>-typesafe.json`, with the repeat `holdout-<set>-typesafe-run2.json` as stability.
+//
+// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2|3|4] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -45,6 +51,13 @@ import {
 import { fileText, firstDifference } from '../real/shared/files.ts';
 import { arrayAt, clip, numberAt, recordOf, stringAt } from '../real/support.ts';
 import { type Recipe, type RecipeFixture, recipeOf } from '../recipes.ts';
+import {
+  type MetricEvidence,
+  metricEvidence,
+  RULE,
+  type SetReports,
+  type ThresholdEvidence,
+} from './thresholds.ts';
 
 type Label = boolean | string;
 
@@ -190,7 +203,7 @@ export interface Superseded {
 }
 
 export interface Config {
-  wave: 1 | 2 | 3;
+  wave: 1 | 2 | 3 | 4;
   /** The folder of the reports: `holdout-<set>-<model>.json`. */
   reports: string;
   /** The folder of the committed manifests. */
@@ -207,6 +220,10 @@ export interface Config {
   superseded: readonly Superseded[];
   /** Report files that no rebuild reads. */
   ignore?: RegExp;
+  /** Recipes (`<set>/<recipe>`) that have no decision-client run: the model `typesafe` skips them. */
+  textOnly?: readonly string[];
+  /** The metrics whose decision-client runs give threshold evidence, with the sets that share each. */
+  thresholds?: readonly { recipe: string; sets: readonly string[] }[];
 }
 
 export interface Summary {
@@ -214,6 +231,8 @@ export interface Summary {
   split: 'holdout';
   generatedBy: string;
   entries: Entry[];
+  /** Only a wave with decision-client runs that picked a threshold: the sweeps and the rule. */
+  thresholds?: ThresholdEvidence;
 }
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -312,7 +331,37 @@ export const WAVE3: Omit<Config, 'reports' | 'fixtures'> = {
   ignore: /^holdout-(hybrid-v2-|.+-(hybrid|sent|claims)-)/,
 };
 
-const WAVES = { 1: WAVE1, 2: WAVE2, 3: WAVE3 } as const;
+export const WAVE4: Omit<Config, 'reports' | 'fixtures'> = {
+  ...WAVE1,
+  wave: 4,
+  order: [
+    'evouna-w4/answer-correctness',
+    'answer-equivalence-w4/answer-correctness',
+    'hagrid-w4/citation-grounding',
+    'humod-w4/turn-relevance',
+    'civil-comments/toxicity',
+    'toxigen/bias',
+    'hotpotqa/context-relevance',
+    'musique/reference-coverage',
+  ],
+  models: ['deepseek', 'haiku', 'typesafe'],
+  textOnly: [
+    'civil-comments/toxicity',
+    'toxigen/bias',
+    'hotpotqa/context-relevance',
+    'musique/reference-coverage',
+  ],
+  thresholds: [
+    { recipe: 'answer-correctness', sets: ['evouna-w4', 'answer-equivalence-w4'] },
+    { recipe: 'citation-grounding', sets: ['hagrid-w4'] },
+    { recipe: 'turn-relevance', sets: ['humod-w4'] },
+  ],
+  superseded: [],
+  // The second Jev run of each set: `thresholds` reads it, no entry holds it.
+  ignore: /-run2\.json$/,
+};
+
+const WAVES = { 1: WAVE1, 2: WAVE2, 3: WAVE3, 4: WAVE4 } as const;
 
 const DEFAULT_FIXTURES = here('../../../eval-results/real/');
 
@@ -427,19 +476,29 @@ function recipeReportOf(value: unknown, where: string): RecipeReport {
   };
 }
 
-/** The yes probability of each question of a scored case, in the order of the questions. */
+/**
+ * The credit that each question of a scored case gave, in the order of the questions: the yes
+ * probability of a yes/no question, the value of a choice question (the credits of its options
+ * weighted by their probabilities).
+ */
 function questionsYes(result: Record<string, unknown>, at: string): number[] {
   return arrayAt(result, 'questions', at).map((question, position) => {
     const where = `${at}.questions[${position}]`;
-    const probabilities = recordOf(
-      recordOf(question, where)['probabilities'],
-      `${where}.probabilities`,
-    );
-    const yes = numberAt(probabilities, 'yes', `${where}.probabilities`);
-    if (yes < 0 || yes > 1) {
-      throw new TypeError(`${where}.probabilities.yes must be from 0 to 1, got ${yes}`);
+    const found = recordOf(question, where);
+    const choice = found['kind'] === 'choice';
+    const credit = choice
+      ? numberAt(found, 'value', where)
+      : numberAt(
+          recordOf(found['probabilities'], `${where}.probabilities`),
+          'yes',
+          `${where}.probabilities`,
+        );
+    if (credit < 0 || credit > 1) {
+      throw new TypeError(
+        `${where}.${choice ? 'value' : 'probabilities.yes'} must be from 0 to 1, got ${credit}`,
+      );
     }
-    return yes;
+    return credit;
   });
 }
 
@@ -948,6 +1007,56 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
   });
 }
 
+/** The group of each case of a fixture that the manifest pins, by the id of the case. */
+async function groupsOf(config: Config, set: string, recipe: string): Promise<Map<string, string>> {
+  const manifest = await manifestFixture(config.manifests, set, recipe);
+  const { file, bytes } = await fixtureFile(config, set, recipe, manifest);
+  const content = recordOf(jsonOf(bytes.toString('utf8'), file), file);
+  return new Map(
+    arrayAt(content, 'cases', file).map((item, index) => {
+      const where = `${file}.cases[${index}].evalCase`;
+      const evalCase = recordOf(recordOf(item, `${file}.cases[${index}]`)['evalCase'], where);
+      const metadata = recordOf(evalCase['metadata'], `${where}.metadata`);
+      return [stringAt(evalCase, 'id', where), stringAt(metadata, 'group', `${where}.metadata`)];
+    }),
+  );
+}
+
+/** `settings.threshold` of a decision report, from its freeze. */
+function thresholdOf(file: unknown, where: string): number {
+  const settings = recordOf(recordOf(file, where)['settings'], `${where}.settings`);
+  return numberAt(settings, 'threshold', `${where}.settings`);
+}
+
+/** The sweeps, the candidate of each metric and the rule that decides on its holdout runs. */
+async function thresholdEvidence(config: Config): Promise<ThresholdEvidence> {
+  const metrics: MetricEvidence[] = [];
+  for (const { recipe, sets } of config.thresholds ?? []) {
+    const reports: SetReports[] = [];
+    for (const set of sets) {
+      const first = await readJson(join(config.reports, `holdout-${set}-typesafe.json`));
+      const second = await readJson(join(config.reports, `holdout-${set}-typesafe-run2.json`));
+      const frozen = (file: unknown) => {
+        const { recipes, settings, decisions } = recordOf(file, set);
+        return JSON.stringify([recipes, settings, decisions]);
+      };
+      if (frozen(first) !== frozen(second)) {
+        throw new Error(`${set}: the second run does not have the freeze of the first`);
+      }
+      reports.push({
+        set,
+        development: await readJson(join(config.reports, `development-${set}-typesafe.json`)),
+        first,
+        second,
+        thresholds: [thresholdOf(first, `${set} run 1`), thresholdOf(second, `${set} run 2`)],
+        groups: await groupsOf(config, set, recipe),
+      });
+    }
+    metrics.push(metricEvidence(recipe, reports, recipe));
+  }
+  return { rule: RULE, metrics };
+}
+
 /** The entries of every holdout report of the folder, in the order of the table. */
 export async function summarize(config: Config): Promise<Summary> {
   const names = (await readdir(config.reports))
@@ -968,7 +1077,9 @@ export async function summarize(config: Config): Promise<Summary> {
     byId.set(entry.id, entry);
   }
   const wanted = config.order.flatMap((recipe) =>
-    config.models.map((model) => `${recipe}/${model}`),
+    config.models
+      .filter((model) => model !== 'typesafe' || !config.textOnly?.includes(recipe))
+      .map((model) => `${recipe}/${model}`),
   );
   const missing = wanted.filter((id) => !byId.has(id));
   if (missing.length > 0) throw new Error(`No holdout report for ${missing.join(', ')}`);
@@ -982,13 +1093,14 @@ export async function summarize(config: Config): Promise<Summary> {
     split: 'holdout',
     generatedBy: 'examples/metric-recipes/results/summarize.ts',
     entries,
+    ...(config.thresholds === undefined ? {} : { thresholds: await thresholdEvidence(config) }),
   };
 }
 
 // --- The command --------------------------------------------------------------------------------
 
 interface Options {
-  wave: 1 | 2 | 3;
+  wave: 1 | 2 | 3 | 4;
   reports?: string;
   fixtures: string;
   out?: string;
@@ -1010,11 +1122,11 @@ function optionValue(argv: readonly string[], index: number): string {
   return value;
 }
 
-const WAVE_OF = { '1': 1, '2': 2, '3': 3 } as const;
+const WAVE_OF = { '1': 1, '2': 2, '3': 3, '4': 4 } as const;
 
-function waveOf(value: string): 1 | 2 | 3 {
+function waveOf(value: string): 1 | 2 | 3 | 4 {
   if (!Object.hasOwn(WAVE_OF, value)) {
-    throw new TypeError(`--wave needs 1, 2 or 3, got ${describeValue(value)}`);
+    throw new TypeError(`--wave needs 1, 2, 3 or 4, got ${describeValue(value)}`);
   }
   return WAVE_OF[value as keyof typeof WAVE_OF];
 }

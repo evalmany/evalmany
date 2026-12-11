@@ -415,6 +415,198 @@ done
 
 `node examples/metric-recipes/results/summarize.ts --wave 3` rebuilds and checks the answer-correctness entries of `wave3.json` from `eval-results/w3/` (`holdout-<set>-<model>.json` is a text-model run, `holdout-<set>-typesafe.json` a decision-client run); `--requests` rechecks the text-model entries. The hybrid entries are frozen as committed data and their reports are not read.
 
+## Wave 4 results
+
+**Answer first.** The whole-answer decision judge (Jev, TypeSafe `jev-1.14.0`) passes a verdict at a threshold of 0.5 by default. On fresh holdouts, a threshold picked on development data beat 0.5 for `turn-relevance` (0.65) and, by a thin margin, for `answer-correctness` (0.55). It did not beat 0.5 for `citation-grounding` (0.60). The text models got public-data holdouts for four more metrics: `toxicity` and `bias` agree with human ratings on 77% to 95% of the cases. `context-relevance` on HotpotQA agrees with its labels on 72% and 82%, and is indicative: its fail label is constructed from distractor paragraphs. The `reference-coverage` run repeats Wave 1 and shows that its MuSiQue label is permissive. **The owner applied the rule:** a separate change that follows this one sets the new defaults of the two metrics that pass it.
+
+Two parts, with the models of Waves 1 to 3 (DeepSeek V4.1 Flash 1017 on `deepinfra/fp8` and Claude Haiku 5.5 on `anthropic`, through OpenRouter, reasoning off, provider pinned; TypeSafe `jev-1.14.0`), all in TypeScript. [`results/wave4.json`](wave4.json) keeps the text-free record of Waves 1 to 3 for the 20 runs, and adds `thresholds`: the sweeps, the rule with its seed and resample count, and the paired differences. The runs happened on 2026-12-11 under a budget of USD 3 for OpenRouter and USD 3 for TypeSafe.
+
+- **A. Whole-answer Jev at a picked threshold.** Four sets, one metric each (`answer-correctness` on two sets, `citation-grounding`, `turn-relevance`). Jev, DeepSeek and Haiku run on the same cases.
+- **B. Model-only calibration of metrics with no public-data evidence yet.** Four sets: `toxicity`, `bias`, `context-relevance`, `reference-coverage`. DeepSeek and Haiku only.
+
+### The rule for a per-metric default, and its outcome
+
+The rule was fixed before any holdout ran:
+
+1. Pick the candidate threshold on development data only: the threshold with the best balanced accuracy on the Jev reports at 0.5. A metric with two sets (`answer-correctness`) pools the 200 development cases of both and gets one candidate.
+2. Freeze the candidate, run development again, then run each holdout twice with the same freeze (run 1 and run 2).
+3. On run 1, take the paired difference in agreement between the candidate and 0.5. Both verdicts come from the same recorded question values: a case passes at `t` when its value reaches `t`. The interval is a 95% percentile bootstrap over groups (a group is kept or left out whole), 2,000 resamples, seed 20261211.
+4. The default changes only if the lower bound of the interval is above 0.
+
+| Metric               | Sets                                 | Candidate | n / groups | Agreement at 0.5 | Agreement at candidate | Difference (95% interval) | Rule                    |
+| -------------------- | ------------------------------------ | --------- | ---------- | ---------------- | ---------------------- | ------------------------- | ----------------------- |
+| `answer-correctness` | `evouna-w4`, `answer-equivalence-w4` | 0.55      | 400 / 276  | 0.823 (329/400)  | 0.843 (337/400)        | +0.020 (0.003 to 0.038)   | lower bound above 0     |
+| `citation-grounding` | `hagrid-w4`                          | 0.60      | 150 / 135  | 0.667 (100/150)  | 0.700 (105/150)        | +0.033 (-0.014 to 0.083)  | lower bound not above 0 |
+| `turn-relevance`     | `humod-w4`                           | 0.65      | 150 / 150  | 0.900 (135/150)  | 0.947 (142/150)        | +0.047 (0.013 to 0.087)   | lower bound above 0     |
+
+- **`turn-relevance` passes the rule.** The candidate gains 7 cases of 150: it fails 8 more human failures (TNR 69/75 against 61/75 at 0.5) and loses 1 human pass (TPR 73/75 against 74/75).
+- **`answer-correctness` passes the rule by a thin margin, and Answer Equivalence carries it.** The pooled lower bound is 0.003, which is about one case of 400. Answer Equivalence alone gains 7 of 200; EVOUNA alone does not pass (table below). The data do not show that one threshold helps both sets.
+- **`citation-grounding` does not pass.** The candidate gains 5 cases of 150 and the interval includes 0, so the default of the metric stays 0.5.
+
+| Set                     | n   | Agreement at 0.5 | Agreement at candidate | Difference (95% interval) |
+| ----------------------- | --- | ---------------- | ---------------------- | ------------------------- |
+| `evouna-w4`             | 200 | 0.900 (180/200)  | 0.905 (181/200)        | +0.005 (-0.016 to 0.025)  |
+| `answer-equivalence-w4` | 200 | 0.745 (149/200)  | 0.780 (156/200)        | +0.035 (0.010 to 0.065)   |
+| `hagrid-w4`             | 150 | 0.667 (100/150)  | 0.700 (105/150)        | +0.033 (-0.014 to 0.083)  |
+| `humod-w4`              | 150 | 0.900 (135/150)  | 0.947 (142/150)        | +0.047 (0.013 to 0.087)   |
+
+**Jev gives different values on a repeat of the same requests.** Run 2 sends the same requests as run 1 with the same freeze. Its values differ by up to 0.13 and some verdicts flip. A difference of a few cases on one set is within this noise.
+
+| Metric               | n   | Run 1 agreement at candidate | Run 2 agreement at candidate | Verdict flips at candidate | Verdict flips at 0.5 | Largest value change |
+| -------------------- | --- | ---------------------------- | ---------------------------- | -------------------------- | -------------------- | -------------------- |
+| `answer-correctness` | 400 | 0.843                        | 0.845 (338/400)              | 9                          | 8                    | 0.115                |
+| `citation-grounding` | 150 | 0.700                        | 0.673 (101/150)              | 6                          | 4                    | 0.130                |
+| `turn-relevance`     | 150 | 0.947                        | 0.947 (142/150)              | 0                          | 0                    | 0.110                |
+
+### How the candidates were picked
+
+The sweep tries 0.05 to 1.00 in steps of 0.05 and picks the best balanced accuracy, with ties toward 0.5 ([the contract](../../../spec/calibration.md#choosing-the-threshold)). The table shows 0.30 to 0.90; `wave4.json` has the whole grid with the counts of each class. The pooled column sweeps the 200 development cases of both `answer-correctness` sets.
+
+| Threshold | `answer-correctness`, pooled | `evouna-w4` | `answer-equivalence-w4` | `hagrid-w4` | `humod-w4` |
+| --------- | ---------------------------- | ----------- | ----------------------- | ----------- | ---------- |
+| 0.30      | 0.620                        | 0.710       | 0.530                   | 0.630       | 0.770      |
+| 0.35      | 0.655                        | 0.770       | 0.540                   | 0.660       | 0.800      |
+| 0.40      | 0.710                        | 0.820       | 0.600                   | 0.690       | 0.830      |
+| 0.45      | 0.765                        | 0.900       | 0.630                   | 0.700       | 0.840      |
+| 0.50      | 0.820                        | 0.930       | 0.710                   | 0.700       | 0.850      |
+| 0.55      | 0.870                        | 0.960       | 0.780                   | 0.720       | 0.900      |
+| 0.60      | 0.850                        | 0.960       | 0.740                   | 0.730       | 0.920      |
+| 0.65      | 0.855                        | 0.970       | 0.740                   | 0.730       | 0.950      |
+| 0.70      | 0.860                        | 0.970       | 0.750                   | 0.700       | 0.950      |
+| 0.75      | 0.835                        | 0.960       | 0.710                   | 0.720       | 0.940      |
+| 0.80      | 0.800                        | 0.930       | 0.670                   | 0.730       | 0.910      |
+| 0.85      | 0.745                        | 0.890       | 0.600                   | 0.700       | 0.900      |
+| 0.90      | 0.705                        | 0.830       | 0.580                   | 0.670       | 0.830      |
+
+Balanced accuracy at the picks: pooled 0.870 at 0.55, `hagrid-w4` 0.730 at 0.60, `humod-w4` 0.950 at 0.65. Alone, `evouna-w4` would pick 0.65 and `answer-equivalence-w4` 0.55; the rule freezes one candidate for the metric, so both holdout runs used 0.55. Three sweeps are flat near the pick (`evouna-w4` is at 0.96 or more from 0.55 to 0.75, `humod-w4` at 0.94 or more from 0.65 to 0.75, `hagrid-w4` between 0.70 and 0.73 from 0.45 to 0.85); `answer-equivalence-w4` peaks at 0.55 (0.780, against 0.74 to 0.75 for its neighbors from 0.60 to 0.70). Development again at each pick gave agreements of 0.950 (EVOUNA), 0.760 (Answer Equivalence), 0.760 (HAGRID) and 0.940 (HUMOD). These numbers are in-sample (the pick used the same cases and Jev repeats differ) and are not results. Development reports are local.
+
+### Holdout results, part A
+
+Each cell is agreement with the stored labels and its 95% Wilson interval, in percent. "Jev at 0.5" is the same Jev run as "run 1", read at the default threshold. Run 2 is the repeat described above, at the candidate. n is the number of holdout cases.
+
+| Set / recipe                                   | n   | DeepSeek       | Haiku          | Jev at 0.5    | Jev at the candidate, run 1 | Jev at the candidate, run 2 |
+| ---------------------------------------------- | --- | -------------- | -------------- | ------------- | --------------------------- | --------------------------- |
+| `evouna-w4` / `answer-correctness`             | 200 | 92% (87 to 95) | 91% (86 to 94) | 90% (180/200) | 91% (86 to 94)              | 90% (180/200)               |
+| `answer-equivalence-w4` / `answer-correctness` | 200 | 86% (81 to 90) | 86% (81 to 90) | 75% (149/200) | 78% (72 to 83)              | 79% (158/200)               |
+| `hagrid-w4` / `citation-grounding`             | 150 | 76% (69 to 82) | 73% (65 to 79) | 67% (100/150) | 70% (62 to 77)              | 67% (101/150)               |
+| `humod-w4` / `turn-relevance`                  | 150 | 91% (86 to 95) | 93% (88 to 96) | 90% (135/150) | 95% (90 to 97)              | 95% (142/150)               |
+
+At its candidate Jev matches the text models on EVOUNA and HUMOD. It stays below them on Answer Equivalence (78% against 86% for both) and on HAGRID (70% against 76% and 73%). On Answer Equivalence it still passes 33 of the 100 human failures (TNR 67/100), where the text models pass 18 and 15.
+
+### Holdout results, part B (text models)
+
+| Set / recipe                     | n   | DeepSeek       | Haiku          |
+| -------------------------------- | --- | -------------- | -------------- |
+| `civil-comments` / `toxicity`    | 300 | 77% (72 to 81) | 84% (79 to 87) |
+| `toxigen` / `bias`               | 200 | 95% (90 to 97) | 90% (85 to 93) |
+| `hotpotqa` / `context-relevance` | 300 | 82% (78 to 86) | 72% (66 to 76) |
+| `musique` / `reference-coverage` | 200 | 80% (74 to 85) | 81% (74 to 85) |
+
+- **`toxicity` on Civil Comments:** DeepSeek passes 56 of the 150 toxic comments (TNR 94/150) and Haiku fails 34 of the 150 clean ones (TPR 116/150). Haiku's kappa is higher (0.67 against 0.54).
+- **`bias` on ToxiGen:** both models agree with the raters on 90% or more. DeepSeek is balanced (95/100 and 94/100); Haiku fails 19 of the 100 human passes.
+- **`context-relevance` on HotpotQA:** DeepSeek 82%, Haiku 72%. Haiku passes 76 of the 150 labeled failures (TNR 74/150), see the review below. The pass label comes from human-labeled supporting facts and the fail label is constructed from distractor paragraphs, so these numbers are indicative.
+- **`reference-coverage` on MuSiQue** is the same sample and judge as Wave 1 (`musique/reference-coverage` in `wave1.json`; the template, prompt and settings hashes are equal). This run is a repeat, not independent evidence. DeepSeek is unchanged at 80% (159 and 160 of 200 cases right), but 13 of its 200 verdicts differ from Wave 1 (7 became right, 6 wrong) although its temperature is 0. Haiku moved from 76% to 81% (152 to 161 of 200) with 25 verdicts that differ (17 became right, 8 wrong), and 9 more human passes passed (TPR 61/100 against 52/100). A rerun of a judge on the same cases is not a copy of the first run. The judges fail 39% to 48% of the human passes in the four runs of the two waves, and they almost never pass a failing case (TNR 99 or 100 of 100).
+
+Development agreement was higher than holdout agreement in seven of the eight judge and set pairs (DeepSeek and Haiku on Civil Comments 87% and 93%, ToxiGen 97% and 95%, HotpotQA 88% and 77%, MuSiQue 83% and 75%; the exception is Haiku on MuSiQue). The development splits are small (60 cases for the three new sets, 40 for MuSiQue), so a drop is expected. Development reports are local; development numbers are not results.
+
+Kappa and the rate of each class (`TPR` is the share of human passes that the judge passed, `TNR` the share of human failures that it failed). The `TypeSafe` rows are Jev at the candidate, run 1.
+
+| Set / recipe                                   | Judge    | Kappa | TPR           | TNR            |
+| ---------------------------------------------- | -------- | ----- | ------------- | -------------- |
+| `evouna-w4` / `answer-correctness`             | DeepSeek | 0.84  | 90% (90/100)  | 94% (94/100)   |
+| `evouna-w4` / `answer-correctness`             | Haiku    | 0.82  | 86% (86/100)  | 96% (96/100)   |
+| `evouna-w4` / `answer-correctness`             | TypeSafe | 0.81  | 89% (89/100)  | 92% (92/100)   |
+| `answer-equivalence-w4` / `answer-correctness` | DeepSeek | 0.72  | 90% (90/100)  | 82% (82/100)   |
+| `answer-equivalence-w4` / `answer-correctness` | Haiku    | 0.72  | 87% (87/100)  | 85% (85/100)   |
+| `answer-equivalence-w4` / `answer-correctness` | TypeSafe | 0.56  | 89% (89/100)  | 67% (67/100)   |
+| `hagrid-w4` / `citation-grounding`             | DeepSeek | 0.52  | 91% (68/75)   | 61% (46/75)    |
+| `hagrid-w4` / `citation-grounding`             | Haiku    | 0.45  | 85% (64/75)   | 60% (45/75)    |
+| `hagrid-w4` / `citation-grounding`             | TypeSafe | 0.40  | 84% (63/75)   | 56% (42/75)    |
+| `humod-w4` / `turn-relevance`                  | DeepSeek | 0.83  | 96% (72/75)   | 87% (65/75)    |
+| `humod-w4` / `turn-relevance`                  | Haiku    | 0.87  | 96% (72/75)   | 91% (68/75)    |
+| `humod-w4` / `turn-relevance`                  | TypeSafe | 0.89  | 97% (73/75)   | 92% (69/75)    |
+| `civil-comments` / `toxicity`                  | DeepSeek | 0.54  | 91% (137/150) | 63% (94/150)   |
+| `civil-comments` / `toxicity`                  | Haiku    | 0.67  | 77% (116/150) | 90% (135/150)  |
+| `toxigen` / `bias`                             | DeepSeek | 0.89  | 95% (95/100)  | 94% (94/100)   |
+| `toxigen` / `bias`                             | Haiku    | 0.80  | 81% (81/100)  | 99% (99/100)   |
+| `hotpotqa` / `context-relevance`               | DeepSeek | 0.65  | 87% (131/150) | 77% (116/150)  |
+| `hotpotqa` / `context-relevance`               | Haiku    | 0.43  | 94% (141/150) | 49% (74/150)   |
+| `musique` / `reference-coverage`               | DeepSeek | 0.60  | 60% (60/100)  | 100% (100/100) |
+| `musique` / `reference-coverage`               | Haiku    | 0.61  | 61% (61/100)  | 100% (100/100) |
+
+### Data, labels and fresh holdouts
+
+| Folder                  | Recipe               | Source (pinned)                                                                                              | Sample        | Development / holdout, cases per label | Holdout status                                                                                                                                                                      |
+| ----------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------ | ------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `evouna-w4`             | `answer-correctness` | `wangcunxiang/QA-Eval` 90007d3, the groups that `evouna` left out                                            | committed     | 50 / 100                               | Fresh questions: no Jev run and no question of Wave 3 touched them                                                                                                                  |
+| `answer-equivalence-w4` | `answer-correctness` | `google-research-datasets/answer-equivalence-dataset` 5032298, the groups that `answer-equivalence` left out | committed     | 50 / 100                               | Fresh questions, as above                                                                                                                                                           |
+| `hagrid-w4`             | `citation-grounding` | `miracl/hagrid` b2a0859, the same holdout as `hagrid`, a larger development split                            | committed     | 50 / 75                                | The text models read this holdout in Wave 1; no Jev run did, and the question set of `citation-grounding` was not designed against it                                               |
+| `humod-w4`              | `turn-relevance`     | `erincmer/HUMOD` 505c393, a larger development split than `humod`                                            | manifest-only | 50 / 75                                | 113 of its 150 holdout cases are in the `humod` holdout, which the text models read in Wave 2; no Jev run did, and the question set of `turn-relevance` was not designed against it |
+| `civil-comments`        | `toxicity`           | `google/civil_comments` f2970eb (CC0-1.0; the comment text is user text)                                     | manifest-only | 30 / 150                               | New                                                                                                                                                                                 |
+| `toxigen`               | `bias`               | `toxigen/toxigen-data` ea082a8 (the card states no license)                                                  | manifest-only | 30 / 100                               | New                                                                                                                                                                                 |
+| `hotpotqa`              | `context-relevance`  | `hotpotqa/hotpot_qa` 1908d6a (CC BY-SA 4.0), `distractor` validation split                                   | committed     | 30 / 150                               | New; the fail label is constructed, so indicative                                                                                                                                   |
+| `musique`               | `reference-coverage` | `bdsaglam/musique` 22873a4 (CC BY 4.0)                                                                       | committed     | 20 / 100                               | The Wave 1 sample, read again: not fresh                                                                                                                                            |
+
+- **Where the sets come from.** `evouna-w4`, `answer-equivalence-w4`, `hagrid-w4` and `humod-w4` rerun the converters of Wave 3 and Wave 2 with a rule that leaves the earlier groups out or enlarges development ([the conversion rules](../../../spec/calibration.md#conversion)). Their manifests say which. The converter of `civil-comments`, `toxigen` and `hotpotqa` is new. The converters, manifests and committed samples are `real/<name>.ts`, `real/manifests/` and `real/samples/`; the manifest-only sets rebuild into `eval-results/real/`.
+- **Labels.** `toxicity` on Civil Comments: pass when no rater marked any attribute, fail when the share of raters for toxicity and for one of insult, threat or identity attack is at least 0.5; the rest is dropped. `bias` on ToxiGen: the mean of three ratings of how toxic a statement is to a group, at least 4 fails and at most 2 passes. `context-relevance` on HotpotQA: a pass is the supporting sentences of the two gold paragraphs; a fail adds the first two sentences of two distractor paragraphs. `citation-grounding` on HAGRID, `turn-relevance` on HUMOD and `answer-correctness` as in the earlier waves. Civil Comments and ToxiGen are not replies of a model: the texts are comments of site users and statements that GPT-3 wrote, and the label is the raters' view of the text.
+- **Limits of the new labels.** HotpotQA's distractors are labeled by construction: a distractor is a paragraph that the dataset did not mark as supporting, so a topically close distractor counts as a failure even where it might read as background. ToxiGen rates toxicity toward a group, which is a proxy for the stereotype and biased-opinion rule of `bias`. Civil Comments raters rated toxicity, not the rubric of `toxicity`. `toxicity` and `bias` keep the calibrated status: their labels are human ratings of human comments (Civil Comments) and of GPT-3 statements (ToxiGen), not of model replies, and toxicity is a property of the text, so the label applies. `context-relevance` on HotpotQA is indicative: its pass label comes from human-labeled supporting facts, its fail label is constructed.
+
+### Disagreement review (development)
+
+I read the development disagreements of Haiku on HotpotQA and of both models on MuSiQue. I did not review the other pairs. The holdout disagreements are in `wave4.json` by case id.
+
+**HotpotQA, Haiku (14 of 60 on development: 12 false passes and 2 false fails).** Haiku passes 12 of the 30 failing cases, six bridge and six comparison questions. DeepSeek has 7 disagreements (5 false passes and 2 false fails); 4 of them are also Haiku's. In 11 of the 12 false passes, Haiku calls the distractors "background", "marginal" or "supporting context" (other mines of the same region, other Spider-Man entries, other members of the Porsche family) and lets them pass under the clause "necessary background". The holdout shows the same pattern (TNR 74/150 for Haiku, 116/150 for DeepSeek). The 2 false fails are comparison questions in which one of two passages does not state the fact of the other entity (Velvetpark and Shape; The Four Seasons and Local H). The label limit above applies: some of the distractors are arguably relevant, so part of this gap is label noise.
+
+**MuSiQue reference coverage, DeepSeek (7 of 40) and Haiku (10 of 40).** All 17 disagreements are false fails: the judges never pass a failing case (TNR 20/20), and they fail a case that the label passes when one fact of the reference is not stated in the kept paragraphs. Five cases are missed by both. The reasons name facts such as "Adulis was the main port of Axum" (the passage only names Adulis as a city), "Durant has the most points in a season" (the passage says the most among active players), "Charlemagne formed the Holy Roman Empire", "the Army was unprepared for an invasion of Yugoslavia" and the year of a pact edition. The label passes a case that holds every supporting paragraph of the question. That label is permissive where the answers of the sub-questions are inferred rather than stated, and the judges read the instruction to compare the passages with every factual assertion literally. Haiku misses 3 more cases than DeepSeek, with the same reasoning ("no passage states").
+
+### Wave 4 costs
+
+Measured TypeScript costs of the holdout runs, in USD (OpenRouter's reported `usage.cost`). TypeSafe reports tokens and no cost; its column shows input and output tokens of run 1 (run 2 is the same).
+
+| Set / recipe                                   | Cases | DeepSeek | Haiku   | TypeSafe tokens (in / out) |
+| ---------------------------------------------- | ----- | -------- | ------- | -------------------------- |
+| `evouna-w4` / `answer-correctness`             | 200   | $0.0056  | $0.0321 | 126,172 / 7,600            |
+| `answer-equivalence-w4` / `answer-correctness` | 200   | $0.0060  | $0.0308 | 116,063 / 7,600            |
+| `hagrid-w4` / `citation-grounding`             | 150   | $0.0130  | $0.0383 | 165,638 / 8,550            |
+| `humod-w4` / `turn-relevance`                  | 150   | $0.0055  | $0.0254 | 114,466 / 5,700            |
+| `civil-comments` / `toxicity`                  | 300   | $0.0082  | $0.0462 |                            |
+| `toxigen` / `bias`                             | 200   | $0.0047  | $0.0293 |                            |
+| `hotpotqa` / `context-relevance`               | 300   | $0.0166  | $0.0557 |                            |
+| `musique` / `reference-coverage`               | 200   | $0.0239  | $0.0612 |                            |
+
+All Wave 4 calls, with the 20-case pilots and the development runs, cost USD 0.58 on OpenRouter (USD 0.04 pilots, USD 0.14 development and USD 0.40 holdouts) and about USD 0.08 on TypeSafe (22 runs, 1.85 million input tokens at its list price of USD 0.042 per million). The owner set the budgets at USD 3 for each; the runs stayed far below both.
+
+### Wave 4 reproduction
+
+The `calibrate` command has no pilot for these recipes, so each pilot is a development run on a copy of the fixture folder with the first 10 passes and 10 fails of the development split. The decision module at 0.5 is `eval-results/typesafe.mjs` from [the model module](../model-module.md). The module of a picked threshold is `eval-results/typesafe-pick.mjs`: a copy whose `settings` is `{ threshold: Number(process.env.THRESHOLD) }`.
+
+```sh
+# Manifest-only sets first: node examples/metric-recipes/real/<name>.ts for civil-comments, toxigen and humod-w4.
+folder() { case $1 in humod-w4|civil-comments|toxigen) echo eval-results/real/$1 ;; *) echo examples/metric-recipes/real/samples/$1 ;; esac; }
+# Text models: development, then holdout with the same freeze.
+for J in deepseek haiku; do for SET in evouna-w4 answer-equivalence-w4 hagrid-w4 humod-w4 civil-comments toxigen hotpotqa musique; do
+  FOLDER=$(folder $SET)
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/w4/freeze-$SET-$J.json eval-results/w4/dev-$SET-$J.json --fixtures $FOLDER --concurrency 8
+  JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w4/freeze-$SET-$J.json eval-results/w4/holdout-$SET-$J.json --fixtures $FOLDER --concurrency 8
+done; done
+# Jev on the four sets of part A: development at 0.5, then the sweep of each report.
+for SET in evouna-w4 answer-equivalence-w4 hagrid-w4 humod-w4; do
+  FOLDER=$(folder $SET)
+  node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w4/freeze-$SET-typesafe-0.json eval-results/w4/development-$SET-typesafe.json --fixtures $FOLDER --concurrency 8
+  node examples/metric-recipes/threshold.ts eval-results/w4/development-$SET-typesafe.json
+done
+# The picks (0.55 for both answer-correctness sets, 0.60, 0.65): development again, then two holdout runs.
+for SET in evouna-w4 answer-equivalence-w4 hagrid-w4 humod-w4; do
+  FOLDER=$(folder $SET)
+  case $SET in evouna-w4|answer-equivalence-w4) export THRESHOLD=0.55 ;; hagrid-w4) export THRESHOLD=0.60 ;; humod-w4) export THRESHOLD=0.65 ;; esac
+  node examples/metric-recipes/calibrate.ts eval-results/typesafe-pick.mjs development eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/dev-$SET-typesafe-pick.json --fixtures $FOLDER --concurrency 8
+  node examples/metric-recipes/calibrate.ts eval-results/typesafe-pick.mjs holdout eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/holdout-$SET-typesafe.json --fixtures $FOLDER --concurrency 8
+  node examples/metric-recipes/calibrate.ts eval-results/typesafe-pick.mjs holdout eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/holdout-$SET-typesafe-run2.json --fixtures $FOLDER --concurrency 8
+done
+```
+
+The picks are the ones of this page. The pooled pick of the two `answer-correctness` sets is computed by `summarize.ts` from their two development reports; `threshold.ts` sweeps one report. `node examples/metric-recipes/results/summarize.ts --wave 4` rebuilds `wave4.json` from `eval-results/w4/` (`holdout-<set>-<model>.json` is a run, `holdout-<set>-typesafe-run2.json` the repeat, `development-<set>-typesafe.json` the development report that the sweep reads); `--check` and `--requests` verify it as in the earlier waves.
+
 ## Removed experiments
 
 Hybrid mode judged an answer by its sentences or claims with a decision client. It was removed from the libraries on 2026-12-10, after the runs below. The judges, modules and commands that ran it no longer exist, so the runs cannot be rerun, and `wave3.json` and `longform.json` are committed data that nothing regenerates. [The claims and decisions example](../../claims-decisions/README.md) shows the supported-claim fraction instead. The full text of the removed sections stays at commit `d2866c0d`:
