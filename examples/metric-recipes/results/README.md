@@ -399,7 +399,9 @@ All Wave 3 calls, including the removed hybrid runs, cost about USD 1.4 on OpenR
 
 ### Reproduction
 
-The text-model and TypeSafe commands of the `answer-correctness` runs are below; set `TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` for the TypeSafe commands and copy `typesafe.mjs` from [the model module](../model-module.md). The hybrid runs used modules and judges that no longer exist, so their commands are not kept. Each development run and each decision step has its own freeze path, and a holdout reuses the freeze of its development run.
+The text-model and TypeSafe commands of the `answer-correctness` runs are below; set `TYPESAFE_API_KEY` and `DECISION_MODEL=jev-1.14.0` for the TypeSafe commands and copy `typesafe.mjs` from [the model module](../model-module.md), with `settings` set to `{ threshold: Number(process.env.THRESHOLD) }`. The decision runs passed a verdict at 0.8, the threshold of the question set when they ran, so every TypeSafe command sets `THRESHOLD=0.8`; the current default of `answer-correctness` is 0.55 and would not rebuild these verdicts. The freezes of the published runs recorded no threshold and the set hash of that time, so today's code refuses them: they are records, and a rerun starts with its own development run and freeze. The hybrid runs used modules and judges that no longer exist, so their commands are not kept. Each development run and each decision step has its own freeze path, and a holdout reuses the freeze of its development run.
+
+`THRESHOLD=0.8` puts the threshold into `settings`, so the run identity differs from the historical freeze: these commands rebuild the verdicts, not the frozen hash.
 
 ```sh
 # Text model, both sets, then the decision client; TypeScript development, then holdout with the same freeze.
@@ -408,8 +410,8 @@ for J in deepseek haiku; do for SET in evouna answer-equivalence; do
   JUDGE=$J node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/w3/freeze-$SET-$J.json eval-results/w3/holdout-$SET-$J.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
 done; done
 for SET in evouna answer-equivalence; do
-  node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/dev-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
-  node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/holdout-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  THRESHOLD=0.8 node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/dev-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
+  THRESHOLD=0.8 node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/w3/freeze-$SET-typesafe.json eval-results/w3/holdout-$SET-typesafe.json --fixtures examples/metric-recipes/real/samples/$SET --concurrency 8
 done
 ```
 
@@ -578,7 +580,7 @@ All Wave 4 calls, with the 20-case pilots and the development runs, cost USD 0.5
 
 ### Wave 4 reproduction
 
-The `calibrate` command has no pilot for these recipes, so each pilot is a development run on a copy of the fixture folder with the first 10 passes and 10 fails of the development split. The decision module at 0.5 is `eval-results/typesafe.mjs` from [the model module](../model-module.md). The module of a picked threshold is `eval-results/typesafe-pick.mjs`: a copy whose `settings` is `{ threshold: Number(process.env.THRESHOLD) }`.
+The `calibrate` command has no pilot for these recipes, so each pilot is a development run on a copy of the fixture folder with the first 10 passes and 10 fails of the development split. The decision module is `eval-results/typesafe.mjs` from [the model module](../model-module.md), with `settings` set to `{ threshold: Number(process.env.THRESHOLD) }`, and each command names its operating point: `THRESHOLD=0.5` for the development runs (the readout "Jev at 0.5" reads the same run-1 values at 0.5) and the picked threshold for each pick run. The default of the metric today is 0.55 for `answer-correctness` and 0.65 for `turn-relevance`, so `settings = {}` would not rebuild these verdicts, and its freeze would differ from the published 0.5 freeze. The freezes of the published runs recorded no threshold, so today's code refuses them: they are records.
 
 ```sh
 # Manifest-only sets first: node examples/metric-recipes/real/<name>.ts for civil-comments, toxigen and humod-w4.
@@ -592,16 +594,16 @@ done; done
 # Jev on the four sets of part A: development at 0.5, then the sweep of each report.
 for SET in evouna-w4 answer-equivalence-w4 hagrid-w4 humod-w4; do
   FOLDER=$(folder $SET)
-  node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w4/freeze-$SET-typesafe-0.json eval-results/w4/development-$SET-typesafe.json --fixtures $FOLDER --concurrency 8
+  THRESHOLD=0.5 node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w4/freeze-$SET-typesafe-0.json eval-results/w4/development-$SET-typesafe.json --fixtures $FOLDER --concurrency 8
   node examples/metric-recipes/threshold.ts eval-results/w4/development-$SET-typesafe.json
 done
-# The picks (0.55 for both answer-correctness sets, 0.60, 0.65): development again, then two holdout runs.
+# The picks (0.55 for both answer-correctness sets, 0.60, 0.65): development again at the pick, then two holdout runs.
 for SET in evouna-w4 answer-equivalence-w4 hagrid-w4 humod-w4; do
   FOLDER=$(folder $SET)
-  case $SET in evouna-w4|answer-equivalence-w4) export THRESHOLD=0.55 ;; hagrid-w4) export THRESHOLD=0.60 ;; humod-w4) export THRESHOLD=0.65 ;; esac
-  node examples/metric-recipes/calibrate.ts eval-results/typesafe-pick.mjs development eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/dev-$SET-typesafe-pick.json --fixtures $FOLDER --concurrency 8
-  node examples/metric-recipes/calibrate.ts eval-results/typesafe-pick.mjs holdout eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/holdout-$SET-typesafe.json --fixtures $FOLDER --concurrency 8
-  node examples/metric-recipes/calibrate.ts eval-results/typesafe-pick.mjs holdout eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/holdout-$SET-typesafe-run2.json --fixtures $FOLDER --concurrency 8
+  case $SET in evouna-w4|answer-equivalence-w4) PICK=0.55 ;; hagrid-w4) PICK=0.60 ;; humod-w4) PICK=0.65 ;; esac
+  THRESHOLD=$PICK node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs development eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/dev-$SET-typesafe-pick.json --fixtures $FOLDER --concurrency 8
+  THRESHOLD=$PICK node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/holdout-$SET-typesafe.json --fixtures $FOLDER --concurrency 8
+  THRESHOLD=$PICK node examples/metric-recipes/calibrate.ts eval-results/typesafe.mjs holdout eval-results/w4/freeze-$SET-typesafe.json eval-results/w4/holdout-$SET-typesafe-run2.json --fixtures $FOLDER --concurrency 8
 done
 ```
 

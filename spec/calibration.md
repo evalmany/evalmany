@@ -223,8 +223,8 @@ Preflight runs both splits through the real decision scorer with a local fake de
 
 - It checks and hashes complete decision requests (`state` and `questions`), with the same 65,536-byte limit as text requests.
 - The freeze and report have `decisions` (the client id) instead of `model`.
-- Each recipe's freeze row also has `decisionSetVersion`, `decisionSetHash` and `questionsHash`, from the scorer's identity.
-- A changed client or set refuses holdout before reservation, as does any other freeze change.
+- Each recipe's freeze row also has `decisionSetVersion`, `decisionSetHash` and `questionsHash`, from the scorer's identity, and the effective `threshold` of a verdict metric (`settings.threshold`, else the default of the metric). A label metric has no `threshold`.
+- A changed client or set refuses holdout before reservation, as does any other freeze change. A changed effective threshold is refused with `<id>: frozen threshold is <old> and the judge's is <new>; do not tune on holdout`, where a value that the freeze does not have is `none`. A change of a default of the metric therefore refuses a freeze of the old default, though no request shows the change, and a freeze from before the field existed is refused the same way: it stays a record and no longer starts a holdout.
 - Development saves these fields before calls, then adds each recipe's `replyModels` after a complete run.
 - Holdout without these pins is refused before reservation: `Frozen decision reply models are missing; complete development before holdout`.
 - A reply-model change is knowable only after calls: that recipe stops the run with `<id>: frozen decision reply models changed; do not tune on holdout`, and the failure record keeps its completed report.

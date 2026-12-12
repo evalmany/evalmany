@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromDecisionFunction } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
-import { calibrateRecipes, type Snapshot, snapshotOf } from '../calibrate.ts';
+import { calibrateRecipes, freezeSnapshot, type Snapshot, snapshotOf } from '../calibrate.ts';
 import {
   checkDecisionFixture,
   type RecipeFixture,
@@ -234,6 +234,26 @@ describe('decision recipe calibration', () => {
     },
   );
 
+  it('refuses a changed frozen threshold before reservation or calls', async () => {
+    await inFolder(async (directory) => {
+      const fixtures = await fixturesAt(directory);
+      const module = await moduleAt(directory);
+      const development = runAt(directory, module, 'development', 'dev.json', fixtures);
+      expect(development.status, development.stderr).toBe(0);
+      const path = join(directory, 'freeze.json');
+      const frozen = JSON.parse(await readFile(path, 'utf8'));
+      frozen.recipes.find((row: { id: string }) => row.id === 'faithfulness').threshold = 0.8;
+      await writeFile(path, JSON.stringify(frozen));
+      const refused = runAt(directory, module, 'holdout', 'holdout.json', fixtures);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain(
+        "faithfulness: frozen threshold is 0.8 and the judge's is 0.5; do not tune on holdout",
+      );
+      expect(existsSync(join(directory, 'holdout.json'))).toBe(false);
+      expect(await callsAt(directory)).toHaveLength(40);
+    });
+  });
+
   it('passes settings.threshold to the verdict judges and pins it in the freeze', async () => {
     const identities: Record<string, { settingsHash: string; threshold: unknown }> = {};
     for (const [name, settings] of [
@@ -256,6 +276,10 @@ describe('decision recipe calibration', () => {
         const report = JSON.parse(await readFile(join(directory, 'dev.json'), 'utf8'));
         const [faithfulness, sufficiency] = report.reports;
         expect(freeze.settings).toEqual(name === 'default' ? {} : { threshold: 0.8 });
+        expect(freeze.recipes.map((row: { threshold?: number }) => row.threshold)).toEqual([
+          name === 'default' ? 0.5 : 0.8,
+          undefined,
+        ]);
         // The fake client answers 0.75 and 0.65: the mean 0.7 passes at 0.5 and fails at 0.8.
         expect(
           faithfulness.results.every(
@@ -477,5 +501,55 @@ decisions.decide = async () => { throw new Error('decision service unavailable')
     expect(report.decisionResults).toEqual([]);
     expect(report.usage).toMatchObject({ inputTokens: 18, outputTokens: 6 });
     expect(report.usage.cost).toBeCloseTo(0.006);
+  });
+
+  describe('the effective threshold of a freeze', () => {
+    const chosen = loaded.filter(({ fixture }) =>
+      ['answer-correctness', 'context-sufficiency'].includes(fixture.id),
+    );
+    const decisions = fromDecisionFunction('fake:decision', () => ({ model: 'm', answers: [] }));
+
+    /** Holdout under the current judge against a freeze whose answer-correctness threshold is `frozenThreshold`. */
+    async function holdoutAgainst(frozenThreshold: number | null | undefined | 'same') {
+      const snapshot = await snapshotOf(chosen, decisions, {});
+      const frozen = structuredClone(snapshot);
+      for (const row of frozen.recipes) row.replyModels = ['m'];
+      const first = frozen.recipes.find(({ id }) => id === 'answer-correctness');
+      if (frozenThreshold !== 'same' && first) {
+        if (frozenThreshold === undefined) delete first.threshold;
+        else Object.assign(first, { threshold: frozenThreshold });
+      }
+      let outcome: unknown = 'accepted';
+      await inFolder(async (directory) => {
+        const path = join(directory, 'freeze.json');
+        await writeFile(path, JSON.stringify(frozen));
+        await freezeSnapshot(snapshot, 'holdout', path).catch((error: unknown) => {
+          outcome = (error as Error).message;
+        });
+      });
+      return { snapshot, outcome };
+    }
+
+    it('pins the default of a verdict metric and none for a label metric', async () => {
+      const { snapshot } = await holdoutAgainst('same');
+      expect(
+        Object.fromEntries(snapshot.recipes.map(({ id, threshold }) => [id, threshold])),
+      ).toEqual({ 'answer-correctness': 0.55, 'context-sufficiency': undefined });
+    });
+
+    it('accepts a freeze with the same effective threshold', async () => {
+      expect((await holdoutAgainst('same')).outcome).toBe('accepted');
+    });
+
+    it.each([
+      ['a freeze from the old default of 0.5', 0.5, '0.5'],
+      ['a freeze from before the threshold was recorded', undefined, 'none'],
+      ['a freeze with a null threshold', null, 'null'],
+    ])('refuses %s, naming both values', async (_name, frozen, shown) => {
+      const { outcome } = await holdoutAgainst(frozen);
+      expect(outcome).toBe(
+        `answer-correctness: frozen threshold is ${shown} and the judge's is 0.55; do not tune on holdout`,
+      );
+    });
   });
 });

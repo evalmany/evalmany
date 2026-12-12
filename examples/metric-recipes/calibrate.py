@@ -105,7 +105,7 @@ async def snapshot_of(
     recipes = []
     for item in fixtures:
         fixture = item["fixture"]
-        identity: dict[str, str] = {}
+        identity: dict[str, Any] = {}
         if hasattr(model, "decide"):
             requests, identity = await check_decision_fixture(fixture, settings)
         else:
@@ -133,6 +133,29 @@ async def snapshot_of(
     }
 
 
+_MISSING = object()
+
+
+def _check_thresholds(compared: Mapping[str, Any], frozen: object) -> None:
+    """A decision freeze pins the effective threshold of each verdict recipe.
+
+    No request shows it: the judge applies it to the replies, so a changed default changes the
+    verdicts of the same replies.
+    """
+    if not (isinstance(frozen, dict) and isinstance(frozen.get("recipes"), list)):
+        return
+    for row, saved in zip(compared["recipes"], frozen["recipes"], strict=False):
+        if not (isinstance(saved, dict) and saved.get("id") == row["id"]):
+            continue
+        pinned, current = saved.get("threshold", _MISSING), row.get("threshold", _MISSING)
+        if pinned != current:
+            old, new = ("none" if v is _MISSING else describe_value(v) for v in (pinned, current))
+            raise ValueError(
+                f"{row['id']}: frozen threshold is {old} and the judge's is {new}; "
+                "do not tune on holdout"
+            )
+
+
 def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> dict[str, Any]:
     """Refuse a run that the freeze forbids, and write nothing.
 
@@ -157,6 +180,8 @@ def check_freeze(snapshot: Mapping[str, Any], split: str, freeze_path: Path) -> 
                 and all(isinstance(value, str) for value in models)
             ):
                 row["replyModels"] = models
+    if "decisions" in snapshot:
+        _check_thresholds(compared, frozen)
     if canonical_json(frozen) != canonical_json(compared):
         raise ValueError(
             "Frozen model, settings, templates, requests or fixtures changed; "

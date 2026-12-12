@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from calibrate import calibrate_recipes, snapshot_of
+from calibrate import calibrate_recipes, freeze_snapshot, snapshot_of
 from recipes import Run, check_decision_fixture, read_fixtures
 
 from trialkit.core import DecisionReply, TokenUsage, from_decision_function
@@ -232,6 +232,10 @@ def test_settings_threshold_reaches_the_verdict_judges_and_is_pinned_in_the_free
         report = json.loads((directory / "dev.json").read_text(encoding="utf-8"))
         faithfulness = report["reports"][0]
         assert freeze["settings"] == ({} if name == "default" else {"threshold": 0.8})
+        assert [row.get("threshold") for row in freeze["recipes"]] == [
+            0.5 if name == "default" else 0.8,
+            None,
+        ]
         # The fake client answers 0.75 and 0.65: the mean 0.7 passes at 0.5 and fails at 0.8.
         assert all(item["judgeLabel"] is (name == "default") for item in faithfulness["results"])
         identities[name] = faithfulness["judge"]["settingsHash"]
@@ -448,3 +452,80 @@ def test_decision_reply_errors_stay_separate_from_verdicts_and_keep_reported_usa
     assert report["usage"]["inputTokens"] == 18
     assert report["usage"]["outputTokens"] == 6
     assert report["usage"]["cost"] == pytest.approx(0.006)
+
+
+def holdout_against(tmp_path: Path, frozen_threshold: float | str | None) -> tuple[Any, str]:
+    """Holdout under the current judge against a freeze with this answer-correctness threshold."""
+    chosen = [
+        item
+        for item in LOADED
+        if item["fixture"]["id"] in ("answer-correctness", "context-sufficiency")
+    ]
+    decisions = from_decision_function("fake:decision", lambda _request: DecisionReply("m", []))
+    snapshot = asyncio.run(snapshot_of(chosen, decisions, {}))
+    frozen = copy.deepcopy(snapshot)
+    for item in frozen["recipes"]:
+        item["replyModels"] = ["m"]
+    pinned = next(item for item in frozen["recipes"] if item["id"] == "answer-correctness")
+    if frozen_threshold == "absent":
+        del pinned["threshold"]
+    elif frozen_threshold != "same":
+        pinned["threshold"] = frozen_threshold
+    path = tmp_path / "freeze.json"
+    path.write_text(json.dumps(frozen), encoding="utf-8")
+    try:
+        freeze_snapshot(snapshot, "holdout", path)
+    except ValueError as error:
+        return snapshot, str(error)
+    return snapshot, "accepted"
+
+
+def test_the_freeze_pins_the_default_threshold_of_a_verdict_metric_and_none_for_a_label_metric(
+    tmp_path: Path,
+) -> None:
+    snapshot, outcome = holdout_against(tmp_path, "same")
+    assert {row["id"]: row.get("threshold") for row in snapshot["recipes"]} == {
+        "answer-correctness": 0.55,
+        "context-sufficiency": None,
+    }
+    assert outcome == "accepted"
+
+
+@pytest.mark.parametrize(
+    ("frozen", "shown"),
+    [(0.5, "0.5"), ("absent", "none"), (None, "null")],
+    ids=[
+        "the old default of 0.5",
+        "before the threshold was recorded",
+        "a null threshold",
+    ],
+)
+def test_a_freeze_from_another_effective_threshold_is_refused_naming_both_values(
+    tmp_path: Path, frozen: float | str | None, shown: str
+) -> None:
+    _snapshot, outcome = holdout_against(tmp_path, frozen)
+    assert outcome == (
+        f"answer-correctness: frozen threshold is {shown} and the judge's is 0.55; "
+        "do not tune on holdout"
+    )
+
+
+def test_the_command_refuses_a_changed_frozen_threshold_before_reservation_or_calls(
+    tmp_path: Path,
+) -> None:
+    fixtures = fixtures_at(tmp_path)
+    module = module_at(tmp_path)
+    development = run_at(tmp_path, module, fixtures=fixtures)
+    assert development.returncode == 0, development.stderr
+    path = tmp_path / "freeze.json"
+    frozen = json.loads(path.read_text(encoding="utf-8"))
+    next(row for row in frozen["recipes"] if row["id"] == "faithfulness")["threshold"] = 0.8
+    path.write_text(json.dumps(frozen), encoding="utf-8")
+    refused = run_at(tmp_path, module, mode="holdout", report="holdout.json", fixtures=fixtures)
+    assert refused.returncode != 0
+    assert (
+        "faithfulness: frozen threshold is 0.8 and the judge's is 0.5; do not tune on holdout"
+        in refused.stderr
+    )
+    assert not (tmp_path / "holdout.json").exists()
+    assert len(calls_at(tmp_path)) == 40

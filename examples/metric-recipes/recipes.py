@@ -889,7 +889,7 @@ async def check_fixture(
 
 async def check_decision_fixture(
     fixture: Fixture, settings: Mapping[str, Any] | None = None
-) -> tuple[list[dict[str, Any]], dict[str, str]]:
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Check the decision path locally, without calling the supplied client."""
     recipe, labeled = _checked_cases(fixture)
     return await _dry_run(recipe, fixture, labeled, settings, mode="decisions")
@@ -922,7 +922,7 @@ async def _dry_run(
     settings: Mapping[str, Any] | None,
     *,
     mode: Literal["model", "decisions"],
-) -> tuple[list[dict[str, Any]], dict[str, str]]:
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     wires: list[dict[str, Any]] = []
     labels = list(recipe.template.labels)
     json_reply = (
@@ -971,7 +971,7 @@ async def _dry_run(
         else from_function("dry-run", generate)
     )
     judge = recipe_judge(fixture, client, settings)
-    identity: dict[str, str] = {}
+    identity: dict[str, Any] = {}
 
     @scorer(name=judge.name, version=judge.version)
     async def checked(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
@@ -979,11 +979,14 @@ async def _dry_run(
         if inspect.isawaitable(result):
             result = await result
         if mode == "decisions" and not identity:
+            # A label metric has no threshold.
+            data = result.data
             identity.update(
                 {
-                    key: result.data["judge"][key]
+                    key: data["judge"][key]
                     for key in ("decisionSetVersion", "decisionSetHash", "questionsHash")
-                }
+                },
+                **({"threshold": data["threshold"]} if "threshold" in data else {}),
             )
         return result
 

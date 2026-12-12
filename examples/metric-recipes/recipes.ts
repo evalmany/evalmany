@@ -850,10 +850,12 @@ export async function checkFixture(
   return (await dryRun(recipe, fixture, labeled, settings, 'model')).requests as ModelRequest[];
 }
 
+/** What a decision freeze pins about a judge: its question set and, for a verdict metric, the effective `threshold`. */
 export interface DecisionSetIdentity {
   decisionSetVersion: string;
   decisionSetHash: string;
   questionsHash: string;
+  threshold?: number;
 }
 
 /** Checks the decision path locally, including unsupported recipes, without calling the supplied client. */
@@ -931,10 +933,15 @@ async function dryRun(
     async score(args) {
       const result = await judge.score(args);
       if (mode === 'decisions' && decisionSet === undefined) {
-        // Built-in metric decision scorers define these identity fields on every score.
-        const data = result.data as { judge: DecisionSetIdentity };
+        // Built-in metric decision scorers define these fields on every score; a label metric has no threshold.
+        const data = result.data as { judge: DecisionSetIdentity; threshold?: number };
         const { decisionSetVersion, decisionSetHash, questionsHash } = data.judge;
-        decisionSet = { decisionSetVersion, decisionSetHash, questionsHash };
+        decisionSet = {
+          decisionSetVersion,
+          decisionSetHash,
+          questionsHash,
+          ...(data.threshold !== undefined && { threshold: data.threshold }),
+        };
       }
       return result;
     },

@@ -145,6 +145,24 @@ function copyPins(compared: Snapshot, frozen: unknown): void {
 }
 
 /**
+ * A decision freeze pins the effective `threshold` of each verdict recipe. No request shows it: the
+ * judge applies it to the replies, so a changed default changes the verdicts of the same replies.
+ */
+function checkThresholds(compared: Snapshot, frozen: unknown): void {
+  if (!(isPlainObject(frozen) && Array.isArray(frozen['recipes']))) return;
+  const show = (value: unknown) => (value === undefined ? 'none' : describeValue(value));
+  for (const [index, row] of compared.recipes.entries()) {
+    const saved: unknown = frozen['recipes'][index];
+    if (!isPlainObject(saved) || saved['id'] !== row.id) continue;
+    if (saved['threshold'] !== row.threshold) {
+      throw new Error(
+        `${row.id}: frozen threshold is ${show(saved['threshold'])} and the judge's is ${show(row.threshold)}; do not tune on holdout`,
+      );
+    }
+  }
+}
+
+/**
  * Refuses a run that the freeze forbids, and writes nothing: the snapshot must equal the freeze that
  * development saved, and a holdout without that freeze has no file to read. A development run
  * without a freeze has nothing to compare.
@@ -157,7 +175,10 @@ export async function checkFreeze(
   if (split === 'development' && !existsSync(freezePath)) return snapshot;
   const frozen: unknown = JSON.parse(await readFile(freezePath, 'utf8'));
   const compared = { ...snapshot, recipes: snapshot.recipes.map((row) => ({ ...row })) };
-  if (snapshot.decisions !== undefined) copyPins(compared, frozen);
+  if (snapshot.decisions !== undefined) {
+    copyPins(compared, frozen);
+    checkThresholds(compared, frozen);
+  }
   if (canonicalJson(frozen) !== canonicalJson(compared)) {
     throw new Error(
       'Frozen model, settings, templates, requests or fixtures changed; do not tune on holdout',
