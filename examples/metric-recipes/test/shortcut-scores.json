@@ -1,0 +1,32 @@
+{
+  "hotpotqa": {
+    "sourceCount": 1,
+    "totalLength": 0.953,
+    "minLength": 0.544,
+    "maxLength": 0.758,
+    "sharedWordsMin": 0.653,
+    "sharedWordsMax": 0.528,
+    "sharedWordsSum": 0.744,
+    "sharedShareMin": 0.653,
+    "sharedShareMax": 0.55,
+    "sharedShareSum": 0.864,
+    "titleWordsMax": 0.531,
+    "titleWordsSum": 0.644,
+    "titleInQuestion": 0.514
+  },
+  "hotpotqa-v2": {
+    "sourceCount": 0.5,
+    "totalLength": 0.528,
+    "minLength": 0.528,
+    "maxLength": 0.528,
+    "sharedWordsMin": 0.542,
+    "sharedWordsMax": 0.542,
+    "sharedWordsSum": 0.542,
+    "sharedShareMin": 0.586,
+    "sharedShareMax": 0.586,
+    "sharedShareSum": 0.586,
+    "titleWordsMax": 0.5,
+    "titleWordsSum": 0.5,
+    "titleInQuestion": 0.506
+  }
+}

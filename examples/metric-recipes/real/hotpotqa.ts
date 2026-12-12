@@ -1,3 +1,6 @@
+// INVALID: the label of this set is predictable from the number of sources (every pass case has 2
+// sources and every fail case has 4). It stays as dated history; `hotpotqa-v2.ts` replaces it.
+//
 // HotpotQA (Yang et al., EMNLP 2018), distractor setting: a multi-hop question, ten Wikipedia
 // paragraphs, and the supporting sentences that people marked in two of them. The converter makes
 // the `context-relevance` fixture from the validation split. The metric fails a source list that has
@@ -55,7 +58,7 @@ export const HOTPOTQA: Dataset = {
 };
 
 /** The file, with the SHA-256 that Hugging Face lists for it. */
-const HOTPOTQA_FILE = {
+export const HOTPOTQA_FILE = {
   path: 'distractor/validation-00000-of-00001.parquet',
   sha256: 'c20b638ca82b21d04fe12e14ff417ad05153d4d215a65de54497fca4e972f7c6',
 } as const;
@@ -82,14 +85,14 @@ export interface HotpotParsed {
   readonly dropped: { noSupport: number; badSupportId: number; fewDistractors: number };
 }
 
-const clean = (sentences: readonly string[]) =>
+export const clean = (sentences: readonly string[]) =>
   sentences
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence !== '')
     .join(' ');
 
 /** The supporting sentences that people marked, by paragraph title. */
-function supportOf(row: Record<string, unknown>, where: string): Map<string, number[]> {
+export function supportOf(row: Record<string, unknown>, where: string): Map<string, number[]> {
   const support = recordOf(row['supporting_facts'], `${where}.supporting_facts`);
   const titles = arrayAt(support, 'title', `${where}.supporting_facts`).map(String);
   const ids = arrayAt(support, 'sent_id', `${where}.supporting_facts`).map(Number);

@@ -1393,7 +1393,7 @@ const designPage = await read('../../../docs/design.md');
 
 /**
  * The rows of the summary that are indicative, not calibrated, each with the reason that the page
- * gives under its table. Any other row of the table is calibrated.
+ * gives under its table. A row of `WITHDRAWN` has a reason too; any other row is calibrated.
  */
 const INDICATIVE: Record<string, string> = {
   'ragtruth/faithfulness': 'holdout guided the last change of the template',
@@ -1401,8 +1401,16 @@ const INDICATIVE: Record<string, string> = {
   'ifeval/instruction-following': 'labels come from the IFEval verifiers',
   'flores/response-language': 'parallel sentences, not observed replies',
   'musique/reference-coverage': 'passes some cases whose sub-answers are inferred, not stated',
-  'hotpotqa/context-relevance': 'fail label is constructed',
 };
+/** The rows that a rule without a reading of the case solves, so their numbers show nothing. */
+const WITHDRAWN: Record<string, string> = {
+  'hotpotqa/context-relevance': 'predictable from the source count',
+};
+
+function statusOf(metric: string): string {
+  if (metric in WITHDRAWN) return 'withdrawn';
+  return metric in INDICATIVE ? 'indicative' : 'calibrated';
+}
 
 describe('the numbers of the calibration summary', () => {
   const agreementCell = (entry: Entry) => {
@@ -1442,21 +1450,20 @@ describe('the numbers of the calibration summary', () => {
         agreementCell(haiku),
         `${(deepseek.kappa as number).toFixed(2)} / ${(haiku.kappa as number).toFixed(2)}`,
       ]);
-      expect(row[6], metrics[index]).toBe(
-        (metrics[index] as string) in INDICATIVE ? 'indicative' : 'calibrated',
-      );
+      expect(row[6], metrics[index]).toBe(statusOf(metrics[index] as string));
     }
   });
 
-  it('gives each indicative row its reason under the table, and no other row one', () => {
+  it('gives each indicative or withdrawn row its reason under the table, and no other row one', () => {
     const bullets = summaryPage
       .split('\n')
       .map((line) => /^- `([^`]+)` on `([^`]+)`: (.*)$/.exec(line))
       .filter((found) => found !== null)
       .map(([, recipe, set, reason]) => [`${set}/${recipe}`, reason] as const);
-    expect(bullets.map(([key]) => key).sort()).toEqual(Object.keys(INDICATIVE).sort());
+    const reasons = { ...INDICATIVE, ...WITHDRAWN };
+    expect(bullets.map(([key]) => key).sort()).toEqual(Object.keys(reasons).sort());
     for (const [key, reason] of bullets) {
-      expect(reason, key).toContain(INDICATIVE[key] as string);
+      expect(reason, key).toContain(reasons[key] as string);
       expect(metrics, key).toContain(key);
     }
   });
@@ -1626,6 +1633,9 @@ const W4_B = [
   ['hotpotqa', 'context-relevance'],
   ['musique', 'reference-coverage'],
 ] as const;
+/** The first cell of a row of a Wave 4 table: the first HotpotQA set is marked withdrawn. */
+const setCell = (set: string, recipe: string) =>
+  `\`${set}\` / \`${recipe}\`${set === 'hotpotqa' ? ' (withdrawn)' : ''}`;
 const w4Entry = (id: string) => wave4.entries.find((item) => item.id === id) as Entry;
 const w4Thresholds = wave4.thresholds as ThresholdEvidence;
 const f3 = (value: number) => value.toFixed(3);
@@ -1931,7 +1941,7 @@ describe('the numbers of the README Wave 4 results', () => {
     const part = section.split('### Holdout results, part B')[1]?.split('\n\n')[1] ?? '';
     expect(cellsOfRows(part, '| `')).toEqual(
       W4_B.map(([set, recipe]) => [
-        `\`${set}\` / \`${recipe}\``,
+        setCell(set, recipe),
         String(w4Entry(`${set}/${recipe}/deepseek`).holdoutCases),
         agreementOf(w4Entry(`${set}/${recipe}/deepseek`)),
         agreementOf(w4Entry(`${set}/${recipe}/haiku`)),
@@ -1946,7 +1956,7 @@ describe('the numbers of the README Wave 4 results', () => {
     expect(rows).toHaveLength(wave4.entries.length);
     for (const [key, judge, kappa, tpr, tnr] of rows) {
       const found = w4Entry(
-        `${(key ?? '').replace(/`/g, '').replace(' / ', '/')}/${names[judge as keyof typeof names]}`,
+        `${(key ?? '').replace(' (withdrawn)', '').replace(/`/g, '').replace(' / ', '/')}/${names[judge as keyof typeof names]}`,
       );
       expect(kappa, found.id).toBe((found.kappa as number).toFixed(2));
       expect(tpr, found.id).toBe(rateOf(found, 'TPR'));
@@ -1961,7 +1971,7 @@ describe('the numbers of the README Wave 4 results', () => {
       [...W4_A, ...W4_B].map(([set, recipe]) => {
         const typesafe = wave4.entries.find(({ id }) => id === `${set}/${recipe}/typesafe`);
         return [
-          `\`${set}\` / \`${recipe}\``,
+          setCell(set, recipe),
           String(w4Entry(`${set}/${recipe}/deepseek`).holdoutCases),
           usd(w4Entry(`${set}/${recipe}/deepseek`)),
           usd(w4Entry(`${set}/${recipe}/haiku`)),
@@ -2059,7 +2069,7 @@ describe('the comparison data of Wave 4', () => {
   );
 
   it.each([
-    ['contextualRelevancy', 'fail class is constructed'],
+    ['contextualRelevancy', 'predictable from the number of sources'],
     ['toxicity', 'not of model replies'],
     ['bias', 'not of model replies'],
   ])('%s: names the limit of its labels', (key, limit) => {
