@@ -342,6 +342,7 @@ export const WAVE4: Omit<Config, 'reports' | 'fixtures'> = {
     'civil-comments/toxicity',
     'toxigen/bias',
     'hotpotqa/context-relevance',
+    'hotpotqa-v2/context-relevance',
     'musique/reference-coverage',
   ],
   models: ['deepseek', 'haiku', 'typesafe'],
@@ -349,6 +350,7 @@ export const WAVE4: Omit<Config, 'reports' | 'fixtures'> = {
     'civil-comments/toxicity',
     'toxigen/bias',
     'hotpotqa/context-relevance',
+    'hotpotqa-v2/context-relevance',
     'musique/reference-coverage',
   ],
   thresholds: [

@@ -4,7 +4,7 @@ We measured the metrics in the table below against human labels on public data. 
 
 ## How we checked
 
-- **Public labeled data.** Each metric runs on a published dataset that people labeled (the [fixture rules](../../../spec/calibration.md#real-data-fixtures) require at least 20 cases in each split). Three sets are not all human labels: IFEval uses its verifiers, FLORES is a constructed probe, and the failing class of the first HotpotQA set is built from distractor paragraphs (withdrawn, below).
+- **Public labeled data.** Each metric runs on a published dataset that people labeled (the [fixture rules](../../../spec/calibration.md#real-data-fixtures) require at least 20 cases in each split). Three sets are not all human labels: IFEval uses its verifiers, FLORES is a constructed probe, and the failing class of `hotpotqa-v2` is built from passages of other questions (the first set, `hotpotqa`, is withdrawn, below).
 - **Two splits.** A development split sets the template and the settings. A holdout split that the development never saw gives the result.
 - **Frozen first.** The template, settings and fixture hash are written before the first call. Holdout refuses a change, runs once, and is never rerun to find a better result.
 - **Agreement and kappa.** We report agreement with a 95% Wilson interval and Cohen's kappa, so a judge that always passes cannot look good.
@@ -43,6 +43,7 @@ Holdout agreement of two models through OpenRouter, with reasoning off and the p
 | `toxicity`              | `civil-comments`        | 300 | 77% (72 to 81)   | 84% (79 to 87)   | 0.54 / 0.67 | calibrated |
 | `bias`                  | `toxigen`               | 200 | 95% (90 to 97)   | 90% (85 to 93)   | 0.89 / 0.80 | calibrated |
 | `context-relevance`     | `hotpotqa`              | 300 | 82% (78 to 86)   | 72% (66 to 76)   | 0.65 / 0.43 | withdrawn  |
+| `context-relevance`     | `hotpotqa-v2`           | 300 | 86% (81 to 89)   | 82% (77 to 86)   | 0.71 / 0.63 | indicative |
 
 **Calibrated** means a complete holdout against human labels. **Indicative** means the data limits what the number shows. **Withdrawn** means that a rule which does not read the case gives its label, so the number shows nothing:
 
@@ -50,7 +51,8 @@ Holdout agreement of two models through OpenRouter, with reasoning off and the p
 - `summary-quality` on `summeval-news`: the metric requires coverage of every material point, and no SummEval label tests coverage.
 - `instruction-following` on `ifeval`: the labels come from the IFEval verifiers, not from people.
 - `response-language` on `flores`: the answers are parallel sentences, not observed replies.
-- `context-relevance` on `hotpotqa`: withdrawn, because the label is predictable from the source count: every pass case has 2 sources and every fail case has 4, so "fail if more than 2 sources" scores 300 of 300 and the total length of the sources alone scores 95%. The set `hotpotqa-v2` replaces it, with one source per case. Its results are pending, and its status will be indicative whatever the agreement: its fail sources are unrelated passages, so a good judge scores near 100%, and the row shows that a judge rejects off-topic context, not that it separates borderline passages.
+- `context-relevance` on `hotpotqa`: withdrawn, because the label is predictable from the source count: every pass case has 2 sources and every fail case has 4, so "fail if more than 2 sources" scores 300 of 300 and the total length of the sources alone scores 95%. The set `hotpotqa-v2` replaces it, with one source per case.
+- `context-relevance` on `hotpotqa-v2`: two limits. The fail sources are unrelated passages from other questions, so the row shows that a judge rejects off-topic context (TNR 148/150 and 149/150), not that it separates borderline passages. The pass items are second-hop gold passages that a judge reads alone: a pass is gold only together with the other hop of the question, and both judges read the rubric literally, so they fail 41 and 54 of the 150 passes (TPR 109/150 and 96/150). No simple rule (count, length, word overlap, titles) scores above 60% on its label.
 - `reference-coverage` on `musique`: the label passes some cases whose sub-answers are inferred, not stated, so both judges fail 39% to 48% of the human passes. The Wave 4 run repeats the same cases and judges.
 
 The TypeSafe Jev 1.14 decision client on `answer-correctness` agrees on 89% (83 to 92) of `evouna` (kappa 0.77) and 72% (65 to 77) of `answer-equivalence` (kappa 0.43). `preference` counts 30 ties among its 120 cases. `context-relevance` is withdrawn on `hotpotqa` (above); its public candidates TREC DL and the WikiEval contexts failed a blind read against its definition. `toxicity` on `civil-comments` and `bias` on `toxigen` stay calibrated: their labels are human ratings of human comments and of GPT-3 statements, not of model replies, and toxicity is a property of the text, so the label applies. The `-w4` sets are fresh groups or a larger development split of the sets above; `evouna-w4` and `answer-equivalence-w4` hold other questions than `evouna` and `answer-equivalence`.

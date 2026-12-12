@@ -1401,6 +1401,7 @@ const INDICATIVE: Record<string, string> = {
   'ifeval/instruction-following': 'labels come from the IFEval verifiers',
   'flores/response-language': 'parallel sentences, not observed replies',
   'musique/reference-coverage': 'passes some cases whose sub-answers are inferred, not stated',
+  'hotpotqa-v2/context-relevance': 'fail sources are unrelated passages',
 };
 /** The rows that a rule without a reading of the case solves, so their numbers show nothing. */
 const WITHDRAWN: Record<string, string> = {
@@ -1631,6 +1632,7 @@ const W4_B = [
   ['civil-comments', 'toxicity'],
   ['toxigen', 'bias'],
   ['hotpotqa', 'context-relevance'],
+  ['hotpotqa-v2', 'context-relevance'],
   ['musique', 'reference-coverage'],
 ] as const;
 /** The first cell of a row of a Wave 4 table: the first HotpotQA set is marked withdrawn. */
@@ -1660,7 +1662,7 @@ const cellsOfRows = (text: string, start: string) =>
     );
 
 describe('results/wave4.json', () => {
-  it('has the eight sets in the order of the README: both text models, and the decision client on the four of part A', () => {
+  it('has the nine sets in the order of the README: both text models, and the decision client on the four of part A', () => {
     expect(wave4.wave).toBe(4);
     expect(wave4.split).toBe('holdout');
     expect(wave4.entries.map(({ id, status }) => [id, status])).toEqual(
@@ -2039,7 +2041,7 @@ describe('the default thresholds of the design page', () => {
 
 describe('the comparison data of Wave 4', () => {
   const ROWS = {
-    contextualRelevancy: 'hotpotqa/context-relevance',
+    contextualRelevancy: 'hotpotqa-v2/context-relevance',
     toxicity: 'civil-comments/toxicity',
     bias: 'toxigen/bias',
   };
@@ -2069,7 +2071,7 @@ describe('the comparison data of Wave 4', () => {
   );
 
   it.each([
-    ['contextualRelevancy', 'predictable from the number of sources'],
+    ['contextualRelevancy', 'unrelated passages of other questions'],
     ['toxicity', 'not of model replies'],
     ['bias', 'not of model replies'],
   ])('%s: names the limit of its labels', (key, limit) => {
@@ -2124,4 +2126,94 @@ describe('the comparison data of the rows that quote Waves 1, 2 and 4', () => {
       }
     },
   );
+});
+
+describe('the hotpotqa-v2 results', () => {
+  const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) =>
+    w4Entry(`hotpotqa-v2/context-relevance/${model}`),
+  ) as [Entry, Entry];
+  const wrong = (found: Entry) => found.cases.filter((item) => item.label !== item.verdict);
+  const falseFails = (found: Entry) => wrong(found).filter((item) => item.label === true);
+  const falsePasses = (found: Entry) => wrong(found).filter((item) => item.label === false);
+  const ids = (items: Entry['cases']) => items.map(({ caseId }) => caseId);
+  const union = (a: Entry['cases'], b: Entry['cases']) => new Set([...ids(a), ...ids(b)]);
+  const both = (a: Entry['cases'], b: Entry['cases']) => ids(a).filter((id) => ids(b).includes(id));
+  const kappa = (found: Entry) => (found.kappa as number).toFixed(2);
+  const hits = (found: Entry, name: string) => {
+    const { hits: count, total } = classOf(found.classes, name);
+    return `${count}/${total}`;
+  };
+  const section = readme.split('### `hotpotqa-v2` (indicative)')[1]?.split('\n### ')[0] ?? '';
+
+  it('has 300 holdout cases for each judge, with no error', () => {
+    expect([deepseek.holdoutCases, haiku.holdoutCases]).toEqual([300, 300]);
+    expect([deepseek.errors.count, haiku.errors.count]).toEqual([0, 0]);
+    expect(deepseek.status).toBe('complete');
+    expect(haiku.status).toBe('complete');
+  });
+
+  it('quotes the agreement, kappa and class rates of the JSON in its README section', () => {
+    expect(section).toContain(
+      `DeepSeek agrees with the labels on ${agreementOf(deepseek)} of the 300 cases (kappa ${kappa(deepseek)}) and Haiku on ${agreementOf(haiku)} (kappa ${kappa(haiku)})`,
+    );
+    expect(section).toContain(
+      `(TNR ${hits(deepseek, 'TNR')} and ${hits(haiku, 'TNR')}). TPR is ${hits(deepseek, 'TPR')} for DeepSeek and ${hits(haiku, 'TPR')} for Haiku`,
+    );
+  });
+
+  it('quotes the holdout numbers of its bullet in part B from the JSON', () => {
+    const bullet = readme
+      .split('\n')
+      .find((line) => line.startsWith('- **`context-relevance` on `hotpotqa-v2`:**'));
+    expect(bullet).toContain(
+      `DeepSeek ${percent(deepseek.agreement as number)}%, Haiku ${percent(haiku.agreement as number)}%, indicative`,
+    );
+    expect(bullet).toContain(`(TNR ${hits(deepseek, 'TNR')} and ${hits(haiku, 'TNR')})`);
+    expect(bullet).toContain(`TPR is ${hits(deepseek, 'TPR')} and ${hits(haiku, 'TPR')}`);
+  });
+
+  it('counts the disagreements of the review as the cases of the JSON have them', () => {
+    const ff = [falseFails(deepseek), falseFails(haiku)] as const;
+    const fp = [falsePasses(deepseek), falsePasses(haiku)] as const;
+    expect(section).toContain(
+      `DeepSeek disagrees on ${wrong(deepseek).length} cases and Haiku on ${wrong(haiku).length}; ${union(wrong(deepseek), wrong(haiku)).size} cases are distinct and ${both(wrong(deepseek), wrong(haiku)).length} are in both lists`,
+    );
+    expect(section).toContain(
+      `**${union(...ff).size} false fails of pass items** (DeepSeek ${ff[0].length}, Haiku ${ff[1].length}, both ${both(...ff).length})`,
+    );
+    expect(section).toContain(`**${union(...fp).size} false passes of fail items.**`);
+    // The false passes are not shared, and every false fail is a pass label that the judge failed.
+    expect(both(...fp)).toEqual([]);
+  });
+
+  it('says that one false fail names part of the question, and that only Haiku fails it', async () => {
+    const sample = JSON.parse(
+      await read('../real/samples/hotpotqa-v2/context-relevance.v1.json'),
+    ) as { cases: { evalCase: { id: string; input: { question: string } } }[] };
+    const named = sample.cases.find(({ evalCase }) =>
+      evalCase.input.question.includes('"Count Vronsky"'),
+    )?.evalCase.id;
+    expect(named).toBeDefined();
+    expect(ids(falseFails(haiku))).toContain(named);
+    expect(ids(falseFails(deepseek))).not.toContain(named);
+    const total = union(falseFails(deepseek), falseFails(haiku)).size;
+    expect(section).toContain(
+      `In ${total - 1} of the ${total} the passage does not name the subject`,
+    );
+  });
+
+  it('says in the summary and the comparison row what the judges do on each class', () => {
+    const [one, two] = [falseFails(deepseek).length, falseFails(haiku).length];
+    const bullet = summaryPage
+      .split('\n')
+      .find((line) => line.startsWith('- `context-relevance` on `hotpotqa-v2`'));
+    expect(bullet).toContain(`(TNR ${hits(deepseek, 'TNR')} and ${hits(haiku, 'TNR')})`);
+    expect(bullet).toContain(
+      `fail ${one} and ${two} of the 150 passes (TPR ${hits(deepseek, 'TPR')} and ${hits(haiku, 'TPR')})`,
+    );
+    const value = comparison.checklists['DeepEval']?.['contextualRelevancy']?.trialkit.value ?? '';
+    const rejected = (found: Entry) => classOf(found.classes, 'TNR').hits;
+    expect(value).toContain(`it rejects ${rejected(deepseek)} and ${rejected(haiku)} of 150`);
+    expect(value).toContain(`the judges fail ${one} and ${two} of the 150 passes`);
+  });
 });
