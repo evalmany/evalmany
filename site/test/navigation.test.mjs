@@ -38,6 +38,14 @@ test('Guides organizes pages into four focused groups and Datasets keeps Dataset
   );
 });
 
+test('Scoring and judges links the red-team guide section', () => {
+  const scoring = sidebar[1].items.find(({ label }) => label === 'Scoring and judges');
+  assert.deepEqual(
+    scoring.items.find(({ label }) => label === 'Red teaming'),
+    { slug: 'guide/red-team-your-app-with-your-own-attacks', label: 'Red teaming' },
+  );
+});
+
 test('sidebar links start at the site root, because Starlight adds the base', () => {
   const links = [];
   const stack = [...sidebar];

@@ -189,7 +189,7 @@ describe('the check and the manual matrix', () => {
     }
     expect(steps.find((step) => step.name === 'Check types in the Python examples')).toMatchObject({
       if: `${pyLane} && steps.scope.outputs.typescript != 'true'`,
-      run: 'pnpm --filter=./examples/quickstart-pytest --filter=./examples/metric-recipes -r typecheck',
+      run: 'pnpm --filter=./examples/quickstart-pytest --filter=./examples/metric-recipes --filter=./examples/redteam -r typecheck',
     });
     const build = command('pnpm build');
     expect(build).toBeDefined();

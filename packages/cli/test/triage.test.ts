@@ -300,7 +300,6 @@ describe('other', () => test('bad[1]$', () => appendFileSync('calls', 'other\\n'
       expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('bad\n');
     });
   },
-  60_000,
 );
 
 it('withholds a node:test hint when a literal separator looks like nesting', async () => {

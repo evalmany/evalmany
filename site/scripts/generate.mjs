@@ -124,6 +124,7 @@ const EXAMPLE_ORDER = [
   'config-from-db',
   'generate-cases',
   'metric-recipes',
+  'redteam',
   'claims-decisions',
 ];
 

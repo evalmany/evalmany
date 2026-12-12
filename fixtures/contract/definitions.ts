@@ -1237,8 +1237,10 @@ export const suites = {
     evalSuite(concurrentCases, { concurrency: 2, reporters });
   },
 
+  // The run deadline starts before the runner reaches the first test. 3 s leaves room for a
+  // runner that starts slowly under load, so the hanging case starts before the deadline.
   runGuard(evalSuite: EvalSuite): void {
-    evalSuite(runGuard, { runTimeoutMs: 50, reporters });
+    evalSuite(runGuard, { runTimeoutMs: 3000, reporters });
   },
 
   errorGuard(evalSuite: EvalSuite): void {

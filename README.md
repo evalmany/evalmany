@@ -167,7 +167,7 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 ## Use something else when
 
 - You want hosted traces, dashboards, and team review: use LangSmith, Arize Phoenix, or Braintrust. LangSmith and Phoenix also run inside pytest, Vitest, and Jest.
-- You want config-driven prompt × model matrices or red teaming: use promptfoo (now part of OpenAI).
+- You want config-driven prompt × model matrices, or turnkey attack generation for red teaming: use promptfoo (now part of OpenAI). trialkit [tests your own attacks](docs/guide.md#red-team-your-app-with-your-own-attacks).
 - You want perceptual voice metrics, Synthesizer input evolution, or hosted Confident AI: use DeepEval.
 - You benchmark foundation models rather than your own app features: use Inspect AI.
 
@@ -190,7 +190,7 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?**
 | Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service               | — / —                     |
 | Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option | 4 / 153 (excl. runner)    |
 
-- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 7. It leaves 5 out of scope.
+- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 7. It is behind on 1, each with a plan. It leaves 4 out of scope.
 - [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 2 and at parity on 68 rows. It is behind on 6 rows (8 metrics), each with a plan. It leaves 8 out of scope.
 
 <!-- comparison:end -->

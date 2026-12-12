@@ -178,12 +178,12 @@ export const tests = {
   'concurrency > set checks': { state: 'passed' },
   'run guard > guard-hangs': coreError(
     counts('0/0 trials passed, 1 error'),
-    '0/0 trials passed, 1 error, needs 1; TimeoutError: run timed out after 50 ms',
+    '0/0 trials passed, 1 error, needs 1; TimeoutError: run timed out after 3000 ms',
     'definitions.ts',
   ),
   'run guard > guard-not-started': {
     state: 'skipped',
-    note: 'run timed out after 50 ms',
+    note: 'run timed out after 3000 ms',
     annotations: counts('0/0 trials passed'),
   },
   'error guard > guard-errors': taskFailed(1),

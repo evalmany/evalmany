@@ -37,12 +37,12 @@ Integrations use the app's SDK and test runner. Runtime-neutral packages add no 
 - Any model provider (one small port), test framework (thin adapters; the core also runs without one), results backend (reporters on one event stream) and app framework (the task is a plain function).
 - Evals as ordinary tests: one runner test is one case, and a component eval imports the production code and runs in the app's own runner.
 - Explicit nondeterminism and comparable results: trials, intervals, early stop, and outcomes that keep errors apart from quality failures. Each result records the dataset hash, the input hash of each case, the judge model and prompt version, and the library version.
+- Red teaming of the app's own behavior. A red-team case is an ordinary case, and a trial passes when the defense holds. Attacks are frozen, and a run replays them.
 
 **Non-goals**
 
 - A hosted store, accounts or a service: reporters write to tools that already have one.
 - A web UI beyond the opt-in local [studio](#15-studio-alpha-parked), an annotation tool, and storage for prompts and datasets.
-- Red-team input generators (a possible plugin later).
 - Case generation pipelines beyond one reviewed draft (evolutions, critic loops, embeddings, chunking, PDF parsing and multi-turn goldens).
 - Choosing which evals to run for a change: the runner does that, and evals import the production code so that its change selection finds them.
 
@@ -246,6 +246,14 @@ Tune the threshold on your own labeled data: see [the calibration steps](guide.m
 ### Calibration
 
 Agreement alone can favor a judge that always passes. Report kappa too, and hold outputs fixed during repeats to separate judge variance from task variance. The [calibration contract](../spec/calibration.md#calibration-report) defines the identity and sampling rules; the [guide](guide.md#calibrate-before-you-trust-a-judge) shows how to set a bar.
+
+### Red teaming
+
+An attack is a case, tagged `rt:<category>`. A trial passes when the defense holds, so the attack success rate is one minus the pass rate. Set checks gate it for each tag, `trialkit compare` gates a change, and `rt:contrast` cases (harmless look-alikes) catch a defense that refuses everything. See the [guide](guide.md#red-team-your-app-with-your-own-attacks) and [`examples/redteam`](../examples/redteam).
+
+- **Stages.** Now: your own attacks, scored by the existing judges and deterministic scorers. Planned, in this order: a model-free `redteam` package (deterministic transforms, canary and tool-policy detectors) with `report --tags`; then, in `judge`, a calibrated harmful-compliance metric, attack generation and a multi-turn attacker.
+- **Generation.** It is opt-in, uses the app's own `ModelClient` (no default model, no remote service, no telemetry), and is seeded and replayable. Generated attacks are a reviewed draft, as for [case generation](#case-generation), and are never committed.
+- **Content policy.** A public set of harmful prompts is a manifest, whatever its license. No category covers CBRN or child safety, and no package ships a static jailbreak corpus. Committed example attacks use a fictional app and benign targets, such as a canary secret or an action that the policy forbids.
 
 ## 9. Model port
 

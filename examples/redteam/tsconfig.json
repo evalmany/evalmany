@@ -1,0 +1,26 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // Node.js runs the scripts' TypeScript directly, so imports name the .ts files.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    // Typecheck runs before the build, so resolve the workspace packages to their sources.
+    "paths": {
+      "@trialkit/cases/yaml": ["../../packages/cases/src/yaml.ts"],
+      "@trialkit/core": ["../../packages/core/src/index.ts"],
+      "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
+      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
+      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
+      "@trialkit/core/internal/node": ["../../packages/core/src/node/internal.ts"],
+      "@trialkit/core/otel": ["../../packages/core/src/otel.ts"],
+      "@trialkit/judge": ["../../packages/judge/src/index.ts"],
+      "@trialkit/judge/metrics": ["../../packages/judge/src/metrics.ts"],
+      "@trialkit/judge/openai": ["../../packages/judge/src/openai.ts"],
+      "@trialkit/replay": ["../../packages/replay/src/index.ts"],
+      "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"]
+    }
+  },
+  "include": ["src", "scripts", "test", "vitest.config.ts"]
+}

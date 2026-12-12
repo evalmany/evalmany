@@ -31,6 +31,7 @@ it('keeps the pytest timeout in each configuration that runs Python tests', () =
     'pyproject.toml',
     'examples/metric-recipes/pyproject.toml',
     'examples/quickstart-pytest/pyproject.toml',
+    'examples/redteam/pyproject.toml',
   ];
   const readTimeouts = `
 import json, pathlib, sys, tomllib
@@ -70,11 +71,11 @@ describe('the pytest worker cap', () => {
     ]);
     const pythonCommands = [
       ...pytestCommands,
-      ...['metric-recipes', 'quickstart-pytest'].flatMap((example) =>
+      ...['metric-recipes', 'quickstart-pytest', 'redteam'].flatMap((example) =>
         commandsOf(scriptsAt(`examples/${example}/package.json`).test).filter(isPytest),
       ),
     ];
-    expect(pythonCommands).toHaveLength(4);
+    expect(pythonCommands).toHaveLength(5);
     for (const args of pythonCommands) expect(args).toContain('--no-sync');
   });
 
@@ -179,6 +180,7 @@ describe('the Vitest configs of the repository', () => {
     ['examples/metric-recipes/vitest.config.ts', 3 * 120_000 + 60_000, 120_000],
     ['examples/history/vitest.config.ts', 120_000 + 60_000, 120_000],
     ['examples/config-from-db/vitest.config.ts', 120_000 + 60_000, 120_000],
+    ['examples/redteam/vitest.config.ts', 120_000 + 60_000, 120_000],
   ])('%s leaves room for child deadlines', async (file, testLimit, hookLimit) => {
     const { testTimeout, hookTimeout } = await testOptions(file);
     expect(testTimeout).toBe(testLimit);

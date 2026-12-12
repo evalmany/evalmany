@@ -32,6 +32,7 @@ export const sidebar = [
           { slug: 'guide/calibrate-before-you-trust-a-judge', label: 'Judge calibration' },
           { slug: 'guide/optional-metric-recipes', label: 'Metric recipes' },
           { slug: 'guide/agent-sessions', label: 'Agents and MCP' },
+          { slug: 'guide/red-team-your-app-with-your-own-attacks', label: 'Red teaming' },
         ],
       },
       {

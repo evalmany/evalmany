@@ -4,7 +4,7 @@
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
     "Evalite features and install counts use the 1.0 beta (1.0.0-beta.16), while npm latest remains 0.19.0. trialCount is in both, and the default storage differs: memory in the beta, SQLite in 0.19.0. Evalite is deprecated since 2026-11-09 and its repository is archived (see its facts below). Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
-    "DeepEval ships a Python package (PyPI 4.3.7) and a TypeScript package (npm 0.9.26) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform. DeepEval 4.3.7 also contains red teaming (`deepeval.red_team`), and DeepTeam is a separate red-teaming package that PyPI still lists (1.0.10).",
+    "DeepEval ships a Python package (PyPI 4.3.7) and a TypeScript package (npm 0.9.26) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform. DeepEval 4.3.7 also contains red teaming (`deepeval.red_team`). DeepTeam (`deepteam` 1.0.10 on PyPI) has moved into DeepEval and will be deprecated on 2027-01-30.",
     "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform and points to promptfoo (https://developers.openai.com/api/docs/deprecations). The shutdown date is in the [migration notes](migrating.md#from-openai-evals)."
   ],
   "tools": [
@@ -3722,26 +3722,32 @@
       "redTeaming": {
         "feature": "Red teaming",
         "group": "Cases and simulation",
-        "status": "out of scope",
+        "status": "gap",
+        "plan": "https://github.com/lzehrung/trialkit/issues/311",
         "tool": {
-          "value": "Python: `deepeval.red_team` runs 50+ vulnerabilities and 10+ adversarial attack methods, such as prompt injection and jailbreaking, against your app and scores the replies with binary vulnerability metrics. The npm README lists red teaming as Python-only. DeepTeam (`deepteam`) is a separate red-teaming package that PyPI still lists",
+          "value": "Python: `deepeval.red_team` runs 50+ vulnerabilities and 10+ adversarial attack methods, such as prompt injection and jailbreaking, against your app and scores the replies with binary vulnerability metrics. The npm README lists red teaming as Python-only. DeepTeam (`deepteam`), the earlier separate red-teaming package, has moved into DeepEval and will be deprecated on 2027-01-30",
           "source": "https://deepeval.com/docs/red-teaming-introduction",
           "also": [
             "https://deepeval.com/docs/red-teaming-vulnerabilities",
             "https://deepeval.com/docs/red-teaming-adversarial-attacks",
             "https://unpkg.com/deepeval@0.9.26/README.md",
-            "https://pypi.org/pypi/deepteam/json"
+            "https://pypi.org/pypi/deepteam/json",
+            "https://github.com/confident-ai/deepteam/blob/850a147a408360b7c50b379814742ce4a8ca502a/README.md"
           ],
           "retrieved": "2026-12-11",
-          "method": "Read the cited documentation; feature description, not a live integration test; rechecked 2026-12-11, text updated: red teaming is part of deepeval 4.3.7 with 50+ vulnerabilities, not only a separate DeepTeam package",
+          "method": "Read the cited documentation; feature description, not a live integration test; rechecked 2026-12-11, text updated: red teaming is part of deepeval 4.3.7 with 50+ vulnerabilities, not only a separate DeepTeam package; the deprecation date comes from the DeepTeam README",
           "verified": true
         },
         "trialkit": {
-          "value": "No red-team generator. Red-team input generators are a non-goal for core, and a plugin is possible later",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
-          "retrieved": "2026-11-09",
-          "method": "Read the non-goals of docs/design.md",
-          "verified": true
+          "value": "Bring your own attacks: tag cases with `rt:` category tags, score the replies with the existing judges and deterministic scorers, gate the attack success rate with set checks and compare a defended version with `trialkit compare`. Attack transforms and generation are planned, not built",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#red-team-your-app-with-your-own-attacks",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#red-teaming",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/redteam/README.md"
+          ],
+          "retrieved": "2026-12-12",
+          "method": "Read the guide section, the design subsection and examples/redteam; documented design, not a live run; unverified until the pull request merges",
+          "verified": false
         }
       },
       "localResults": {

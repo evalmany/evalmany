@@ -1,0 +1,17 @@
+# Run with the repository's Python environment; this example is not a distribution.
+[project]
+name = "example-redteam"
+version = "0.0.0"
+description = "Red-team a fictional support bot with your own attacks: YAML cases tagged rt:, metric judges, a canary scorer, set checks, a cassette and a compare."
+requires-python = ">=3.11"
+
+[tool.uv]
+# An example, not a distribution: nothing is built from this folder.
+package = false
+
+[tool.pytest.ini_options]
+# Match the repository's import mode. These tests use asyncio.run, not pytest-asyncio.
+testpaths = ["py"]
+addopts = ["--import-mode=importlib", "-p", "no:asyncio"]
+# Match the root safety net for a hung ordinary test.
+timeout = 300
