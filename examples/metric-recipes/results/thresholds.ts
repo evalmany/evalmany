@@ -239,7 +239,7 @@ function agreementOf(rows: readonly Rated[], candidate: number): Agreement {
 }
 
 /** mulberry32: a small seeded generator with the same numbers on every machine. */
-function generator(seed: number): () => number {
+export function generator(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -247,6 +247,27 @@ function generator(seed: number): () => number {
     mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
     mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * The 95% percentile interval of a statistic over groups: `RESAMPLES` seeded resamples, each drawing
+ * as many groups as there are, with replacement, so that a group is kept or left out whole.
+ * `statistic` reads the groups of one resample.
+ */
+function groupBootstrap<Group>(
+  groups: readonly Group[],
+  statistic: (drawn: readonly Group[]) => number,
+): Interval {
+  const random = generator(SEED);
+  const values: number[] = [];
+  for (let resample = 0; resample < RESAMPLES; resample += 1) {
+    values.push(statistic(groups.map(() => groups[Math.floor(random() * groups.length)] as Group)));
+  }
+  values.sort((a, b) => a - b);
+  return {
+    low: values[Math.floor(0.025 * RESAMPLES)] as number,
+    high: values[Math.ceil(0.975 * RESAMPLES) - 1] as number,
   };
 }
 
@@ -261,31 +282,48 @@ export function pairedDifference(rows: readonly Rated[], candidate: number): Pai
     groups.set(row.group, group);
   }
   const list = [...groups.values()];
-  const random = generator(SEED);
-  const differences: number[] = [];
-  for (let resample = 0; resample < RESAMPLES; resample += 1) {
-    let n = 0;
-    let base = 0;
-    let picked = 0;
-    for (const _ of list) {
-      const group = list[Math.floor(random() * list.length)] as (typeof list)[number];
-      n += group.n;
-      base += group.base;
-      picked += group.picked;
-    }
-    differences.push((picked - base) / n);
-  }
-  differences.sort((a, b) => a - b);
   const agreement = agreementOf(rows, candidate);
   return {
     ...agreement,
     groups: list.length,
     difference: (agreement.agreedAtCandidate - agreement.agreedAtDefault) / rows.length,
-    interval: {
-      low: differences[Math.floor(0.025 * RESAMPLES)] as number,
-      high: differences[Math.ceil(0.975 * RESAMPLES) - 1] as number,
-    },
+    interval: groupBootstrap(list, (drawn) => {
+      let n = 0;
+      let base = 0;
+      let picked = 0;
+      for (const group of drawn) {
+        n += group.n;
+        base += group.base;
+        picked += group.picked;
+      }
+      return (picked - base) / n;
+    }),
   };
+}
+
+/**
+ * The 95% interval of an agreement that counts groups, not cases, as the unit: the percentile
+ * bootstrap of the rule above (whole groups kept or left out, `RESAMPLES` resamples, `SEED`). The
+ * SUMMARY shows it next to the Wilson interval for the rows whose cases share a group. Perfect
+ * agreement has no width, so it gets no interval.
+ */
+export function groupInterval(rows: readonly { group: string; agreed: boolean }[]): Interval {
+  const groups = new Map<string, { n: number; agreed: number }>();
+  for (const row of rows) {
+    const group = groups.get(row.group) ?? { n: 0, agreed: 0 };
+    group.n += 1;
+    group.agreed += row.agreed ? 1 : 0;
+    groups.set(row.group, group);
+  }
+  return groupBootstrap([...groups.values()], (drawn) => {
+    let n = 0;
+    let agreed = 0;
+    for (const group of drawn) {
+      n += group.n;
+      agreed += group.agreed;
+    }
+    return agreed / n;
+  });
 }
 
 /** How the second run of the same freeze differs from the first. */

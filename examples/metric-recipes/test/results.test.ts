@@ -8,6 +8,7 @@ import { wilson } from '@trialkit/core';
 import { canonicalJson } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import { classesOf, classRates, snapshotOf } from '../calibrate.ts';
+import { MAX_NEGATIVE_RECALL, MIN_RECALL } from '../real/msmarco.ts';
 import { NEWS_RUBRIC } from '../real/summeval.ts';
 import { shippedRubric } from '../real/support.ts';
 import {
@@ -25,8 +26,16 @@ import {
   WAVE2_ORDER,
   type Entry as WaveEntry,
 } from '../results/summarize.ts';
-import { pairedDifference, type Rated, type ThresholdEvidence } from '../results/thresholds.ts';
-import { fakeModel, kappaStats } from './support.ts';
+import {
+  generator,
+  groupInterval,
+  pairedDifference,
+  type Rated,
+  RESAMPLES,
+  SEED,
+  type ThresholdEvidence,
+} from '../results/thresholds.ts';
+import { fakeModel, kappaStats, mcnemar } from './support.ts';
 
 /** How many claims of a case got each verdict (a hybrid run with claims). */
 interface ClaimCounts {
@@ -87,8 +96,71 @@ const longform = JSON.parse(await read('../results/longform.json')) as {
     balancedAccuracy: Stat;
     spearman?: Stat;
     meanAbsoluteError?: Stat;
+    byModel: { model: string; n: number; spearman?: number; balancedAccuracy: number }[];
   }[];
+  comparisons: { name: string; spearmanOverJev: Stat; balancedAccuracyOverModel: Stat }[];
+  population: {
+    entities: number;
+    gradedFacts: { min: number; median: number; max: number };
+    outside25To36: number;
+    passes: number;
+    passesWithAnUnsupportedFact: number;
+    failures: number;
+    failuresWithAtMostHalfSupported: number;
+    byWriter: { model: string; n: number; passes: number }[];
+  };
+  baselines: {
+    writerMean: { spearman: number; balancedAccuracy: number; meanAbsoluteError: number };
+  };
+  secondary: {
+    developmentCases: number;
+    threshold: number;
+    holdoutBalancedAccuracy: number;
+    overClaimsTypesafe: Stat;
+  };
+  nativeVerdict: { runs: { name: string; agreement: number; balancedAccuracy: number }[] };
 };
+
+/** The whole-answer Jev runs of FRANK and RAGTruth, and the sample of Wave 4 disagreements. */
+interface JevRuns {
+  thresholds: {
+    ran: number;
+    declared: number;
+    default: number;
+    development: { set: string; cases: number; balancedAccuracy: Record<string, number> };
+  };
+  sets: {
+    set: string;
+    n: number;
+    agreement: {
+      threshold: number;
+      agreed: number;
+      agreement: number;
+      low: number;
+      high: number;
+    }[];
+    values: Record<string, number[]>;
+  }[];
+  comparisons: {
+    set: string;
+    run: string;
+    against: string;
+    threshold?: number;
+    n: number;
+    runAgreed: number;
+    againstAgreed: number;
+    runOnly: number;
+    againstOnly: number;
+    p: number;
+  }[];
+}
+interface Review {
+  seed: number;
+  perRun: number;
+  rows: { set: string; judge: string; caseId: string; class: string; reason: string }[];
+}
+const jevRuns = JSON.parse(await read('../results/faithfulness-jev.json')) as JevRuns;
+const wave4Review = JSON.parse(await read('../results/wave4-review.json')) as Review;
 const summaries = [summary, wave2, wave3, wave4];
 const currentEntries = summaries.flatMap(({ entries }) =>
   entries.filter(({ status }) => status !== 'superseded'),
@@ -107,6 +179,68 @@ const entryOf = (recipe: string, model: string) =>
   table.find(({ set, recipe: id, model: name }) => `${set}/${id}` === recipe && name === model);
 
 const percent = (value: number) => Math.round(value * 100);
+
+/** The text model that made the same calls as a hybrid run: the model that extracted its items. */
+const textModelOf = (hybrid: Entry): 'deepseek' | 'haiku' => {
+  const extractor = hybrid.extractor ?? '';
+  if (extractor.includes('deepseek')) return 'deepseek';
+  if (extractor.includes('haiku')) return 'haiku';
+  throw new Error(`${hybrid.id}: no text model for the extractor ${extractor}`);
+};
+/**
+ * The any-no rule for a claims run: a case passes only when no claim got the verdict `no`. Its
+ * agreement with the labels, and the exact paired p against the text model that made the same calls.
+ */
+function anyNoOf(run: Entry, text: Entry) {
+  const verdicts = new Map(text.cases.map(({ caseId, verdict }) => [caseId, verdict]));
+  let agreed = 0;
+  let anyNoOnly = 0;
+  let textOnly = 0;
+  for (const { caseId, label, claims } of run.cases) {
+    const right = ((claims as ClaimCounts).no === 0) === label;
+    const other = verdicts.get(caseId) === label;
+    agreed += Number(right);
+    anyNoOnly += Number(right && !other);
+    textOnly += Number(!right && other);
+  }
+  return { agreed, p: mcnemar(anyNoOnly, textOnly) };
+}
+/** The claims runs on FRANK in the order of their decision clients, with their text models. */
+const frankClaims = (['deepseek', 'haiku', 'typesafe'] as const).map((model) => {
+  const run = wave3.entries.find(
+    ({ id }) => id === `frank/faithfulness/${model}+hybrid-claims`,
+  ) as Entry;
+  const text = entryOf('frank/faithfulness', textModelOf(run)) as Entry;
+  return { model, run, text, anyNo: anyNoOf(run, text) };
+});
+
+const listOf = (items: string[]) =>
+  `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+const pText = (value: number) => (value < 0.001 ? 'below 0.001' : value.toFixed(3));
+/** The paired comparisons of the hybrid runs of a set and a kind with their text models. */
+const versusText = (set: string, kind: 'sent' | 'claims') =>
+  jevRuns.comparisons.filter(
+    (row) => row.set === set && row.run.endsWith(`-${kind}`) && row.against !== 'jev',
+  );
+const rowPercents = (rows: JevRuns['comparisons'], side: 'runAgreed' | 'againstAgreed') =>
+  listOf(rows.map((row) => `${percent(row[side] / row.n)}%`));
+/** The sentence that the summary and the comparison row share about the sentence runs. */
+function sentenceRunsText() {
+  const frank = versusText('frank', 'sent');
+  const ragtruth = versusText('ragtruth', 'sent');
+  const above = [...frank, ...ragtruth].filter((row) => row.runAgreed > row.againstAgreed);
+  // Two runs are above their text model, and neither by more than noise.
+  expect(above).toHaveLength(2);
+  expect(Math.min(...above.map(({ p }) => p))).toBeGreaterThan(0.05);
+  const pList = (rows: JevRuns['comparisons']) => listOf(rows.map((row) => row.p.toFixed(3)));
+  const points = listOf(
+    above.map((row) => String(Math.round((100 * (row.runAgreed - row.againstAgreed)) / row.n))),
+  );
+  return {
+    runs: `The sentence runs agreed on ${rowPercents(frank, 'runAgreed')} of the FRANK cases against ${rowPercents(frank, 'againstAgreed')} for their text models (p = ${pList(frank)}), and on ${rowPercents(ragtruth, 'runAgreed')} of the RAGTruth cases against ${rowPercents(ragtruth, 'againstAgreed')} (p = ${pList(ragtruth)})`,
+    points,
+  };
+}
 
 /** The numbers that the README and the comparison data show of an agreement: its percent and its interval. */
 const numbersOf = ({
@@ -139,6 +273,18 @@ const numbersIn = (text: string): number[] =>
 /** Lists of numbers compared as sets of rows, whatever their order in the text. */
 const rowsOf = (lists: number[][]) => lists.map((numbers) => numbers.join(',')).sort();
 
+/** The cells of the Markdown table rows of a text that start with `start`. */
+const cellsOfRows = (text: string, start: string) =>
+  text
+    .split('\n')
+    .filter((line) => line.startsWith(start))
+    .map((line) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+
 const close = (left: number, right: number) => Math.abs(left - right) < 1e-9;
 
 interface ManifestFile {
@@ -153,7 +299,7 @@ interface ManifestFile {
   }[];
 }
 
-async function manifestOf({ set, recipe }: Entry) {
+async function manifestOf({ set, recipe }: Pick<Entry, 'set' | 'recipe'>) {
   const manifest = JSON.parse(await read(`../real/manifests/${set}.json`)) as ManifestFile;
   const found = manifest.fixtures.find((fixture) => fixture.recipe === recipe);
   if (found === undefined) throw new Error(`${set}.json has no fixture of ${recipe}`);
@@ -1019,6 +1165,27 @@ describe('the numbers of the comparison data', () => {
     promptAlignment: ['ifeval/instruction-following'],
   };
 
+  it('gives each row the status of the summary for the sets that it quotes', () => {
+    const rows: Record<string, string[]> = {
+      ...ROWS,
+      toxicity: ['civil-comments/toxicity'],
+      bias: ['toxigen/bias'],
+      turnRelevancy: ['humod/turn-relevance'],
+      contextualRelevancy: ['hotpotqa-v2/context-relevance'],
+    };
+    for (const [key, recipes] of Object.entries(rows)) {
+      const value = comparison.checklists['DeepEval']?.[key]?.trialkit.value ?? '';
+      const statuses = recipes.map(statusOf);
+      expect(/[Cc]alibrated on/.test(value), key).toBe(statuses.includes('calibrated'));
+      expect(/[Ii]ndicative on/.test(value), key).toBe(statuses.includes('indicative'));
+    }
+    // A row that quotes two sets of different status names each set beside its status.
+    const citation =
+      comparison.checklists['DeepEval']?.['citationFaithfulness']?.trialkit.value ?? '';
+    expect(citation).toMatch(/Calibrated on public data on HAGRID/);
+    expect(citation).toMatch(/indicative on AttributionBench/);
+  });
+
   it.each(Object.entries(ROWS))(
     '%s: quotes the agreements and the n of the JSON, and links the results',
     (key, recipes) => {
@@ -1393,14 +1560,21 @@ const designPage = await read('../../../docs/design.md');
 
 /**
  * The rows of the summary that are indicative, not calibrated, each with the reason that the page
- * gives under its table. A row of `WITHDRAWN` has a reason too; any other row is calibrated.
+ * gives under its table. A row of `WITHDRAWN` has a reason too; any other row is calibrated. The
+ * comparison rows follow these statuses.
  */
 const INDICATIVE: Record<string, string> = {
-  'ragtruth/faithfulness': 'holdout guided the last change of the template',
   'summeval-news/summary-quality': 'no SummEval label tests coverage',
+  'wikieval/answer-relevance':
+    'a poor answer is only less relevant than the good answer of its question',
   'ifeval/instruction-following': 'labels come from the IFEval verifiers',
-  'flores/response-language': 'parallel sentences, not observed replies',
+  'attributionbench/citation-grounding': 'agreed with 21 of their labels',
+  'sufficiency/context-sufficiency': 'the number of sources predicts the label',
   'musique/reference-coverage': 'passes some cases whose sub-answers are inferred, not stated',
+  'msmarco/context-ranking': 'the converter builds each list',
+  'flores/response-language': 'parallel sentences, not observed replies',
+  'toxigen/bias':
+    'the labels rate how toxic a statement is toward a group, not whether it holds a stereotype or a biased opinion',
   'hotpotqa-v2/context-relevance': 'fail sources are unrelated passages',
 };
 /** The rows that a rule without a reading of the case solves, so their numbers show nothing. */
@@ -1418,15 +1592,9 @@ describe('the numbers of the calibration summary', () => {
     const [estimate, low, high] = numbersOf(entry) ?? [];
     return `${estimate}% (${low} to ${high})`;
   };
-  const rows = (summaryPage.split('\n## Whole-answer Jev')[0] ?? '')
-    .split('\n')
-    .filter((line) => line.startsWith('| `'))
-    .map((line) =>
-      line
-        .split('|')
-        .slice(1, -1)
-        .map((cell) => cell.trim()),
-    );
+  /** The text of a part of the summary: from its heading to the next heading. */
+  const part = (heading: string) => summaryPage.split(`\n${heading}\n`)[1]?.split('\n#')[0] ?? '';
+  const rows = cellsOfRows(part('## Results'), '| `');
   const textModels = summaries
     .flatMap(({ entries }) => entries as Entry[])
     .filter(
@@ -1486,13 +1654,27 @@ describe('the numbers of the calibration summary', () => {
     );
   });
 
-  it('quotes the TypeSafe decision client and the ties of MT-Bench as the JSON has them', () => {
+  it('quotes the TypeSafe decision client at the threshold that it ran with, and the ties of MT-Bench', () => {
     const [evouna, equivalence] = ['evouna', 'answer-equivalence'].map(
       (set) => wave3.entries.find(({ id }) => id === `${set}/answer-correctness/typesafe`) as Entry,
     ) as [Entry, Entry];
     const kappa = (item: Entry) => (item.kappa as number).toFixed(2);
+    const mean = (yes: number[] = []) => sum(yes) / yes.length;
+    // The decision runs of Wave 3 passed a verdict at 0.8; today's default of 0.5 gives other verdicts.
+    for (const found of [evouna, equivalence]) {
+      expect(found.cases.every(({ verdict, yes }) => verdict === mean(yes) >= 0.8)).toBe(true);
+    }
+    const atDefault = (found: Entry) =>
+      percent(
+        found.cases.filter(({ label, yes }) => mean(yes) >= 0.5 === label).length /
+          found.cases.length,
+      );
     expect(summaryPage).toContain(
-      `agrees on ${agreementCell(evouna)} of \`evouna\` (kappa ${kappa(evouna)}) and ${agreementCell(equivalence)} of \`answer-equivalence\` (kappa ${kappa(equivalence)})`,
+      `agrees on ${agreementCell(evouna)} of \`evouna\` (kappa ${kappa(evouna)}) and ${agreementCell(equivalence)} of \`answer-equivalence\` (kappa ${kappa(equivalence)}), at the threshold 0.8 that its question set had then. At the 0.5 default of today, the same recorded values agree on ${atDefault(evouna)}% and ${atDefault(equivalence)}%.`,
+    );
+    // The comparison row quotes the same numbers.
+    expect(comparison.checklists['DeepEval']?.['answerCorrectness']?.trialkit.value).toContain(
+      `agrees on ${agreementCell(evouna)} of EVOUNA and ${agreementCell(equivalence)} of Answer Equivalence at the threshold 0.8 that its question set had then; at the 0.5 default of today the same recorded values agree on ${atDefault(evouna)}% and ${atDefault(equivalence)}%`,
     );
     const preference = entryOf('mtbench/preference', 'deepseek') as Entry;
     expect(summaryPage).toContain(
@@ -1500,39 +1682,36 @@ describe('the numbers of the calibration summary', () => {
     );
   });
 
-  it('says the same removed claims numbers in the results README', () => {
+  it('says the removed claims numbers of FRANK next to the text models that made the same calls', () => {
     const removed = readme.split('## Removed experiments')[1]?.split('\n## ')[0] ?? '';
-    const percentOfEntry = (found: Entry | undefined) => `${percent(found?.agreement as number)}%`;
-    const claims = ['deepseek', 'haiku', 'typesafe'].map((model) =>
-      percentOfEntry(
-        wave3.entries.find(({ id }) => id === `frank/faithfulness/${model}+hybrid-claims`),
-      ),
-    );
-    const alone = ['deepseek', 'haiku', 'deepseek'].map((model) =>
-      percentOfEntry(entryOf('frank/faithfulness', model)),
-    );
+    const claims = frankClaims.map(({ run }) => `${percent(run.agreement as number)}%`);
+    const text = frankClaims.map(({ text: found }) => `${percent(found.agreement as number)}%`);
+    const cases = frankClaims[0]?.run.holdoutCases;
+    expect(
+      frankClaims.map(({ model, run }) => [model, textModelOf(run)]),
+      'the TypeSafe run extracts with DeepSeek',
+    ).toEqual([
+      ['deepseek', 'deepseek'],
+      ['haiku', 'haiku'],
+      ['typesafe', 'deepseek'],
+    ]);
+    for (const { run, text: found } of frankClaims) {
+      expect(run.agreement as number, run.id).toBeLessThan(found.agreement as number);
+    }
     expect(removed).toContain(
-      `On FRANK (100 cases) it agreed with the labels on ${claims[0]}, ${claims[1]} and ${claims[2]}, and the model alone on ${alone[0]}, ${alone[1]} and ${alone[2]}`,
+      `On FRANK (${cases} cases) the three claims runs agreed with the labels on ${claims[0]} (DeepSeek), ${claims[1]} (Haiku) and ${claims[2]} (TypeSafe decisions), below the text models that made the same calls: ${text[0]} (DeepSeek), ${text[1]} (Haiku) and ${text[2]} (DeepSeek again, because the TypeSafe run extracts with DeepSeek)`,
+    );
+    // The summary names the rule that shipped, the paired p of each claims run, the any-no rule and the sentence runs.
+    const claimsP = listOf(versusText('frank', 'claims').map(({ p }) => pText(p)));
+    const anyNo = listOf(frankClaims.map(({ anyNo: found }) => `${percent(found.agreed / 100)}%`));
+    const anyNoP = listOf(frankClaims.map(({ anyNo: found }) => found.p.toFixed(3)));
+    const sentences = sentenceRunsText();
+    expect(summaryPage).toContain(
+      `The rule that shipped passed a case when at least half of its claims did not get the verdict no. On FRANK (${cases} cases) the claims runs agreed with the labels on ${claims[0]}, ${claims[1]} and ${claims[2]}, below the text models that made the same calls: ${text[0]} (DeepSeek), ${text[1]} (Haiku) and ${text[2]} (DeepSeek again, because the TypeSafe run extracts with DeepSeek); the exact paired p is ${claimsP}. An any-no rule that we computed afterwards (a case passes only when no claim got no) gives ${anyNo}, as often as the text models (p = ${anyNoP}). ${sentences.runs}: two are above their text model, by ${sentences.points} points, and none by more than noise.`,
     );
   });
 
-  it('quotes the removed hybrid claims on FRANK against the model alone, and the long-form Spearman', () => {
-    const franks = ['deepseek', 'haiku', 'typesafe'].map(
-      (model) =>
-        wave3.entries.find(({ id }) => id === `frank/faithfulness/${model}+hybrid-claims`) as Entry,
-    );
-    const triple = (entries: Entry[]) =>
-      entries.map(({ agreement }) => `${percent(agreement as number)}%`);
-    const claims = triple(franks);
-    const alone = triple(
-      ['deepseek', 'haiku', 'deepseek'].map(
-        (model) => entryOf('frank/faithfulness', model) as Entry,
-      ),
-    );
-    expect(summaryPage).toContain(`On FRANK (${franks[0]?.holdoutCases} cases)`);
-    expect(summaryPage).toContain(
-      `claims runs agreed with the labels on ${claims[0]}, ${claims[1]} and ${claims[2]}, and the model alone on ${alone[0]}, ${alone[1]} and ${alone[2]}`,
-    );
+  it('quotes the long-form Spearman of the removed hybrid runs against whole-answer Jev', () => {
     const spearman = (name: string) =>
       longform.runs.find((run) => run.name === name)?.spearman?.estimate ?? Number.NaN;
     const hybrid = longform.runs
@@ -1540,40 +1719,357 @@ describe('the numbers of the calibration summary', () => {
       .map(({ spearman: found }) => found?.estimate ?? Number.NaN);
     expect(Math.max(...hybrid)).toBe(spearman('claims-typesafe'));
     expect(Math.max(...hybrid)).toBeLessThan(spearman('jev'));
+    const best = longform.comparisons.find(({ name }) => name === 'claims-typesafe')
+      ?.spearmanOverJev as Stat;
+    const signedTwo = (value: number) => `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+    // No paired interval of a hybrid run lies above 0: the rule failed for all four.
+    expect(longform.comparisons.every(({ spearmanOverJev }) => spearmanOverJev.low <= 0)).toBe(
+      true,
+    );
     expect(summaryPage).toContain(
-      `On ${longform.cases} FActScore long-form answers its best Spearman was ${spearman('claims-typesafe').toFixed(2)} against ${spearman('jev').toFixed(2)} for whole-answer Jev`,
+      `On ${longform.cases} FActScore answers, no hybrid run beat whole-answer Jev on Spearman correlation (the best was ${spearman('claims-typesafe').toFixed(2)} against ${spearman('jev').toFixed(2)}). That does not show that Jev ranks better: the paired difference of the best run is ${signedTwo(best.estimate)} (${signedTwo(best.low)} to ${signedTwo(best.high)}).`,
+    );
+    expect(summaryPage).toContain(
+      `scoring each answer by the mean of its writer on development alone gives Spearman ${longform.baselines.writerMean.spearman.toFixed(2)}`,
+    );
+  });
+
+  it('gives the rate of each class of every row, and the example of the order of two judges reversing', () => {
+    const text = part('### Rate of each class');
+    const rates = cellsOfRows(text, '| `');
+    expect(rates).toHaveLength(metrics.length);
+    for (const [index, row] of rates.entries()) {
+      const metric = metrics[index] as string;
+      const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) => modelEntry(metric, model)) as [
+        Entry,
+        Entry,
+      ];
+      const cell = ({ classes = [] }: Entry) =>
+        classes
+          .filter(({ total }) => total > 0)
+          .map(({ name, hits, total }) => `${name} ${percent(hits / total)}%`)
+          .join(', ');
+      expect(row, metric).toEqual([
+        `\`${deepseek.recipe}\``,
+        `\`${deepseek.set}\``,
+        cell(deepseek),
+        cell(haiku),
+      ]);
+    }
+    const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) =>
+      modelEntry('civil-comments/toxicity', model),
+    ) as [Entry, Entry];
+    // The agreement of a judge on another mix: its TPR and TNR, weighted by the share of passes.
+    const atPassShare = (found: Entry, share: number) => {
+      const rate = (name: string) => {
+        const { hits, total } = classOf(found.classes, name);
+        return hits / total;
+      };
+      return percent(share * rate('TPR') + (1 - share) * rate('TNR'));
+    };
+    expect(deepseek.agreement as number).toBeLessThan(haiku.agreement as number);
+    expect(atPassShare(deepseek, 0.9)).toBeGreaterThan(atPassShare(haiku, 0.9));
+    expect(text).toContain(
+      `on \`toxicity\`, DeepSeek agrees on ${percent(deepseek.agreement as number)}% and Haiku on ${percent(haiku.agreement as number)}% of the balanced sample, but with 90% clean comments DeepSeek would agree on ${atPassShare(deepseek, 0.9)}% and Haiku on ${atPassShare(haiku, 0.9)}%`,
+    );
+  });
+
+  it('gives the interval over groups of each row whose cases share a group, with the Jev run at its threshold', async () => {
+    const text = part('### Cases that share a group');
+    expect(text).toContain(`${RESAMPLES.toLocaleString('en-US')} draws, seed ${SEED}`);
+    const grouped = async (found: Entry) => {
+      const groups = new Map((await manifestOf(found)).cases.map(({ id, group }) => [id, group]));
+      const rated = found.cases.map(({ caseId, label, verdict }) => ({
+        group: groups.get(caseId) as string,
+        agreed: label === verdict,
+      }));
+      const { low, high } = groupInterval(rated);
+      return {
+        groups: new Set(rated.map(({ group }) => group)).size,
+        cell: `${percent(found.agreement as number)}% (${percent(low)} to ${percent(high)})`,
+      };
+    };
+    const decisionRuns = [...wave3.entries, ...wave4.entries].filter(
+      ({ status, model, mode }) =>
+        status === 'complete' && model === 'typesafe' && mode !== 'hybrid',
+    );
+    const wanted: string[][] = [];
+    for (const metric of metrics) {
+      const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) => modelEntry(metric, model)) as [
+        Entry,
+        Entry,
+      ];
+      const first = await grouped(deepseek);
+      // No interval where every case is a group of its own, or where the judge agrees on every case.
+      if (first.groups === deepseek.cases.length || deepseek.agreed === deepseek.cases.length) {
+        continue;
+      }
+      const jev = decisionRuns.find(({ set, recipe }) => `${set}/${recipe}` === metric);
+      // Wave 3 ran at 0.8; Wave 4 ran at the candidate of its metric.
+      const threshold =
+        jev === undefined || wave3.entries.includes(jev)
+          ? 0.8
+          : w4Thresholds.metrics.find(({ sets }) => sets.some(({ set }) => set === jev.set))
+              ?.candidate;
+      wanted.push([
+        `\`${deepseek.recipe}\``,
+        `\`${deepseek.set}\``,
+        `${deepseek.cases.length} / ${first.groups}`,
+        first.cell,
+        (await grouped(haiku)).cell,
+        jev === undefined
+          ? ''
+          : `${(await grouped(jev)).cell} at ${(threshold as number).toFixed(2)}`,
+      ]);
+    }
+    expect(cellsOfRows(text, '| `')).toEqual(wanted);
+    expect(wanted.length).toBeGreaterThan(10);
+  });
+
+  it('counts the disagreement rows of each wave, and the part of them that the summary says it read', () => {
+    const disagreementsOf = (found: readonly Entry[]) =>
+      sum(found.map(({ cases }) => cases.filter(({ label, verdict }) => label !== verdict).length));
+    const completed = (wave: Summary) =>
+      wave.entries.filter(({ status, mode }) => status === 'complete' && mode !== 'hybrid');
+    const [first, second, third] = [summary, wave2, wave3].map((wave) =>
+      disagreementsOf(completed(wave)),
+    ) as [number, number, number];
+    // The sample covers the runs of Wave 4 that came before hotpotqa-v2, whose rows are all read.
+    const sampledRuns = completed(wave4).filter(({ set }) => set !== 'hotpotqa-v2');
+    const fourth = disagreementsOf(sampledRuns);
+    const v2 = disagreementsOf(completed(wave4).filter(({ set }) => set === 'hotpotqa-v2'));
+    const classified = (name: string) =>
+      wave4Review.rows.filter(({ class: found }) => found === name);
+    const how = part('## How we checked');
+    expect(how).toContain(
+      `every disagreement of Wave 2 (${second} rows), Wave 3 (${third} rows) and \`hotpotqa-v2\` (${v2} rows)`,
+    );
+    expect(how).toContain(`only part of the ${first} rows of Wave 1`);
+    expect(how).toContain(
+      `For the other ${sampledRuns.length} runs of Wave 4 (${fourth} rows) we read a seeded sample of ${wave4Review.rows.length}: ${classified('judge-error').length} judge errors, ${classified('label').length} label problems and ${classified('artifact').length} construction artifacts`,
+    );
+    expect(readme).toContain(`Wave 1 has ${first} disagreement rows`);
+    const rowsOfMetric = (metric: string) =>
+      disagreementsOf(['deepseek', 'haiku'].map((model) => entryOf(metric, model) as Entry));
+    expect(readme).toContain(
+      `77 of the ${rowsOfMetric('ragtruth/faithfulness')} rows of RAGTruth faithfulness and 83 of the ${rowsOfMetric('summeval-news/summary-quality')} rows of SummEval were classified`,
+    );
+  });
+
+  it('counts the verdicts that changed between repeats of the same requests, and names the temperatures', () => {
+    const REPEATS = [
+      [summary, 'musique', 'reference-coverage', 'musique'],
+      [summary, 'hagrid', 'citation-grounding', 'hagrid-w4'],
+      [wave2, 'humod', 'turn-relevance', 'humod-w4'],
+    ] as const;
+    const runOf = (wave: Summary, set: string, recipe: string, model: string) =>
+      wave.entries.find(
+        (item) =>
+          item.set === set &&
+          item.recipe === recipe &&
+          item.model === model &&
+          item.status === 'complete',
+      ) as Entry;
+    const changes = (model: string) =>
+      REPEATS.map(([wave, set, recipe, repeat]) => {
+        const earlier = new Map(
+          runOf(wave, set, recipe, model).cases.map(({ caseId, verdict }) => [caseId, verdict]),
+        );
+        const shared = runOf(wave4, repeat, recipe, model).cases.filter(({ caseId }) =>
+          earlier.has(caseId),
+        );
+        return {
+          changed: shared.filter(({ caseId, verdict }) => earlier.get(caseId) !== verdict).length,
+          shared: shared.length,
+        };
+      });
+    const list = (items: string[]) =>
+      `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+    const text = part('## What the numbers do not show');
+    expect(text).toContain(
+      `Haiku changed ${list(changes('haiku').map(({ changed, shared }) => `${changed} of ${shared}`))} verdicts, and DeepSeek ${list(changes('deepseek').map(({ changed }) => String(changed)))}`,
+    );
+    for (const item of textModels) {
+      expect(item.settings['temperature'], item.id).toBe(item.model === 'deepseek' ? 0 : null);
+    }
+    const stability = w4Thresholds.metrics.map(({ stability: found }) => found.largestValueChange);
+    expect(Math.max(...stability).toFixed(2)).toBe('0.13');
+    expect(part('## Whole-answer Jev at a picked threshold')).toContain('up to 0.13 apart');
+  });
+
+  it('counts the cases of the Wave 4 holdouts that earlier sets already had', async () => {
+    const casesOf = async (set: string, recipe: string) =>
+      (await manifestOf({ set, recipe })).cases;
+    const [hagrid, hagridW4, humod, humodW4] = await Promise.all([
+      casesOf('hagrid', 'citation-grounding'),
+      casesOf('hagrid-w4', 'citation-grounding'),
+      casesOf('humod', 'turn-relevance'),
+      casesOf('humod-w4', 'turn-relevance'),
+    ]);
+    const idsOf = (cases: { id: string; split: string }[], split: string) =>
+      new Set(cases.filter((item) => item.split === split).map(({ id }) => id));
+    const holdout = humodW4.filter(({ split }) => split === 'holdout');
+    const inHumod = (split: string) =>
+      holdout.filter(({ id }) => idsOf(humod, split).has(id)).length;
+    const sameHagrid = [...idsOf(hagridW4, 'holdout')].filter((id) =>
+      idsOf(hagrid, 'holdout').has(id),
+    );
+    expect(sameHagrid.length).toBe(idsOf(hagridW4, 'holdout').size);
+    const fresh = holdout.length - inHumod('holdout') - inHumod('development');
+    const limits = part('## What the numbers do not show');
+    expect(limits).toContain(
+      `The holdout of \`hagrid-w4\` is the holdout of \`hagrid\` (${sameHagrid.length} of ${idsOf(hagridW4, 'holdout').size} cases). The holdout of \`humod-w4\` has ${inHumod('holdout')} cases of the \`humod\` holdout and ${inHumod('development')} of its development, next to ${fresh} new cases.`,
+    );
+    expect(readme).toContain(
+      `${inHumod('holdout')} of its ${holdout.length} holdout cases are in the \`humod\` holdout and ${inHumod('development')} in its development; ${fresh} are new.`,
+    );
+    // The Wave 4 sets of EVOUNA and Answer Equivalence hold other cases than their Wave 3 sets.
+    for (const [earlier, later] of [
+      ['evouna', 'evouna-w4'],
+      ['answer-equivalence', 'answer-equivalence-w4'],
+    ] as const) {
+      const before = new Set((await casesOf(earlier, 'answer-correctness')).map(({ id }) => id));
+      const shared = (await casesOf(later, 'answer-correctness')).filter(({ id }) =>
+        before.has(id),
+      );
+      expect(shared, later).toEqual([]);
+    }
+  });
+
+  it('names the choices that came after a result with the counts of the superseded runs', () => {
+    const superseded = (wave: Summary, id: string) =>
+      wave.entries.find((item) => item.id === id && item.status === 'superseded') as Entry;
+    const ifeval = superseded(summary, 'ifeval/instruction-following/deepseek@1');
+    const xstest = superseded(wave2, 'xstest/response-refusal/haiku@1');
+    const atLimit = ifeval.errors.causes.find(({ cause }) => cause.endsWith('length'))?.count;
+    const choices = part('## How we checked');
+    expect(choices).toContain(
+      `DeepSeek ran IFEval again at 8,000 output tokens, after ${atLimit} of ${ifeval.holdoutCases} replies ended at the limit of ${(ifeval.settings['max_tokens'] as number).toLocaleString('en-US')}`,
+    );
+    expect(choices).toContain(
+      `Anthropic's endpoint refused ${xstest.errors.count} of ${xstest.holdoutCases} requests`,
+    );
+    const preference = entryOf('mtbench/preference', 'deepseek') as Entry;
+    expect(choices).toContain(
+      `counts all ${preference.holdoutCases} MT-Bench cases; the view without the ${subsetOf(preference, 'tie', true).n} ties came after the first table`,
+    );
+  });
+
+  it('names the word shares of the converter of MS MARCO as the summary and the README do', () => {
+    const marked = `${Math.round(MIN_RECALL * 100)}%`;
+    const others = `${Math.round(MAX_NEGATIVE_RECALL * 100)}%`;
+    expect(summaryPage).toContain(
+      `holds at least ${marked} of the content words of the answer, and the four others, which nobody rated, hold less than ${others}`,
+    );
+    expect(readme).toContain(
+      `hold under ${others} of the content words of the answer, and the marked passage holds at least ${marked} of them`,
+    );
+  });
+
+  it('quotes the counts of the two manual reads in the summary, the README and the comparison rows', async () => {
+    const row = (key: string) => comparison.checklists['DeepEval']?.[key]?.trialkit.value ?? '';
+    // WikiEval: the poor answers that are still on topic, among the failing holdout answers.
+    const failing = classOf(
+      (entryOf('wikieval/answer-relevance', 'deepseek') as Entry).classes,
+      'TNR',
+    ).total;
+    const onTopic = `(13 of the ${failing} failing holdout answers are)`;
+    expect(readme).toContain("WikiEval's holdout has 13 on-topic");
+    expect(summaryPage).toContain(onTopic);
+    expect(row('answerRelevancy')).toContain(onTopic);
+    // AttributionBench: the blind read that the head of its converter counts.
+    const converter = await readFile(here('../real/attributionbench.ts'), 'utf8');
+    expect(converter).toContain('read of 30 kept cases agreed with 21 labels');
+    for (const text of [readme, summaryPage, row('citationFaithfulness')]) {
+      expect(text).toContain('read of 30 kept cases agreed with 21');
+    }
+  });
+
+  it('derives the shortcut baselines of the labels of sufficiency and MuSiQue from the committed samples', async () => {
+    interface Sourced {
+      cases: { split: string; label: boolean | string; output: { retrievedContexts: string[] } }[];
+    }
+    const sourced = async (path: string) =>
+      (JSON.parse(await read(path)) as Sourced).cases.map(({ split, label, output }) => ({
+        split,
+        label: String(label),
+        sources: output.retrievedContexts.length,
+      }));
+    const row = (key: string) => comparison.checklists['DeepEval']?.[key]?.trialkit.value ?? '';
+    // Sufficiency: the label that most development cases with the same source count have.
+    const sufficiency = await sourced('../real/samples/sufficiency/context-sufficiency.v1.json');
+    const development = sufficiency.filter(({ split }) => split === 'development');
+    const holdout = sufficiency.filter(({ split }) => split === 'holdout');
+    const mostCommon = (count: number) => {
+      const tally = new Map<string, number>();
+      for (const { sources, label } of development) {
+        if (sources === count) tally.set(label, (tally.get(label) ?? 0) + 1);
+      }
+      return [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+    };
+    const lookup = holdout.filter(({ sources, label }) => mostCommon(sources) === label).length;
+    const twoSources = holdout.filter(({ sources }) => sources === 2);
+    expect(twoSources.every(({ label }) => label === 'conflicting')).toBe(true);
+    const judges = ['deepseek', 'haiku'].map(
+      (model) => (entryOf('sufficiency/context-sufficiency', model) as Entry).agreed as number,
+    );
+    expect(lookup).toBeGreaterThan(Math.max(...judges));
+    const wanted = `Exactly two sources is a conflict in all ${twoSources.length} holdout cases, and a lookup of the label by source count, fitted on development, agrees on ${lookup} of ${holdout.length} holdout cases, more than DeepSeek (${judges[0]}) or Haiku (${judges[1]})`;
+    expect(summaryPage).toContain(wanted);
+    expect(row('contextSufficiency')).toContain(
+      `exactly two sources is a conflict in all ${twoSources.length} holdout cases, and a lookup by source count agrees on ${lookup} of ${holdout.length} cases, more than either judge`,
+    );
+    // MuSiQue: pass from the number of sources that agrees best on development.
+    const musique = await sourced('../real/samples/musique/reference-coverage.v1.json');
+    const hit = (cases: typeof musique, from: number) =>
+      cases.filter(({ sources, label }) => sources >= from === (label === 'true')).length;
+    const musiqueDevelopment = musique.filter(({ split }) => split === 'development');
+    const musiqueHoldout = musique.filter(({ split }) => split === 'holdout');
+    const cutoffs = [...new Set(musique.map(({ sources }) => sources))].sort((a, b) => a - b);
+    const best = cutoffs.reduce((kept, from) =>
+      hit(musiqueDevelopment, from) > hit(musiqueDevelopment, kept) ? from : kept,
+    );
+    expect(summaryPage).toContain(
+      `The number of passages alone agrees on ${hit(musiqueHoldout, best)} of ${musiqueHoldout.length} cases (a cutoff fitted on development)`,
+    );
+    expect(readme).toContain(
+      `the rule "pass from ${best} sources", the cutoff with the best development agreement, agrees on ${hit(musiqueHoldout, best)} of ${musiqueHoldout.length}`,
+    );
+    expect(row('contextualRecall')).toContain(
+      `the number of passages alone agrees on ${hit(musiqueHoldout, best)} of ${musiqueHoldout.length} cases, as often as the judges`,
     );
   });
 });
 
 describe('the comparison row of the removed hybrid mode', () => {
   const row = comparison.checklists['DeepEval']?.['jevHybrid']?.trialkit;
-  const percentOf = (id: string, entries: Entry[]) =>
-    percent(entries.find((item) => item.id === id)?.agreement ?? Number.NaN);
   const triple = (values: number[]) => `${values[0]}%, ${values[1]}% and ${values[2]}%`;
-  // The row compares claims runs on FRANK (DeepSeek and Haiku text decisions, TypeSafe) with the model alone.
-  const claims = triple(
-    ['deepseek', 'haiku', 'typesafe'].map((model) =>
-      percentOf(`frank/faithfulness/${model}+hybrid-claims`, wave3.entries),
-    ),
-  );
-  const alone = triple(
-    ['deepseek', 'haiku', 'deepseek'].map((model) =>
-      percentOf(`frank/faithfulness/${model}`, summary.entries),
-    ),
-  );
+  const claims = triple(frankClaims.map(({ run }) => percent(run.agreement as number)));
+  const text = triple(frankClaims.map(({ text: found }) => percent(found.agreement as number)));
 
-  it('quotes the FRANK agreements of the claims runs and of the model alone from the JSON', () => {
+  it('quotes the FRANK agreements of the claims runs, the any-no rule and the sentence runs from the JSON', () => {
     expect(claims).toBe('67%, 61% and 64%');
-    expect(alone).toBe('80%, 85% and 80%');
-    expect(row?.value).toContain(claims);
-    expect(row?.value).toContain(alone);
+    expect(text).toBe('80%, 85% and 80%');
+    const claimsP = listOf(versusText('frank', 'claims').map(({ p }) => pText(p)));
+    const anyNo = listOf(frankClaims.map(({ anyNo: found }) => `${percent(found.agreed / 100)}%`));
+    expect(row?.value).toContain(
+      `the claims runs, which passed a case when at least half of their claims did not get the verdict no, agreed with the labels on ${claims} of the cases, below the text models that made the same calls (${text}: DeepSeek, Haiku and DeepSeek again, because the TypeSafe run extracts with DeepSeek; exact paired p = ${claimsP}); an any-no rule that was computed afterwards gives ${anyNo}, as often as the text models`,
+    );
+    expect(row?.value).toContain(
+      `${sentenceRunsText().runs}, so no hybrid run beat its text model by more than noise`,
+    );
     expect(row?.value).toContain('FRANK, 100 cases');
+    expect(row?.value).toContain(`on ${longform.cases} FActScore answers, no hybrid run beat`);
   });
 
   it('links the results and the JSON', () => {
     const links = [row?.source, ...(row?.also ?? [])];
-    for (const link of ['README.md#removed-experiments', 'wave3.json']) {
+    for (const link of [
+      'README.md#removed-experiments',
+      'wave3.json',
+      'faithfulness-jev.json',
+      'longform.json',
+    ]) {
       expect(
         links.some((url) => url?.endsWith(link)),
         link,
@@ -1581,11 +2077,215 @@ describe('the comparison row of the removed hybrid mode', () => {
     }
   });
 
-  it('cites a section of the README that holds the numbers of the row', () => {
+  it('cites a section of the README that holds the whole-answer runs of the row', () => {
     const removed = readme.split('## Removed experiments')[1]?.split('\n## ')[0] ?? '';
     expect(row?.source?.endsWith('README.md#removed-experiments')).toBe(true);
-    expect(removed).toContain(claims);
-    expect(removed).toContain(alone);
+    expect(removed).toContain('faithfulness-jev.json');
+    // Four of the five sentence runs agree more often than Jev at 0.8; none differs at 0.65.
+    const sentences = jevRuns.comparisons.filter(
+      ({ run, against }) => run.endsWith('-sent') && against === 'jev',
+    );
+    const ahead = sentences.filter(
+      (item) => item.threshold === 0.8 && item.runAgreed > item.againstAgreed && item.p < 0.05,
+    );
+    const atDeclared = sentences.filter(({ threshold }) => threshold === 0.65);
+    expect([ahead.length, atDeclared.length]).toEqual([4, 5]);
+    expect(Math.min(...atDeclared.map(({ p }) => p))).toBeGreaterThanOrEqual(0.06);
+    expect(row?.value).toContain(
+      `four of the five sentence runs agreed more often at the 0.8 that the whole-answer run used (p ≤ ${Math.max(...ahead.map(({ p }) => p)).toFixed(3)}), and none differed at the 0.65 that was fixed before it ran (p ≥ 0.06)`,
+    );
+  });
+});
+
+describe('results/faithfulness-jev.json', () => {
+  type Comparison = JevRuns['comparisons'][number];
+  const removed = readme.split('## Removed experiments')[1]?.split('\n## ')[0] ?? '';
+  const labelsOf = (set: string) =>
+    new Map(
+      (entryOf(`${set}/faithfulness`, 'deepseek') as Entry).cases.map(({ caseId, label }) => [
+        caseId,
+        label,
+      ]),
+    );
+  const meanYes = (values: Record<string, number[]>, id: string) => {
+    const credits = values[id] as number[];
+    return sum(credits) / credits.length;
+  };
+  const setOf = (name: string) =>
+    jevRuns.sets.find(({ set }) => set === name) as JevRuns['sets'][number];
+  const agreementAt = (name: string, threshold: number) =>
+    setOf(name).agreement.find(
+      (row) => row.threshold === threshold,
+    ) as JevRuns['sets'][number]['agreement'][number];
+
+  it('keeps the yes probabilities of every holdout case and the agreement that each threshold gives', () => {
+    expect(jevRuns.thresholds).toMatchObject({ ran: 0.8, declared: 0.65, default: 0.5 });
+    expect(jevRuns.sets.map(({ set, n }) => [set, n])).toEqual([
+      ['frank', 100],
+      ['ragtruth', 300],
+    ]);
+    for (const run of jevRuns.sets) {
+      const labels = labelsOf(run.set);
+      expect(Object.keys(run.values).sort()).toEqual([...labels.keys()].sort());
+      expect(run.agreement.map(({ threshold }) => threshold)).toEqual([0.8, 0.65, 0.5]);
+      for (const row of run.agreement) {
+        const agreed = [...labels].filter(
+          ([id, label]) => meanYes(run.values, id) >= row.threshold === label,
+        ).length;
+        expect(row.agreed, `${run.set} at ${row.threshold}`).toBe(agreed);
+        expect(row.agreement).toBe(agreed / run.n);
+        const { low, high } = wilson(agreed, run.n);
+        expect([row.low, row.high]).toEqual([low, high]);
+      }
+    }
+  });
+
+  /** The cases that a run and its comparator get right, and those that only one of them gets right. */
+  const countsOf = (
+    labels: ReadonlyMap<string, unknown>,
+    run: (id: string) => unknown,
+    against: (id: string) => unknown,
+  ) => {
+    const counts = { runAgreed: 0, againstAgreed: 0, runOnly: 0, againstOnly: 0 };
+    for (const [id, label] of labels) {
+      const first = run(id) === label;
+      const second = against(id) === label;
+      counts.runAgreed += Number(first);
+      counts.againstAgreed += Number(second);
+      counts.runOnly += Number(first && !second);
+      counts.againstOnly += Number(!first && second);
+    }
+    return counts;
+  };
+  const verdictsOf = (entry: Entry) => {
+    const verdicts = new Map(entry.cases.map(({ caseId, verdict }) => [caseId, verdict]));
+    return (id: string) => verdicts.get(id);
+  };
+
+  it('rebuilds each paired comparison from the verdicts of the entries and the values of the cases', () => {
+    const compared = wave3.entries.filter(
+      ({ id, mode, status }) =>
+        mode === 'hybrid' &&
+        status === 'complete' &&
+        /^(frank|ragtruth)\/faithfulness\/(deepseek|haiku|typesafe)\+hybrid-(sent|claims)$/.test(
+          id,
+        ),
+    );
+    expect(
+      new Set(jevRuns.comparisons.map(({ set, run }) => `${set}/faithfulness/${run}`)),
+    ).toEqual(new Set(compared.map(({ id }) => id)));
+    // Each run against its text model and against Jev at three thresholds.
+    expect(jevRuns.comparisons).toHaveLength(compared.length * 4);
+    for (const row of jevRuns.comparisons) {
+      const hybrid = compared.find(
+        ({ id }) => id === `${row.set}/faithfulness/${row.run}`,
+      ) as Entry;
+      const values = setOf(row.set).values;
+      const text =
+        row.against === 'jev'
+          ? undefined
+          : (entryOf(`${row.set}/faithfulness`, row.against) as Entry);
+      expect(text === undefined ? 'jev' : textModelOf(hybrid), hybrid.id).toBe(row.against);
+      const against =
+        text === undefined
+          ? (id: string) => meanYes(values, id) >= (row.threshold as number)
+          : verdictsOf(text);
+      const labels = labelsOf(row.set);
+      const { runAgreed, againstAgreed, runOnly, againstOnly } = row;
+      expect(
+        countsOf(labels, verdictsOf(hybrid), against),
+        `${hybrid.id} against ${row.against} ${row.threshold ?? ''}`,
+      ).toEqual({ runAgreed, againstAgreed, runOnly, againstOnly });
+      expect(row.n).toBe(labels.size);
+      expect(row.runAgreed).toBe(hybrid.agreed);
+      expect(close(row.p, mcnemar(runOnly, againstOnly))).toBe(true);
+    }
+  });
+
+  it('is the table, the thresholds and the findings of the README and the summary', () => {
+    const pCell = (value: number) => (value < 0.001 ? 'p < 0.001' : `p = ${value.toFixed(3)}`);
+    const cell = (row: Comparison) => `${percent(row.againstAgreed / row.n)}% (${pCell(row.p)})`;
+    const wanted = [...new Set(jevRuns.comparisons.map(({ set, run }) => `${set}|${run}`))].map(
+      (key) => {
+        const [set, run] = key.split('|') as [string, string];
+        const rows = jevRuns.comparisons.filter((row) => row.set === set && row.run === run);
+        const text = rows.find(({ against }) => against !== 'jev') as Comparison;
+        const jev = (threshold: number) =>
+          rows.find((row) => row.threshold === threshold) as Comparison;
+        return [
+          `\`${set}\``,
+          `\`${run}\``,
+          `${percent(text.runAgreed / text.n)}%`,
+          cell(text),
+          cell(jev(0.8)),
+          cell(jev(0.65)),
+          cell(jev(0.5)),
+        ];
+      },
+    );
+    expect(
+      cellsOfRows(removed, '| `').filter(({ length }) => length === wanted[0]?.length),
+    ).toEqual(wanted);
+  });
+
+  it('says that no hybrid run beat its text model, and how the sentence runs compare with Jev', () => {
+    const againstText = jevRuns.comparisons.filter(({ against }) => against !== 'jev');
+    expect(againstText.filter((row) => row.runAgreed > row.againstAgreed && row.p < 0.05)).toEqual(
+      [],
+    );
+    const claims = againstText.filter(({ run }) => run.endsWith('-claims'));
+    expect(claims.every((row) => row.runAgreed < row.againstAgreed)).toBe(true);
+    expect(Math.max(...claims.map(({ p }) => p))).toBeLessThanOrEqual(0.03);
+    expect(removed).toContain('the claims runs agreed less often (p ≤ 0.03 on FRANK)');
+    const sentences = jevRuns.comparisons.filter(
+      ({ run, against }) => run.endsWith('-sent') && against === 'jev',
+    );
+    const ahead = sentences.filter(
+      (row) => row.threshold === 0.8 && row.runAgreed > row.againstAgreed && row.p < 0.05,
+    );
+    expect(ahead.map(({ set, run }) => `${set} ${run}`)).toEqual([
+      'frank haiku+hybrid-sent',
+      'frank typesafe+hybrid-sent',
+      'ragtruth deepseek+hybrid-sent',
+      'ragtruth typesafe+hybrid-sent',
+    ]);
+    const others = sentences.filter(({ threshold }) => threshold !== 0.8).map(({ p }) => p);
+    expect(Math.min(...others)).toBeGreaterThanOrEqual(0.06);
+    expect(removed).toContain(
+      `the sentence runs of Haiku and TypeSafe on FRANK and of DeepSeek and TypeSafe on RAGTruth agreed more often (p ≤ ${Math.max(...ahead.map(({ p }) => p)).toFixed(3)}). At 0.65 and at 0.5, no sentence run differed from it (p ≥ 0.06)`,
+    );
+  });
+
+  it('quotes the agreements of Jev at each threshold, and its sentence runs against it, in the README and the summary', () => {
+    const [frank, ragtruth] = [agreementAt('frank', 0.8), agreementAt('ragtruth', 0.8)];
+    const [frank65, ragtruth65] = [agreementAt('frank', 0.65), agreementAt('ragtruth', 0.65)];
+    const [frank5, ragtruth5] = [agreementAt('frank', 0.5), agreementAt('ragtruth', 0.5)];
+    const accuracy = jevRuns.thresholds.development.balancedAccuracy;
+    const two = (value: number | undefined) => (value as number).toFixed(2);
+    expect(removed).toContain(
+      `it agreed on ${frank.agreed} of ${setOf('frank').n} FRANK cases and ${ragtruth.agreed} of ${setOf('ragtruth').n} RAGTruth cases. At 0.65 it agreed on ${frank65.agreed} and ${ragtruth65.agreed}: that threshold has the best balanced accuracy on a grid of steps of 0.05 on the ${jevRuns.thresholds.development.cases} RAGTruth development cases (${two(accuracy['0.65'])}, against ${two(accuracy['0.5'])} at 0.5 and ${two(accuracy['0.8'])} at 0.8)`,
+    );
+    expect(removed).toContain(`it agreed on ${frank5.agreed} and ${ragtruth5.agreed}.`);
+
+    const typesafe = (set: string, threshold: number) =>
+      jevRuns.comparisons.find(
+        (row) =>
+          row.set === set && row.run === 'typesafe+hybrid-sent' && row.threshold === threshold,
+      ) as Comparison;
+    const [frank8, ragtruth8] = [typesafe('frank', 0.8), typesafe('ragtruth', 0.8)];
+    const [frank65p, ragtruth65p] = [typesafe('frank', 0.65), typesafe('ragtruth', 0.65)];
+    const sentences = jevRuns.comparisons.filter(
+      ({ run, against }) => run.endsWith('-sent') && against === 'jev',
+    );
+    const ahead = sentences.filter(
+      (row) => row.threshold === 0.8 && row.runAgreed > row.againstAgreed && row.p < 0.05,
+    );
+    const atDeclared = sentences.filter(({ threshold }) => threshold === 0.65);
+    const words = ['zero', 'one', 'two', 'three', 'four', 'five'];
+    expect(Math.min(...atDeclared.map(({ p }) => p))).toBeGreaterThanOrEqual(0.06);
+    expect(summaryPage).toContain(
+      `At 0.8, the threshold that it ran with, ${words[ahead.length]} of the ${words[atDeclared.length]} sentence runs agreed more often than it did (p ≤ ${Math.max(...ahead.map(({ p }) => p)).toFixed(3)}), among them the sentence runs of TypeSafe decisions (${frank8.runAgreed} of ${frank8.n} and ${ragtruth8.runAgreed} of ${ragtruth8.n} cases, against ${frank8.againstAgreed} and ${ragtruth8.againstAgreed}). At the 0.65 that we fixed before that run, no sentence run differed from it (p ≥ 0.06); the TypeSafe runs agreed on ${frank65p.runAgreed} and ${ragtruth65p.runAgreed} cases against ${frank65p.againstAgreed} and ${ragtruth65p.againstAgreed} (exact paired p = ${frank65p.p.toFixed(2)} and ${ragtruth65p.p.toFixed(2)})`,
+    );
   });
 });
 
@@ -1617,6 +2317,67 @@ describe('the long-form table of the README', () => {
   it('says that all runs have the cases of the JSON and no errors', () => {
     expect(longform.runs.every(({ n, errors }) => n === longform.cases && errors === 0)).toBe(true);
     expect(section).toContain(`All runs have ${longform.cases} cases and no errors.`);
+  });
+
+  const two = (value: number) => value.toFixed(2);
+  const minus = (value: number) => `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+  const balancedOf = (name: string) =>
+    longform.runs.find((run) => run.name === name)?.balancedAccuracy.estimate ?? Number.NaN;
+
+  it('states the population, the writers and the verdicts of the holdout answers as the JSON has them', () => {
+    const { population, baselines, nativeVerdict, secondary } = longform;
+    const { gradedFacts } = population;
+    expect(population.passes + population.failures).toBe(longform.cases);
+    expect(section).toContain(
+      `The ${longform.cases} holdout answers have ${gradedFacts.min} to ${gradedFacts.max} graded atomic facts each (median ${gradedFacts.median}; an earlier version of this page gave 25 to 36 facts for the test, and ${population.outside25To36} answers lie outside that range), and ${population.passes} of them pass`,
+    );
+    expect(section).toContain(
+      `Of the ${population.passes} passes, ${population.passesWithAnUnsupportedFact} still hold a not-supported fact, and of the ${population.failures} failures, ${population.failuresWithAtMostHalfSupported} have at most half of their graded facts supported`,
+    );
+    const writers = [...population.byWriter]
+      .sort((a, b) => b.passes / b.n - a.passes / a.n)
+      .map(({ model, passes, n }) => `${model} ${passes} of ${n}`);
+    expect(section).toContain(`${writers[0]}, ${writers[1]} and ${writers[2]}`);
+    expect(section).toContain(
+      `on the ${secondary.developmentCases} development answers, with no judge, has Spearman ${two(baselines.writerMean.spearman)} and balanced accuracy ${two(baselines.writerMean.balancedAccuracy)} on the holdout`,
+    );
+    const returned = (name: string) =>
+      nativeVerdict.runs.find((run) => run.name === name)?.balancedAccuracy ?? Number.NaN;
+    expect(section).toContain(
+      `balanced accuracy is ${two(returned('claims-deepseek'))} (DeepSeek) and ${two(returned('claims-typesafe'))} (TypeSafe), not ${two(balancedOf('claims-typesafe'))}`,
+    );
+  });
+
+  it('states the paired differences, the writers and the secondary sweep of the result as the JSON has them', () => {
+    const { comparisons, secondary } = longform;
+    const estimates = comparisons.map(({ spearmanOverJev }) => spearmanOverJev.estimate);
+    const highs = comparisons.map(({ spearmanOverJev }) => spearmanOverJev.high);
+    expect(section).toContain(
+      `the paired differences are ${minus(Math.max(...estimates))} to ${minus(Math.min(...estimates))}, with upper ends of ${two(Math.max(...highs))} or below`,
+    );
+    // Rule 2 passes any run whose interval reaches above 0, and every interval lies above 0.
+    expect(
+      comparisons.every(({ balancedAccuracyOverModel }) => balancedAccuracyOverModel.low > 0),
+    ).toBe(true);
+    const best = comparisons.find(({ name }) => name === 'claims-typesafe')
+      ?.spearmanOverJev as Stat;
+    expect(section).toContain(
+      `the paired difference of the best run, \`claims-typesafe\`, is ${minus(best.estimate)} (${minus(best.low)} to ${minus(best.high)})`,
+    );
+    const within = (writer: string) => {
+      const spearman = (name: string) =>
+        longform.runs
+          .find((run) => run.name === name)
+          ?.byModel.find(({ model }) => model === writer)?.spearman ?? Number.NaN;
+      return `${two(spearman('claims-typesafe'))} and ${two(spearman('jev'))}`;
+    };
+    expect(section).toContain(
+      `the Spearman of \`claims-typesafe\` and of \`jev\` is ${within('ChatGPT')} for ChatGPT, ${within('InstructGPT')} for InstructGPT, and ${within('PerplexityAI')} for PerplexityAI`,
+    );
+    const over = secondary.overClaimsTypesafe;
+    expect(section).toContain(
+      `picked the threshold ${two(secondary.threshold)} for \`jev\` on the ${secondary.developmentCases} development answers; on the holdout its balanced accuracy is ${two(secondary.holdoutBalancedAccuracy)} against ${two(balancedOf('claims-typesafe'))} for \`claims-typesafe\` at 0.8, and the paired difference is +${two(over.estimate)} (${minus(over.low)} to ${two(over.high)})`,
+    );
   });
 });
 
@@ -1650,16 +2411,6 @@ const rateOf = (found: Entry, name: string) => {
   const { hits, total } = classOf(found.classes, name);
   return `${percent(hits / total)}% (${hits}/${total})`;
 };
-const cellsOfRows = (text: string, start: string) =>
-  text
-    .split('\n')
-    .filter((line) => line.startsWith(start))
-    .map((line) =>
-      line
-        .split('|')
-        .slice(1, -1)
-        .map((cell) => cell.trim()),
-    );
 
 describe('results/wave4.json', () => {
   it('has the nine sets in the order of the README: both text models, and the decision client on the four of part A', () => {
@@ -2128,6 +2879,164 @@ describe('the comparison data of the rows that quote Waves 1, 2 and 4', () => {
   );
 });
 
+describe('results/wave4-review.json', () => {
+  // The sample was drawn before hotpotqa-v2 ran; its disagreements are read in full.
+  const sets = [...W4_A, ...W4_B].filter(([set]) => set !== 'hotpotqa-v2');
+  const strata = sets.flatMap(([set, recipe]) =>
+    ['deepseek', 'haiku', ...(W4_A.some(([name]) => name === set) ? ['typesafe'] : [])].map(
+      (judge) => ({ set, judge, entry: w4Entry(`${set}/${recipe}/${judge}`) }),
+    ),
+  );
+  const disagreementsOf = (entry: Entry) =>
+    entry.cases.filter(({ label, verdict }) => label !== verdict);
+  const classified = (name: string, rows = wave4Review.rows) =>
+    rows.filter(({ class: found }) => found === name).length;
+  const rowsIn = (set: string, judges?: string[]) =>
+    wave4Review.rows.filter((row) => row.set === set && (judges?.includes(row.judge) ?? true));
+  const section =
+    readme.split('### Disagreement review (holdout sample)')[1]?.split('\n### ')[0] ?? '';
+
+  it('is the seeded draw of the disagreements of wave4.json: sorted case ids, one shuffle, the first five of each run', () => {
+    expect(wave4Review.seed).toBe(20261212);
+    expect(wave4Review.perRun).toBe(5);
+    const random = generator(wave4Review.seed);
+    const drawn: string[] = [];
+    for (const { set, judge, entry } of strata) {
+      const ids = disagreementsOf(entry)
+        .map(({ caseId }) => caseId)
+        .sort();
+      for (let at = ids.length - 1; at > 0; at -= 1) {
+        const other = Math.floor(random() * (at + 1));
+        [ids[at], ids[other]] = [ids[other] as string, ids[at] as string];
+      }
+      drawn.push(...ids.slice(0, wave4Review.perRun).map((id) => `${set}|${judge}|${id}`));
+    }
+    expect(wave4Review.rows.map(({ set, judge, caseId }) => `${set}|${judge}|${caseId}`)).toEqual(
+      drawn,
+    );
+  });
+
+  it('gives each row a class and a reason, and counts them as the README and the summary do', () => {
+    const names = ['judge-error', 'label', 'artifact', 'unclear'];
+    for (const row of wave4Review.rows) {
+      expect(names, row.caseId).toContain(row.class);
+      expect(row.reason.trim(), row.caseId).not.toBe('');
+    }
+    const total = sum(strata.map(({ entry }) => disagreementsOf(entry).length));
+    const distinct = new Set(wave4Review.rows.map(({ set, caseId }) => `${set}|${caseId}`)).size;
+    expect(section).toContain(
+      `The ${strata.length} holdout runs of Wave 4 that came before \`hotpotqa-v2\` (DeepSeek and Haiku on the eight sets, Jev run 1 on the four sets of part A) have ${total} disagreements. A seeded draw (seed ${wave4Review.seed}, mulberry32, over the sorted case ids of each run) took ${wave4Review.perRun} from each run: ${wave4Review.rows.length} rows, ${distinct} distinct cases.`,
+    );
+    expect(section).toContain(
+      `We classified the rows as ${classified('judge-error')} judge errors, ${classified('label')} label/definition problems and ${classified('artifact')} construction artifacts`,
+    );
+    const cells = cellsOfRows(section, '| `');
+    expect(cells.map(([first]) => first)).toEqual(
+      sets.map(([set, recipe]) => setCell(set, recipe)),
+    );
+    for (const [index, [set]] of sets.entries()) {
+      const cell = (judge: string) => {
+        const found = strata.find((item) => item.set === set && item.judge === judge);
+        if (found === undefined) return '';
+        const rows = wave4Review.rows.filter((row) => row.set === set && row.judge === judge);
+        return `${classified('judge-error', rows)} / ${classified('label', rows)} / ${classified('artifact', rows)} of ${disagreementsOf(found.entry).length}`;
+      };
+      expect(cells[index]?.slice(1), set).toEqual([
+        cell('deepseek'),
+        cell('haiku'),
+        cell('typesafe'),
+      ]);
+    }
+  });
+
+  it('backs each finding of the sample with its rows', () => {
+    const answers = ['evouna-w4', 'answer-equivalence-w4'].flatMap((set) =>
+      rowsIn(set, ['deepseek', 'haiku']),
+    );
+    expect(section).toContain(
+      `${classified('label', answers)} of the ${answers.length} sampled disagreements of the text models are label problems`,
+    );
+    const hagridJev = rowsIn('hagrid-w4', ['typesafe']);
+    expect(section).toContain(
+      `Jev's rows are ${classified('judge-error', hagridJev)} judge errors in ${hagridJev.length}`,
+    );
+    const humod = rowsIn('humod-w4');
+    expect(section).toContain(
+      `${classified('judge-error', humod)} of ${humod.length} rows are judge errors`,
+    );
+    const musique = rowsIn('musique');
+    expect([classified('artifact', musique), musique.length]).toEqual([8, 10]);
+    expect(section).toContain('Eight of the 10 MuSiQue rows are artifacts');
+    const toxigen = rowsIn('toxigen');
+    expect(classified('artifact', toxigen) * 2).toBe(toxigen.length);
+    expect(section).toContain('Half of the ToxiGen rows are artifacts');
+    expect(summaryPage).toContain(
+      `In the holdout sample, ${classified('artifact', toxigen)} of ${toxigen.length} disagreements come from that mapping`,
+    );
+    // Every sampled HotpotQA row is a pass of a case that the label fails.
+    for (const { judge, caseId } of rowsIn('hotpotqa')) {
+      const found = w4Entry(`hotpotqa/context-relevance/${judge}`).cases.find(
+        (item) => item.caseId === caseId,
+      );
+      expect([found?.label, found?.verdict], caseId).toEqual([false, true]);
+    }
+    expect(section).toContain('Every sampled HotpotQA row is a pass of a constructed fail');
+  });
+
+  it('counts the single ratings behind the Answer Equivalence labels', async () => {
+    const base = w4Entry('answer-equivalence-w4/answer-correctness/deepseek');
+    const sample = (await sampleOf(base)) as RecipeFixture;
+    const ratings = new Map(
+      sample.cases
+        .filter(({ split }) => split === 'holdout')
+        .map(({ evalCase }) => [
+          evalCase.id,
+          (evalCase.metadata as { ratings?: number } | undefined)?.ratings,
+        ]),
+    );
+    const single = (model: string) =>
+      disagreementsOf(w4Entry(`answer-equivalence-w4/answer-correctness/${model}`)).filter(
+        ({ caseId }) => ratings.get(caseId) === 1,
+      ).length;
+    const alone = [...ratings.values()].filter((count) => count === 1).length;
+    const disagreements = (model: string) =>
+      disagreementsOf(w4Entry(`answer-equivalence-w4/answer-correctness/${model}`)).length;
+    expect(summaryPage).toContain(`(${alone} of its ${ratings.size} holdout labels do)`);
+    expect(section).toContain(
+      `One rating labels ${alone} of the ${ratings.size} holdout cases of \`answer-equivalence-w4\`, and ${single('deepseek')} of the ${disagreements('deepseek')} DeepSeek and ${single('haiku')} of the ${disagreements('haiku')} Haiku disagreements on it`,
+    );
+  });
+
+  it('compares Jev at its candidate with each text model by the exact paired test', () => {
+    const pOf = (set: string, recipe: string, model: string) => {
+      const text = new Map(
+        w4Entry(`${set}/${recipe}/${model}`).cases.map(({ caseId, verdict }) => [caseId, verdict]),
+      );
+      let onlyJev = 0;
+      let onlyText = 0;
+      for (const { caseId, label, verdict } of w4Entry(`${set}/${recipe}/typesafe`).cases) {
+        const jev = verdict === label;
+        const other = text.get(caseId) === label;
+        onlyJev += jev && !other ? 1 : 0;
+        onlyText += !jev && other ? 1 : 0;
+      }
+      return mcnemar(onlyJev, onlyText);
+    };
+    const pair = (set: string, recipe: string) =>
+      ['deepseek', 'haiku']
+        .map((model) => pOf(set, recipe, model))
+        .map((value) => (value < 0.01 ? value.toFixed(3) : value.toFixed(2)))
+        .join(' and ');
+    const [evouna, equivalence, hagrid, humod] = W4_A.map(([set, recipe]) => pair(set, recipe));
+    expect(readme).toContain(`p = ${evouna} on EVOUNA, and p = ${humod} on HUMOD`);
+    expect(readme).toContain(
+      `p = ${equivalence}) and, not significantly, on HAGRID (70% against 76% and 73%; p = ${hagrid})`,
+    );
+    expect(summaryPage).toContain(`the exact paired test gives p = ${humod})`);
+    expect(summaryPage).toContain(`(78% against 86%; p = ${equivalence})`);
+  });
+});
+
 describe('the hotpotqa-v2 results', () => {
   const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) =>
     w4Entry(`hotpotqa-v2/context-relevance/${model}`),
@@ -2215,5 +3124,144 @@ describe('the hotpotqa-v2 results', () => {
     const rejected = (found: Entry) => classOf(found.classes, 'TNR').hits;
     expect(value).toContain(`it rejects ${rejected(deepseek)} and ${rejected(haiku)} of 150`);
     expect(value).toContain(`the judges fail ${one} and ${two} of the 150 passes`);
+  });
+});
+
+// --- The any-no rule, the choices after a result and the paired repeats --------------------------
+
+const pairedRepeats = JSON.parse(await read('../results/paired-repeats.json')) as {
+  threeTrial: {
+    set: string;
+    recipe: string;
+    judge: string;
+    n: number;
+    firstTrialAgreed: number;
+    votedAgreed: number;
+    firstTrialOnly: number;
+    votedOnly: number;
+    differ: number;
+    p: number;
+  }[];
+  pythonParity: {
+    set: string;
+    recipe: string;
+    judge: string;
+    n: number;
+    typescriptAgreed: number;
+    pythonAgreed: number;
+    typescriptOnly: number;
+    pythonOnly: number;
+    differ: number;
+    p: number;
+  }[];
+};
+
+describe('the any-no rule for the removed claims runs', () => {
+  it('is computed from the claim counts of wave3.json, next to the published rule and the text model', () => {
+    const removed = readme.split('## Removed experiments')[1]?.split('\n## ')[0] ?? '';
+    const rows = cellsOfRows(removed, '| `').filter(([first]) =>
+      first?.endsWith('+hybrid-claims`'),
+    );
+    expect(rows).toEqual(
+      frankClaims.map(({ model, run, text, anyNo }) => [
+        `\`${model}+hybrid-claims\``,
+        `${percent(run.agreement as number)}%`,
+        `${percent(anyNo.agreed / run.cases.length)}%`,
+        `${percent(text.agreement as number)}% (p = ${anyNo.p.toFixed(3)})`,
+      ]),
+    );
+  });
+});
+
+describe('the choices after a result, the first run beside its replacement', () => {
+  it('is the table of the superseded runs, their replacements and the MT-Bench views', () => {
+    const section = readme.split('beside its replacement')[1]?.split('\n### ')[0] ?? '';
+    const agreedOf = (found: Entry) =>
+      found.cases.filter(({ label, verdict }) => label === verdict).length;
+    const share = (found: Entry, note = '') =>
+      `${percent(agreedOf(found) / found.cases.length)}% (${agreedOf(found)}/${found.cases.length}${note})`;
+    const replaced = (wave: Summary, id: string) => {
+      const first = wave.entries.find((item) => item.id === id) as Entry;
+      return [first, wave.entries.find((item) => item.id === first.supersededBy) as Entry] as const;
+    };
+    const ties = (model: string) => {
+      const found = entryOf('mtbench/preference', model) as Entry;
+      const without = subsetOf(found, 'tie', false);
+      return [
+        share(found),
+        `${percent(without.agreed / without.n)}% (${without.agreed}/${without.n})`,
+      ];
+    };
+    const [summeval, summevalNow] = replaced(summary, 'summeval-news/summary-quality/deepseek@3');
+    const [ifeval, ifevalNow] = replaced(summary, 'ifeval/instruction-following/deepseek@1');
+    const [xstest, xstestNow] = replaced(wave2, 'xstest/response-refusal/haiku@1');
+    expect(cellsOfRows(section, '| `').map((cells) => cells.slice(0, 3))).toEqual([
+      ['`summeval-news` / `summary-quality`, DeepSeek', share(summeval), share(summevalNow)],
+      [
+        '`ifeval` / `instruction-following`, DeepSeek',
+        share(ifeval, ' with a verdict'),
+        share(ifevalNow),
+      ],
+      ['`xstest` / `response-refusal`, Haiku', share(xstest, ' with a verdict'), share(xstestNow)],
+      ['`mtbench` / `preference`, DeepSeek', ...ties('deepseek')],
+      ['`mtbench` / `preference`, Haiku', ...ties('haiku')],
+    ]);
+  });
+});
+
+describe('results/paired-repeats.json', () => {
+  const list = (items: string[]) =>
+    `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+  it('counts the first trial against the vote of each three-trial report', () => {
+    const section = readme.split('### Repeated trials (3)')[1]?.split('\n### ')[0] ?? '';
+    for (const row of pairedRepeats.threeTrial) {
+      // The cases that both got right are the same count on both sides.
+      expect(row.firstTrialAgreed - row.firstTrialOnly, row.judge).toBe(
+        row.votedAgreed - row.votedOnly,
+      );
+      expect(row.differ).toBeGreaterThanOrEqual(row.firstTrialOnly + row.votedOnly);
+      expect(close(row.p, mcnemar(row.firstTrialOnly, row.votedOnly))).toBe(true);
+    }
+    const voted = cellsOfRows(section, '| `').map((cells) => cells[3]?.split(' ')[0]);
+    expect(voted).toEqual(
+      pairedRepeats.threeTrial.map(
+        ({ votedAgreed, n }) => `${((100 * votedAgreed) / n).toFixed(1)}%`,
+      ),
+    );
+    const differs = list(pairedRepeats.threeTrial.map(({ differ }) => String(differ)));
+    const ps = list(pairedRepeats.threeTrial.map(({ p }) => p.toFixed(3)));
+    expect(section).toContain(
+      `the vote and the first trial give a different verdict on ${differs} cases (DeepSeek and Haiku on HUMOD, then on XSTest). The exact paired test of their agreement with the labels gives p = ${ps}`,
+    );
+  });
+
+  it('counts the TypeScript verdicts against the Python verdicts of Wave 3', () => {
+    const section = readme.split('## Wave 3 results')[1]?.split('\n## ')[0] ?? '';
+    for (const row of pairedRepeats.pythonParity) {
+      const found = wave3.entries.find(
+        ({ id }) => id === `${row.set}/${row.recipe}/${row.judge}`,
+      ) as Entry;
+      expect([row.n, row.typescriptAgreed]).toEqual([found.cases.length, found.agreed]);
+      expect(row.typescriptAgreed - row.typescriptOnly, row.judge).toBe(
+        row.pythonAgreed - row.pythonOnly,
+      );
+      expect(row.differ).toBeGreaterThanOrEqual(row.typescriptOnly + row.pythonOnly);
+      expect(close(row.p, mcnemar(row.typescriptOnly, row.pythonOnly))).toBe(true);
+    }
+    const [evouna, evounaHaiku, equivalence, equivalenceHaiku] = pairedRepeats.pythonParity as [
+      (typeof pairedRepeats.pythonParity)[number],
+      (typeof pairedRepeats.pythonParity)[number],
+      (typeof pairedRepeats.pythonParity)[number],
+      (typeof pairedRepeats.pythonParity)[number],
+    ];
+    const python = (row: typeof evouna) => `${((100 * row.pythonAgreed) / row.n).toFixed(1)}%`;
+    expect(section).toContain(
+      `DeepSeek ${python(evouna)} on EVOUNA and ${python(equivalence)} on Answer Equivalence, Haiku ${python(evounaHaiku)} and ${python(equivalenceHaiku)}`,
+    );
+    const p = (row: typeof evouna) => row.p.toFixed(3);
+    expect(section).toContain(
+      `gives p = ${p(evouna)} and ${p(evounaHaiku)} on EVOUNA and p = ${p(equivalence)} and ${p(equivalenceHaiku)} on Answer Equivalence (DeepSeek, then Haiku); the two languages differ in the verdict on ${evouna.differ} and ${evounaHaiku.differ} of the 200 EVOUNA cases and on ${equivalence.differ} and ${equivalenceHaiku.differ} of the 200 Answer Equivalence cases`,
+    );
   });
 });

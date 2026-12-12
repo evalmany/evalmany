@@ -52,6 +52,23 @@ export function kappaStats(pairs: readonly Pair[]) {
   return { kappa, interval };
 }
 
+/**
+ * The exact two-sided p of McNemar's test on two judges that agree with the labels on the same
+ * cases: of the cases that only one of them got right, each side takes half under the null, so p
+ * is twice the lower binomial tail of the smaller count, at most 1.
+ */
+export function mcnemar(onlyFirst: number, onlySecond: number): number {
+  const n = onlyFirst + onlySecond;
+  if (n === 0) return 1;
+  let term = 1;
+  let tail = 0;
+  for (let at = 0; at <= Math.min(onlyFirst, onlySecond); at += 1) {
+    if (at > 0) term = (term * (n - at + 1)) / at;
+    tail += term;
+  }
+  return Math.min(1, (2 * tail) / 2 ** n);
+}
+
 /** Values that are no object, as the input of a case. Every recipe refuses each of them. */
 export const NON_OBJECTS: unknown[] = [null, ['not', 'an', 'object'], 'text', 7];
 

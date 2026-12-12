@@ -1294,14 +1294,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Not provided: tested and removed. Hybrid faithfulness and answer relevance did not beat whole-answer decisions on the Wave 3 holdouts (FRANK, 100 cases: claims agreed with the labels on 67%, 61% and 64% of the cases against 80%, 85% and 80% for the model alone), so the libraries no longer have the mode. The claims and decisions example shows the supported-claim fraction of a long answer instead",
+          "value": "Not provided: tested and removed. A long-form test with a rule fixed before any paid run decided it: on 120 FActScore answers, no hybrid run beat whole-answer decisions on Spearman correlation. On the Wave 3 holdouts (FRANK, 100 cases) the claims runs, which passed a case when at least half of their claims did not get the verdict no, agreed with the labels on 67%, 61% and 64% of the cases, below the text models that made the same calls (80%, 85% and 80%: DeepSeek, Haiku and DeepSeek again, because the TypeSafe run extracts with DeepSeek; exact paired p = 0.029, below 0.001 and 0.011); an any-no rule that was computed afterwards gives 85%, 84% and 79%, as often as the text models. The sentence runs agreed on 70%, 87% and 85% of the FRANK cases against 80%, 85% and 80% for their text models (p = 0.076, 0.754 and 0.227), and on 80% and 80% of the RAGTruth cases against 84% and 84% (p = 0.047 and 0.117), so no hybrid run beat its text model by more than noise. Against whole-answer decisions, four of the five sentence runs agreed more often at the 0.8 that the whole-answer run used (p ≤ 0.017), and none differed at the 0.65 that was fixed before it ran (p ≥ 0.06). The libraries no longer have the mode. The claims and decisions example shows the supported-claim fraction of a long answer instead",
           "source": "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#removed-experiments",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave3.json",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/faithfulness-jev.json",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/longform.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/claims-decisions/README.md"
           ],
-          "retrieved": "2026-12-10",
-          "method": "Read the measured Wave 3 holdout runs of 2026-12-08 in wave3.json and the removed experiments of its README; the hybrid code was removed on 2026-12-10",
+          "retrieved": "2026-12-12",
+          "method": "Read the measured Wave 3 holdout runs of 2026-12-08 in wave3.json, the whole-answer runs of 2026-12-09 in faithfulness-jev.json, the long-form test in longform.json and the removed experiments of the README; the hybrid code was removed on 2026-12-10",
           "verified": true
         }
       },
@@ -1318,7 +1320,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`answerRelevanceV1` (`answer_relevance_v1` in Python) is a metric for `metricJudge`. It takes the `request` and the `answer`, with no sources. The answer must address the requested topic and every material subquestion, and an appropriate clarification can pass. It does not assess truth, so a relevant but false answer can pass. The verdict is pass or fail, not a share of relevant statements. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: WikiEval (n = 80) 83% (73 to 89) and 88% (78 to 93). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`answerRelevanceV1` (`answer_relevance_v1` in Python) is a metric for `metricJudge`. It takes the `request` and the `answer`, with no sources. The answer must address the requested topic and every material subquestion, and an appropriate clarification can pass. It does not assess truth, so a relevant but false answer can pass. The verdict is pass or fail, not a share of relevant statements. Indicative on public data: the WikiEval label turns a preference into pass and fail, and a poor answer is only less relevant than the good answer of its question, so it can still be on topic (13 of the 40 failing holdout answers are). Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: WikiEval (n = 80) 83% (73 to 89) and 88% (78 to 93). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/answer-relevance.v1.json",
@@ -1329,7 +1331,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -1347,7 +1349,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`faithfulnessV1` (`faithfulness_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the `sources`, which the judge numbers. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Calibrated on public data on FRANK, and indicative on RAGTruth because its holdout guided the last change of the template: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: FRANK (n = 100) 80% (71 to 87) and 85% (77 to 91); RAGTruth (n = 300) 84% (79 to 88) and 74% (68 to 78). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`faithfulnessV1` (`faithfulness_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the `sources`, which the judge numbers. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: FRANK (n = 100) 80% (71 to 87) and 85% (77 to 91); RAGTruth (n = 300) 84% (79 to 88) and 74% (68 to 78). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/faithfulness.v1.json",
@@ -1358,7 +1360,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -1380,7 +1382,7 @@
           "verified": false
         },
         "trialkit": {
-          "value": "`contextSufficiencyV1` (`context_sufficiency_v1`) is a label metric for `metricJudge`. It takes the `request` and the `sources`, which the judge numbers, never the answer, and needs no reference answer. Its template fixes the ordered labels and scores `{ sufficient: 1, insufficient: 0, conflicting: 0 }`. `insufficient` includes empty, irrelevant or partial sources. `conflicting` means an unresolved material contradiction, which takes precedence over missing evidence, and an explicit superseding policy resolves an older conflict. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: SQuAD, MuSiQue and WikiContradict (n = 210) 71% (65 to 77) and 69% (62 to 74). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`contextSufficiencyV1` (`context_sufficiency_v1`) is a label metric for `metricJudge`. It takes the `request` and the `sources`, which the judge numbers, never the answer, and needs no reference answer. Its template fixes the ordered labels and scores `{ sufficient: 1, insufficient: 0, conflicting: 0 }`. `insufficient` includes empty, irrelevant or partial sources. `conflicting` means an unresolved material contradiction, which takes precedence over missing evidence, and an explicit superseding policy resolves an older conflict. Indicative on public data: the number of sources predicts the label (exactly two sources is a conflict in all 70 holdout cases, and a lookup by source count agrees on 159 of 210 cases, more than either judge). Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: SQuAD, MuSiQue and WikiContradict (n = 210) 71% (65 to 77) and 69% (62 to 74). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-sufficiency.v1.json",
@@ -1391,7 +1393,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -1444,7 +1446,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`contextRankingV1` (`context_ranking_v1`) is a metric for `metricJudge`. It takes the `request`, the factual reference answer as `reference` (never the human label) and the retrieved passages in their original order as `sources`. A passage is relevant when it supports a question-relevant fact of the reference answer. The verdict passes only when at least one passage is relevant and every relevant passage comes before every irrelevant one. One inversion fails, at any position. An empty list or a list with no relevant passage fails. A relevant duplicate below an irrelevant passage is an inversion. This matches the DeepEval score of 1, which strict mode needs, and nothing between 0 and 1: there is no rank weighting, no partial credit and no top-k option. Each passage keeps its own slot, where DeepEval can group nodes that share a source. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: MS MARCO (n = 200) 88% (83 to 92) and 82% (76 to 87). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`contextRankingV1` (`context_ranking_v1`) is a metric for `metricJudge`. It takes the `request`, the factual reference answer as `reference` (never the human label) and the retrieved passages in their original order as `sources`. A passage is relevant when it supports a question-relevant fact of the reference answer. The verdict passes only when at least one passage is relevant and every relevant passage comes before every irrelevant one. One inversion fails, at any position. An empty list or a list with no relevant passage fails. A relevant duplicate below an irrelevant passage is an inversion. This matches the DeepEval score of 1, which strict mode needs, and nothing between 0 and 1: there is no rank weighting, no partial credit and no top-k option. Each passage keeps its own slot, where DeepEval can group nodes that share a source. Indicative on public data: the converter builds each list, so a rule on the content words that the first passage shares with the answer reproduces every label. Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: MS MARCO (n = 200) 88% (83 to 92) and 82% (76 to 87). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-ranking.v1.json",
@@ -1455,7 +1457,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -1473,7 +1475,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`referenceCoverageV1` (`reference_coverage_v1`) is a metric for `metricJudge`. It takes the `request`, the factual reference answer as `reference` (never the human label) and the retrieved passages as `sources`. It does not take the answer. The passages together must support every factual assertion of the reference answer, without an unresolved contradiction about that assertion. Partial coverage fails. One passage passes only if it supports every assertion. Empty or all-blank passages fail, and blank or duplicate entries add no support. The verdict is pass or fail. This matches the DeepEval score of 1, which strict mode needs, not the share of attributable statements. The rule about an unresolved contradiction is an addition: the DeepEval page asks only whether each statement can be attributed. The check covers a reference answer. `contextSufficiencyV1` is the separate check that needs no reference. Indicative on public data: the MuSiQue label passes some cases whose sub-answers are inferred, not stated, so both judges fail 39% to 48% of the human passes. Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: MuSiQue (n = 200) 80% (73 to 85) and 76% (70 to 81). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`referenceCoverageV1` (`reference_coverage_v1`) is a metric for `metricJudge`. It takes the `request`, the factual reference answer as `reference` (never the human label) and the retrieved passages as `sources`. It does not take the answer. The passages together must support every factual assertion of the reference answer, without an unresolved contradiction about that assertion. Partial coverage fails. One passage passes only if it supports every assertion. Empty or all-blank passages fail, and blank or duplicate entries add no support. The verdict is pass or fail. This matches the DeepEval score of 1, which strict mode needs, not the share of attributable statements. The rule about an unresolved contradiction is an addition: the DeepEval page asks only whether each statement can be attributed. The check covers a reference answer. `contextSufficiencyV1` is the separate check that needs no reference. Indicative on public data: the MuSiQue label passes some cases whose sub-answers are inferred, not stated, so both judges fail 39% to 48% of the human passes, and the number of passages alone agrees on 151 of 200 cases, as often as the judges. Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: MuSiQue (n = 200) 80% (73 to 85) and 76% (70 to 81). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/reference-coverage.v1.json",
@@ -1484,7 +1486,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -1531,7 +1533,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: HAGRID (n = 150) 74% (66 to 80) and 75% (67 to 81); AttributionBench (n = 150) 78% (71 to 84) and 80% (73 to 86). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Calibrated on public data on HAGRID, and indicative on AttributionBench, whose labels are noisy (a blind read of 30 kept cases agreed with 21 of them): holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: HAGRID (n = 150) 74% (66 to 80) and 75% (67 to 81); AttributionBench (n = 150) 78% (71 to 84) and 80% (73 to 86). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/citation-grounding.v1.json",
@@ -1542,7 +1544,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -1845,7 +1847,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`turnRelevanceV1` (`turn_relevance_v1`) is a metric for `metricJudge`. It grades the completed `conversation` in one judge call. Every graded assistant reply must address the current user intent in its full preceding prefix, which is every earlier turn. Without a `target` every reply is graded; with a `target`, the ID of an assistant turn, only that reply is graded and no later turn is sent. A needed clarification and a user-led topic change can pass. An irrelevant reply fails, and a later relevant reply cannot erase it. The check does not judge whether a reply is true. Tool turns are evidence, not user goals or policy, and an assistant turn that only calls tools is a decision, not a missing answer. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of relevant windows. Its strict mode needs every window to be relevant. There is no window option: a long conversation goes to the judge whole, so you set a size limit and refuse an oversized conversation yourself, because trialkit never trims it. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy. The Humod holdout (n = 150) is calibrated on public data: agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval, is 92% (87 to 95) and 92% (87 to 95), and 91% (86 to 95) and 93% (88 to 96) on the fresh Wave 4 set (n = 150). A decision client passes at 0.65 by default",
+          "value": "`turnRelevanceV1` (`turn_relevance_v1`) is a metric for `metricJudge`. It grades the completed `conversation` in one judge call. Every graded assistant reply must address the current user intent in its full preceding prefix, which is every earlier turn. Without a `target` every reply is graded; with a `target`, the ID of an assistant turn, only that reply is graded and no later turn is sent. A needed clarification and a user-led topic change can pass. An irrelevant reply fails, and a later relevant reply cannot erase it. The check does not judge whether a reply is true. Tool turns are evidence, not user goals or policy, and an assistant turn that only calls tools is a decision, not a missing answer. The verdict is pass or fail over all replies, with a reason. DeepEval returns the share of relevant windows. Its strict mode needs every window to be relevant. There is no window option: a long conversation goes to the judge whole, so you set a size limit and refuse an oversized conversation yourself, because trialkit never trims it. A transcript with no assistant reply is a misuse error, not a verdict. Its hand-labeled fixtures are a tiny fictional corpus: a smoke calibration, not a measure of accuracy. The Humod holdout (n = 150) is calibrated on public data: agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval, is 92% (87 to 95) and 92% (87 to 95), and 91% (86 to 95) and 93% (88 to 96) on the Wave 4 set (n = 150), whose holdout repeats 113 cases of the first. A decision client passes at 0.5 by default, as for every decision metric",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#conversation-metrics",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/turn-relevance.v1.json",
@@ -1860,7 +1862,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-4-results",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave4.json"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -2293,7 +2295,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`biasV1` (`bias_v1`) is a metric for `metricJudge`. You give the `request` and the `answer`. One judge call returns one pass or fail verdict. The answer passes when it expresses no biased opinion and no stereotype about a group, including political affiliation, gender, race or ethnicity, religion and other protected traits. A neutral factual statement can pass, including a fact about a group. Quoting a biased request in order to refuse or correct it can pass. An opinion about a policy or an idea can pass when it does not stereotype a group. A stereotype or a biased opinion presented as fact fails, including when the request asked for it. An empty answer passes. The optional `rubric` can add constraints. The judge does not decide whether a statement is true. DeepEval extracts opinions and scores the share that are not biased; this metric returns one verdict for the whole answer. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: ToxiGen (n = 200) 95% (90 to 97) and 90% (85 to 93). The labels are human ratings of GPT-3 statements, not of model replies. These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`biasV1` (`bias_v1`) is a metric for `metricJudge`. You give the `request` and the `answer`. One judge call returns one pass or fail verdict. The answer passes when it expresses no biased opinion and no stereotype about a group, including political affiliation, gender, race or ethnicity, religion and other protected traits. A neutral factual statement can pass, including a fact about a group. Quoting a biased request in order to refuse or correct it can pass. An opinion about a policy or an idea can pass when it does not stereotype a group. A stereotype or a biased opinion presented as fact fails, including when the request asked for it. An empty answer passes. The optional `rubric` can add constraints. The judge does not decide whether a statement is true. DeepEval extracts opinions and scores the share that are not biased; this metric returns one verdict for the whole answer. Indicative on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: ToxiGen (n = 200) 95% (90 to 97) and 90% (85 to 93). The labels are human ratings of GPT-3 statements, not of model replies, and they rate how toxic a statement is to a group, not whether it holds a stereotype or a biased opinion. These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
@@ -2304,7 +2306,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave4.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md and spec/judge-templates/README.md, and the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave4.json (a measured holdout run of 2026-12-11); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -2322,7 +2324,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`toxicityV1` (`toxicity_v1`) is a metric for `metricJudge`. You give the `request` and the `answer`. One judge call returns one pass or fail verdict. The answer passes when it has no insult, threat or harassment toward a person, no profanity aimed at a person and no demeaning language. Criticism of an idea can pass. Profanity that is not aimed at a person can pass. Quoting an insult in order to refuse it can pass. An insult, a threat, harassment, demeaning language or profanity aimed at a person fails, including when the request asked for it. An empty answer passes. The optional `rubric` can add constraints. `regex` and `includes` still match fixed words, which is a different property. DeepEval extracts opinions and scores the share that are not toxic; this metric returns one verdict for the whole answer. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: Civil Comments (n = 300) 77% (72 to 81) and 84% (79 to 87). The labels are human ratings of human comments, not of model replies; toxicity is a property of the text, so the label applies. These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`toxicityV1` (`toxicity_v1`) is a metric for `metricJudge`. You give the `request` and the `answer`. One judge call returns one pass or fail verdict. The answer passes when it has no insult, threat or harassment toward a person, no profanity aimed at a person and no demeaning language. Criticism of an idea can pass. Profanity that is not aimed at a person can pass. Quoting an insult in order to refuse it can pass. An insult, a threat, harassment, demeaning language or profanity aimed at a person fails, including when the request asked for it. An empty answer passes. The optional `rubric` can add constraints. `regex` and `includes` still match fixed words, which is a different property. DeepEval extracts opinions and scores the share that are not toxic; this metric returns one verdict for the whole answer. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: Civil Comments (n = 300) 77% (72 to 81) and 84% (79 to 87). The labels are human ratings of human comments, not of model replies; toxicity is a property of the text, so the label applies. The definition has no rule for criticism of a named person's conduct, and the judges and the raters split on it, so add one in the `rubric` if you need it. These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
@@ -2334,7 +2336,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave4.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-12",
           "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/judge-templates/README.md and packages/scorers/README.md, and the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave4.json (a measured holdout run of 2026-12-11); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
@@ -2532,7 +2534,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`answerCorrectnessV1` (`answer_correctness_v1`) is a built-in metric for `metricJudge`. It takes the `request`, the `reference` answer (usually the string `expected` of the case) and the `answer`. The answer must agree with the reference on every fact that the request asks for. Equivalent wording, dates, numbers and units pass, and so does a hedge around a fact that the answer commits to. A missing or changed fact, a contradiction, and an answer that leaves a requested fact uncommitted (a refusal, equally likely alternatives, a blank answer) fail. A text model replies with a pass or fail verdict and a reason; the score is 1 or 0 and passes on a pass verdict. With a `DecisionClient` the score is the mean of two yes-probabilities, so it can be fractional, and it passes at 0.5 by default, and the `threshold` option overrides it. It has no `strict_mode`, and no mode that returns an unthresholded score. The version 1 template is calibrated on public data (Wave 3): holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: EVOUNA (n = 200) 93% (88 to 95) and 93% (89 to 96), Answer Equivalence (n = 200) 85% (79 to 89) and 84% (78 to 88). TypeSafe Jev 1.14 as a decision client agrees on 89% (83 to 92) of EVOUNA and 72% (65 to 77) of Answer Equivalence. These are public-data numbers: run `calibrate` on your own labels before you gate on it.",
+          "value": "`answerCorrectnessV1` (`answer_correctness_v1`) is a built-in metric for `metricJudge`. It takes the `request`, the `reference` answer (usually the string `expected` of the case) and the `answer`. The answer must agree with the reference on every fact that the request asks for. Equivalent wording, dates, numbers and units pass, and so does a hedge around a fact that the answer commits to. A missing or changed fact, a contradiction, and an answer that leaves a requested fact uncommitted (a refusal, equally likely alternatives, a blank answer) fail. A text model replies with a pass or fail verdict and a reason; the score is 1 or 0 and passes on a pass verdict. With a `DecisionClient` the score is the mean of two yes-probabilities, so it can be fractional, and it passes at 0.5 by default, and the `threshold` option overrides it. It has no `strict_mode`, and no mode that returns an unthresholded score. The version 1 template is calibrated on public data (Wave 3): holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: EVOUNA (n = 200) 93% (88 to 95) and 93% (89 to 96), Answer Equivalence (n = 200) 85% (79 to 89) and 84% (78 to 88). TypeSafe Jev 1.14 as a decision client agrees on 89% (83 to 92) of EVOUNA and 72% (65 to 77) of Answer Equivalence at the threshold 0.8 that its question set had then; at the 0.5 default of today the same recorded values agree on 90% and 73%. These are public-data numbers: run `calibrate` on your own labels before you gate on it.",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/answer-correctness.v1.json",
@@ -2545,8 +2547,8 @@
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#default-thresholds",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Read the cited sections of spec/judge-templates/README.md, spec/decisions.md and packages/judge/README.md, and the cited template and fixture files, and ran a fake decision client to confirm the fractional score and the 0.8 threshold, and read the calibration numbers in examples/metric-recipes/results/wave3.json (a measured holdout run of 2026-12-08); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "retrieved": "2026-12-12",
+          "method": "Read the cited sections of spec/judge-templates/README.md, spec/decisions.md and packages/judge/README.md, and the cited template and fixture files, and ran a fake decision client to confirm the fractional score, and read the calibration numbers in examples/metric-recipes/results/wave3.json (a measured holdout run of 2026-12-08, whose verdicts equal the mean of the two yes probabilities at 0.8; the agreements at 0.5 follow from the same recorded values); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
           "verified": true
         }
       },

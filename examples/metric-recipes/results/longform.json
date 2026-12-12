@@ -1,5 +1,5 @@
 {
-  "description": "Long-form (FActScore) holdout test of the removed hybrid mode: the statistics of each run and the paired differences, with no case text. The data is manifest-only (FActScore labels, Wikipedia articles), so only statistics are committed. The libraries no longer have the hybrid runs. Source: examples/metric-recipes/results/README.md#long-form-factscore-test-of-hybrid-removed.",
+  "description": "Long-form (FActScore) holdout test of the removed hybrid mode: the statistics of each run and the paired differences, with no case text. The data is manifest-only (FActScore labels, Wikipedia articles), so only statistics are committed. The libraries no longer have the hybrid runs, and the converter, the page list and the analysis exist only in the local commit 91604c6a (branches calib/longform-factscore and calib/longform-run), not in the history of main. `population`, `baselines` and `secondary` were computed after the runs from the same saved reports; the decision rule did not use them. Source: examples/metric-recipes/results/README.md#long-form-factscore-test-of-hybrid-removed.",
   "dataset": "FActScore human-labeled biographies (InstructGPT, ChatGPT, PerplexityAI), 120 holdout answers",
   "hybridScore": "A claims run scores an answer as the share of its claims that did not get the verdict no: a yes probability of at least 0.35 supports a claim (https://github.com/lzehrung/trialkit/blob/52b050f3f8b4dc414f81a78578212a359ed9c6c8/spec/decisions.md#claims).",
   "split": "holdout",
@@ -397,6 +397,57 @@
       "keeps": false
     }
   ],
+  "population": {
+    "description": "The 120 holdout answers that the runs are compared with. A graded fact is a supported or not-supported atomic fact of the human labels; irrelevant facts are not graded.",
+    "entities": 48,
+    "gradedFacts": { "min": 10, "median": 28, "max": 63 },
+    "outside25To36": 68,
+    "passes": 45,
+    "passesWithAnUnsupportedFact": 38,
+    "failures": 75,
+    "failuresWithAtMostHalfSupported": 41,
+    "byWriter": [
+      { "model": "ChatGPT", "n": 41, "passes": 9 },
+      { "model": "InstructGPT", "n": 43, "passes": 7 },
+      { "model": "PerplexityAI", "n": 36, "passes": 29 }
+    ]
+  },
+  "baselines": {
+    "writerMean": {
+      "description": "No judge: each holdout answer scores the mean human fraction of the 24 development answers of the model that wrote it.",
+      "developmentMeans": {
+        "ChatGPT": 0.5519173157281897,
+        "InstructGPT": 0.3418586400077272,
+        "PerplexityAI": 0.8604184644252846
+      },
+      "spearman": 0.592789886909456,
+      "balancedAccuracy": 0.7755555555555556,
+      "meanAbsoluteError": 0.19811574527667897
+    }
+  },
+  "secondary": {
+    "description": "Not part of the rule. Whole-answer Jev at the threshold with the best balanced accuracy on the 24 development answers (10 entities), applied once to the holdout, against the claims run of TypeSafe decisions at its 0.8 cutoff. The interval is the paired bootstrap over entities of the analysis (2,000 resamples, seed 20261210).",
+    "developmentCases": 24,
+    "developmentEntities": 10,
+    "threshold": 0.05,
+    "holdoutBalancedAccuracy": 0.8733333333333333,
+    "overClaimsTypesafe": {
+      "estimate": 0.04888888888888887,
+      "low": -0.019230769230769273,
+      "high": 0.11867283950617291
+    }
+  },
+  "nativeVerdict": {
+    "description": "The claims runs with the verdict that they returned themselves: an answer passes when at least half of its claims did not get the verdict no. The table of the README rescored every hybrid run at a pass share of 0.8, as the human label does.",
+    "runs": [
+      {
+        "name": "claims-deepseek",
+        "agreement": 0.5583333333333333,
+        "balancedAccuracy": 0.6466666666666667
+      },
+      { "name": "claims-typesafe", "agreement": 0.7, "balancedAccuracy": 0.76 }
+    ]
+  },
   "hybridStays": false,
   "best": "model-deepseek"
 }

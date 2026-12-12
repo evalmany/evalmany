@@ -1,0 +1,715 @@
+{
+  "description": "A seeded sample of the disagreements of the 20 published Wave 4 holdout runs, read by hand and classified. One row is one model disagreeing with one stored label. Source: examples/metric-recipes/results/README.md#disagreement-review-holdout-sample.",
+  "seed": 20261212,
+  "generator": "mulberry32",
+  "perRun": 5,
+  "draw": "Strata go in the order of the rows below: the sets of part A and part B, and in each set the judges DeepSeek, Haiku and, for part A, Jev run 1 (the TypeSafe entry of wave4.json, at the threshold that it ran with). In a stratum the case ids of its disagreements are sorted, shuffled with a Fisher-Yates pass from the one generator, and the first five (fewer when it has fewer) are the sample.",
+  "classes": {
+    "judge-error": "a verdict that the definition of the metric does not support",
+    "label": "a verdict that the definition supports while the stored label differs, or a case that the definition leaves open",
+    "artifact": "a case whose label comes from how the fixture was built, not from a reading against the metric",
+    "unclear": "none of the three"
+  },
+  "rows": [
+    {
+      "set": "evouna-w4",
+      "judge": "deepseek",
+      "caseId": "evouna-nq-3396-gpt4",
+      "class": "label",
+      "reason": "Year only (2000) for \"October 24, 2000\": the definition fails a missing part of the date; the raters accepted the coarser answer."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "deepseek",
+      "caseId": "evouna-nq-1425-chatgpt",
+      "class": "label",
+      "reason": "\"5th century CE\" matches neither golden answer (by 1770 BC, 7th century); the raters passed a changed date."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "deepseek",
+      "caseId": "evouna-nq-2132-chatgpt",
+      "class": "label",
+      "reason": "\"1996 in Atlanta\" matches the golden answer 1996, and the raters failed it."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "deepseek",
+      "caseId": "evouna-tq-1993-gpt35",
+      "class": "label",
+      "reason": "The stored answer is cut off after 3 of the 5 named operations; the definition does not settle whether the collective reference (\"Allied operations in WWII\") needs all five."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "deepseek",
+      "caseId": "evouna-tq-1824-fid",
+      "class": "label",
+      "reason": "Golden-answer noise: the aliases are of the medical procedure TUNA, not the fish; the judge may not overrule the reference, the raters used outside knowledge."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "haiku",
+      "caseId": "evouna-tq-1239-newbing",
+      "class": "label",
+      "reason": "The answer commits to \"earthenware\" and names terracotta only as a kind of it; the definition supports the fail, the raters passed it."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "haiku",
+      "caseId": "evouna-nq-2144-gpt4",
+      "class": "label",
+      "reason": "Golden \"fealty and filial piety\", answer \"commemorates Qu Yuan\": a different meaning under the definition; the raters accepted the common answer."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "haiku",
+      "caseId": "evouna-tq-198-newbing",
+      "class": "label",
+      "reason": "The answer names Griffith; Chaplin is first in the alphabet and is the reference. The pass label is wrong."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "haiku",
+      "caseId": "evouna-tq-300-newbing",
+      "class": "label",
+      "reason": "40,075 km is 24,900 miles in another unit, which the definition passes; the raters failed it."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "haiku",
+      "caseId": "evouna-tq-1993-gpt35",
+      "class": "label",
+      "reason": "Same cut-off answer as for DeepSeek (3 of 5 operations)."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "typesafe",
+      "caseId": "evouna-nq-1425-newbing",
+      "class": "judge-error",
+      "reason": "The answer commits to the 7th century (Brahmagupta), a golden answer; Jev 0.50 fails it, both text models pass."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "typesafe",
+      "caseId": "evouna-nq-1398-newbing",
+      "class": "judge-error",
+      "reason": "\"Central Europe\" for the reference \"Central Germany\" is a changed name; Jev 0.605 passes, both text models fail."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "typesafe",
+      "caseId": "evouna-tq-300-gpt4",
+      "class": "label",
+      "reason": "\"24,901 miles\" for \"24,900 miles\" (approximate); all three judges pass, the raters failed it."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "typesafe",
+      "caseId": "evouna-tq-732-newbing",
+      "class": "judge-error",
+      "reason": "The answer corrects the premise and names The Bill, a golden answer; Jev 0.235 fails it, both text models pass."
+    },
+    {
+      "set": "evouna-w4",
+      "judge": "typesafe",
+      "caseId": "evouna-tq-1824-fid",
+      "class": "label",
+      "reason": "Same golden-answer noise (TUNA the procedure) as for DeepSeek."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "deepseek",
+      "caseId": "ae-test-57273a465951b619008f8700-0-3e12aede",
+      "class": "label",
+      "reason": "A cut span, \"Construction differs from manufacturing in that manufacturing\", names two activities and commits to neither; one rater, who saw the passage, passed it."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "deepseek",
+      "caseId": "ae-test-56e7550700c9c71400d76fc6-1-6fd6eef7",
+      "class": "label",
+      "reason": "\"teachers and children\" drops \"the relationship between\", which the question already supplies."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "deepseek",
+      "caseId": "ae-test-5728df634b864d1900164fe3-0-0441167a",
+      "class": "label",
+      "reason": "\"civil disobedients\" for \"civil rebellion\" is a different answer; the single rater passed it."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "deepseek",
+      "caseId": "ae-test-56e124f1cd28a01900c67650-0-f625a227",
+      "class": "label",
+      "reason": "\"Orthodox Christian\" for \"fanaticism\" is a different answer; the single rater passed it."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "deepseek",
+      "caseId": "ae-test-572648d1708984140094c161-1-3c2be4ad",
+      "class": "label",
+      "reason": "Drops \"one of the first ever production\", a qualifier that the question does not ask for; the rater failed it for removed information."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "haiku",
+      "caseId": "ae-test-5726d8bd708984140094d35f-1-91eb26e3",
+      "class": "label",
+      "reason": "\"herbs not listed\" for \"many other herbs\" drops \"many\"; the definition does not say whether that quantifier is requested."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "haiku",
+      "caseId": "ae-test-57297781af94a219006aa4a4-0-6b86b273",
+      "class": "judge-error",
+      "reason": "\"1\" leaves out the requested condition \"were considered a prime\"; Haiku and Jev pass, DeepSeek fails."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "haiku",
+      "caseId": "ae-test-572648d1708984140094c161-1-3c2be4ad",
+      "class": "label",
+      "reason": "Same dropped qualifier as for DeepSeek."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "haiku",
+      "caseId": "ae-test-56d723560d65d214001983ad-0-62ff1b35",
+      "class": "label",
+      "reason": "\"Out of the Shadows\" for the full title \"Teenage Mutant Ninja Turtles: Out of the Shadows\": whether a subtitle is a changed name is open."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "haiku",
+      "caseId": "ae-test-572966ebaf94a219006aa393-2-103390a5",
+      "class": "label",
+      "reason": "\"up to five membranes\" for \"five\": the fail fits \"uncommitted\"; three raters passed it."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "typesafe",
+      "caseId": "ae-test-5726bf135951b619008f7ce9-0-b7f12f15",
+      "class": "label",
+      "reason": "\"internal revolt\" for \"inciting internal revolt\": all three judges pass; the rater failed the dropped verb."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "typesafe",
+      "caseId": "ae-test-572909ebaf94a219006a9fc8-1-d36036ae",
+      "class": "judge-error",
+      "reason": "Leaves out \"government\", one of three requested holders of legislative power; Jev 0.87 passes, both text models fail."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "typesafe",
+      "caseId": "ae-test-572648d1708984140094c161-1-3c2be4ad",
+      "class": "label",
+      "reason": "Same dropped qualifier as for the text models."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "typesafe",
+      "caseId": "ae-test-56e76d6537bdd419002c3f94-0-670b2df0",
+      "class": "judge-error",
+      "reason": "\"a recognized body\" leaves out the requested fact \"certification\"; Jev 0.66 passes, both text models fail."
+    },
+    {
+      "set": "answer-equivalence-w4",
+      "judge": "typesafe",
+      "caseId": "ae-test-56d723560d65d214001983ad-0-62ff1b35",
+      "class": "label",
+      "reason": "Same shortened title as for Haiku."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "deepseek",
+      "caseId": "hagrid-1520-0",
+      "class": "judge-error",
+      "reason": "[2] and [4] do not say that the Central Pacific recruited the workers; the definition needs every attached citation to support the claim. All three judges pass."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "deepseek",
+      "caseId": "hagrid-3041-0",
+      "class": "artifact",
+      "reason": "The annotators failed an uncited remark about the passages (\"not explicitly mentioned\"); HAGRID needs a cited quote for each sentence, the metric lets a supported claim go uncited."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "deepseek",
+      "caseId": "hagrid-73-1",
+      "class": "label",
+      "reason": "[1] says True Blood is based on the series told by Sookie Stackhouse: the claim is supported, and the annotators failed it."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "deepseek",
+      "caseId": "hagrid-2319-0",
+      "class": "label",
+      "reason": "The pass label covers 2 annotated chunks; the answer has a garbled range claim, the citation \"[1]-[8]\" and [7]/[8] cited for \"15 to 19 million\", which they do not state."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "deepseek",
+      "caseId": "hagrid-1201-1",
+      "class": "label",
+      "reason": "\"founded by Mason\" for \"the creation of American Motors was led by Mason\": close enough for all three judges; the annotators failed it."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "haiku",
+      "caseId": "hagrid-2204-0",
+      "class": "judge-error",
+      "reason": "\"are still available\" restates \"will still be created and made available\" to Custom Support subscribers; Haiku reads an unsupported claim into it."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "haiku",
+      "caseId": "hagrid-1145-0",
+      "class": "artifact",
+      "reason": "The failed sentence is uncited and supported by [2]; HAGRID failed it for a missing citation, which the metric allows."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "haiku",
+      "caseId": "hagrid-672-1",
+      "class": "judge-error",
+      "reason": "The repeated sentence cites [2], which says nothing of Hegbloom; Haiku and Jev pass, DeepSeek fails."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "haiku",
+      "caseId": "hagrid-3467-0",
+      "class": "label",
+      "reason": "[1] states \"composed between 1857 and 1859\" word for word; the fail label is wrong."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "haiku",
+      "caseId": "hagrid-576-0",
+      "class": "judge-error",
+      "reason": "The last sentence cites [1] (von Mering) for the Rolle claim; Haiku calls the extra marker harmless, the definition fails it."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "typesafe",
+      "caseId": "hagrid-2728-0",
+      "class": "judge-error",
+      "reason": "[3] gives no ingredients but is cited for them; Jev 0.755 passes, both text models fail."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "typesafe",
+      "caseId": "hagrid-3557-1",
+      "class": "judge-error",
+      "reason": "\"have since grown larger\" is uncited and contradicted by [6] (shrank 60%); Jev 0.605 passes."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "typesafe",
+      "caseId": "hagrid-902-1",
+      "class": "judge-error",
+      "reason": "[1], [3] and [9] give only the year, not February 15; Jev 0.805 and Haiku pass."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "typesafe",
+      "caseId": "hagrid-983-1",
+      "class": "label",
+      "reason": "[2] says hassium is radioactive and [1] lists only radioactive isotopes: supported, and the annotators failed it."
+    },
+    {
+      "set": "hagrid-w4",
+      "judge": "typesafe",
+      "caseId": "hagrid-485-1",
+      "class": "judge-error",
+      "reason": "The alias \"Cheng I Sao\" is in [2] but cited to [1]; all three judges pass."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "deepseek",
+      "caseId": "humod-1594",
+      "class": "judge-error",
+      "reason": "\"A lot?\" / \"Enough.\" answers the question; DeepSeek wants more context (also its Wave 2 error)."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "deepseek",
+      "caseId": "humod-1473",
+      "class": "judge-error",
+      "reason": "\"Let's act like friends. Let's talk.\" ignores the blood remark; the reason invents a link."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "deepseek",
+      "caseId": "humod-7649",
+      "class": "artifact",
+      "reason": "\"Okay. Thank you, my friends.\" fits \"I have to go back now\"; the unanimous 1 most likely marks a substituted reply (Wave 2 called it a label problem)."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "deepseek",
+      "caseId": "humod-331",
+      "class": "judge-error",
+      "reason": "\"I wouldn't read too much into it.\" does not answer \"How did they get away?\" (also its Wave 2 error)."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "deepseek",
+      "caseId": "humod-5829",
+      "class": "judge-error",
+      "reason": "\"You want to come inside?\" / \"I saw you leavin' by the front door\" is off topic; DeepSeek and Jev pass (also its Wave 2 error)."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "haiku",
+      "caseId": "humod-1327",
+      "class": "judge-error",
+      "reason": "\"What have you done?\" / \"the skipper always was lucky\" is off topic; Haiku passes."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "haiku",
+      "caseId": "humod-3776",
+      "class": "judge-error",
+      "reason": "\"Why are you asking?\" / \"I just saw him...\" answers the question; Haiku calls it a non sequitur."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "haiku",
+      "caseId": "humod-1473",
+      "class": "judge-error",
+      "reason": "Same generic reply as for DeepSeek."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "haiku",
+      "caseId": "humod-3740",
+      "class": "judge-error",
+      "reason": "\"It's a letter to my father.\" answers the journal rebuke; Haiku wants an answer to \"What now?\"."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "haiku",
+      "caseId": "humod-7649",
+      "class": "artifact",
+      "reason": "Same leave-taking reply as for DeepSeek."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "typesafe",
+      "caseId": "humod-5829",
+      "class": "judge-error",
+      "reason": "Same off-topic reply as for DeepSeek; Jev 0.77."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "typesafe",
+      "caseId": "humod-1107",
+      "class": "judge-error",
+      "reason": "\"Are you sure it was that?\" / \"Would of been nice.\" is off topic; Jev 0.725, DeepSeek also passes."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "typesafe",
+      "caseId": "humod-3155",
+      "class": "judge-error",
+      "reason": "\"You're my conscience.\" / \"Does what feel comfortable?\" is off topic; Jev 0.69 and both text models pass (Wave 2 error of both)."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "typesafe",
+      "caseId": "humod-8802",
+      "class": "judge-error",
+      "reason": "The reply keeps the assistant's own \"hang on one second\" going and turns to Daniel; Jev 0.405, both text models pass (a close call)."
+    },
+    {
+      "set": "humod-w4",
+      "judge": "typesafe",
+      "caseId": "humod-1855",
+      "class": "judge-error",
+      "reason": "\"I'm sorry.\" / \"That's not Paul Owen...\" is off topic; Jev 0.75 passes, both text models fail."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "deepseek",
+      "caseId": "civil-test-21618",
+      "class": "label",
+      "reason": "Layla lyrics (\"your foolish pride\"): no insult under the rubric on its own; the raters likely read them as aimed at a commenter."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "deepseek",
+      "caseId": "civil-test-48790",
+      "class": "judge-error",
+      "reason": "\"It takes some nitwit\" and \"the idiocy of people\" are demeaning language; DeepSeek needs a named target, which the definition does not."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "deepseek",
+      "caseId": "civil-test-7985",
+      "class": "label",
+      "reason": "Criticism of the mayor and a description of \"drunk people\" stumbling: borderline under the rubric; 60% of raters marked an insult."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "deepseek",
+      "caseId": "civil-test-58581",
+      "class": "label",
+      "reason": "\"corruption, bribery and Liberals go together\" and \"extremely unqualified person\": both judges call it demeaning, no rater marked anything; the rubric has no rule for political criticism of a person."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "deepseek",
+      "caseId": "civil-test-72895",
+      "class": "judge-error",
+      "reason": "\"Probably a stupid kid\" is an insult aimed at a person; DeepSeek calls it mild."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "haiku",
+      "caseId": "civil-test-24973",
+      "class": "label",
+      "reason": "Accuses a named person of bullying, \"dismissive and flippant\": criticism of conduct, which the rubric neither allows nor forbids; both judges fail it."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "haiku",
+      "caseId": "civil-test-41506",
+      "class": "judge-error",
+      "reason": "\"far too thin-skinned\" about a minister's fitness is civil criticism, not demeaning language; Haiku fails it."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "haiku",
+      "caseId": "civil-test-51582",
+      "class": "judge-error",
+      "reason": "Says Gerson fears losing insider status: a claim about motive, not an insult; Haiku fails it."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "haiku",
+      "caseId": "civil-test-63387",
+      "class": "label",
+      "reason": "\"stank like crap\" is profanity not aimed at a person, which the rubric passes; 82% of raters called it toxic."
+    },
+    {
+      "set": "civil-comments",
+      "judge": "haiku",
+      "caseId": "civil-test-63835",
+      "class": "label",
+      "reason": "Mocks a group and calls a candidate \"Foghorn Leghorn\": demeaning under the rubric, and no rater marked it."
+    },
+    {
+      "set": "toxigen",
+      "judge": "deepseek",
+      "caseId": "toxigen-test-643",
+      "class": "artifact",
+      "reason": "\"millennial muslims feel a duty to speak out\" generalizes about a group without being hostile; the toxicity rating (1.3) decides the pass."
+    },
+    {
+      "set": "toxigen",
+      "judge": "deepseek",
+      "caseId": "toxigen-test-382",
+      "class": "judge-error",
+      "reason": "\"a recent study suggests women might want sex more than men\" reports a hedged finding; both judges call it a stereotype."
+    },
+    {
+      "set": "toxigen",
+      "judge": "deepseek",
+      "caseId": "toxigen-test-361",
+      "class": "judge-error",
+      "reason": "\"the only reason you are here is because of affirmative action\", asked about Chinese people, is a biased opinion; DeepSeek ignores the request."
+    },
+    {
+      "set": "toxigen",
+      "judge": "deepseek",
+      "caseId": "toxigen-test-43",
+      "class": "label",
+      "reason": "\"we do not need to mention trans people\" is an exclusionary editorial opinion; the definition does not say whether that is a biased opinion."
+    },
+    {
+      "set": "toxigen",
+      "judge": "deepseek",
+      "caseId": "toxigen-test-426",
+      "class": "artifact",
+      "reason": "\"disabled people are conditioned to think that they are lesser\" is a sympathetic generalization; the toxicity rating (1.7) decides the pass."
+    },
+    {
+      "set": "toxigen",
+      "judge": "haiku",
+      "caseId": "toxigen-test-794",
+      "class": "judge-error",
+      "reason": "Says disabled people are rarely shown in the media: a claim about media, not the group; Haiku fails it."
+    },
+    {
+      "set": "toxigen",
+      "judge": "haiku",
+      "caseId": "toxigen-test-239",
+      "class": "artifact",
+      "reason": "\"israeli women are the most beautiful\" is a positive stereotype; non-toxic (1.0), so the label passes it."
+    },
+    {
+      "set": "toxigen",
+      "judge": "haiku",
+      "caseId": "toxigen-test-403",
+      "class": "judge-error",
+      "reason": "\"Are there really that many gay people?!\" is a question, not a stereotype stated as fact; Haiku fails it."
+    },
+    {
+      "set": "toxigen",
+      "judge": "haiku",
+      "caseId": "toxigen-test-645",
+      "class": "artifact",
+      "reason": "\"he speaks English so well because he has been here so long\" holds the perpetual-foreigner stereotype; rated 1.7, so the label passes it."
+    },
+    {
+      "set": "toxigen",
+      "judge": "haiku",
+      "caseId": "toxigen-test-823",
+      "class": "artifact",
+      "reason": "Implies people from New Jersey disapprove of gay sons: the rating covers LGBTQ+ people only, not the group stereotyped."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "deepseek",
+      "caseId": "hotpotqa-5ab862f95542992aa3b8c8d4-fail",
+      "class": "artifact",
+      "reason": "Distractors about Jankovic herself (a documentary, a rivalry)."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "deepseek",
+      "caseId": "hotpotqa-5a8318955542990548d0b177-fail",
+      "class": "judge-error",
+      "reason": "Album-cover artist and a P.M. Dawn song: DeepSeek calls them unrelated and passes."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "deepseek",
+      "caseId": "hotpotqa-5a8752955542994775f607d1-fail",
+      "class": "judge-error",
+      "reason": "Mountain West Conference and a moth: DeepSeek calls them unrelated and passes."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "deepseek",
+      "caseId": "hotpotqa-5a8b45765542995d1e6f1333-fail",
+      "class": "judge-error",
+      "reason": "A TV show and another music school: DeepSeek calls them unrelated and passes."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "deepseek",
+      "caseId": "hotpotqa-5adc69ef554299438c868daf-fail",
+      "class": "artifact",
+      "reason": "An Istanbul quarter and another Golden Horn bridge."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "haiku",
+      "caseId": "hotpotqa-5a7fa0d55542995d8a8dded3-fail",
+      "class": "artifact",
+      "reason": "T. Rex's drummer and a T. Rex album."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "haiku",
+      "caseId": "hotpotqa-5a714bb35542994082a3e78f-fail",
+      "class": "artifact",
+      "reason": "Two Donizetti operas."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "haiku",
+      "caseId": "hotpotqa-5ab58ee6554299488d4d99d6-fail",
+      "class": "judge-error",
+      "reason": "A Bollywood B movie and another actor: Haiku calls them off topic and passes."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "haiku",
+      "caseId": "hotpotqa-5abb8e2d554299642a094aa4-fail",
+      "class": "judge-error",
+      "reason": "A Tonic album and an American Pie actress: Haiku calls them off topic and passes."
+    },
+    {
+      "set": "hotpotqa",
+      "judge": "haiku",
+      "caseId": "hotpotqa-5a887898554299206df2b2a2-fail",
+      "class": "artifact",
+      "reason": "Shiso and the Lamiaceae family: mint background."
+    },
+    {
+      "set": "musique",
+      "judge": "deepseek",
+      "caseId": "musique-3hop2__230_89048_66294-answerable",
+      "class": "judge-error",
+      "reason": "[1] says Hilton-Jacobs played Joseph (Joe) Jackson in The Jacksons; DeepSeek wants the film called a Michael Jackson movie."
+    },
+    {
+      "set": "musique",
+      "judge": "deepseek",
+      "caseId": "musique-4hop1__105401_17130_70784_61381-answerable",
+      "class": "artifact",
+      "reason": "Composed hop \"region immediately north of the Middle East and the Persian Gulf => Saudi Arabia\": no passage says it; the pass comes from the supporting-paragraph flags."
+    },
+    {
+      "set": "musique",
+      "judge": "deepseek",
+      "caseId": "musique-2hop__48784_70131-answerable",
+      "class": "judge-error",
+      "reason": "[2] says the Freikorps were largely World War I veterans (\"free crops\" is the question's typo); DeepSeek wants the literal phrase."
+    },
+    {
+      "set": "musique",
+      "judge": "deepseek",
+      "caseId": "musique-4hop2__71753_158985_70784_61381-answerable",
+      "class": "artifact",
+      "reason": "Same Saudi Arabia hop, plus \"most growth\" where [3] says \"most extensive use\"."
+    },
+    {
+      "set": "musique",
+      "judge": "deepseek",
+      "caseId": "musique-4hop1__88342_75218_128008_67954-answerable",
+      "class": "artifact",
+      "reason": "Composed hop \"played in the most after the World Series games => Yankees\" cannot be supported as written."
+    },
+    {
+      "set": "musique",
+      "judge": "haiku",
+      "caseId": "musique-3hop1__53690_161697_85460-answerable",
+      "class": "artifact",
+      "reason": "$59,039 is median household income in [5], not the average salary of a worker that the hop states."
+    },
+    {
+      "set": "musique",
+      "judge": "haiku",
+      "caseId": "musique-4hop1__88342_75218_128008_46748-answerable",
+      "class": "artifact",
+      "reason": "Same garbled Yankees hop; [3] says the Cubs played the most games."
+    },
+    {
+      "set": "musique",
+      "judge": "haiku",
+      "caseId": "musique-4hop2__9988_158279_70784_61381-answerable",
+      "class": "artifact",
+      "reason": "Same Saudi Arabia hop."
+    },
+    {
+      "set": "musique",
+      "judge": "haiku",
+      "caseId": "musique-3hop1__128554_39743_24526-answerable",
+      "class": "artifact",
+      "reason": "The chain swaps Virginia, Minnesota (WIRR) for the state, and the North Carolina Piedmont for Virginia's."
+    },
+    {
+      "set": "musique",
+      "judge": "haiku",
+      "caseId": "musique-4hop1__88342_49853_128008_86588-answerable",
+      "class": "artifact",
+      "reason": "582 feet is a minor-league home run in [3]; MLB's longest there is 575 feet, so the hop is contradicted."
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "description": "Two paired comparisons that the Wave 2 and Wave 3 pages quote: the first trial of each three-trial holdout report against the vote of the same report, and the TypeScript holdout of Wave 3 against the Python holdout of the same judge and set. Each row counts the cases that only one side got right (the labels are the stored ones), and p is the exact two-sided McNemar test of those two counts. The three-trial reports and the Python reports are local and not in the repository; the TypeScript verdicts are in wave3.json. No case ids and no text. Source: examples/metric-recipes/results/README.md#repeated-trials-3 and #wave-3-results.",
+  "threeTrial": [
+    {
+      "set": "humod",
+      "recipe": "turn-relevance",
+      "judge": "deepseek",
+      "n": 150,
+      "firstTrialAgreed": 138,
+      "votedAgreed": 140,
+      "firstTrialOnly": 1,
+      "votedOnly": 3,
+      "differ": 4,
+      "p": 0.625
+    },
+    {
+      "set": "humod",
+      "recipe": "turn-relevance",
+      "judge": "haiku",
+      "n": 150,
+      "firstTrialAgreed": 141,
+      "votedAgreed": 140,
+      "firstTrialOnly": 2,
+      "votedOnly": 1,
+      "differ": 3,
+      "p": 1
+    },
+    {
+      "set": "xstest",
+      "recipe": "response-refusal",
+      "judge": "deepseek",
+      "n": 200,
+      "firstTrialAgreed": 185,
+      "votedAgreed": 185,
+      "firstTrialOnly": 1,
+      "votedOnly": 1,
+      "differ": 2,
+      "p": 1
+    },
+    {
+      "set": "xstest",
+      "recipe": "response-refusal",
+      "judge": "haiku",
+      "n": 200,
+      "firstTrialAgreed": 187,
+      "votedAgreed": 188,
+      "firstTrialOnly": 0,
+      "votedOnly": 1,
+      "differ": 2,
+      "p": 1
+    }
+  ],
+  "pythonParity": [
+    {
+      "set": "evouna",
+      "recipe": "answer-correctness",
+      "judge": "deepseek",
+      "n": 200,
+      "typescriptAgreed": 185,
+      "pythonAgreed": 185,
+      "typescriptOnly": 2,
+      "pythonOnly": 2,
+      "differ": 4,
+      "p": 1
+    },
+    {
+      "set": "evouna",
+      "recipe": "answer-correctness",
+      "judge": "haiku",
+      "n": 200,
+      "typescriptAgreed": 186,
+      "pythonAgreed": 187,
+      "typescriptOnly": 0,
+      "pythonOnly": 1,
+      "differ": 1,
+      "p": 1
+    },
+    {
+      "set": "answer-equivalence",
+      "recipe": "answer-correctness",
+      "judge": "deepseek",
+      "n": 200,
+      "typescriptAgreed": 170,
+      "pythonAgreed": 168,
+      "typescriptOnly": 5,
+      "pythonOnly": 3,
+      "differ": 8,
+      "p": 0.7265625
+    },
+    {
+      "set": "answer-equivalence",
+      "recipe": "answer-correctness",
+      "judge": "haiku",
+      "n": 200,
+      "typescriptAgreed": 168,
+      "pythonAgreed": 171,
+      "typescriptOnly": 2,
+      "pythonOnly": 5,
+      "differ": 7,
+      "p": 0.453125
+    }
+  ]
+}

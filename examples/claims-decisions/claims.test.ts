@@ -15,6 +15,7 @@ interface Stat {
 interface LongformRun {
   name: string;
   spearman?: Stat;
+  balancedAccuracy?: Stat;
   meanAbsoluteError?: Stat;
 }
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -23,6 +24,12 @@ const longform = JSON.parse(read('../metric-recipes/results/longform.json')) as 
   runs: LongformRun[];
   hybridStays: boolean;
   hybridScore: string;
+  secondary: {
+    developmentCases: number;
+    threshold: number;
+    holdoutBalancedAccuracy: number;
+    overClaimsTypesafe: { estimate: number; low: number; high: number };
+  };
 };
 
 const extractor = (claims: string[]) =>
@@ -153,5 +160,16 @@ describe('the numbers of the README', () => {
     // The measured run counted a claim as supported at 0.35, not at the 0.5 default of this file.
     expect(longform.hybridScore).toContain('at least 0.35');
     expect(readme).toContain('at least 0.35');
+  });
+
+  it('quotes the secondary sweep of longform.json, whose interval includes 0', () => {
+    const { secondary } = longform;
+    const over = secondary.overClaimsTypesafe;
+    const bound = (value: number) => `${value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+    expect(over.low).toBeLessThan(0);
+    expect(over.high).toBeGreaterThan(0);
+    expect(readme).toContain(
+      `In a secondary sweep on ${secondary.developmentCases} development cases, Jev at a threshold of ${secondary.threshold.toFixed(2)} reached a balanced accuracy of ${secondary.holdoutBalancedAccuracy.toFixed(2)} on the holdout against ${two(run('claims-typesafe').balancedAccuracy)} for the claims run at 0.8; the paired difference (+${over.estimate.toFixed(2)}, with an interval from ${bound(over.low)} to ${bound(over.high)}) includes 0`,
+    );
   });
 });
