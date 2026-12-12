@@ -2080,3 +2080,52 @@ describe('the comparison data of Wave 4', () => {
     expect(comparison.checklists['DeepEval']?.[key]?.trialkit.value).toContain(limit);
   });
 });
+
+describe('the comparison data of the rows that quote Waves 1, 2 and 4', () => {
+  const waves: Record<number, Summary> = { 1: summary, 2: wave2, 4: wave4 };
+  /** The rows of the checklist of DeepEval that quote a result, with the wave and the sets of each quote. */
+  const ROWS: Record<string, [wave: number, id: string][]> = {
+    pairwise: [[1, 'mtbench/preference']],
+    turnRelevancy: [
+      [2, 'humod/turn-relevance'],
+      [4, 'humod-w4/turn-relevance'],
+    ],
+    behavioralClassifiers: [[2, 'xstest/response-refusal']],
+    policyClassifiers: [[2, 'flores/response-language']],
+  };
+
+  it.each(Object.entries(ROWS))(
+    '%s: quotes the agreements and the n of the JSON, and links the results',
+    (key, quotes) => {
+      const row = comparison.checklists['DeepEval']?.[key]?.trialkit;
+      expect(row).toBeDefined();
+      const value = row?.value ?? '';
+      const entries = quotes.flatMap(([wave, id]) =>
+        ['deepseek', 'haiku'].map(
+          (model) => waves[wave]?.entries.find((item) => item.id === `${id}/${model}`) as Entry,
+        ),
+      );
+      expect(rowsOf(agreementsIn(value))).toEqual(
+        rowsOf(entries.map((entry) => numbersOf(entry) as number[])),
+      );
+      const sizes = [...value.matchAll(/n = (\d+)/g)].map(([, size]) => Number(size));
+      expect(sizes.length).toBeGreaterThan(0);
+      expect(sizes.sort()).toEqual(
+        quotes
+          .map(
+            ([wave, id]) =>
+              waves[wave]?.entries.find((item) => item.id === `${id}/haiku`)?.holdoutCases,
+          )
+          .sort(),
+      );
+      for (const [wave] of quotes) {
+        for (const link of [`README.md#wave-${wave}-results`, `wave${wave}.json`]) {
+          expect(
+            row?.also?.some((url) => url.endsWith(link)),
+            link,
+          ).toBe(true);
+        }
+      }
+    },
+  );
+});

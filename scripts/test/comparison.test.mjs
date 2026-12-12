@@ -505,10 +505,19 @@ test('the README block links each page by its public address and counts the stat
   const matrix = Object.values(data.features.DeepEval);
   const checklist = Object.values(data.checklists.DeepEval);
   const count = (rows, wanted) => rows.filter(({ status }) => status === wanted).length;
+  const metrics = (rows) => rows.reduce((sum, { covers = 1 }) => sum + covers, 0);
   const checkGapCount = (line, rows) => {
-    const gaps = count(rows, 'gap');
-    if (gaps === 0) assert.ok(!line.includes('It is behind on'));
-    else assert.ok(line.includes(`It is behind on ${gaps}, each with a plan.`));
+    const gaps = rows.filter(({ status }) => status === 'gap');
+    if (gaps.length === 0) assert.ok(!line.includes('It is behind on'));
+    else if (metrics(rows) === rows.length) {
+      assert.ok(line.includes(`It is behind on ${gaps.length}, each with a plan.`));
+    } else {
+      assert.ok(
+        line.includes(
+          `It is behind on ${gaps.length} rows (${metrics(gaps)} metrics), each with a plan.`,
+        ),
+      );
+    }
   };
   const base = `${publicUrl}/comparison/`;
   assert.ok(matrixLine.includes(`](${base}#feature-matrix-against-deepeval)`));
@@ -521,10 +530,13 @@ test('the README block links each page by its public address and counts the stat
   assert.ok(matrixLine.includes(`It leaves ${count(matrix, 'out of scope')} out of scope.`));
   checkGapCount(matrixLine, matrix);
   assert.ok(checklistLine.includes(`](${base}deepeval-checklist/)`));
-  assert.ok(checklistLine.includes(`${checklist.length} metrics`));
+  assert.ok(metrics(checklist) > checklist.length, 'some row covers several metrics');
+  assert.ok(
+    checklistLine.includes(`${checklist.length} rows covering ${metrics(checklist)} metrics`),
+  );
   assert.ok(
     checklistLine.includes(
-      `ahead on ${count(checklist, 'ahead')} and at parity on ${count(checklist, 'parity')}.`,
+      `ahead on ${count(checklist, 'ahead')} and at parity on ${count(checklist, 'parity')} rows.`,
     ),
   );
   checkGapCount(checklistLine, checklist);
@@ -570,7 +582,11 @@ test('the README block links only pages that the site makes, and headings that t
 test('the checklist page names the gaps by group, or by feature when a gap has no group', () => {
   const changed = structuredClone(data);
   const make = (feature, status, group) => {
-    const { plan: _plan, ...row } = structuredClone(Object.values(data.checklists.DeepEval)[0]);
+    const {
+      plan: _plan,
+      covers: _covers,
+      ...row
+    } = structuredClone(Object.values(data.checklists.DeepEval)[0]);
     return { ...row, feature, status, group, ...(status === 'gap' ? { plan: 'planned' } : {}) };
   };
   changed.checklists.DeepEval = {
@@ -592,6 +608,54 @@ test('the checklist page names the gaps by group, or by feature when a gap has n
       'It is behind on 3, each with a plan: Alpha; Beta; Gamma. It leaves 1 out of scope.',
     ),
   );
+});
+
+test('a row that covers several metrics is counted as one row and as its metrics', () => {
+  const changed = structuredClone(data);
+  const make = (feature, status, covers) => {
+    const {
+      plan: _plan,
+      covers: _covers,
+      ...row
+    } = structuredClone(Object.values(data.checklists.DeepEval)[0]);
+    return {
+      ...row,
+      feature,
+      status,
+      group: 'Only',
+      ...(covers === undefined ? {} : { covers }),
+      ...(status === 'gap' ? { plan: 'planned' } : {}),
+    };
+  };
+  changed.checklists.DeepEval = {
+    a: make('Alpha', 'gap', 4),
+    b: make('Beta', 'gap'),
+    c: make('Gamma', 'parity', 2),
+    d: make('Delta', 'ahead'),
+  };
+  const page = renderChecklistPage(changed, 'DeepEval');
+  assert.ok(
+    page.includes(
+      '4 rows covering 8 metrics with sources. trialkit is ahead on 1 and at parity on 1 rows. It is behind on 2 rows (5 metrics), each with a plan. By group: Only (2). It leaves 0 out of scope.',
+    ),
+  );
+  assert.ok(
+    renderComparison(changed).includes(
+      '4 rows covering 8 metrics with sources. trialkit is ahead on 1 and at parity on 1 rows. It is behind on 2 rows (5 metrics), each with a plan. It leaves 0 out of scope.',
+    ),
+  );
+  for (const row of Object.values(changed.checklists.DeepEval)) delete row.covers;
+  assert.ok(renderChecklistPage(changed, 'DeepEval').includes('4 metrics with sources. trialkit'));
+});
+
+test('a row that says how many metrics it covers has the same number in `covers`', () => {
+  for (const [key, row] of Object.entries(data.checklists.DeepEval)) {
+    const said = /^Covers (\d+) DeepEval metrics?\./.exec(row.tool.value)?.[1];
+    if (said !== undefined) assert.equal(row.covers ?? 1, Number(said), key);
+    if (row.covers !== undefined) {
+      assert.ok(Number.isInteger(row.covers) && row.covers > 1, `${key}: covers`);
+    }
+  }
 });
 
 test('other tools get their own matrix, checklist page and README line, linked by the heading anchor', () => {

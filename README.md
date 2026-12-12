@@ -173,7 +173,7 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 
 <!-- comparison:start -->
 
-Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-07. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
 
 | Tool                                                                   | Runs in                                  | Repeats                          | Error / fail           | Results / service                       | npm deps / installed      |
 | ---------------------------------------------------------------------- | ---------------------------------------- | -------------------------------- | ---------------------- | --------------------------------------- | ------------------------- |
@@ -185,13 +185,13 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-07. **?**
 | Braintrust                                                             | SDK + CLI (TS/Py + more)                 | trialCount                       | Errors + score 0       | Platform history; Local runs too        | 28 / 116                  |
 | LangSmith                                                              | Vitest/Jest/pytest (TS/Py)               | repetitions (TS)                 | Errors fail            | Platform history; Untracked runs local  | 1 / 5 (excl. runner)      |
 | Arize Phoenix                                                          | Vitest/Jest/pytest (TS/Py)               | repetitions                      | Task error marked (TS) | Platform history; Untracked runs local  | 7 / 57 (excl. runner)     |
-| DeepEval                                                               | pytest/Vitest (TS/Py)                    | --repeat (Py)                    | Separate               | Local JSON/SQLite; Cloud optional       | 20 / 212 (excl. runner)   |
+| DeepEval                                                               | pytest/Vitest (TS/Py)                    | --repeat (Py)                    | Separate               | Local JSON/SQLite; Cloud optional       | 22 / 231 (excl. runner)   |
 | pydantic-evals                                                         | Library/CLI (Py)                         | repeat                           | Separate               | Report object; Logfire optional         | — / —                     |
 | Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service               | — / —                     |
 | Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option | 4 / 153 (excl. runner)    |
 
 - [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 7. It leaves 5 out of scope.
-- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 75 metrics with sources. trialkit is ahead on 2 and at parity on 66. It is behind on 4, each with a plan. It leaves 3 out of scope.
+- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 2 and at parity on 68 rows. It is behind on 6 rows (8 metrics), each with a plan. It leaves 8 out of scope.
 
 <!-- comparison:end -->
 

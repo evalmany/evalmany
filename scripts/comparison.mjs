@@ -110,10 +110,21 @@ const evidenceTable = (name, rows) =>
 
 const count = (rows, wanted) => rows.filter(({ status }) => status === wanted).length;
 
+/** How many metrics of the other tool a row covers: `covers`, or 1 for a row of one metric. */
+const metricsOf = (rows) => rows.reduce((sum, { covers = 1 }) => sum + covers, 0);
+const bundled = (rows) => metricsOf(rows) !== rows.length;
+
+/** "84 rows covering 135 metrics" when a row can cover several metrics, else "84 metrics". */
+const sizeOf = (rows, noun) =>
+  bundled(rows)
+    ? `${rows.length} rows covering ${metricsOf(rows)} ${noun}`
+    : `${rows.length} ${noun}`;
+
 /** The gaps: the count in each group when every gap has a group, or each feature. */
-function behindSentence(gaps, { detailed }) {
+function behindSentence(gaps, { detailed, rows }) {
   if (gaps.length === 0) return [];
-  const lead = `It is behind on ${gaps.length}, each with a plan`;
+  const size = bundled(rows) ? `${gaps.length} rows (${metricsOf(gaps)} metrics)` : gaps.length;
+  const lead = `It is behind on ${size}, each with a plan`;
   if (!detailed) return [`${lead}.`];
   if (gaps.some(({ group }) => group === undefined)) {
     return [`${lead}: ${gaps.map(({ feature }) => feature).join('; ')}.`];
@@ -126,10 +137,10 @@ function behindSentence(gaps, { detailed }) {
 
 /** The count of each status of a matrix. `detailed` also says where the gaps are. */
 const statusSentences = (rows, { detailed = false } = {}) => [
-  `trialkit is ahead on ${count(rows, 'ahead')} and at parity on ${count(rows, 'parity')}.`,
+  `trialkit is ahead on ${count(rows, 'ahead')} and at parity on ${count(rows, 'parity')}${bundled(rows) ? ' rows' : ''}.`,
   ...behindSentence(
     rows.filter(({ status }) => status === 'gap'),
-    { detailed },
+    { detailed, rows },
   ),
   `It leaves ${count(rows, 'out of scope')} out of scope.`,
 ];
@@ -196,7 +207,7 @@ const updatingTheEvidence = [
   '',
   'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
   '',
-  'Each section of `features` compares trialkit with one tool from `tools` and is a matrix on this page. Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
+  'Each section of `features` compares trialkit with one tool from `tools` and is a matrix on this page. Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `covers` is how many metrics of the other tool the row covers (default 1); give it to a row for a family of metrics, and the page and the README count rows and metrics apart. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
   '',
 ];
 
@@ -232,9 +243,9 @@ export function renderChecklistPage(data, name) {
   return [
     `# ${title}`,
     '',
-    `One row for each ${name} metric, classifier and helper, with how trialkit compares. Snapshot: ${data.snapshot}.`,
+    `One row for each ${name} metric, classifier and helper, or for a family of them that the row says it covers, with how trialkit compares. Snapshot: ${data.snapshot}.`,
     '',
-    `${rows.length} metrics with sources. ${statusSentences(rows, { detailed: true }).join(' ')}`,
+    `${sizeOf(rows, 'metrics')} with sources. ${statusSentences(rows, { detailed: true }).join(' ')}`,
     '',
     `The [Tool comparison](${pageUrl(comparisonRoute)}) has the versions, the notes, the other ${name} rows and the method. The data is in [comparison.json](comparison.json).`,
     '',
@@ -265,7 +276,7 @@ export function renderComparisonPages(data) {
 
 /** The README line for one matrix or checklist: what it is, how many rows, and the count of each status. */
 const readmeBullet = (title, url, rows, noun) =>
-  `- [${title}](${url}): ${rows.length} ${noun} with sources. ${statusSentences(rows).join(' ')}`;
+  `- [${title}](${url}): ${sizeOf(rows, noun)} with sources. ${statusSentences(rows).join(' ')}`;
 
 /** The compact README block: the footprint table and a link to each page. The pages keep the evidence. */
 export function renderComparison(data) {
