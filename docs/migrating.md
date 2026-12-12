@@ -271,6 +271,128 @@ Use this when a YAML config holds prompts, providers, tests and assertions. Move
 
 The test in [From OpenAI Evals](#from-openai-evals) is the model for a promptfoo test: a `contains` assertion becomes an `expect`, and an `llm-rubric` becomes a `rubricJudge` ([an example](#from-a-hand-written-judge)) that `await score` runs. There are no weighted assertions and no response cache. A trial passes only when all assertions and scores pass. Put partial-score thresholds in a scorer, and use a [set check](guide.md#set-checks-and-thresholds) for a rate gate. Each trial calls the model again: use a recording, not a cache, for cheap CI replays.
 
+## From DeepEval
+
+Use this when your tests call `assert_test` and run with `deepeval test run`. pytest, test cases, metrics with thresholds, and LLM and decision-model judges all have a counterpart. What changes: history is JSON Lines that `trialkit report` and `trialkit compare` read, with no hosted platform; cases can run repeated trials under a verdict rule; and infrastructure errors stay apart from failing scores. The left column follows [DeepEval 4.3.7 for Python](https://pypi.org/project/deepeval/4.3.7/). A "not provided" row links to the [checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/) or the [feature matrix](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval).
+
+| DeepEval                                                                                                                               | trialkit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LLMTestCase` ([docs](https://deepeval.com/docs/evaluation-test-cases))                                                                | No test-case class: a case has an `id`, an `input` and an optional `expected`. A metric reads evidence that you pass ([fields](../python/judge/README.md#metric-judges)); tool calls are spans ([Agent spans](../python/core/README.md#agent-spans))                                                                                                                                                                                                                                    |
+| `ConversationalTestCase` ([docs](https://deepeval.com/docs/evaluation-multiturn-test-cases))                                           | A `Conversation` for a [conversation metric](../python/judge/README.md#conversation-metrics); `simulate_user` plays the user ([docs](../python/judge/README.md#simulate-a-user))                                                                                                                                                                                                                                                                                                        |
+| `assert_test` and `deepeval test run` ([docs](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd))                             | `await eval_score(judge, evidence)` in a pytest test, run by `pytest` ([fixtures](../python/pytest/README.md#the-fixtures-eval_run-and-eval_score))                                                                                                                                                                                                                                                                                                                                     |
+| `evaluate()` ([docs](https://deepeval.com/docs/evaluation-end-to-end-single-turn#approach-2-evaluate))                                 | `await run_eval(definition, reporters=[jsonl_file(dir="eval-results")])`, or `eval_suite` ([definition form](../python/pytest/README.md#the-definition-form-eval_suite))                                                                                                                                                                                                                                                                                                                |
+| Built-in metrics: `threshold`, `strict_mode`, `include_reason` ([Faithfulness](https://deepeval.com/docs/metrics-faithfulness))        | `metric_judge(faithfulness_v1, model=model)`: a pass or fail verdict with a reason, so no `threshold` or `strict_mode` ([metrics](../python/judge/README.md#metric-judges))                                                                                                                                                                                                                                                                                                             |
+| `GEval` ([docs](https://deepeval.com/docs/metrics-llm-evals))                                                                          | `rubric_judge` or `classifier_judge` ([Judges](../python/judge/README.md#judges)); for a 1 to 10 grade, `generate_steps` then `steps_judge` ([Frozen steps](../python/judge/README.md#frozen-evaluation-steps))                                                                                                                                                                                                                                                                         |
+| `DAGMetric` ([docs](https://deepeval.com/docs/metrics-dag))                                                                            | `dag_judge` ([Decision-graph judges](../python/judge/README.md#decision-graph-judges))                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `JevEval`, `eval_mode="system_one"` ([docs](https://deepeval.com/docs/evaluation-eval-modes))                                          | `decision_judge`, or `metric_judge(..., decisions=client)` ([Decision judge](../python/judge/README.md#decision-judge)); `hybrid` is not provided ([row](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/#judge-types-and-custom-metrics))                                                                                                                                                                                                                            |
+| `EvaluationDataset`, `Golden` ([docs](https://deepeval.com/docs/evaluation-datasets))                                                  | `read_cases`, `cases_from_rows` ([Cases from a file](../python/core/README.md#cases-from-a-file)), and `read_yaml_cases` from [`trialkit-cases`](../python/cases/README.md); no `push` or `pull`; [convert saved goldens](#convert-saved-goldens)                                                                                                                                                                                                                                       |
+| `Synthesizer` ([docs](https://deepeval.com/docs/golden-synthesizer))                                                                   | `generate_cases` drafts cases in one model call ([Generate cases](../python/judge/README.md#generate-cases)); evolutions, chunking, a critic filter and multi-turn goldens are not provided ([row](https://lzehrung.github.io/trialkit/comparison/#cases-and-simulation))                                                                                                                                                                                                               |
+| `@observe` ([docs](https://deepeval.com/docs/evaluation-llm-tracing))                                                                  | `ctx.span(...)`; `trajectory_judge` and `task_completion_v1` grade spans ([Agent sessions](guide.md#agent-sessions)); no decorator, and production tracing is not provided ([row](https://lzehrung.github.io/trialkit/comparison/#results-and-tracing))                                                                                                                                                                                                                                 |
+| Confident AI hosted runs ([docs](https://www.confident-ai.com/docs/llm-evaluation/no-code-evals/single-turn-evals))                    | JSON Lines in `eval-results/` and `trialkit report` ([History and reports](guide.md#history-and-reports)); a hosted service is not provided ([row](https://lzehrung.github.io/trialkit/comparison/#hosted-platform))                                                                                                                                                                                                                                                                    |
+| Confident AI Regressions ([docs](https://www.confident-ai.com/docs/llm-evaluation/no-code-evals/single-turn-evals#regression-testing)) | `trialkit compare base head --fail-on-regression` pairs cases by `id` ([Compare](../python/cli/README.md#compare))                                                                                                                                                                                                                                                                                                                                                                      |
+| Confident AI alignment ([docs](https://www.confident-ai.com/docs/human-in-the-loop/eval-alignment))                                    | `calibrate` against your labels ([Calibrate](../python/judge/README.md#calibrate)); an annotation tool is not provided ([row](https://lzehrung.github.io/trialkit/comparison/#hosted-platform))                                                                                                                                                                                                                                                                                         |
+| `BaseMetric` ([docs](https://deepeval.com/docs/metrics-custom))                                                                        | `@scorer(name=..., version=...)` returning `ScoreValue(value, passed, reason)` ([Definitions](../python/core/README.md#definitions))                                                                                                                                                                                                                                                                                                                                                    |
+| Voice metrics ([docs](https://deepeval.com/docs/metrics-voice-naturalness))                                                            | Local audio scorers for clipping, latency, dead streams, dropout, held tones, cut-offs and loops, and the composites `audio_glitch`, `audio_integrity`, `agent_responsiveness` and `voice_reliability` ([Local audio checks](../python/scorers/README.md#local-audio-checks)). Naturalness, intelligibility, consistency, turn-taking and DeepEval's newer voice families are not provided ([row](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/#images-and-voice)) |
+
+Before:
+
+<!-- not type-checked: the DeepEval API, not trialkit -->
+```python
+# test_support.py, run with `deepeval test run test_support.py`
+import asyncio
+
+from deepeval import assert_test
+from deepeval.metrics import FaithfulnessMetric, PatternMatchMetric
+from deepeval.test_case import LLMTestCase
+from support_bot import ask  # your app's support bot
+
+
+def test_phone_support() -> None:
+    question = "Which plan includes phone support?"
+    reply = asyncio.run(ask(question))
+    test_case = LLMTestCase(
+        input=question,
+        actual_output=reply["text"],
+        retrieval_context=reply["passages"],
+    )
+    assert_test(
+        test_case,
+        [
+            FaithfulnessMetric(threshold=0.7, include_reason=True),
+            PatternMatchMetric(pattern=r".*\bPro\b.*"),
+        ],
+    )
+```
+
+After:
+
+```python
+# test_support.py
+import re
+
+from judge_model import model  # your app's ModelClient
+from support_bot import ask  # your app's support bot
+
+from trialkit.judge import metric_judge
+from trialkit.judge.metrics import faithfulness_v1
+from trialkit.pytest import AsyncRunFixture, AsyncScoreFixture, describe_eval, eval_case
+from trialkit.scorers import regex
+
+faithfulness = metric_judge(faithfulness_v1, model=model)
+names_plan = regex(pattern=re.compile(r"\bPro\b"), output=lambda reply: reply["text"])
+
+pytestmark = describe_eval("support", task=ask, trials=3, verdict="majority")
+
+
+@eval_case(tags=["pricing"])
+async def test_phone_support(eval_run: AsyncRunFixture, eval_score: AsyncScoreFixture) -> None:
+    question = "Which plan includes phone support?"
+    reply = await eval_run(question)
+    await eval_score(names_plan, reply)
+    await eval_score(
+        faithfulness,
+        {"request": question, "answer": reply["text"], "sources": reply["passages"]},
+    )
+```
+
+Install `pytest-trialkit`, `trialkit-judge` and `trialkit-scorers`, then run `pytest`. `trials=3` and `verdict="majority"` are new: drop both to run each case once, as DeepEval does.
+
+Differences that change how you read the first run:
+
+- **Threshold or verdict.** A DeepEval metric scores 0 to 1 and passes at `threshold`, 0.5 for most metrics ([source](https://deepeval.com/docs/metrics-introduction)); `strict_mode` sets it to 1 ([source](https://deepeval.com/docs/metrics-faithfulness)). A trialkit judge returns a verdict; with a decision client, `threshold` is 0.5, 0.55 for `answer_correctness_v1` and 0.65 for `turn_relevance_v1` ([why](design.md#default-thresholds)).
+- **Same name, other rule.** DeepEval's Faithfulness passes a claim that the context does not contradict ([source](https://deepeval.com/docs/metrics-faithfulness#how-is-it-calculated)); `faithfulness_v1` fails a claim that the sources do not support.
+- **One run or many.** `--repeat n` reruns a case, and `flaky=True` turns a failure into a warning ([CLI](https://deepeval.com/docs/command-line-interface#test), [source](https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd#handling-flaky-test-cases)); `trials` and `verdict` decide each case ([Trial policies](guide.md#trial-policies)).
+- **Error or fail.** `--ignore-errors` ignores exceptions raised while metrics run ([source](https://deepeval.com/docs/evaluation-flags-and-configs#error-configs)); trialkit ends an outage in `error`, outside pass rates ([Errors and failures](guide.md#errors-and-failures)).
+- **Judges.** DeepEval's `hybrid` mode falls back to the LLM when Jev fails ([source](https://deepeval.com/docs/evaluation-eval-modes#hybrid)); a failed trialkit judge is an `error`, never another judge ([Model port](design.md#9-model-port)). [`calibrate`](../python/judge/README.md#calibrate) measures a judge against your labels. Some built-in metrics have public-data calibration evidence ([summary](../examples/metric-recipes/results/SUMMARY.md)); none is calibrated on your data.
+
+### Convert saved goldens
+
+[`dataset.save_as(file_type="json", ...)`](https://deepeval.com/docs/evaluation-datasets) writes an array of goldens with the keys `input`, `expected_output`, `context` and `name`. This script uses a golden's `name` as the `id`, or else a hash of its input, and a second golden with the same id fails with its row number:
+
+```python
+import json
+from pathlib import Path
+
+from trialkit.core import Dataset, cases_from_rows
+from trialkit.core.util import sha256_hex
+
+file = "goldens.json"  # written by dataset.save_as(file_type="json", ...)
+goldens = json.loads(Path(file).read_text(encoding="utf-8"))
+rows = [
+    {
+        "id": golden.get("name") or f"golden-{sha256_hex(golden['input'])[:12]}",
+        "input": golden["input"],
+        "expected": golden.get("expected_output"),
+    }
+    for golden in goldens
+]
+dataset = Dataset(id="support-goldens", cases=cases_from_rows(rows, source=file))
+```
+
+Pass `dataset` to an `EvalDefinition` ([definition form](../python/pytest/README.md#the-definition-form-eval_suite)). For JSONL, parse each non-blank line with `json.loads`; for CSV, use `csv.DictReader` (a list cell is split on `|`: [source](https://deepeval.com/docs/evaluation-datasets#load-dataset)). Keep a field that a metric needs, such as `context`, in `expected` as an object and pass it in the judge's `evidence`.
+
+DeepEval's TypeScript package (`toPass()` under `npx deepeval test run`) moves to the Vitest path: see the [test in From OpenAI Evals](#from-openai-evals) and the [Vitest adapter](../packages/vitest/README.md).
+
 ## From a hand-written judge
 
 Use this when a prompt, a model call and `JSON.parse` decide a score. Replace the parser and the retry loop with a versioned, strict judge.
