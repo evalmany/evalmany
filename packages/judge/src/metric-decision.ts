@@ -38,7 +38,7 @@ export function prepareMetricDecision(options: MetricDecisionOptions): PreparedM
       name,
       version,
       questions: set.questions,
-      threshold: threshold ?? set.threshold,
+      threshold,
       state(evalCase, output, spans) {
         return decisionState(select(evalCase, output, spans), rubric);
       },

@@ -57,14 +57,14 @@ The TypeSafe Jev 1.14 decision client on `answer-correctness` agrees on 89% (83 
 
 ## Whole-answer Jev at a picked threshold
 
-A decision judge passes a verdict at a threshold. The default is 0.5, except 0.55 for `answer-correctness` and 0.65 for `turn-relevance`. For three metrics we picked a candidate on development data and compared it with 0.5 on a fresh holdout, one run each. The table shows the holdout agreement with people at 0.5 and at the candidate. The rule was fixed first: the default changes only if the lower bound of the 95% bootstrap interval of the paired difference is above 0. Two metrics pass it, `turn-relevance` and, by a thin margin that Answer Equivalence carries, `answer-correctness`; those two have the new defaults. `citation-grounding` does not pass, and its default stays 0.5. The paired differences with their intervals, the repeat runs and the run-to-run noise of Jev are in [the full evidence](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-4-results).
+A decision judge passes a verdict at a threshold, 0.5 by default. For three metrics we picked a candidate on development data and compared it with 0.5 on a fresh holdout, one run each. The table shows the holdout agreement with people at 0.5 and at the candidate. The rule was fixed first: a pick counts only if the lower bound of the 95% bootstrap interval of the paired difference is above 0. Two metrics pass it, `turn-relevance` and, by a thin margin that Answer Equivalence carries, `answer-correctness`; [#301](https://github.com/lzehrung/trialkit/pull/301) set them as defaults and a later change reverted them, because a stricter analysis (an exact test, a correction for three metrics, real prevalence) does not support them: see [Default thresholds](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#default-thresholds). `citation-grounding` does not pass, and its default stays 0.5. The paired differences with their intervals, the repeat runs and the run-to-run noise of Jev are in [the full evidence](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-4-results).
 
-| Metric               | Dataset                 | n   | Jev at 0.5    | Jev at the threshold | Threshold | Status                           |
-| -------------------- | ----------------------- | --- | ------------- | -------------------- | --------- | -------------------------------- |
-| `answer-correctness` | `evouna-w4`             | 200 | 90% (180/200) | 91% (86 to 94)       | 0.55      | rule passed, default changes     |
-| `answer-correctness` | `answer-equivalence-w4` | 200 | 75% (149/200) | 78% (72 to 83)       | 0.55      | rule passed, default changes     |
-| `citation-grounding` | `hagrid-w4`             | 150 | 67% (100/150) | 70% (62 to 77)       | 0.60      | rule rejected, default stays 0.5 |
-| `turn-relevance`     | `humod-w4`              | 150 | 90% (135/150) | 95% (90 to 97)       | 0.65      | rule passed, default changes     |
+| Metric               | Dataset                 | n   | Jev at 0.5    | Jev at the threshold | Threshold | Status                   |
+| -------------------- | ----------------------- | --- | ------------- | -------------------- | --------- | ------------------------ |
+| `answer-correctness` | `evouna-w4`             | 200 | 90% (180/200) | 91% (86 to 94)       | 0.55      | rule passed, not adopted |
+| `answer-correctness` | `answer-equivalence-w4` | 200 | 75% (149/200) | 78% (72 to 83)       | 0.55      | rule passed, not adopted |
+| `citation-grounding` | `hagrid-w4`             | 150 | 67% (100/150) | 70% (62 to 77)       | 0.60      | rule rejected            |
+| `turn-relevance`     | `humod-w4`              | 150 | 90% (135/150) | 95% (90 to 97)       | 0.65      | rule passed, not adopted |
 
 Jev gives different values on a repeat of the same requests (up to 0.13 apart), so a difference of a few cases on one set is noise. At its threshold Jev is ahead of the text models on `humod-w4` (95% against 91% and 93%) and behind them on `answer-equivalence-w4` (78% against 86%).
 

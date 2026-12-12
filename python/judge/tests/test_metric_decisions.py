@@ -113,6 +113,7 @@ def test_every_metric_version_has_the_pinned_set_and_digests() -> None:
             assert question_set["questions"][0]["options"] == metric.template.choices
         else:
             assert 2 <= len(question_set["questions"]) <= 5
+            assert "threshold" not in question_set
         options: dict[str, Any] = {"decisions": client([]), "rubric": "Apply application policy."}
         if metric.template.output == "choice":
             options["pass_label"] = lambda _label: True

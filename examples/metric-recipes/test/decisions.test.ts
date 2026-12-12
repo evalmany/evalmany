@@ -530,11 +530,11 @@ decisions.decide = async () => { throw new Error('decision service unavailable')
       return { snapshot, outcome };
     }
 
-    it('pins the default of a verdict metric and none for a label metric', async () => {
+    it('pins the threshold of a verdict metric and none for a label metric', async () => {
       const { snapshot } = await holdoutAgainst('same');
       expect(
         Object.fromEntries(snapshot.recipes.map(({ id, threshold }) => [id, threshold])),
-      ).toEqual({ 'answer-correctness': 0.55, 'context-sufficiency': undefined });
+      ).toEqual({ 'answer-correctness': 0.5, 'context-sufficiency': undefined });
     });
 
     it('accepts a freeze with the same effective threshold', async () => {
@@ -542,13 +542,13 @@ decisions.decide = async () => { throw new Error('decision service unavailable')
     });
 
     it.each([
-      ['a freeze from the old default of 0.5', 0.5, '0.5'],
+      ['a freeze from another threshold', 0.55, '0.55'],
       ['a freeze from before the threshold was recorded', undefined, 'none'],
       ['a freeze with a null threshold', null, 'null'],
     ])('refuses %s, naming both values', async (_name, frozen, shown) => {
       const { outcome } = await holdoutAgainst(frozen);
       expect(outcome).toBe(
-        `answer-correctness: frozen threshold is ${shown} and the judge's is 0.55; do not tune on holdout`,
+        `answer-correctness: frozen threshold is ${shown} and the judge's is 0.5; do not tune on holdout`,
       );
     });
   });

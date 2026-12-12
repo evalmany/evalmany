@@ -171,9 +171,9 @@ def metric_judge(  # noqa: PLR0913 - documented options
     """Grade one property of evidence with a metric (such as `faithfulness_v1`).
 
     Supply exactly one of `model` or `decisions`. `decisions` accepts only unchanged
-    built-in metrics, rejects `temperature` and `prompt`, and takes `threshold` for a verdict
-    metric: the value of its verdict (the weighted mean of its question values) at which it passes.
-    The default is 0.5, 0.55 for `answer_correctness_v1` and 0.65 for `turn_relevance_v1`.
+    built-in metrics, rejects `temperature` and `prompt`, and takes `threshold` (default 0.5)
+    for a verdict metric: the value of its verdict (the weighted mean of its question values) at
+    which it passes.
 
     Without `evidence`, the task output is the evidence mapping; with `evidence(case, output)`,
     the returned mapping is used. Missing or mistyped fields, missing recorded spans on process

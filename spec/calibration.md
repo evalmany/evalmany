@@ -245,13 +245,13 @@ A decision recipe report keeps `replyModels` and includes the decision identity'
 - Its `decisionResults` lists scored cases in case order: `{ caseId, questions, confidence }`.
 - `questions` is the scorer's question breakdown, including each question's probabilities and confidence; `confidence` is the minimum question confidence.
 - Errors have no decision result.
-- Verdict metrics pass at `threshold: settings.threshold` (default: the metric's, 0.5 unless [its question set](decisions.md#built-in-metric-questions) says otherwise); choice metrics use the most probable label, with the metric's normal tie and pass rules. `settings` stays in the freeze, so holdout refuses another `threshold`. A text-model run refuses `settings.threshold`: `settings.threshold is for decision runs only: remove it from the module`.
+- Verdict metrics pass at `threshold: settings.threshold` (default 0.5, the value of the decision judge); choice metrics use the most probable label, with the metric's normal tie and pass rules. `settings` stays in the freeze, so holdout refuses another `threshold`. A text-model run refuses `settings.threshold`: `settings.threshold is for decision runs only: remove it from the module`.
 - Agreement, kappa, class rates and error exclusion do not change.
 - Usage comes from the decision client, including cost only when reported; the command never estimates a price.
 
 ### Choosing the threshold
 
-A decision judge passes a verdict when its value, the weighted mean of the values of its questions, is at least its `threshold` (default 0.5, or the one of its question set; [decision options](decisions.md#built-in-metric-questions)). Pick the threshold on development data only.
+A decision judge passes a verdict when its value, the weighted mean of the values of its questions, is at least its `threshold` (default 0.5; [decision options](decisions.md#built-in-metric-questions)). Pick the threshold on development data only.
 
 `node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]` and `uv run --no-sync python examples/metric-recipes/threshold.py DEVELOPMENT_REPORT_JSON [--recipe ID]` read the report of a complete development run, print the sweep and the pick, and write nothing. [`fixtures/metric-recipes/threshold-pick.json`](fixtures/metric-recipes/threshold-pick.json) pins the sweeps, the picks, the printed lines and the refusals for both commands.
 

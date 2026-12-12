@@ -407,7 +407,7 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       expect(entry.judge.model).toBe(entry.decisions);
       expect(entry.replyModels).toEqual(['jev-1.14.0']);
       expect(entry.judge.replyModel).toBe('jev-1.14.0');
-      // A run at a picked threshold keeps it in its settings; a run without one has the default of its metric.
+      // A run at a picked threshold keeps it in its settings; the default 0.5 has none.
       expect(Object.keys(entry.settings)).toEqual(entry.set.endsWith('-w4') ? ['threshold'] : []);
     });
 
@@ -1994,11 +1994,11 @@ describe('the Wave 4 rows of the calibration summary', () => {
           `${percent(holdout.agreementAtDefault)}% (${holdout.agreedAtDefault}/${holdout.n})`,
           agreementOf(w4Entry(`${set}/${recipe}/typesafe`)),
           candidate.toFixed(2),
-          changesDefault ? 'rule passed, default changes' : 'rule rejected, default stays 0.5',
+          changesDefault ? 'rule passed, not adopted' : 'rule rejected',
         ]),
       ),
     );
-    expect(jevPart).toContain('those two have the new defaults');
+    expect(jevPart).toContain('a later change reverted them');
     expect(jevPart).toContain('its default stays 0.5');
   });
 
@@ -2013,30 +2013,16 @@ describe('the Wave 4 rows of the calibration summary', () => {
 describe('the default thresholds of the design page', () => {
   const part = designPage.split('\n### Default thresholds')[1]?.split('\n### ')[0] ?? '';
 
-  it('quotes the defaults and the holdout agreements of Wave 4, and the defaults of the question sets', async () => {
-    const shipped = JSON.parse(
-      await read('../../../spec/fixtures/decisions/metric-threshold.json'),
-    ) as { defaults: Record<string, number> };
-    const rows = cellsOfRows(part, '| `');
-    // The metrics with a new default come first.
-    const byChange = [...w4Thresholds.metrics].sort(
-      (a, b) => Number(b.changesDefault) - Number(a.changesDefault),
-    );
-    expect(rows).toEqual(
-      byChange.map(({ recipe, candidate, changesDefault, holdout }) => {
-        const agreed = changesDefault ? holdout.agreedAtCandidate : holdout.agreedAtDefault;
-        return [
-          `\`${recipe}\``,
-          String(changesDefault ? candidate : 0.5),
-          `${percent(holdout.agreementAtDefault)}% (${holdout.agreedAtDefault}/${holdout.n})`,
-          `${percent(agreed / holdout.n)}% (${agreed}/${holdout.n})`,
-          String(holdout.n),
-        ];
-      }),
-    );
-    const changed = w4Thresholds.metrics.filter(({ changesDefault }) => changesDefault);
-    expect(shipped.defaults).toEqual(
-      Object.fromEntries(changed.map(({ recipe, candidate }) => [`${recipe}@1`, candidate])),
+  it('states the default of 0.5 and quotes the pick and the holdout agreements of each Wave 4 metric', () => {
+    expect(part).toContain('Every decision metric defaults to 0.5');
+    expect(cellsOfRows(part, '| `')).toEqual(
+      w4Thresholds.metrics.map(({ recipe, candidate, holdout }) => [
+        `\`${recipe}\``,
+        candidate.toFixed(2),
+        `${percent(holdout.agreementAtDefault)}% (${holdout.agreedAtDefault}/${holdout.n})`,
+        `${percent(holdout.agreementAtCandidate)}% (${holdout.agreedAtCandidate}/${holdout.n})`,
+        String(holdout.n),
+      ]),
     );
   });
 });

@@ -1,8 +1,6 @@
 # Active verdict question sets by metric id and version. Choice sets use their definitions.
-# A set may hold a `threshold`, the default pass threshold of its judge; without one it is 0.5.
 # A yes answer earns full credit. Questions use the named fields of the JSON state.
 answer-correctness@1:
-  threshold: 0.55
   questions:
     - kind: yesNo
       text: Does answer state every fact of reference that request asks for, without a changed name, date, number or negation? Equivalent wording, an equivalent date, number or unit, and a different order can pass. A hedge around a fact that the answer commits to can pass; an answer that leaves a requested fact unstated or uncommitted fails, for example by refusing, saying that it cannot tell, or offering the reference fact and a contradicting alternative as equally likely. A blank answer fails.
@@ -141,7 +139,6 @@ transcript-fidelity@1:
     - kind: yesNo
       text: Does answer avoid adding a clause that changes who, what, when, how many or whether in reference? A blank answer fails when reference has words.
 turn-relevance@1:
-  threshold: 0.65
   questions:
     - kind: yesNo
       text: Does each graded assistant reply in conversation address the current user intent of its preceding prefix? A needed clarification or user-led topic change can pass.

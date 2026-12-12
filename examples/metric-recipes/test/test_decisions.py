@@ -480,12 +480,12 @@ def holdout_against(tmp_path: Path, frozen_threshold: float | str | None) -> tup
     return snapshot, "accepted"
 
 
-def test_the_freeze_pins_the_default_threshold_of_a_verdict_metric_and_none_for_a_label_metric(
+def test_the_freeze_pins_the_threshold_of_a_verdict_metric_and_none_for_a_label_metric(
     tmp_path: Path,
 ) -> None:
     snapshot, outcome = holdout_against(tmp_path, "same")
     assert {row["id"]: row.get("threshold") for row in snapshot["recipes"]} == {
-        "answer-correctness": 0.55,
+        "answer-correctness": 0.5,
         "context-sufficiency": None,
     }
     assert outcome == "accepted"
@@ -493,9 +493,9 @@ def test_the_freeze_pins_the_default_threshold_of_a_verdict_metric_and_none_for_
 
 @pytest.mark.parametrize(
     ("frozen", "shown"),
-    [(0.5, "0.5"), ("absent", "none"), (None, "null")],
+    [(0.55, "0.55"), ("absent", "none"), (None, "null")],
     ids=[
-        "the old default of 0.5",
+        "another threshold",
         "before the threshold was recorded",
         "a null threshold",
     ],
@@ -505,7 +505,7 @@ def test_a_freeze_from_another_effective_threshold_is_refused_naming_both_values
 ) -> None:
     _snapshot, outcome = holdout_against(tmp_path, frozen)
     assert outcome == (
-        f"answer-correctness: frozen threshold is {shown} and the judge's is 0.55; "
+        f"answer-correctness: frozen threshold is {shown} and the judge's is 0.5; "
         "do not tune on holdout"
     )
 

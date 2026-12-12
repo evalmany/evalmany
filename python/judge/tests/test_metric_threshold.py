@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads(
     (ROOT / "spec/fixtures/decisions/metric-threshold.json").read_text(encoding="utf-8")
 )
+EVIDENCE = {"request": "Which plan?", "sources": ["Pro includes support."], "answer": "Pro."}
 
 
 def metric_of(name: str) -> Any:
@@ -38,41 +39,34 @@ def client(yes: list[float] | None = None) -> Any:
     )
 
 
-def score(options: dict[str, Any], yes: list[float], metric: str = FIXTURE["metric"]) -> ScoreValue:
-    judge = metric_judge(metric_of(metric), decisions=client(yes), **options)
-    result = judge.score(EvalCase("c", "input"), FIXTURE["evidence"][metric], trial_context())
+def score(options: dict[str, Any], yes: list[float]) -> ScoreValue:
+    judge = metric_judge(metric_of(FIXTURE["metric"]), decisions=client(yes), **options)
+    result = judge.score(EvalCase("c", "input"), EVIDENCE, trial_context())
     if inspect.isawaitable(result):
         return asyncio.run(cast(Coroutine[Any, Any, ScoreValue], result))
     return result
 
 
-def test_only_the_metrics_of_the_fixture_have_a_default_threshold() -> None:
-    defaults = {key: s["threshold"] for key, s in SETS.items() if "threshold" in s}
-    assert defaults == FIXTURE["defaults"]
+def test_a_question_set_has_no_threshold() -> None:
+    assert all("threshold" not in question_set for question_set in SETS.values())
 
 
 @pytest.mark.parametrize("row", FIXTURE["scores"], ids=lambda row: row["id"])
 def test_verdict_at_the_threshold(row: dict[str, Any]) -> None:
-    result = score(row["options"], row["yes"], row.get("metric", FIXTURE["metric"]))
+    result = score(row["options"], row["yes"])
     assert result.value == pytest.approx(row["value"])
     assert result.passed is row["pass"]
     assert result.data["threshold"] == row["threshold"]
 
 
 def test_identity_includes_the_threshold() -> None:
-    def settings_hashes(row: dict[str, Any]) -> list[str]:
-        metric = row.get("metric", FIXTURE["metric"])
-        return [
-            cast(str, score(options, [1, 1], metric).data["judge"]["settingsHash"])
-            for options in row["options"]
-        ]
+    def settings_hash(options: dict[str, Any]) -> str:
+        return cast(str, score(options, [1, 1]).data["judge"]["settingsHash"])
 
-    for row in FIXTURE["sameIdentity"]:
-        left, right = settings_hashes(row)
-        assert left == right
-    for row in FIXTURE["differentIdentity"]:
-        left, right = settings_hashes(row)
-        assert left != right
+    for left, right in FIXTURE["sameIdentity"]:
+        assert settings_hash(left) == settings_hash(right)
+    for left, right in FIXTURE["differentIdentity"]:
+        assert settings_hash(left) != settings_hash(right)
 
 
 @pytest.mark.parametrize("row", FIXTURE["refused"], ids=lambda row: row["id"])

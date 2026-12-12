@@ -49,7 +49,7 @@ Each built-in metric version owns one question set.
 
 - The set version is the metric version, not an independent option.
 - Current verdict questions are authored in [`decision-sets.yaml`](judge-templates/decision-sets.yaml) under `id@version`.
-- A verdict set may hold a `threshold`, the default of its judge: 0.55 for `answer-correctness` and 0.65 for `turn-relevance`, 0.5 for every other metric. The `threshold` option of the judge overrides it. The set hash does not cover it; the settings hash of the judge does.
+- A set holds no threshold: a verdict passes at the `threshold` option of the judge.
 - It builds each choice set from the entire authored metric definition and label credits.
 
 The generator checks questions with the decision judge's validator.
@@ -60,7 +60,7 @@ The generator checks questions with the decision judge's validator.
 
 [`metric-sets.json`](fixtures/decisions/metric-sets.json) stores each compiled set's `version`, `questions`, `hash` and `templateHash` under `id@version`.
 
-- The set hash covers version and ordered questions, not the threshold.
+- The set hash covers version and ordered questions.
 - The generator checks the version binding and both hashes for each historical template and set.
 - If either half is missing, it writes nothing.
 - It uses the stored historical questions instead of compiling them from current sources.
@@ -75,7 +75,7 @@ Change the metric version when a released set changes, even if the text-model pr
 - The decision path accepts only an unchanged built-in metric, checked when the judge is made.
 - A custom template has no question set.
 - Prompt overrides and temperature apply only to the model port and are rejected with `decisions`.
-- `threshold` is the pass threshold on the value of the verdict, defined in [Judge](#judge): the weighted mean of the values of the applicable questions of the set, each weight divided by the largest weight among them, capped at 1, and 1 when none applies. A yes/no question's value is its yes probability, so the value is the mean yes probability when every question is yes/no with weight 1. It is a number above 0 and at most 1, checked when the judge is made. The default is the `threshold` of the question set, else 0.5, as in DeepEval's system-one mode. `threshold` with `model` or with a choice metric, which passes by label, is refused when the judge is made, naming the option and the value. The identity of the judge includes it, and `data.threshold` records it.
+- `threshold` is the pass threshold on the value of the verdict, defined in [Judge](#judge): the weighted mean of the values of the applicable questions of the set, each weight divided by the largest weight among them, capped at 1, and 1 when none applies. A yes/no question's value is its yes probability, so the value is the mean yes probability when every question is yes/no with weight 1. It is a number above 0 and at most 1, checked when the judge is made. The default is 0.5, as in DeepEval's system-one mode. `threshold` with `model` or with a choice metric, which passes by label, is refused when the judge is made, naming the option and the value. The identity of the judge includes it, and `data.threshold` records it.
 - The judge checks all static options, including the client, the unchanged question set, the nonblank name and `threshold`, before calling `passLabel` (`pass_label`).
 - The rule runs once per label at creation, never during scoring.
 
@@ -94,13 +94,13 @@ The state contains only the metric's validated, normalized evidence fields and a
 ### Verdict metrics
 
 - The decision judge validates and scores the reply.
-- A verdict metric returns its weighted value and passes at `threshold` (default: the set's, else 0.5).
+- A verdict metric returns its weighted value and passes at `threshold` (default 0.5).
 - The `citation-grounding` set gives `no citations` credit 1, the same as valid citations.
 
 ### Verdict fixtures
 
 - The shared `fixtures/decisions/metric-verdict-edges.json` tests probability boundaries separately. It and the recipe file run at their own `threshold` of 0.8: at the default 0.5, one failed question of two still passes.
-- `fixtures/decisions/metric-threshold.json` pins the default of each metric that has one and of one that has none, the verdicts just above, at and just below a threshold, an explicit `threshold` over a default, the identity and every refusal of `threshold`.
+- `fixtures/decisions/metric-threshold.json` pins the default, the verdicts at and just below a threshold, the identity and every refusal of `threshold`.
 - `fixtures/decisions/metric-verdict-recipes.json` selects one human-labeled passing case and one failing case from each metric's recipe fixture.
 - It records the evidence selectors, scripted answers and a failing edge linked to its question in the coverage table.
 - Plan-adherence cases pin independent steps and producer results that are present or absent at a consumer.

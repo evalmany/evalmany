@@ -231,15 +231,17 @@ A metric fixes one semantic rule instead of averaging unrelated qualities. The a
 
 ### Default thresholds
 
-A decision model returns a probability for each question. The `threshold` turns their weighted mean into a verdict. The default is 0.5, the same as DeepEval's system-one mode. Two metrics differ because we fixed the rule before the holdout: a value moves only when it beats 0.5 on a fresh holdout and the 95% interval of the paired difference stays above zero.
+A decision model returns a probability for each question, and the `threshold` turns their weighted mean into a verdict. Every decision metric defaults to 0.5, as in DeepEval.
 
-| Metric               | Default | Holdout agreement at 0.5 | At the default | n   |
-| -------------------- | ------- | ------------------------ | -------------- | --- |
-| `answer-correctness` | 0.55    | 82% (329/400)            | 84% (337/400)  | 400 |
-| `turn-relevance`     | 0.65    | 90% (135/150)            | 95% (142/150)  | 150 |
-| `citation-grounding` | 0.5     | 67% (100/150)            | 67% (100/150)  | 150 |
+Wave 4 picked a threshold for three metrics on development data and tested it on a holdout under a rule fixed in advance. Two picks passed that rule. A stricter analysis does not support changing a default: an exact paired test gives p = 0.057 for `answer-correctness`, neither pick holds after a correction for three metrics, balanced holdouts do not transfer to real prevalence (0.55 loses accuracy once more than about 79% of answers are correct), and in a sample read of the `humod-w4` disagreements, most failing replies were substituted replies, which are easy to spot. The picks are starting points for your own tuning, not defaults.
 
-`answer-correctness` passed by a thin margin (the interval starts at 0.003, about one case in 400), and the run-to-run noise of the decision model is of similar size. `citation-grounding` did not pass, so it keeps 0.5. Tune the threshold on your own labeled data: see [the calibration steps](guide.md#calibrate-before-you-trust-a-judge), [choosing the threshold](../spec/calibration.md#choosing-the-threshold) and [the evidence](../examples/metric-recipes/results/README.md#wave-4-results).
+| Metric               | Picked on development | Holdout agreement at 0.5 | At the pick   | n   |
+| -------------------- | --------------------- | ------------------------ | ------------- | --- |
+| `answer-correctness` | 0.55                  | 82% (329/400)            | 84% (337/400) | 400 |
+| `citation-grounding` | 0.60                  | 67% (100/150)            | 70% (105/150) | 150 |
+| `turn-relevance`     | 0.65                  | 90% (135/150)            | 95% (142/150) | 150 |
+
+Tune the threshold on your own labeled data: see [the calibration steps](guide.md#calibrate-before-you-trust-a-judge), [choosing the threshold](../spec/calibration.md#choosing-the-threshold) and [the evidence](../examples/metric-recipes/results/README.md#wave-4-results).
 
 ### Calibration
 

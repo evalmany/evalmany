@@ -320,9 +320,7 @@ refusal = metric_judge(
 | `pass_label`      | `None`        | `(label) -> bool` for label metrics (non-label metrics raise `TypeError`). Called once per label at creation after other checks. Default passes at score `>= 0.5`.                                                                                                                                            |
 | `expected_labels` | `None`        | Selects one label or a nonempty sequence from `case.expected` instead of `pass_label`; label metrics only.                                                                                                                                                                                                    |
 | `prompt`          | `None`        | `{"system": ..., "user": ...}`: replaces system and user text. Only for `model`. See [Replace the prompt](#replace-the-prompt).                                                                                                                                                                               |
-| `threshold`       | `None`        | With `decisions` and a verdict metric only: the value of the verdict (the weighted mean of its question values) at which it passes, above 0 and at most 1 (default 0.5; 0.55 for `answer_correctness_v1`, 0.65 for `turn_relevance_v1`). Refused with `model` or a label metric. Part of the judge identity.  |
-
-Why two metrics have another default threshold: [Default thresholds](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#default-thresholds).
+| `threshold`       | `None`        | With `decisions` and a verdict metric only: the value of the verdict (the weighted mean of its question values) at which it passes, above 0 and at most 1 (default 0.5). Refused with `model` or a label metric. Part of the judge identity.                                                                  |
 
 The evidence fields and their Python values:
 

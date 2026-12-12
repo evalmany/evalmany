@@ -316,13 +316,12 @@ function historicalSet(template, set, activeVersion) {
   if (compareVersions(template.version, activeVersion) >= 0)
     throw new Error(`${key}: must be older than current version ${activeVersion}`);
   if (set === undefined) throw new Error(`${key}: missing historical decision set`);
-  const stored = isPlainObject(set) ? Object.keys(set).length - Number('threshold' in set) : 0;
-  if (stored !== 4 || !Array.isArray(set.questions))
+  if (!isPlainObject(set) || Object.keys(set).length !== 4 || !Array.isArray(set.questions))
     throw new Error(`${key}: invalid historical decision set`);
-  const { version, questions, threshold } = set;
+  const { version, questions } = set;
   if (version !== template.version)
     throw new Error(`${key}: historical decision set version does not match`);
-  const checked = compiledSet(template, { version, questions, threshold });
+  const checked = compiledSet(template, { version, questions });
   if (checked.hash !== set.hash)
     throw new Error(`${key}: historical decision set hash does not match`);
   if (checked.templateHash !== set.templateHash)
@@ -352,8 +351,7 @@ const validationClient = {
   },
 };
 
-/** The hash covers the version and questions; a `threshold` rides along outside it. */
-function compiledSet(template, { threshold, ...content }) {
+function compiledSet(template, content) {
   const { questions } = content;
   try {
     decisionJudge({ client: validationClient, questions });
@@ -363,7 +361,6 @@ function compiledSet(template, { threshold, ...content }) {
   const templateCanonical = canonicalJson(template);
   return {
     ...content,
-    ...(threshold !== undefined && { threshold }),
     hash: sha256(canonicalJson(content)),
     templateHash: sha256(templateCanonical),
     templateCanonical,
@@ -395,22 +392,14 @@ function choiceDecisionSet({ choices, evidence }, source, instruction) {
   };
 }
 
-/** Add the common trust instructions to the authored verdict questions; keep the threshold. */
+/** Add the common trust instructions to the authored verdict questions. */
 function verdictDecisionSet(key, set, instruction) {
   if (set === undefined) throw new Error(`${key}: missing decision question set`);
   if (!isPlainObject(set)) throw new Error(`${key}: expected a mapping with questions`);
-  const extra = Object.keys(set).find((field) => field !== 'questions' && field !== 'threshold');
+  const extra = Object.keys(set).find((field) => field !== 'questions');
   if (extra !== undefined)
     throw new Error(
-      `${key}: unknown decision set field ${JSON.stringify(extra)}; supply questions and threshold only`,
-    );
-  const { threshold } = set;
-  if (
-    threshold !== undefined &&
-    !(typeof threshold === 'number' && threshold > 0 && threshold <= 1)
-  )
-    throw new Error(
-      `${key}: threshold must be a number above 0 and at most 1, got ${JSON.stringify(threshold)}`,
+      `${key}: unknown decision set field ${JSON.stringify(extra)}; supply questions only`,
     );
   if (!Array.isArray(set.questions) || set.questions.length < 2 || set.questions.length > 5)
     throw new Error(`${key}: a verdict needs 2 to 5 decision questions`);
@@ -419,7 +408,6 @@ function verdictDecisionSet(key, set, instruction) {
       ...question,
       text: typeof question.text === 'string' ? `${instruction}${question.text}` : question.text,
     })),
-    ...(threshold !== undefined && { threshold }),
   };
 }
 
@@ -451,7 +439,6 @@ import type { DecisionJudgeQuestion } from './decision.js';
 interface MetricDecisionSet {
   readonly version: string;
   readonly questions: readonly DecisionJudgeQuestion[];
-  readonly threshold?: number;
   readonly hash: string;
   readonly templateHash: string;
   readonly templateCanonical: string;
