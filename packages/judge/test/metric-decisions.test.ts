@@ -302,7 +302,6 @@ describe('metric decision sets', () => {
       } else {
         expect(set.questions.length).toBeGreaterThanOrEqual(2);
         expect(set.questions.length).toBeLessThanOrEqual(5);
-        expect(set).not.toHaveProperty('threshold');
       }
       expect(() =>
         looseMetricJudge(metric, {

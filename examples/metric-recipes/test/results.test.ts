@@ -407,7 +407,7 @@ describe.each(summaries)('results wave $wave: each entry', ({ entries }) => {
       expect(entry.judge.model).toBe(entry.decisions);
       expect(entry.replyModels).toEqual(['jev-1.14.0']);
       expect(entry.judge.replyModel).toBe('jev-1.14.0');
-      // A run at a picked threshold keeps it in its settings; the default 0.5 has none.
+      // A run at a picked threshold keeps it in its settings; a run without one has the default of its metric.
       expect(Object.keys(entry.settings)).toEqual(entry.set.endsWith('-w4') ? ['threshold'] : []);
     });
 
@@ -1389,6 +1389,7 @@ describe('the claims runs of the removed hybrid mode in wave3.json', () => {
 });
 
 const summaryPage = await read('../results/SUMMARY.md');
+const designPage = await read('../../../docs/design.md');
 
 /**
  * The rows of the summary that are indicative, not calibrated, each with the reason that the page
@@ -1997,7 +1998,7 @@ describe('the Wave 4 rows of the calibration summary', () => {
         ]),
       ),
     );
-    expect(jevPart).toContain('a separate change sets their defaults');
+    expect(jevPart).toContain('those two have the new defaults');
     expect(jevPart).toContain('its default stays 0.5');
   });
 
@@ -2006,6 +2007,37 @@ describe('the Wave 4 rows of the calibration summary', () => {
     const row = summaryPage.split('\n').find((line) => line.includes('`musique`')) ?? '';
     expect(row).toContain(agreementOf(entryOf('musique/reference-coverage', 'deepseek') as Entry));
     expect(row.trim().endsWith('| indicative |')).toBe(true);
+  });
+});
+
+describe('the default thresholds of the design page', () => {
+  const part = designPage.split('\n### Default thresholds')[1]?.split('\n### ')[0] ?? '';
+
+  it('quotes the defaults and the holdout agreements of Wave 4, and the defaults of the question sets', async () => {
+    const shipped = JSON.parse(
+      await read('../../../spec/fixtures/decisions/metric-threshold.json'),
+    ) as { defaults: Record<string, number> };
+    const rows = cellsOfRows(part, '| `');
+    // The metrics with a new default come first.
+    const byChange = [...w4Thresholds.metrics].sort(
+      (a, b) => Number(b.changesDefault) - Number(a.changesDefault),
+    );
+    expect(rows).toEqual(
+      byChange.map(({ recipe, candidate, changesDefault, holdout }) => {
+        const agreed = changesDefault ? holdout.agreedAtCandidate : holdout.agreedAtDefault;
+        return [
+          `\`${recipe}\``,
+          String(changesDefault ? candidate : 0.5),
+          `${percent(holdout.agreementAtDefault)}% (${holdout.agreedAtDefault}/${holdout.n})`,
+          `${percent(agreed / holdout.n)}% (${agreed}/${holdout.n})`,
+          String(holdout.n),
+        ];
+      }),
+    );
+    const changed = w4Thresholds.metrics.filter(({ changesDefault }) => changesDefault);
+    expect(shipped.defaults).toEqual(
+      Object.fromEntries(changed.map(({ recipe, candidate }) => [`${recipe}@1`, candidate])),
+    );
   });
 });
 

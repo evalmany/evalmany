@@ -17,6 +17,8 @@ from recipes import (
     Recipe,
     cases_per_split,
     check_fixture,
+    labeled_output,
+    projected_case,
     read_fixtures,
     recipe_judge,
     recipe_of,
@@ -31,7 +33,16 @@ from support import (
     reply_for,
 )
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
+from trialkit.core import (
+    Dataset,
+    DecisionAnswer,
+    DecisionReply,
+    DecisionRequest,
+    EvalCase,
+    EvalDefinition,
+    from_decision_function,
+    run_eval,
+)
 from trialkit.judge import LabeledOutput, calibrate
 
 LOADED = read_fixtures()
@@ -458,6 +469,37 @@ def test_an_input_that_is_no_object_is_misuse_when_nobody_checked_the_fixture(
         ("no-fields", "input must be an object")
     ]
     assert fake.requests == []
+
+
+# answer-correctness has a default threshold of 0.55 and turn-relevance of 0.65; settings win.
+@pytest.mark.parametrize(
+    ("recipe_id", "yes", "threshold", "passes"),
+    [
+        ("answer-correctness", 0.6, None, True),
+        ("answer-correctness", 0.52, None, False),
+        ("answer-correctness", 0.52, 0.5, True),
+        ("turn-relevance", 0.7, None, True),
+        ("turn-relevance", 0.6, None, False),
+        ("turn-relevance", 0.6, 0.5, True),
+    ],
+)
+def test_a_decision_run_reads_the_default_threshold_of_its_metric(
+    recipe_id: str, yes: float, threshold: float | None, *, passes: bool
+) -> None:
+    def decide(request: DecisionRequest) -> DecisionReply:
+        answers: list[DecisionAnswer] = [
+            {"kind": "yesNo", "name": question["name"], "probability": yes}
+            for question in request.questions
+        ]
+        return DecisionReply("snapshot", answers)
+
+    decisions = from_decision_function("fake:decisions", decide)
+    fixture = fixture_of(recipe_id)
+    item = projected_case(recipe_of(recipe_id), fixture["cases"][0])
+    judge = recipe_judge(fixture, decisions, {} if threshold is None else {"threshold": threshold})
+    report = asyncio.run(calibrate(judge, [labeled_output(item)]))
+    assert not report.errors
+    assert [result.judge_label for result in report.results] == [passes]
 
 
 @pytest.mark.parametrize("recipe_id", ["mcp-use", "mcp-turn-use", "mcp-task-completion"])

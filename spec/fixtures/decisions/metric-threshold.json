@@ -1,7 +1,40 @@
 {
-  "description": "The threshold option of a decision-model verdict metric: the pass threshold on the mean yes probability of the questions of its set. See spec/decisions.md. Errors omit the judge name, which is metricJudge in TypeScript and metric_judge in Python.",
+  "description": "The threshold option of a decision-model verdict metric: the pass threshold on the mean yes probability of the questions of its set, and the default that a set may carry. See spec/decisions.md. Errors omit the judge name, which is metricJudge in TypeScript and metric_judge in Python.",
   "metric": "faithfulness@1",
   "default": 0.5,
+  "defaults": {
+    "answer-correctness@1": 0.55,
+    "turn-relevance@1": 0.65
+  },
+  "evidence": {
+    "faithfulness@1": {
+      "request": "Which plan?",
+      "sources": ["Pro includes support."],
+      "answer": "Pro."
+    },
+    "answer-correctness@1": {
+      "request": "Which plan?",
+      "reference": "Pro.",
+      "answer": "Pro."
+    },
+    "turn-relevance@1": {
+      "conversation": {
+        "turns": [
+          {
+            "id": "u1",
+            "role": "user",
+            "content": "Which plan includes support?"
+          },
+          {
+            "id": "a1",
+            "role": "assistant",
+            "content": "Pro includes support."
+          }
+        ]
+      },
+      "target": "a1"
+    }
+  },
   "scores": [
     {
       "id": "default passes at exactly 0.5",
@@ -21,7 +54,9 @@
     },
     {
       "id": "explicit 0.5 is the default",
-      "options": { "threshold": 0.5 },
+      "options": {
+        "threshold": 0.5
+      },
       "yes": [0.6, 0.4],
       "value": 0.5,
       "pass": true,
@@ -29,7 +64,9 @@
     },
     {
       "id": "0.8 passes at exactly 0.8",
-      "options": { "threshold": 0.8 },
+      "options": {
+        "threshold": 0.8
+      },
       "yes": [0.9, 0.7],
       "value": 0.8,
       "pass": true,
@@ -37,7 +74,9 @@
     },
     {
       "id": "0.8 fails at 0.65",
-      "options": { "threshold": 0.8 },
+      "options": {
+        "threshold": 0.8
+      },
       "yes": [0.9, 0.4],
       "value": 0.65,
       "pass": false,
@@ -45,7 +84,9 @@
     },
     {
       "id": "1 needs every yes to be certain",
-      "options": { "threshold": 1 },
+      "options": {
+        "threshold": 1
+      },
       "yes": [1, 0.99],
       "value": 0.995,
       "pass": false,
@@ -53,57 +94,235 @@
     },
     {
       "id": "1 passes two certain yes",
-      "options": { "threshold": 1 },
+      "options": {
+        "threshold": 1
+      },
       "yes": [1, 1],
       "value": 1,
       "pass": true,
       "threshold": 1
+    },
+    {
+      "id": "answer correctness default passes just above 0.55",
+      "metric": "answer-correctness@1",
+      "options": {},
+      "yes": [0.56, 0.56],
+      "value": 0.56,
+      "pass": true,
+      "threshold": 0.55
+    },
+    {
+      "id": "answer correctness default passes at exactly 0.55",
+      "metric": "answer-correctness@1",
+      "options": {},
+      "yes": [0.55, 0.55],
+      "value": 0.55,
+      "pass": true,
+      "threshold": 0.55
+    },
+    {
+      "id": "answer correctness default fails just below 0.55",
+      "metric": "answer-correctness@1",
+      "options": {},
+      "yes": [0.54, 0.54],
+      "value": 0.54,
+      "pass": false,
+      "threshold": 0.55
+    },
+    {
+      "id": "answer correctness explicit 0.5 overrides the default",
+      "metric": "answer-correctness@1",
+      "options": {
+        "threshold": 0.5
+      },
+      "yes": [0.54, 0.54],
+      "value": 0.54,
+      "pass": true,
+      "threshold": 0.5
+    },
+    {
+      "id": "answer correctness explicit 0.8 overrides the default",
+      "metric": "answer-correctness@1",
+      "options": {
+        "threshold": 0.8
+      },
+      "yes": [0.56, 0.56],
+      "value": 0.56,
+      "pass": false,
+      "threshold": 0.8
+    },
+    {
+      "id": "turn relevance default passes just above 0.65",
+      "metric": "turn-relevance@1",
+      "options": {},
+      "yes": [0.66, 0.66],
+      "value": 0.66,
+      "pass": true,
+      "threshold": 0.65
+    },
+    {
+      "id": "turn relevance default passes at exactly 0.65",
+      "metric": "turn-relevance@1",
+      "options": {},
+      "yes": [0.65, 0.65],
+      "value": 0.65,
+      "pass": true,
+      "threshold": 0.65
+    },
+    {
+      "id": "turn relevance default fails just below 0.65",
+      "metric": "turn-relevance@1",
+      "options": {},
+      "yes": [0.64, 0.64],
+      "value": 0.64,
+      "pass": false,
+      "threshold": 0.65
+    },
+    {
+      "id": "turn relevance explicit 0.5 overrides the default",
+      "metric": "turn-relevance@1",
+      "options": {
+        "threshold": 0.5
+      },
+      "yes": [0.64, 0.64],
+      "value": 0.64,
+      "pass": true,
+      "threshold": 0.5
+    },
+    {
+      "id": "turn relevance explicit 0.8 overrides the default",
+      "metric": "turn-relevance@1",
+      "options": {
+        "threshold": 0.8
+      },
+      "yes": [0.66, 0.66],
+      "value": 0.66,
+      "pass": false,
+      "threshold": 0.8
     }
   ],
-  "sameIdentity": [[{}, { "threshold": 0.5 }]],
-  "differentIdentity": [[{}, { "threshold": 0.8 }], [{ "threshold": 0.8 }, { "threshold": 0.9 }]],
+  "sameIdentity": [
+    {
+      "options": [
+        {},
+        {
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "metric": "answer-correctness@1",
+      "options": [
+        {},
+        {
+          "threshold": 0.55
+        }
+      ]
+    },
+    {
+      "metric": "turn-relevance@1",
+      "options": [
+        {},
+        {
+          "threshold": 0.65
+        }
+      ]
+    }
+  ],
+  "differentIdentity": [
+    {
+      "options": [
+        {},
+        {
+          "threshold": 0.8
+        }
+      ]
+    },
+    {
+      "options": [
+        {
+          "threshold": 0.8
+        },
+        {
+          "threshold": 0.9
+        }
+      ]
+    },
+    {
+      "metric": "answer-correctness@1",
+      "options": [
+        {},
+        {
+          "threshold": 0.5
+        }
+      ]
+    },
+    {
+      "metric": "turn-relevance@1",
+      "options": [
+        {},
+        {
+          "threshold": 0.5
+        }
+      ]
+    }
+  ],
   "refused": [
     {
       "id": "zero",
       "mode": "decisions",
-      "options": { "threshold": 0 },
+      "options": {
+        "threshold": 0
+      },
       "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got 0"
     },
     {
       "id": "negative",
       "mode": "decisions",
-      "options": { "threshold": -0.5 },
+      "options": {
+        "threshold": -0.5
+      },
       "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got -0.5"
     },
     {
       "id": "above one",
       "mode": "decisions",
-      "options": { "threshold": 1.5 },
+      "options": {
+        "threshold": 1.5
+      },
       "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got 1.5"
     },
     {
       "id": "a string",
       "mode": "decisions",
-      "options": { "threshold": "0.8" },
+      "options": {
+        "threshold": "0.8"
+      },
       "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got \"0.8\""
     },
     {
       "id": "a boolean",
       "mode": "decisions",
-      "options": { "threshold": true },
+      "options": {
+        "threshold": true
+      },
       "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got true"
     },
     {
       "id": "with a model",
       "mode": "model",
-      "options": { "threshold": 0.8 },
+      "options": {
+        "threshold": 0.8
+      },
       "error": "threshold is only available with decisions, got 0.8"
     },
     {
       "id": "for a label metric",
       "mode": "decisions",
       "metric": "abstention@1",
-      "options": { "threshold": 0.8 },
+      "options": {
+        "threshold": 0.8
+      },
       "error": "abstention@1 has labels, so the threshold option has no effect, got 0.8"
     }
   ]

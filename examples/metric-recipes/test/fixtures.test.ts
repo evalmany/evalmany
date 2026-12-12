@@ -3,12 +3,13 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runEval } from '@trialkit/core';
+import { type DecisionAnswer, fromDecisionFunction, runEval } from '@trialkit/core';
 import { calibrate, type McpEvidence } from '@trialkit/judge';
 import { describe, expect, it } from 'vitest';
 import {
   casesPerSplit,
   checkFixture,
+  projectedCase,
   RECIPES,
   type RecipeCase,
   type RecipeFixture,
@@ -425,6 +426,36 @@ describe('an input that is no object, when nobody checked the fixture', () => {
     expect(report.errors).toEqual([{ caseId: 'no-fields', message: 'input must be an object' }]);
     expect(model.requests).toEqual([]);
   });
+});
+
+describe('the threshold of a decision run', () => {
+  // answer-correctness has a default of 0.55 and turn-relevance of 0.65; `settings.threshold` wins.
+  const rows = [
+    ['answer-correctness', 0.6, undefined, true],
+    ['answer-correctness', 0.52, undefined, false],
+    ['answer-correctness', 0.52, 0.5, true],
+    ['turn-relevance', 0.7, undefined, true],
+    ['turn-relevance', 0.6, undefined, false],
+    ['turn-relevance', 0.6, 0.5, true],
+  ] as const;
+
+  it.each(rows)(
+    '%s at yes %s with settings threshold %s passes: %s',
+    async (id, yes, threshold, pass) => {
+      const decisions = fromDecisionFunction('fake:decisions', (request) => ({
+        model: 'snapshot',
+        answers: request.questions.map(
+          ({ name }): DecisionAnswer => ({ kind: 'yesNo', name, probability: yes }),
+        ),
+      }));
+      const settings = threshold === undefined ? {} : { threshold };
+      const fixture = fixtureOf(id);
+      const item = projectedCase(recipeOf(id), fixture.cases[0] as RecipeCase);
+      const report = await calibrate(recipeJudge(fixture, decisions, settings), [item]);
+      expect(report.errors).toEqual([]);
+      expect(report.results.map(({ judgeLabel }) => judgeLabel)).toEqual([pass]);
+    },
+  );
 });
 
 describe('the MCP recipes', () => {

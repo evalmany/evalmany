@@ -417,7 +417,7 @@ done
 
 ## Wave 4 results
 
-**Answer first.** The whole-answer decision judge (Jev, TypeSafe `jev-1.14.0`) passes a verdict at a threshold of 0.5 by default. On fresh holdouts, a threshold picked on development data beat 0.5 for `turn-relevance` (0.65) and, by a thin margin, for `answer-correctness` (0.55). It did not beat 0.5 for `citation-grounding` (0.60). The text models got public-data holdouts for four more metrics: `toxicity` and `bias` agree with human ratings on 77% to 95% of the cases. `context-relevance` on HotpotQA agrees with its labels on 72% and 82%, and is indicative: its fail label is constructed from distractor paragraphs. The `reference-coverage` run repeats Wave 1 and shows that its MuSiQue label is permissive. **The owner applied the rule:** a separate change that follows this one sets the new defaults of the two metrics that pass it.
+**Answer first.** The whole-answer decision judge (Jev, TypeSafe `jev-1.14.0`) passed a verdict at a threshold of 0.5 by default when these runs happened. On fresh holdouts, a threshold picked on development data beat 0.5 for `turn-relevance` (0.65) and, by a thin margin, for `answer-correctness` (0.55). It did not beat 0.5 for `citation-grounding` (0.60). The text models got public-data holdouts for four more metrics: `toxicity` and `bias` agree with human ratings on 77% to 95% of the cases. `context-relevance` on HotpotQA agrees with its labels on 72% and 82%, and is indicative: its fail label is constructed from distractor paragraphs. The `reference-coverage` run repeats Wave 1 and shows that its MuSiQue label is permissive. **The owner applied the rule:** the defaults of the two metrics that passed it are now 0.55 (`answer-correctness`) and 0.65 (`turn-relevance`); every other metric, `citation-grounding` included, keeps 0.5.
 
 Two parts, with the models of Waves 1 to 3 (DeepSeek V4.1 Flash 1017 on `deepinfra/fp8` and Claude Haiku 5.5 on `anthropic`, through OpenRouter, reasoning off, provider pinned; TypeSafe `jev-1.14.0`), all in TypeScript. [`results/wave4.json`](wave4.json) keeps the text-free record of Waves 1 to 3 for the 20 runs, and adds `thresholds`: the sweeps, the rule with its seed and resample count, and the paired differences. The runs happened on 2026-12-11 under a budget of USD 3 for OpenRouter and USD 3 for TypeSafe.
 
@@ -482,7 +482,7 @@ Balanced accuracy at the picks: pooled 0.870 at 0.55, `hagrid-w4` 0.730 at 0.60,
 
 ### Holdout results, part A
 
-Each cell is agreement with the stored labels and its 95% Wilson interval, in percent. "Jev at 0.5" is the same Jev run as "run 1", read at the default threshold. Run 2 is the repeat described above, at the candidate. n is the number of holdout cases.
+Each cell is agreement with the stored labels and its 95% Wilson interval, in percent. "Jev at 0.5" is the same Jev run as "run 1", read at 0.5, the default when the runs happened. Run 2 is the repeat described above, at the candidate. n is the number of holdout cases.
 
 | Set / recipe                                   | n   | DeepSeek       | Haiku          | Jev at 0.5    | Jev at the candidate, run 1 | Jev at the candidate, run 2 |
 | ---------------------------------------------- | --- | -------------- | -------------- | ------------- | --------------------------- | --------------------------- |

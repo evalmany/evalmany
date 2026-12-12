@@ -52,7 +52,9 @@ def prepare_metric_decision(options: MetricDecisionOptions) -> _PreparedDecision
     def state(case: EvalCase[Any, Any], output: Any, spans: Sequence[Span]) -> dict[str, object]:
         return decision_state(select(case, output, spans), rubric)
 
-    threshold = 0.5 if options.threshold is None else options.threshold
+    threshold = options.threshold
+    if threshold is None:
+        threshold = question_set.get("threshold", 0.5)
     run = prepare_decision(
         client=client,
         questions=cast(Sequence[DecisionJudgeQuestion], question_set["questions"]),

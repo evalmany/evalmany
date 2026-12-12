@@ -13,11 +13,16 @@ import {
 
 interface ScoreRow {
   id: string;
+  metric?: string;
   options: { threshold?: number };
   yes: number[];
   value: number;
   pass: boolean;
   threshold: number;
+}
+interface IdentityRow {
+  metric?: string;
+  options: [object, object];
 }
 interface RefusedRow {
   id: string;
@@ -34,9 +39,11 @@ const fixture = JSON.parse(
 ) as {
   metric: string;
   default: number;
+  defaults: Record<string, number>;
+  evidence: Record<string, unknown>;
   scores: ScoreRow[];
-  sameIdentity: [object, object][];
-  differentIdentity: [object, object][];
+  sameIdentity: IdentityRow[];
+  differentIdentity: IdentityRow[];
   refused: RefusedRow[];
 };
 
@@ -51,38 +58,41 @@ const client = (answers: DecisionAnswer[] = []) =>
   fromDecisionFunction('fake:decisions', () => ({ model: 'snapshot', answers }));
 const yesNo = (yes: number[]): DecisionAnswer[] =>
   yes.map((probability, index) => ({ kind: 'yesNo', name: `q${index + 1}`, probability }));
-const score = (options: object, yes: number[]) =>
-  looseMetricJudge(metricOf(fixture.metric), { decisions: client(yesNo(yes)), ...options }).score({
+const score = (options: object, yes: number[], metric = fixture.metric) =>
+  looseMetricJudge(metricOf(metric), { decisions: client(yesNo(yes)), ...options }).score({
     evalCase: aCase('c', 'input'),
-    output: { request: 'Which plan?', sources: ['Pro includes support.'], answer: 'Pro.' },
+    output: fixture.evidence[metric],
     ctx: fakeContext(),
   });
 
 describe('the threshold of a decision verdict metric', () => {
-  it('has no threshold in a question set: the judge owns it', () => {
-    for (const set of Object.values(metricDecisionSets))
-      expect(set).not.toHaveProperty('threshold');
+  it('gives a default threshold to the metrics of the fixture only', () => {
+    const defaults = Object.entries(metricDecisionSets).flatMap(([id, { threshold }]) =>
+      threshold === undefined ? [] : [[id, threshold]],
+    );
+    expect(Object.fromEntries(defaults)).toEqual(fixture.defaults);
   });
 
-  it.each(fixture.scores)('$id', async ({ options, yes, value, pass, threshold }) => {
-    const result = await score(options, yes);
+  it.each(fixture.scores)('$id', async ({ metric, options, yes, value, pass, threshold }) => {
+    const result = await score(options, yes, metric);
     expect(result.value).toBeCloseTo(value, 12);
     expect(result.pass).toBe(pass);
     expect(result.data).toHaveProperty('threshold', threshold);
   });
 
-  it('records the same identity for the default and for an explicit 0.5', async () => {
-    const identities = async ([left, right]: [object, object]) =>
-      [left, right].map(async (options) => {
-        const result = await score(options, [1, 1]);
-        return judgeData(result)['settingsHash'];
-      });
-    for (const pair of fixture.sameIdentity) {
-      const [a, b] = await Promise.all(await identities(pair));
+  it('gives an explicit threshold equal to the default the same settings hash, and another threshold a different one', async () => {
+    const identities = ({ metric, options }: IdentityRow) =>
+      Promise.all(
+        options.map(
+          async (option) => judgeData(await score(option, [1, 1], metric))['settingsHash'],
+        ),
+      );
+    for (const row of fixture.sameIdentity) {
+      const [a, b] = await identities(row);
       expect(a).toBe(b);
     }
-    for (const pair of fixture.differentIdentity) {
-      const [a, b] = await Promise.all(await identities(pair));
+    for (const row of fixture.differentIdentity) {
+      const [a, b] = await identities(row);
       expect(a).not.toBe(b);
     }
   });

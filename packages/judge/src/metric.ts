@@ -109,8 +109,9 @@ const OPTIONS = optionNames<MetricJudgeOptions<string> & { evidence?: Picker | u
 /**
  * Grades evidence against one metric (such as `faithfulnessV1`) using `model` or `decisions`
  * (supply exactly one). `decisions` accepts only unchanged built-in metrics, rejects
- * `temperature` and `prompt`, and takes `threshold` (default 0.5) for a verdict metric: the value
- * of its verdict (the weighted mean of its question values) at which it passes.
+ * `temperature` and `prompt`, and takes `threshold` for a verdict metric: the value
+ * of its verdict (the weighted mean of its question values) at which it passes. The default is 0.5,
+ * 0.55 for `answerCorrectnessV1` and 0.65 for `turnRelevanceV1`.
  * Returns a `Scorer`. In `model` mode its version is `<template id>@<template version>:reply`;
  * `decisions` mode records its own version.
  *

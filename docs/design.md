@@ -229,6 +229,18 @@ Generate one draft for a person to review. Refills hide repeats and cost money; 
 
 A metric fixes one semantic rule instead of averaging unrelated qualities. The app supplies evidence and chooses when the metric applies. Behavior classifiers separate what the response did from whether it was right for the case, because a refusal can be right for one request and wrong for another. See [metric templates](../spec/judge-templates/README.md#metric-templates) and [evidence](../spec/metric-evidence.md).
 
+### Default thresholds
+
+A decision model returns a probability for each question. The `threshold` turns their weighted mean into a verdict. The default is 0.5, the same as DeepEval's system-one mode. Two metrics differ because we fixed the rule before the holdout: a value moves only when it beats 0.5 on a fresh holdout and the 95% interval of the paired difference stays above zero.
+
+| Metric               | Default | Holdout agreement at 0.5 | At the default | n   |
+| -------------------- | ------- | ------------------------ | -------------- | --- |
+| `answer-correctness` | 0.55    | 82% (329/400)            | 84% (337/400)  | 400 |
+| `turn-relevance`     | 0.65    | 90% (135/150)            | 95% (142/150)  | 150 |
+| `citation-grounding` | 0.5     | 67% (100/150)            | 67% (100/150)  | 150 |
+
+`answer-correctness` passed by a thin margin (the interval starts at 0.003, about one case in 400), and the run-to-run noise of the decision model is of similar size. `citation-grounding` did not pass, so it keeps 0.5. Tune the threshold on your own labeled data: see [the calibration steps](guide.md#calibrate-before-you-trust-a-judge), [choosing the threshold](../spec/calibration.md#choosing-the-threshold) and [the evidence](../examples/metric-recipes/results/README.md#wave-4-results).
+
 ### Calibration
 
 Agreement alone can favor a judge that always passes. Report kappa too, and hold outputs fixed during repeats to separate judge variance from task variance. The [calibration contract](../spec/calibration.md#calibration-report) defines the identity and sampling rules; the [guide](guide.md#calibrate-before-you-trust-a-judge) shows how to set a bar.

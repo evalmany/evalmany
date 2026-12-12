@@ -220,13 +220,20 @@ describe('generateTemplates', () => {
       'faithfulness@1: missing decision question set',
     ]);
     expect(snapshot(root)).toEqual(before);
-    sets['faithfulness@1'] = { ...original, threshold: 2 };
+    sets['faithfulness@1'] = { ...original, weight: 2 };
     write(root, AUTHORED, stringify(sets));
     const invalid = snapshot(root);
     expect(await problemsOf(generateTemplates({ root }))).toEqual([
-      'faithfulness@1: unknown decision set field "threshold"; supply questions only',
+      'faithfulness@1: unknown decision set field "weight"; supply questions and threshold only',
     ]);
     expect(snapshot(root)).toEqual(invalid);
+    sets['faithfulness@1'] = { ...original, threshold: 0 };
+    write(root, AUTHORED, stringify(sets));
+    const zero = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      'faithfulness@1: threshold must be a number above 0 and at most 1, got 0',
+    ]);
+    expect(snapshot(root)).toEqual(zero);
   });
   it('refuses duplicate and unused active bindings before writing', async () => {
     const root = copyOfRepository();
@@ -541,6 +548,37 @@ describe('generateTemplates', () => {
     expect(python['faithfulness@1']).toEqual(oldSet);
     expect(python['faithfulness@2']).toEqual(newSet);
     expect(await generateTemplates({ root })).toEqual([]);
+  });
+
+  it('keeps the threshold of a released set when its metric gets a new version', async () => {
+    const root = copyOfRepository();
+    const metricPath = 'spec/judge-templates/metrics/answer-correctness.yaml';
+    const oldSet = JSON.parse(read(root, SETS))['answer-correctness@1'];
+    expect(oldSet.threshold).toBe(0.55);
+    write(root, metricPath, stringify({ ...parse(read(root, metricPath)), version: '2' }));
+    const authored = parse(read(root, AUTHORED));
+    authored['answer-correctness@2'] = { ...authored['answer-correctness@1'], threshold: 0.6 };
+    delete authored['answer-correctness@1'];
+    write(root, AUTHORED, stringify(authored));
+    await generateTemplates({ root });
+    const sets = JSON.parse(read(root, SETS));
+    expect(sets['answer-correctness@1']).toEqual(oldSet);
+    expect(sets['answer-correctness@2'].threshold).toBe(0.6);
+    expect(await generateTemplates({ root })).toEqual([]);
+  });
+
+  it('keeps the threshold of a set outside the set hash', async () => {
+    const root = copyOfRepository();
+    const before = JSON.parse(read(root, SETS));
+    expect(before['answer-correctness@1'].threshold).toBe(0.55);
+    expect(before['faithfulness@1']).not.toHaveProperty('threshold');
+    const sets = parse(read(root, AUTHORED));
+    sets['answer-correctness@1'].threshold = 0.6;
+    write(root, AUTHORED, stringify(sets));
+    await generateTemplates({ root });
+    const after = JSON.parse(read(root, SETS))['answer-correctness@1'];
+    expect(after.threshold).toBe(0.6);
+    expect(after.hash).toBe(before['answer-correctness@1'].hash);
   });
 
   it('refuses a missing current definition even when its stored set matches', async () => {

@@ -3,7 +3,7 @@
 [`decision-sets.yaml`](decision-sets.yaml) holds the current verdict questions.
 Each `id@version` below maps passing and failing edges to the questions of that version.
 Semicolons separate edges. A new verdict version needs its own row and recipe fixtures.
-A verdict set has no threshold: the judge passes it at its `threshold` option (default 0.5). Calibrate scores against human labels.
+A verdict set may hold a `threshold`, the default of its judge; without one the default is 0.5, and the `threshold` option of the judge overrides it. Calibrate scores against human labels.
 
 | Metric version            | Passing edges and questions                                                                                                                                                                                            | Failing edges and questions                                                                                                                                                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
