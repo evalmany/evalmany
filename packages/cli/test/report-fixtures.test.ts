@@ -19,6 +19,7 @@ describe('shared report fixtures', () => {
     const { code, stdout, stderr } = await runReport(row, main);
     expect(code).toBe(0);
     expect(stderr).toBe(row.stderr.map((line) => `${line}\n`).join(''));
-    expect(stdout).toBe(readFileSync(new URL(row.expected, root), 'utf8'));
+    // The process replaces a lone surrogate on its way out, as the generator does.
+    expect(stdout.toWellFormed()).toBe(readFileSync(new URL(row.expected, root), 'utf8'));
   });
 });

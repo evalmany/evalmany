@@ -177,21 +177,23 @@ trends and select a run to inspect its recorded cases and trials. No server or J
 Choose a link under **Needs attention** to jump to a failed eval, an interrupted run,
 or the evidence for a failed set check or case.
 
+- `report --tags <prefix>` shows, instead of the history, the cases of each tag that starts with the prefix in the latest completed run of each series: the cases, the decided cases and the errors, and the pass rate, the fail rate and the trial fail rate with 95% intervals. For `rt:` tags, the fail rate is the attack success rate. `--format` is `text` (default), `markdown` or `json`. `--mark`, `--k` and `--open` are refused with `--tags` (exit `2`). See the [tag report contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#tag-report).
 - Markdown reports build table rows incrementally within the `64 KiB` output limit instead of formatting omitted rows.
 - Known input changes stay separate from outcome flips and are not pooled as case variability. Records without input hashes still match by case ID.
 - Score samples retain raw names and versions (`run["scores"][name][version]`). Distribution labels show `name@version` and escape `%` and `@` in components only to resolve collisions.
 
-| Option              | Default                                             | Meaning                                                                                                       |
-| ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>`. `--by=` uses one series per eval.                       |
-| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes are marked. `--mark=` marks none.                                        |
-| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                |
-| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date (UTC) or a date-time with `Z` or an offset, as `2026-11-01T10:00:00Z`. |
-| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`.                                                          |
-| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                                      |
-| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                |
-| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                               |
-| `--open`            | Off                                                 | Not supported by this CLI. Open the HTML file in your browser.                                                |
+| Option              | Default                                             | Meaning                                                                                                         |
+| ------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>`. `--by=` uses one series per eval.                         |
+| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes are marked. `--mark=` marks none.                                          |
+| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                  |
+| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date (UTC) or a date-time with `Z` or an offset, as `2026-11-01T10:00:00Z`.   |
+| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`.                                                            |
+| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k.                                                        |
+| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                  |
+| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                                 |
+| `--open`            | Off                                                 | Not supported by this CLI. Open the HTML file in your browser.                                                  |
+| `--tags <prefix>`   | Off                                                 | Show the cases of each tag with this prefix in the latest completed run of each series, instead of the history. |
 
 - **Output path rules:**
   - Choose a separate `--out` path. The CLI enforces [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating files or folders; if path checks fail, fix the path or use `--out -`.

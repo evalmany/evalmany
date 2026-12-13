@@ -9,17 +9,22 @@ import {
 import type { CompareOptions, SummaryOptions } from '../model/types.js';
 
 export type ReportFormat = 'html' | 'markdown' | 'json';
+type TagsFormat = 'text' | 'markdown' | 'json';
 type CompareFormat = 'text' | 'markdown' | 'json';
 
-export interface ReportArgs {
+interface ReportBase {
   command: 'report';
   paths: string[];
   options: SummaryOptions;
-  format: ReportFormat;
   /** A file, or `-` for stdout. */
   out: string;
   open: boolean;
 }
+
+/** The history report, or with `tags` the table of the cases of each tag that starts with it. */
+export type ReportArgs =
+  | (ReportBase & { tags?: undefined; format: ReportFormat })
+  | (ReportBase & { tags: string; format: TagsFormat });
 
 export interface WhyArgs {
   command: 'why';
@@ -47,6 +52,7 @@ export interface CompareArgs {
 }
 
 const REPORT_FORMATS: readonly string[] = ['html', 'markdown', 'json'] satisfies ReportFormat[];
+const TAGS_FORMATS: readonly string[] = ['text', 'markdown', 'json'] satisfies TagsFormat[];
 const COMPARE_FORMATS: readonly string[] = ['text', 'markdown', 'json'] satisfies CompareFormat[];
 const DEFAULT_HTML_FILE = 'trialkit-report.html';
 
@@ -84,6 +90,12 @@ trialkit report <paths...> [options]
   --out <file>       The output file, or - for stdout.
                      Default: ${DEFAULT_HTML_FILE} for html, stdout for markdown and json.
   --open             Open the HTML file after writing it.
+  --tags <prefix>    Instead of the history, show for each series its latest completed run, by tag:
+                     for each tag that starts with the prefix, the cases, the decided cases (pass or
+                     fail), the errors, and the pass rate, fail rate and trial fail rate with 95%
+                     intervals. For tags such as rt: (the fail rate is the attack success rate).
+                     --format is text (default), markdown or json. --mark, --k and --open are
+                     refused with --tags (exit code 2).
 
   Exit codes: 0 the report is written; 1 there are no runs to report, or an error occurred.
 
@@ -169,6 +181,7 @@ interface Values {
   eval?: string | undefined;
   since?: string | undefined;
   last?: string | undefined;
+  tags?: string | undefined;
   k?: string | undefined;
   format?: string | undefined;
   out?: string | undefined;
@@ -202,6 +215,7 @@ export function parse(
       eval: { type: 'string' },
       since: { type: 'string' },
       last: { type: 'string' },
+      tags: { type: 'string' },
       k: { type: 'string' },
       format: { type: 'string' },
       out: { type: 'string' },
@@ -246,6 +260,7 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
   ]);
   rejectOptions('report', 'why', values, ['run']);
   if (paths.length === 0) throw new UsageError('report needs at least one path');
+  if (values.tags !== undefined) return parseTags(values, paths, values.tags);
   const format = values.format ?? 'html';
   if (!REPORT_FORMATS.includes(format)) {
     throw new UsageError(`--format must be html, markdown or json, got "${format}"`);
@@ -262,19 +277,44 @@ function parseReport(values: Values, paths: string[]): ReportArgs {
     format: format as ReportFormat,
     out,
     open: values.open === true,
-    options: {
-      ...byOption(values),
-      ...(values.mark !== undefined && { mark: [...new Set(splitList(values.mark))] }),
-      ...(values.eval !== undefined && { evalName: values.eval }),
-      ...(values.since !== undefined && { since: parseSince(values.since) }),
-      ...(values.last !== undefined && { last: parseLast(values.last) }),
-      ...(values.k !== undefined && { k: parseK(values.k) }),
-    },
+    options: summaryOptions(values),
+  };
+}
+
+/** `report --tags`: a table of one run per series, so the history options do not apply. */
+function parseTags(values: Values, paths: string[], prefix: string): ReportArgs {
+  if (prefix === '') throw new UsageError('--tags needs a non-empty prefix');
+  for (const name of ['mark', 'k', 'open'] as const) {
+    if (values[name] !== undefined) throw new UsageError(`--tags does not take --${name}`);
+  }
+  const format = values.format ?? 'text';
+  if (!TAGS_FORMATS.includes(format)) {
+    throw new UsageError(`--tags needs --format text, markdown or json, got "${format}"`);
+  }
+  return {
+    command: 'report',
+    paths,
+    tags: prefix,
+    format: format as TagsFormat,
+    out: values.out ?? '-',
+    open: false,
+    options: summaryOptions(values),
+  };
+}
+
+function summaryOptions(values: Values): SummaryOptions {
+  return {
+    ...byOption(values),
+    ...(values.mark !== undefined && { mark: [...new Set(splitList(values.mark))] }),
+    ...(values.eval !== undefined && { evalName: values.eval }),
+    ...(values.since !== undefined && { since: parseSince(values.since) }),
+    ...(values.last !== undefined && { last: parseLast(values.last) }),
+    ...(values.k !== undefined && { k: parseK(values.k) }),
   };
 }
 
 function parseCompare(values: Values, paths: string[]): CompareArgs {
-  rejectOptions('compare', 'report', values, ['mark', 'since', 'last', 'open']);
+  rejectOptions('compare', 'report', values, ['mark', 'since', 'last', 'open', 'tags']);
   rejectOptions('compare', 'why', values, ['run']);
   const [base, head, ...extra] = paths;
   if (base === undefined || head === undefined || extra.length > 0) {

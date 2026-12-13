@@ -19,6 +19,7 @@ from trialkit.cli._model.gate import gate_failure, head_stopped, unpaired_failur
 from trialkit.cli._model.sampling import CaseSampleError
 from trialkit.cli._model.stats import FisherLimitError
 from trialkit.cli._model.summary import summarize_history, summary_runs
+from trialkit.cli._model.tags import summarize_tags
 from trialkit.cli._model.types import Comparison, HistorySummary
 from trialkit.cli._model.value import hash_value, show_apart
 from trialkit.cli._output import _write, write_output
@@ -26,6 +27,7 @@ from trialkit.cli._rates import PassKLimitError
 from trialkit.cli._rerun import rerun_hint
 from trialkit.cli._util import names_order, start_order
 from trialkit.cli._version import VERSION
+from trialkit.core.internal import json_text
 
 _USAGE = """Usage: trialkit <command> [options]
        trialkit --version
@@ -42,6 +44,8 @@ Commands:
 doctor: --dir <path>, --cassettes <dir>, --format text|json (default text)
 report: --format html|markdown|json (default html), --by, --mark, --eval,
         --since, --last, --k, --out. --open requires the npm CLI.
+        --tags <prefix>: the latest completed run of each series, by tag; --format
+        text|markdown|json (default text); --mark, --k and --open are refused (exit 2).
         --since takes an ISO 8601 date (UTC) or a date-time with Z or an offset,
         as 2026-11-01T10:00:00Z.
 why: --format text|json (default text), --eval <name>, --run <id>
@@ -82,7 +86,29 @@ def _report(args: Arguments) -> int:
             reason = "no runs match --since"
         _stderr(f"trialkit: {reason}\n")
         return 1
-    _write_report(args, summary, [item["file"] for item in history.get("files", [])])
+    inputs = [item["file"] for item in history.get("files", [])]
+    if args.tags is not None:
+        return _write_tags(args, args.tags, summary, inputs)
+    _write_report(args, summary, inputs)
+    return 0
+
+
+def _write_tags(args: Arguments, prefix: str, summary: HistorySummary, inputs: list[str]) -> int:
+    """`report --tags`: the table of each series, or exit code 1 when no case has a matching tag."""
+    report = summarize_tags(summary, prefix)
+    if not report["series"]:
+        if any(run["completed"] for run in summary_runs(summary)):
+            _stderr(f"trialkit: no case has a tag starting with {json_text(prefix)}\n")
+        else:
+            _stderr("trialkit: no completed run in the selected runs\n")
+        return 1
+    if args.format == "json":
+        text = to_json(report)
+    else:
+        from trialkit.cli._render.tags import render_tags
+
+        text = render_tags(report, args.format)
+    write_output(args.out, text, inputs)
     return 0
 
 

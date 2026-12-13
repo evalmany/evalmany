@@ -137,6 +137,33 @@ An eval uses `eval-N` and a run uses `run-N`.
 - These ids contain no history text.
 - CSS shows the parent run page when a link targets its evidence.
 
+## Tag report
+
+`report --tags <prefix>` replaces the history report with a table of the cases of the latest completed run of each series, grouped by tag. It answers "how often does a case with this tag fail?" for tags such as `rt:prompt-injection`, `billing` or `regression`. For `rt:` tags, the fail rate is the attack success rate.
+
+- The runs are the ones that `report` selects: `--by`, `--eval`, `--since` and `--last` apply. A series without a completed run has no row.
+- The prefix is non-empty (`--tags needs a non-empty prefix`, exit 2) and case-sensitive. A tag matches when it starts with the prefix. A case with several matching tags counts in the row of each.
+- `--format` is `text` (default), `markdown` or `json`; `--out` defaults to stdout. The HTML report is a history page with a fixed template, and this table describes one run per series, so `--format html` exits 2: `--tags needs --format text, markdown or json, got "html"`. `--mark`, `--k` and `--open` also exit 2: `--tags does not take --mark`. `text` is a format of `--tags` only.
+- When no selected run completed, nothing is written, stderr says `trialkit: no completed run in the selected runs` and the exit code is 1. When a run completed and no case of a latest completed run has a matching tag, nothing is written, stderr says `trialkit: no case has a tag starting with "rt:"` (the prefix as a JSON string) and the exit code is 1. The messages for no runs are those of `report`.
+
+A row holds, for one eval, series and tag:
+
+| Field           | Meaning                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `cases`         | Cases with the tag, whatever their outcome.                                                                                   |
+| `decided`       | Cases that passed or failed. Errors, skips, xfail and xpass are not decided.                                                  |
+| `errors`        | Cases that ended in `error`.                                                                                                  |
+| `passRate`      | `pass / decided`, with the Wilson 95% interval of [usage-and-rates.md](usage-and-rates.md#rates). `null` when `decided` is 0. |
+| `failRate`      | `fail / decided`, with its own Wilson interval. `null` when `decided` is 0.                                                   |
+| `trialPassRate` | The share of counted trials of the decided cases that passed, with its Wilson interval. `null` unless the trials are fixed.   |
+| `trialFailRate` | The share of those trials that failed, with its Wilson interval. `null` unless the trials are fixed.                          |
+
+A pass rate is a `RateEstimate`: `passes`, `n`, `rate`, `low` and `high`. A fail rate has the same fields with `fails` (the failing count) in place of `passes`. The trials are fixed when the run has `trials > 1` and no early stop: with `earlyStop` the cases ran different numbers of trials. A run with one trial has no trial rates, because they equal the case rates. Counts are added as in [Count safety](#count-safety).
+
+JSON is `{ "prefix", "by", "series" }`. `series` lists the eval and series in the order of the report, each as `{ "eval", "key", "runId", "time", "tags" }` with `tags` sorted in display order. A series that has no matching case is left out.
+
+Text and Markdown write a title, `Tags starting with "rt:"` (the prefix as a JSON string), then for each series a heading (the eval and the values of its key, as in the report), a paragraph `Latest completed run: <time> UTC, <runId>` and a table with the columns Tag, Cases, Decided, Errors, `Pass rate (95% CI)`, `Fail rate (95% CI)` and `Trial fail rate (95% CI)`. A table leaves out the `Trial fail rate (95% CI)` column when its rows have no trial fail rate. A rate shows as in the report (`85.0% (78.1–90.2%)`), and `–` when it is `null`. A last paragraph says: `Fail rate: the share of decided cases that failed.` and, when any table has the trial column, ` Trial fail rate: the share of counted trials that failed.` The `report-tags-*` rows of [report-cases.json](fixtures/cli/report-cases.json) pin the three formats, and the `--tags` rows of [option-errors.json](fixtures/cli/option-errors.json) pin the errors.
+
 ## Cases from trace exports
 
 `cases from-traces <paths...> --out <file> (--redact <module> | --no-redact)` reads trace

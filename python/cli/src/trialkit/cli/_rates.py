@@ -31,10 +31,10 @@ def estimates(
         sum_counts("trial passes", (record["passes"] for record in verdicts)),
         sum_counts("counted trials", (counted_trials(record) for record in verdicts)),
     )
-    return _estimate(Rate(passed, len(verdicts))), _estimate(trials, interval=trial_interval)
+    return estimate(Rate(passed, len(verdicts))), estimate(trials, interval=trial_interval)
 
 
-def _estimate(rate: Rate, *, interval: bool = True) -> RateEstimate | None:
+def estimate(rate: Rate, *, interval: bool = True) -> RateEstimate | None:
     if rate.n == 0:
         return None
     result: RateEstimate = {"passes": rate.passes, "n": rate.n, "rate": rate.passes / rate.n}

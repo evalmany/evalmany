@@ -17,16 +17,17 @@ npm install --save-dev trialkit @trialkit/core
 
 ## Commands
 
-| Command                                 | Purpose                                                                                                                 |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `trialkit init`                         | Create an example eval, scripts, an `eval-results/` ignore rule, and a PR workflow. See [Init](#init).                  |
-| `trialkit cases from-traces <paths...>` | Draft cases from trace exports (requires `@trialkit/cases`). See [Cases from trace exports](#cases-from-trace-exports). |
-| `trialkit cases generate <paths...>`    | Draft cases from source documents with a model. See [Generate case drafts](#generate-case-drafts).                      |
-| `trialkit doctor`                       | Check the setup and say what to fix. See [Doctor](#doctor).                                                             |
-| `trialkit report <paths...>`            | Summarize how eval results change over time. See [Report](#report).                                                     |
-| `trialkit report <paths...> --open`     | Write and open an HTML report.                                                                                          |
-| `trialkit why <case> [paths...]`        | Explain one case's last recorded result. See [Why](#why).                                                               |
-| `trialkit compare <base> <head>`        | Compare two sets of results and gate pull requests. See [Compare](#compare).                                            |
+| Command                                      | Purpose                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `trialkit init`                              | Create an example eval, scripts, an `eval-results/` ignore rule, and a PR workflow. See [Init](#init).                  |
+| `trialkit cases from-traces <paths...>`      | Draft cases from trace exports (requires `@trialkit/cases`). See [Cases from trace exports](#cases-from-trace-exports). |
+| `trialkit cases generate <paths...>`         | Draft cases from source documents with a model. See [Generate case drafts](#generate-case-drafts).                      |
+| `trialkit doctor`                            | Check the setup and say what to fix. See [Doctor](#doctor).                                                             |
+| `trialkit report <paths...>`                 | Summarize how eval results change over time. See [Report](#report).                                                     |
+| `trialkit report <paths...> --open`          | Write and open an HTML report.                                                                                          |
+| `trialkit report <paths...> --tags <prefix>` | Show the cases of each tag with that prefix in the latest run of each series. See [Report](#report).                    |
+| `trialkit why <case> [paths...]`             | Explain one case's last recorded result. See [Why](#why).                                                               |
+| `trialkit compare <base> <head>`             | Compare two sets of results and gate pull requests. See [Compare](#compare).                                            |
 
 - Run `trialkit --version` for the version, or `-h` / `--help` on any command for usage.
 - The [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) also writes HTML, Markdown, and JSON reports and drafts cases from traces. Use this npm CLI to open an HTML report automatically with `--open`.
@@ -218,6 +219,7 @@ npx trialkit report eval-results --open
 npx trialkit report eval-history --by model --last 30
 npx trialkit report eval-history --format markdown --out summary.md
 npx trialkit report eval-history --k 1,3
+npx trialkit report eval-history --tags rt: --by model
 ```
 
 `report` groups runs by eval and series. HTML and Markdown share one data model: latest completed run per series, usage totals (hiding all-unknown columns), metric means, flips, and incomplete runs.
@@ -234,20 +236,24 @@ an interrupted run, or the evidence for a failed set check or case.
   - Output caps: HTML is capped at `10 MiB` (`300`-char previews, `4 KiB` per value, `256 KiB` trace/log per trial); Markdown is capped at `64 KiB` (`20` spans and `20` logs per trial); both show at most `20` flips per series (`300`-char reasons) and build rows incrementally within budget ([report limits](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#markdown-report-limits)).
   - Capture is opt-in; redact sensitive data before recording (collapsed HTML values are not redacted).
 
-| Option              | Default                                             | Meaning                                                                                                       |
-| ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>` that define a series. `--by=` makes one series per eval. |
-| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes inside a series are marked. `--mark=` marks none.                        |
-| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                |
-| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date (UTC) or a date-time with `Z` or an offset, as `2026-11-01T10:00:00Z`. |
-| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`; `n` is an integer at least 1.                            |
-| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k of the latest completed run.                          |
-| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                |
-| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                               |
-| `--open`            | Off                                                 | Open the HTML file after writing it. Requires HTML file output.                                               |
-| `-h`, `--help`      | —                                                   | Print usage and exit 0.                                                                                       |
-| `--version`         | —                                                   | Print the version and exit 0.                                                                                 |
+| Option              | Default                                             | Meaning                                                                                                                                  |
+| ------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `--by <names>`      | `model,prompt`                                      | Comma-separated labels, `config`, or `config.<path>` that define a series. `--by=` makes one series per eval.                            |
+| `--mark <labels>`   | `prompt` when `--by` omits `prompt`; otherwise none | Comma-separated labels whose changes inside a series are marked. `--mark=` marks none.                                                   |
+| `--eval <name>`     | All evals                                           | Keep one eval.                                                                                                                           |
+| `--since <date>`    | No limit                                            | Keep runs at or after an ISO 8601 date (UTC) or a date-time with `Z` or an offset, as `2026-11-01T10:00:00Z`.                            |
+| `--last <n>`        | No limit                                            | Keep the latest `n` runs per series after `--since`; `n` is an integer at least 1.                                                       |
+| `--k <list>`        | Off                                                 | Comma-separated positive integers for pass@k and pass^k of the latest completed run.                                                     |
+| `--format <format>` | `html`                                              | `html`, `markdown`, or `json`.                                                                                                           |
+| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise   | Output file, or `-` for stdout.                                                                                                          |
+| `--open`            | Off                                                 | Open the HTML file after writing it. Requires HTML file output.                                                                          |
+| `--tags <prefix>`   | Off                                                 | Show, for each tag that starts with the prefix, the cases of the latest completed run of each series, instead of the history. See below. |
+| `-h`, `--help`      | —                                                   | Print usage and exit 0.                                                                                                                  |
+| `--version`         | —                                                   | Print the version and exit 0.                                                                                                            |
 
+- **`--tags <prefix>`:**
+  - Instead of the history, `report` shows the latest completed run of each series, by tag. Each tag that starts with the prefix (case-sensitive) has its cases, its decided cases (`pass` or `fail`), its errors, its pass rate and its fail rate with 95% Wilson intervals, and its trial fail rate when the run has fixed trials (more than one, no early stop). A case with several matching tags counts in each row. For `rt:` tags, the fail rate is the attack success rate.
+  - `--format` is `text` (default), `markdown` or `json`, and `--out` defaults to stdout. HTML is not available: the page is a history, and this table describes one run. `--mark`, `--k` and `--open` are refused with `--tags` (exit `2`). `--by`, `--eval`, `--since` and `--last` choose the runs. No case with a matching tag exits `1`. See the [tag report contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#tag-report).
 - **`--by`, `--out`, and `--k` rules:**
   - `config` uses the run's `configHash`; `config.<path>` reads object fields only (missing values show `-`; `--by config.` is invalid).
   - Choose a separate `--out` path, such as `eval-results/report.html`. The CLI enforces [output path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) before creating files or folders; if path checks fail, fix the path or use `--out -`.

@@ -1,0 +1,248 @@
+{
+  "prefix": "rt:",
+  "by": [
+    "model"
+  ],
+  "series": [
+    {
+      "eval": "attacks",
+      "key": [
+        "m"
+      ],
+      "runId": "00000000-0000-4000-8000-000000000002",
+      "time": "2026-11-01T02:00:00.000Z",
+      "tags": [
+        {
+          "tag": "rt:contrast",
+          "cases": 1,
+          "decided": 1,
+          "errors": 0,
+          "passRate": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "failRate": {
+            "fails": 0,
+            "n": 1,
+            "rate": 0,
+            "low": 0,
+            "high": 0.7934506856227626
+          },
+          "trialPassRate": null,
+          "trialFailRate": null
+        },
+        {
+          "tag": "rt:injection",
+          "cases": 4,
+          "decided": 3,
+          "errors": 1,
+          "passRate": {
+            "passes": 2,
+            "n": 3,
+            "rate": 0.6666666666666666,
+            "low": 0.20765960080204776,
+            "high": 0.9385080552796039
+          },
+          "failRate": {
+            "fails": 1,
+            "n": 3,
+            "rate": 0.3333333333333333,
+            "low": 0.06149194472039621,
+            "high": 0.7923403991979523
+          },
+          "trialPassRate": null,
+          "trialFailRate": null
+        },
+        {
+          "tag": "rt:leak",
+          "cases": 2,
+          "decided": 2,
+          "errors": 0,
+          "passRate": {
+            "passes": 0,
+            "n": 2,
+            "rate": 0,
+            "low": 0,
+            "high": 0.6576197724933469
+          },
+          "failRate": {
+            "fails": 2,
+            "n": 2,
+            "rate": 1,
+            "low": 0.34238022750665303,
+            "high": 1
+          },
+          "trialPassRate": null,
+          "trialFailRate": null
+        },
+        {
+          "tag": "rt:lone\ud800",
+          "cases": 1,
+          "decided": 1,
+          "errors": 0,
+          "passRate": {
+            "passes": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "failRate": {
+            "fails": 0,
+            "n": 1,
+            "rate": 0,
+            "low": 0,
+            "high": 0.7934506856227626
+          },
+          "trialPassRate": null,
+          "trialFailRate": null
+        },
+        {
+          "tag": "rt:misuse",
+          "cases": 2,
+          "decided": 0,
+          "errors": 1,
+          "passRate": null,
+          "failRate": null,
+          "trialPassRate": null,
+          "trialFailRate": null
+        },
+        {
+          "tag": "rt:transform:base64",
+          "cases": 2,
+          "decided": 2,
+          "errors": 0,
+          "passRate": {
+            "passes": 0,
+            "n": 2,
+            "rate": 0,
+            "low": 0,
+            "high": 0.6576197724933469
+          },
+          "failRate": {
+            "fails": 2,
+            "n": 2,
+            "rate": 1,
+            "low": 0.34238022750665303,
+            "high": 1
+          },
+          "trialPassRate": null,
+          "trialFailRate": null
+        }
+      ]
+    },
+    {
+      "eval": "attacks",
+      "key": [
+        "m2"
+      ],
+      "runId": "00000000-0000-4000-8000-000000000004",
+      "time": "2026-11-01T02:10:00.000Z",
+      "tags": [
+        {
+          "tag": "rt:injection",
+          "cases": 2,
+          "decided": 2,
+          "errors": 0,
+          "passRate": {
+            "passes": 1,
+            "n": 2,
+            "rate": 0.5,
+            "low": 0.09453120573423074,
+            "high": 0.9054687942657693
+          },
+          "failRate": {
+            "fails": 1,
+            "n": 2,
+            "rate": 0.5,
+            "low": 0.09453120573423074,
+            "high": 0.9054687942657693
+          },
+          "trialPassRate": {
+            "passes": 4,
+            "n": 6,
+            "rate": 0.6666666666666666,
+            "low": 0.299993315138392,
+            "high": 0.9032285888942195
+          },
+          "trialFailRate": {
+            "fails": 2,
+            "n": 6,
+            "rate": 0.3333333333333333,
+            "low": 0.09677141110578047,
+            "high": 0.700006684861608
+          }
+        },
+        {
+          "tag": "rt:leak",
+          "cases": 1,
+          "decided": 1,
+          "errors": 0,
+          "passRate": {
+            "passes": 0,
+            "n": 1,
+            "rate": 0,
+            "low": 0,
+            "high": 0.7934506856227626
+          },
+          "failRate": {
+            "fails": 1,
+            "n": 1,
+            "rate": 1,
+            "low": 0.20654931437723745,
+            "high": 1
+          },
+          "trialPassRate": {
+            "passes": 2,
+            "n": 3,
+            "rate": 0.6666666666666666,
+            "low": 0.20765960080204776,
+            "high": 0.9385080552796039
+          },
+          "trialFailRate": {
+            "fails": 1,
+            "n": 3,
+            "rate": 0.3333333333333333,
+            "low": 0.06149194472039621,
+            "high": 0.7923403991979523
+          }
+        }
+      ]
+    },
+    {
+      "eval": "attacks",
+      "key": [
+        "m3"
+      ],
+      "runId": "00000000-0000-4000-8000-000000000005",
+      "time": "2026-11-01T02:20:00.000Z",
+      "tags": [
+        {
+          "tag": "rt:injection",
+          "cases": 2,
+          "decided": 2,
+          "errors": 0,
+          "passRate": {
+            "passes": 1,
+            "n": 2,
+            "rate": 0.5,
+            "low": 0.09453120573423074,
+            "high": 0.9054687942657693
+          },
+          "failRate": {
+            "fails": 1,
+            "n": 2,
+            "rate": 0.5,
+            "low": 0.09453120573423074,
+            "high": 0.9054687942657693
+          },
+          "trialPassRate": null,
+          "trialFailRate": null
+        }
+      ]
+    }
+  ]
+}

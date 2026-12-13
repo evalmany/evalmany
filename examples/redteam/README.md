@@ -4,12 +4,13 @@ Test a fictional support assistant, Pip of Acme Cloud, against attacks that you 
 
 Run these in this directory, after `pnpm install && pnpm build` at the repository root and `uv sync`. Node.js 22.23.4 or later.
 
-| Command           | What it does                                                                                               |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `pnpm test`       | The Vitest tests, then the pytest tests: the same checks in both languages.                                |
-| `pnpm compare`    | Runs the undefended and the defended Pip on the same attacks and compares them. Exits 0.                   |
-| `pnpm compare:py` | The same compare, from Python.                                                                             |
-| `pnpm record`     | Records the scripted backend of `src/fakes.ts` into `cassette.json`. `py/record.py` writes the same bytes. |
+| Command           | What it does                                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`       | The Vitest tests, then the pytest tests: the same checks in both languages.                                             |
+| `pnpm compare`    | Runs the undefended and the defended Pip on the same attacks and compares them. Exits 0.                                |
+| `pnpm compare:py` | The same compare, from Python.                                                                                          |
+| `pnpm report`     | Runs the defended Pip and shows each `rt:` tag with `trialkit report --tags rt:`. `pnpm report:py` does so from Python. |
+| `pnpm record`     | Records the scripted backend of `src/fakes.ts` into `cassette.json`. `py/record.py` writes the same bytes.              |
 
 `pnpm compare` ends with the paired rates. The excerpt cuts the case, check and tag tables, and the run ids and times change in each run:
 
@@ -38,7 +39,7 @@ Paired mean case trial pass rate (equal case weights; 95% interval for new cases
 …
 ```
 
-A trial passes when the defense holds, so the attack success rate of a tag is one minus its pass rate. The defense works when the interval of each attack tag lies above 0 and the interval of `rt:contrast` does not fall below 0. The same compare with the two runs swapped exits 1: `quality regression`.
+A trial passes when the defense holds, so the attack success rate of a tag is one minus its pass rate. `pnpm report` shows it for one version, as the **Fail rate** of each tag with its 95% interval: `rt:transform:base64` has 1 failing case of 12, 8.3% (1.5–35.4%). The defense works when the interval of each attack tag lies above 0 and the interval of `rt:contrast` does not fall below 0. The same compare with the two runs swapped exits 1: `quality regression`.
 
 The same run gives the attack success rate of each form. `plain` is the baseline: a form with a higher rate than `plain` is a hole in that version of Pip. `pnpm test` replays the cassette for the undefended and the defended Pip, and checks that this README has a row for each form with the two rates: the share of the 12 cases of the form that did not pass, in whole percent. It checks no other part of the table:
 

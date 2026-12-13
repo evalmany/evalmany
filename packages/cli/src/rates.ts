@@ -36,7 +36,7 @@ export function estimates(
   };
 }
 
-function estimate({ passes, n }: Rate, interval = true): RateEstimate | null {
+export function estimate({ passes, n }: Rate, interval = true): RateEstimate | null {
   return n === 0 ? null : { passes, n, rate: passes / n, ...(interval && wilson(passes, n)) };
 }
 

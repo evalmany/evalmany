@@ -20,6 +20,7 @@ class Arguments:
     format: str = ...
     out: str = ...
     summary: SummaryOptions | None = ...
+    tags: str | None = ...
     compare: ComparisonSettings | None = ...
     eval_name: str | None = ...
     base_config: list[ConfigSelector] = field(default_factory=list)
@@ -183,6 +184,13 @@ class RunPolicy(TypedDict):
 
 class RateEstimate(TypedDict):
     passes: int
+    n: int
+    rate: float
+    low: NotRequired[float]
+    high: NotRequired[float]
+
+class FailEstimate(TypedDict):
+    fails: int
     n: int
     rate: float
     low: NotRequired[float]

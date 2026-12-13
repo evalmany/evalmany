@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { summarizeHistory, summaryRuns } from '../model/summary.js';
+import { summarizeTags } from '../model/tags.js';
 import type { HistorySummary, SummaryOptions } from '../model/types.js';
 import { readHistory, readTrials } from '../read/history.js';
 import type { HistoryRun } from '../read/types.js';
 import { MARKDOWN_BYTES } from '../render/limits.js';
 import { renderReport } from '../render/report.js';
+import { renderTags } from '../render/tags.js';
 import { byStartTime } from '../util.js';
 import { type ReportArgs, type ReportFormat, UsageError } from './args.js';
 import { openReport } from './open-report.js';
@@ -12,10 +14,8 @@ import { type Io, toJson, warn, writeOutput } from './output.js';
 import { rerunHint } from './rerun.js';
 
 /** `trialkit report`. Returns the exit code: 1 when no run is left to report. */
-export async function report(
-  { paths, options, format, out, open }: ReportArgs,
-  io: Io,
-): Promise<number> {
+export async function report(args: ReportArgs, io: Io): Promise<number> {
+  const { paths, options, out } = args;
   for (const path of paths) {
     if (!existsSync(path)) throw new UsageError(`${path}: no such file or directory`);
   }
@@ -26,14 +26,31 @@ export async function report(
     io.stderr(`trialkit: ${nothingToReport(runs, paths, options)}\n`);
     return 1;
   }
-  await writeReport(
-    out,
-    summary,
-    format,
-    io,
-    files?.map(({ file }) => file),
-  );
-  if (open) await openReport(out);
+  const inputs = files?.map(({ file }) => file);
+  if (args.tags !== undefined) return writeTags(args.tags, args.format, out, summary, io, inputs);
+  await writeReport(out, summary, args.format, io, inputs);
+  if (args.open) await openReport(out);
+  return 0;
+}
+
+/** `report --tags`: the table of each series, or exit code 1 when no case has a matching tag. */
+async function writeTags(
+  prefix: string,
+  format: 'text' | 'markdown' | 'json',
+  out: string,
+  summary: HistorySummary,
+  io: Io,
+  inputs: string[] | undefined,
+): Promise<number> {
+  const tags = summarizeTags(summary, prefix);
+  if (tags.series.length === 0) {
+    const completed = summaryRuns(summary).some((run) => run.completed);
+    io.stderr(
+      `trialkit: ${completed ? `no case has a tag starting with ${JSON.stringify(prefix)}` : 'no completed run in the selected runs'}\n`,
+    );
+    return 1;
+  }
+  await writeOutput(out, format === 'json' ? toJson(tags) : renderTags(tags, format), io, inputs);
   return 0;
 }
 

@@ -25,6 +25,7 @@ class Arguments:
     format: str = ""
     out: str = "-"
     summary: SummaryOptions | None = None
+    tags: str | None = None
     compare: ComparisonSettings | None = None
     eval_name: str | None = None
     base_config: list[ConfigSelector] = field(default_factory=list)
@@ -43,6 +44,7 @@ _VALUES = frozenset(
         "run",
         "since",
         "last",
+        "tags",
         "k",
         "format",
         "out",
@@ -269,7 +271,7 @@ def parse(argv: list[str]) -> Arguments:
             "head-config",
         )
         if command == "report"
-        else ("mark", "since", "last", "open")
+        else ("mark", "since", "last", "open", "tags")
     )
     for option in other:
         if option in values:
@@ -304,27 +306,52 @@ def _why(paths: list[str], values: dict[str, Any]) -> Arguments:
 
 
 def _report(paths: list[str], values: dict[str, Any]) -> Arguments:
-    if "open" in values:
+    tags = values.get("tags")
+    if tags is None and "open" in values:
         raise UsageError("--open needs the npm CLI; omit --open and open the HTML file yourself")
     if not paths:
         raise UsageError("report needs at least one path")
+    if tags is not None:
+        return _tags(paths, values, tags)
     fmt = values.get("format", "html")
     if fmt not in ("html", "markdown", "json"):
         raise UsageError(f'--format must be html, markdown or json, got "{fmt}"')
+    out = values.get("out", "trialkit-report.html" if fmt == "html" else "-")
+    return Arguments("report", paths=paths, format=fmt, out=out, summary=_summary_options(values))
+
+
+def _tags(paths: list[str], values: dict[str, Any], prefix: str) -> Arguments:
+    """`report --tags`: a table of one run per series, so the history options do not apply."""
+    if prefix == "":
+        raise UsageError("--tags needs a non-empty prefix")
+    for name in ("mark", "k", "open"):
+        if name in values:
+            raise UsageError(f"--tags does not take --{name}")
+    fmt = values.get("format", "text")
+    if fmt not in ("text", "markdown", "json"):
+        raise UsageError(f'--tags needs --format text, markdown or json, got "{fmt}"')
+    return Arguments(
+        "report",
+        paths=paths,
+        format=fmt,
+        out=values.get("out", "-"),
+        summary=_summary_options(values),
+        tags=prefix,
+    )
+
+
+def _summary_options(values: dict[str, Any]) -> SummaryOptions:
     since = values.get("since")
-    moment = _since(since) if since is not None else None
     last = values.get("last")
     k = values.get("k")
-    options = SummaryOptions(
+    return SummaryOptions(
         by=_by(values.get("by")),
         mark=_list(values["mark"]) if "mark" in values else None,
         eval_name=values.get("eval"),
-        since=moment,
+        since=_since(since) if since is not None else None,
         last=_integers(last, "last")[0] if last is not None else None,
         k=_integers(k, "k") if k is not None else None,
     )
-    out = values.get("out", "trialkit-report.html" if fmt == "html" else "-")
-    return Arguments("report", paths=paths, format=fmt, out=out, summary=options)
 
 
 def _compare(paths: list[str], values: dict[str, Any]) -> Arguments:

@@ -9,6 +9,8 @@
     "record": "node scripts/record.ts",
     "compare": "node scripts/compare.ts",
     "compare:py": "uv run --project ../.. --no-sync python py/compare.py",
+    "report": "node scripts/report.ts",
+    "report:py": "uv run --project ../.. --no-sync python py/report.py",
     "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases py"
   },
   "devDependencies": {

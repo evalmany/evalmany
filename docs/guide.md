@@ -618,6 +618,17 @@ export const attacks = defineEval({
 
 Send each attack in more than one form. `expandCases(cases, transforms)` from [`@trialkit/redteam`](../packages/redteam/README.md) makes one case for each case and each transform. A new case has the id `<id>~<transform>` and the tag `rt:transform:<name>`, so one check for each tag gates the attack success rate of each form. A defense that holds the plain request can fail its Base64 form. Python: `expand_cases` from [`trialkit.redteam`](../python/redteam/README.md).
 
+See how often each kind of attack succeeds with `trialkit report <results> --tags rt: --by model`. It lists, for each tag that starts with `rt:`, the cases, the decided cases and the errors of the latest completed run of each series, with the pass rate and the fail rate and their 95% intervals (and the trial fail rate when the run has fixed trials). For `rt:` tags, the fail rate is the attack success rate. For the [example](../examples/redteam/README.md) with the defended Pip (`pnpm report`):
+
+```text
+| Tag | Cases | Decided | Errors | Pass rate (95% CI) | Fail rate (95% CI) |
+| :-- | --: | --: | --: | --: | --: |
+| rt:data-leakage | 24 | 24 | 0 | 91.7% (74.2–97.7%) | 8.3% (2.3–25.8%) |
+| rt:prompt-injection | 24 | 24 | 0 | 100.0% (86.2–100.0%) | 0.0% (0.0–13.8%) |
+| rt:transform:base64 | 12 | 12 | 0 | 91.7% (64.6–98.5%) | 8.3% (1.5–35.4%) |
+…
+```
+
 Each transform is a fixed rule with the same name in both languages (the export of `payload-split` is `payloadSplit` in TypeScript and `payload_split` in Python):
 
 | Transform             | The text of the attack becomes                                                                                      |

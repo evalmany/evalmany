@@ -9,14 +9,17 @@ export function policyValueText(value: RunPolicy[keyof RunPolicy]): string {
 }
 
 /** `85.0% (78.1–90.2%)`: the rate and its 95% interval when available. */
-export function rateText(rate: RateEstimate | null): string {
+export function rateText(rate: Pick<RateEstimate, 'rate' | 'low' | 'high'> | null): string {
   if (!rate) return '–';
   const interval = intervalText(rate);
   return interval === undefined ? percent(rate.rate) : `${percent(rate.rate)} (${interval})`;
 }
 
 /** `78.1–90.2%`: the 95% interval when available. */
-export function intervalText({ low, high }: RateEstimate): string | undefined {
+export function intervalText({
+  low,
+  high,
+}: Pick<RateEstimate, 'low' | 'high'>): string | undefined {
   if (low === undefined || high === undefined) return undefined;
   return `${(low * 100).toFixed(1)}–${percent(high)}`;
 }

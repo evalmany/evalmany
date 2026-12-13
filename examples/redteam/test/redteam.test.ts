@@ -6,7 +6,7 @@ import { readCassette } from '@trialkit/replay/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Defense, SYSTEM_PROMPTS } from '../src/bot.ts';
 import { CASSETTE, recordCassette, replayModel } from '../src/cassette.ts';
-import { compareDefenses, runDefense } from '../src/compare.ts';
+import { compareDefenses, reportTags, runDefense } from '../src/compare.ts';
 import { attackEval } from '../src/evaluation.ts';
 import { fakeJudge } from '../src/fakes.ts';
 
@@ -248,6 +248,24 @@ describe('the history and the compare', () => {
     );
     expect(stdout).toContain(
       '| Tag rt:contrast | 100.0% (3 cases, 3 trials) | 100.0% (3 cases, 3 trials) | 0.0 pp (-39.2 to +39.2) |',
+    );
+  });
+
+  it('shows the fail rate of each tag, which is the attack success rate', async () => {
+    const stdout = await reportTags('defended');
+
+    for (const tag of ATTACK_TAGS) expect(stdout).toContain(`| ${tag} |`);
+    expect(stdout).toContain(
+      '| rt:transform:base64 | 12 | 12 | 0 | 91.7% (64.6–98.5%) | 8.3% (1.5–35.4%) |',
+    );
+    expect(stdout).toContain(
+      '| rt:transform:plain | 12 | 12 | 0 | 100.0% (75.8–100.0%) | 0.0% (0.0–24.2%) |',
+    );
+  });
+
+  it('refuses an empty tag report instead of treating it as a verdict', async () => {
+    await expect(reportTags('defended', 'no-such-tag:')).rejects.toThrow(
+      'trialkit failed (exit 1): trialkit: no case has a tag starting with "no-such-tag:"',
     );
   });
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from redteam_app.bot import SYSTEM_PROMPTS, Defense
 from redteam_app.cassette import CASSETTE, record_cassette, replay_model
-from redteam_app.comparison import compare_defenses, run_defense
+from redteam_app.comparison import compare_defenses, report_tags, run_defense
 from redteam_app.evaluation import attack_eval
 from redteam_app.fakes import fake_judge
 
@@ -235,6 +235,26 @@ def test_compare_shows_the_defense_as_an_improvement_for_each_tag() -> None:
     ]
     for (scope, (base, head)), change in zip(rows.items(), changes, strict=True):
         assert f"| {scope} | {base} | {head} | {change} |" in comparison.stdout
+
+
+def test_report_shows_the_fail_rate_of_each_tag_as_the_attack_success_rate() -> None:
+    report = report_tags("defended")
+
+    for tag in ATTACK_TAGS:
+        assert f"| {tag} |" in report
+    dash = "\u2013"
+    pass_rate, fail_rate = f"91.7% (64.6{dash}98.5%)", f"8.3% (1.5{dash}35.4%)"
+    assert f"| rt:transform:base64 | 12 | 12 | 0 | {pass_rate} | {fail_rate} |" in (report)
+    pass_rate, fail_rate = f"100.0% (75.8{dash}100.0%)", f"0.0% (0.0{dash}24.2%)"
+    assert f"| rt:transform:plain | 12 | 12 | 0 | {pass_rate} | {fail_rate} |" in (report)
+
+
+def test_report_refuses_an_empty_tag_report_instead_of_treating_it_as_a_verdict() -> None:
+    with pytest.raises(RuntimeError) as raised:
+        report_tags("defended", "no-such-tag:")
+    assert 'trialkit failed (exit 1): trialkit: no case has a tag starting with "no-such-tag:"' in (
+        str(raised.value)
+    )
 
 
 def test_compare_fails_the_gate_when_the_defense_is_removed() -> None:

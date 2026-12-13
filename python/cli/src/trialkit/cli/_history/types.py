@@ -43,6 +43,16 @@ class RateEstimate(TypedDict):
     high: NotRequired[float]
 
 
+class FailEstimate(TypedDict):
+    """A fail rate: a `RateEstimate` that counts the failures, as `fails`."""
+
+    fails: int
+    n: int
+    rate: float
+    low: NotRequired[float]
+    high: NotRequired[float]
+
+
 class DatasetRef(TypedDict):
     id: str
     hash: str

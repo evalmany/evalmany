@@ -27,6 +27,32 @@
     {
       "argv": ["compare", "base", "head", "--run", "y", "--last", "1"],
       "error": "--last is an option of report, not of compare"
+    },
+    {
+      "argv": ["compare", "base", "head", "--tags", "rt:"],
+      "error": "--tags is an option of report, not of compare"
+    },
+    { "argv": ["report", "results", "--tags"], "error": "Option '--tags' argument missing" },
+    { "argv": ["report", "results", "--tags="], "error": "--tags needs a non-empty prefix" },
+    {
+      "argv": ["report", "results", "--tags", "rt:", "--format", "html"],
+      "error": "--tags needs --format text, markdown or json, got \"html\""
+    },
+    {
+      "argv": ["report", "results", "--format", "text"],
+      "error": "--format must be html, markdown or json, got \"text\""
+    },
+    {
+      "argv": ["report", "results", "--tags", "rt:", "--mark", "prompt"],
+      "error": "--tags does not take --mark"
+    },
+    {
+      "argv": ["report", "results", "--tags", "rt:", "--k", "1"],
+      "error": "--tags does not take --k"
+    },
+    {
+      "argv": ["report", "results", "--tags", "rt:", "--open"],
+      "error": "--tags does not take --open"
     }
   ]
 }

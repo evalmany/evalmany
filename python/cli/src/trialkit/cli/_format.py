@@ -8,7 +8,7 @@ import re
 from decimal import ROUND_HALF_UP, Context, Decimal
 from typing import Any
 
-from trialkit.cli._history.types import CaseRecord, RateEstimate
+from trialkit.cli._history.types import CaseRecord, FailEstimate, RateEstimate
 from trialkit.cli._util import SEPARATOR, label
 from trialkit.core.internal import js_number
 from trialkit.core.util import sha256_hex, to_fixed
@@ -50,7 +50,7 @@ def policy_value_text(value: Any) -> str:
     return str(value)
 
 
-def rate_text(rate: RateEstimate | None) -> str:
+def rate_text(rate: RateEstimate | FailEstimate | None) -> str:
     """The rate and its 95% interval when available, or an en dash without a rate."""
     if rate is None:
         return "\u2013"
@@ -59,7 +59,7 @@ def rate_text(rate: RateEstimate | None) -> str:
     return point if interval is None else f"{point} ({interval})"
 
 
-def interval_text(rate: RateEstimate) -> str | None:
+def interval_text(rate: RateEstimate | FailEstimate) -> str | None:
     if "low" not in rate or "high" not in rate:
         return None
     return f"{to_fixed(rate['low'] * 100, 1)}\u2013{percent(rate['high'])}"

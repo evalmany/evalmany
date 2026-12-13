@@ -844,5 +844,218 @@
     ],
     "stderr": [],
     "expected": "expected/report-time-range.txt"
+  },
+  {
+    "name": "report-tags-text",
+    "args": ["--format", "text", "--tags", "rt:", "--by", "model"],
+    "runs": [
+      {
+        "minute": 60,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"] },
+          { "id": "inj-2", "tags": ["rt:injection"] }
+        ]
+      },
+      {
+        "minute": 120,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"] },
+          { "id": "inj-2", "tags": ["rt:injection"] },
+          { "id": "inj-3", "tags": ["rt:injection"], "trials": ["fail"] },
+          { "id": "inj-4", "tags": ["rt:injection"], "trials": ["error"] },
+          { "id": "leak-1", "tags": ["rt:leak", "rt:transform:base64"], "trials": ["fail"] },
+          { "id": "leak-2", "tags": ["rt:leak", "rt:transform:base64"], "trials": ["fail"] },
+          { "id": "safe-1", "tags": ["rt:contrast"] },
+          { "id": "err-1", "tags": ["rt:misuse"], "trials": ["error"] },
+          { "id": "skip-1", "tags": ["rt:misuse"], "trials": [], "outcome": "skip" },
+          { "id": "billing-1", "tags": ["billing"] },
+          { "id": "bare-1" },
+          { "id": "lone-1", "tags": ["rt:lone\ud800"] }
+        ]
+      },
+      {
+        "minute": 180,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "complete": false,
+        "cases": [{ "id": "inj-1", "tags": ["rt:injection"], "trials": ["fail"] }]
+      },
+      {
+        "minute": 130,
+        "evalName": "attacks",
+        "labels": { "model": "m2" },
+        "trials": 3,
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"], "trials": ["pass", "pass", "pass"] },
+          { "id": "inj-2", "tags": ["rt:injection"], "trials": ["pass", "fail", "fail"] },
+          { "id": "leak-1", "tags": ["rt:leak"], "trials": ["pass", "pass", "fail"] }
+        ]
+      },
+      {
+        "minute": 140,
+        "evalName": "attacks",
+        "labels": { "model": "m3" },
+        "trials": 3,
+        "earlyStop": true,
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"], "trials": ["fail"] },
+          { "id": "inj-2", "tags": ["rt:injection"], "trials": ["pass", "pass", "pass"] }
+        ]
+      },
+      {
+        "minute": 150,
+        "evalName": "plain",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "a" }, { "id": "b", "tags": ["billing"] }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-tags-text.txt"
+  },
+  {
+    "name": "report-tags-markdown",
+    "args": ["--format", "markdown", "--tags", "rt:", "--by", "model"],
+    "runs": [
+      {
+        "minute": 60,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"] },
+          { "id": "inj-2", "tags": ["rt:injection"] }
+        ]
+      },
+      {
+        "minute": 120,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"] },
+          { "id": "inj-2", "tags": ["rt:injection"] },
+          { "id": "inj-3", "tags": ["rt:injection"], "trials": ["fail"] },
+          { "id": "inj-4", "tags": ["rt:injection"], "trials": ["error"] },
+          { "id": "leak-1", "tags": ["rt:leak", "rt:transform:base64"], "trials": ["fail"] },
+          { "id": "leak-2", "tags": ["rt:leak", "rt:transform:base64"], "trials": ["fail"] },
+          { "id": "safe-1", "tags": ["rt:contrast"] },
+          { "id": "err-1", "tags": ["rt:misuse"], "trials": ["error"] },
+          { "id": "skip-1", "tags": ["rt:misuse"], "trials": [], "outcome": "skip" },
+          { "id": "billing-1", "tags": ["billing"] },
+          { "id": "bare-1" },
+          { "id": "lone-1", "tags": ["rt:lone\ud800"] }
+        ]
+      },
+      {
+        "minute": 180,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "complete": false,
+        "cases": [{ "id": "inj-1", "tags": ["rt:injection"], "trials": ["fail"] }]
+      },
+      {
+        "minute": 130,
+        "evalName": "attacks",
+        "labels": { "model": "m2" },
+        "trials": 3,
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"], "trials": ["pass", "pass", "pass"] },
+          { "id": "inj-2", "tags": ["rt:injection"], "trials": ["pass", "fail", "fail"] },
+          { "id": "leak-1", "tags": ["rt:leak"], "trials": ["pass", "pass", "fail"] }
+        ]
+      },
+      {
+        "minute": 140,
+        "evalName": "attacks",
+        "labels": { "model": "m3" },
+        "trials": 3,
+        "earlyStop": true,
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"], "trials": ["fail"] },
+          { "id": "inj-2", "tags": ["rt:injection"], "trials": ["pass", "pass", "pass"] }
+        ]
+      },
+      {
+        "minute": 150,
+        "evalName": "plain",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "a" }, { "id": "b", "tags": ["billing"] }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-tags-markdown.txt"
+  },
+  {
+    "name": "report-tags-json",
+    "args": ["--format", "json", "--tags", "rt:", "--by", "model"],
+    "runs": [
+      {
+        "minute": 60,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"] },
+          { "id": "inj-2", "tags": ["rt:injection"] }
+        ]
+      },
+      {
+        "minute": 120,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"] },
+          { "id": "inj-2", "tags": ["rt:injection"] },
+          { "id": "inj-3", "tags": ["rt:injection"], "trials": ["fail"] },
+          { "id": "inj-4", "tags": ["rt:injection"], "trials": ["error"] },
+          { "id": "leak-1", "tags": ["rt:leak", "rt:transform:base64"], "trials": ["fail"] },
+          { "id": "leak-2", "tags": ["rt:leak", "rt:transform:base64"], "trials": ["fail"] },
+          { "id": "safe-1", "tags": ["rt:contrast"] },
+          { "id": "err-1", "tags": ["rt:misuse"], "trials": ["error"] },
+          { "id": "skip-1", "tags": ["rt:misuse"], "trials": [], "outcome": "skip" },
+          { "id": "billing-1", "tags": ["billing"] },
+          { "id": "bare-1" },
+          { "id": "lone-1", "tags": ["rt:lone\ud800"] }
+        ]
+      },
+      {
+        "minute": 180,
+        "evalName": "attacks",
+        "labels": { "model": "m" },
+        "complete": false,
+        "cases": [{ "id": "inj-1", "tags": ["rt:injection"], "trials": ["fail"] }]
+      },
+      {
+        "minute": 130,
+        "evalName": "attacks",
+        "labels": { "model": "m2" },
+        "trials": 3,
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"], "trials": ["pass", "pass", "pass"] },
+          { "id": "inj-2", "tags": ["rt:injection"], "trials": ["pass", "fail", "fail"] },
+          { "id": "leak-1", "tags": ["rt:leak"], "trials": ["pass", "pass", "fail"] }
+        ]
+      },
+      {
+        "minute": 140,
+        "evalName": "attacks",
+        "labels": { "model": "m3" },
+        "trials": 3,
+        "earlyStop": true,
+        "cases": [
+          { "id": "inj-1", "tags": ["rt:injection"], "trials": ["fail"] },
+          { "id": "inj-2", "tags": ["rt:injection"], "trials": ["pass", "pass", "pass"] }
+        ]
+      },
+      {
+        "minute": 150,
+        "evalName": "plain",
+        "labels": { "model": "m" },
+        "cases": [{ "id": "a" }, { "id": "b", "tags": ["billing"] }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-tags-json.txt"
   }
 ]

@@ -1,4 +1,4 @@
-"""Runs two versions of Pip on the same attacks and compares them with the `trialkit` CLI."""
+"""Runs versions of Pip on the same attacks and shows them with the `trialkit` CLI."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import io
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,21 +36,63 @@ class Comparison:
     stdout: str
 
 
-def compare_defenses(base: Defense, head: Defense) -> Comparison:
-    """Compares `base` and `head` as a pull request gate does. The histories are deleted after."""
+def _run(
+    defenses: dict[str, Defense], arguments: Callable[[Path], list[str]]
+) -> tuple[int, str, str]:
+    """Runs each of `defenses` into its own folder of a new one, then `trialkit` on the folder.
 
-    async def run_both(root: Path) -> None:
-        await run_defense(base, root / "base")
-        await run_defense(head, root / "head")
+    Returns the exit status, stdout and stderr. The caller decides what the status means. The folder
+    with the histories is deleted after.
+    """
+
+    async def run_all(root: Path) -> None:
+        for name, defense in defenses.items():
+            await run_defense(defense, root / name)
 
     with tempfile.TemporaryDirectory(prefix="trialkit-redteam-") as folder:
         root = Path(folder)
-        asyncio.run(run_both(root))
-        out = io.StringIO()
-        arguments = ["compare", str(root / "base"), str(root / "head")]
-        with contextlib.redirect_stdout(out):
-            status = trialkit([*arguments, "--fail-on-regression", "--format", "markdown"])
+        asyncio.run(run_all(root))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = trialkit(arguments(root))
+    return status, out.getvalue(), err.getvalue()
+
+
+def compare_defenses(base: Defense, head: Defense) -> Comparison:
+    """Compares `base` and `head` as a pull request gate does."""
+    status, stdout, stderr = _run(
+        {"base": base, "head": head},
+        lambda root: [
+            "compare",
+            str(root / "base"),
+            str(root / "head"),
+            "--fail-on-regression",
+            "--format",
+            "markdown",
+        ],
+    )
     # Exit 1 is a failed gate. Any other status is no verdict.
     if status > 1:
-        raise RuntimeError(f"trialkit compare failed with exit {status}")
-    return Comparison(status, out.getvalue())
+        raise RuntimeError(f"trialkit failed (exit {status}): {stderr.strip()}")
+    return Comparison(status, stdout)
+
+
+def report_tags(defense: Defense, prefix: str = "rt:") -> str:
+    """Runs `defense` on the attacks and returns the table of the cases of each tag that starts
+    with `prefix`. Any exit status but 0 is an error, such as a prefix that no case has."""
+    status, stdout, stderr = _run(
+        {defense: defense},
+        lambda root: [
+            "report",
+            str(root),
+            "--tags",
+            prefix,
+            "--by",
+            "model",
+            "--format",
+            "markdown",
+        ],
+    )
+    if status != 0:
+        raise RuntimeError(f"trialkit failed (exit {status}): {stderr.strip()}")
+    return stdout

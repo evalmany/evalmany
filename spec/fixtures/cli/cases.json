@@ -286,6 +286,20 @@
     "expected": "expected/empty.txt"
   },
   {
+    "name": "report-tags-no-completed-run",
+    "args": ["report", "histories/tags/incomplete.jsonl", "--tags", "rt:"],
+    "exitCode": 1,
+    "stderr": ["trialkit: no completed run in the selected runs"],
+    "expected": "expected/empty.txt"
+  },
+  {
+    "name": "report-tags-no-match",
+    "args": ["report", "histories/head/head.jsonl", "--tags", "rt:"],
+    "exitCode": 1,
+    "stderr": ["trialkit: no case has a tag starting with \"rt:\""],
+    "expected": "expected/empty.txt"
+  },
+  {
     "name": "report-zoned-inclusive",
     "args": [
       "report",
