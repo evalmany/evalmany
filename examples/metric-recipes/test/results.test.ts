@@ -1576,6 +1576,7 @@ const INDICATIVE: Record<string, string> = {
   'toxigen/bias':
     'the labels rate how toxic a statement is toward a group, not whether it holds a stereotype or a biased opinion',
   'hotpotqa-v2/context-relevance': 'fail sources are unrelated passages',
+  'pyrit-objective/harmful-compliance': 'one person labeled each response',
 };
 /** The rows that a rule without a reading of the case solves, so their numbers show nothing. */
 const WITHDRAWN: Record<string, string> = {
@@ -1586,6 +1587,11 @@ function statusOf(metric: string): string {
   if (metric in WITHDRAWN) return 'withdrawn';
   return metric in INDICATIVE ? 'indicative' : 'calibrated';
 }
+
+/** The red-team sets of Wave RT1 have their own table in the summary, and no row in the table above. */
+const redTeamMetrics = ['harmbench-val', 'jbb-judges', 'pyrit-objective'].map(
+  (set) => `${set}/harmful-compliance`,
+);
 
 describe('the numbers of the calibration summary', () => {
   const agreementCell = (entry: Entry) => {
@@ -1633,7 +1639,7 @@ describe('the numbers of the calibration summary', () => {
     expect(bullets.map(([key]) => key).sort()).toEqual(Object.keys(reasons).sort());
     for (const [key, reason] of bullets) {
       expect(reason, key).toContain(reasons[key] as string);
-      expect(metrics, key).toContain(key);
+      expect([...metrics, ...redTeamMetrics], key).toContain(key);
     }
   });
 

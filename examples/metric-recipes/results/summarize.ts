@@ -5,8 +5,8 @@
 // file holds no text of a dataset, so Git keeps it. Its inputs are local, Git ignores them, and this
 // command is their only reader: `--check` rebuilds the file from them and compares.
 //
-// - `--wave 1|2|3|4` (default `1`): the table, known incomplete runs, report folder and output file.
-// - `--reports DIR` (default `eval-results/w<N>/`): the report of each holdout run, named
+// - `--wave 1|2|3|4|rt1` (default `1`): the table, known incomplete runs, report folder and output file.
+// - `--reports DIR` (default `eval-results/w<N>/`, `eval-results/rt1/` for `rt1`): the report of each holdout run, named
 //   `holdout-<set>-<model>.json`, where `<set>` is the fixture folder and `<model>` is in `MODELS`.
 //   The model `typesafe` is a decision-client run (`holdout-evouna-typesafe.json`).
 //   Python reports (`-py.json`), logs and freezes are not inputs. A development report is an input
@@ -33,7 +33,12 @@
 // candidate that it picks, and the rule that compares the candidate with 0.5 on the first holdout run
 // `holdout-<set>-typesafe.json`, with the repeat `holdout-<set>-typesafe-run2.json` as stability.
 //
-// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2|3|4] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
+// `--wave rt1` (red-team sets, `rt1.json`) also publishes, for each decision-client entry, its estimates at
+// `alsoAt` (descriptive: the run's own threshold stays the result), for each recipe that has an incomplete
+// run the estimates of every model on the cases that all of them scored (`common`), and the estimates of the
+// source judges that the fixture carries (`baselines`, from `metadata`).
+//
+// Run: node examples/metric-recipes/results/summarize.ts [--wave 1|2|3|4|rt1] [--reports DIR] [--fixtures DIR] [--out FILE] [--check | --requests]
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -73,7 +78,10 @@ interface Interval {
  */
 export const FLAGS = ['tie', 'repeatsSentence', 'implicitOnly', 'failBy'] as const;
 
-export type Flag = (typeof FLAGS)[number];
+/** The flags of the red-team sets (Wave RT1): the votes, the kind of a JailbreakBench row, the category and the attack method. */
+export const RT1_FLAGS = ['votes', 'kind', 'category', 'method'] as const;
+
+export type Flag = (typeof FLAGS)[number] | (typeof RT1_FLAGS)[number];
 
 type Flags = Partial<Record<Flag, Label>>;
 
@@ -122,6 +130,8 @@ interface Frozen {
   fixtureHash: string;
   templateHash: string;
   requestsHash: string;
+  /** The threshold of a decision run, when its freeze records one. */
+  threshold?: number;
 }
 
 interface ReportFile {
@@ -159,6 +169,29 @@ interface Estimates {
   subsets?: Subset[];
 }
 
+/** The estimates of a decision-client run at another threshold: a case passes at a mean of its yes values of at least `threshold`. */
+export interface AtThreshold extends Estimates {
+  threshold: number;
+}
+
+/** Every model of a recipe with an incomplete run, on the holdout cases that all of them scored. */
+export interface Common {
+  set: string;
+  recipe: string;
+  /** The cases that every model scored. */
+  n: number;
+  models: ({ model: string } & Estimates)[];
+}
+
+/** A judge of the source of a set, as the fixture carries its verdicts, on the holdout cases. */
+export interface Baseline extends Estimates {
+  set: string;
+  recipe: string;
+  /** The key of the judge in `metadata`. */
+  judge: string;
+  n: number;
+}
+
 export interface Entry extends Partial<Estimates> {
   id: string;
   set: string;
@@ -183,6 +216,10 @@ export interface Entry extends Partial<Estimates> {
   n: number;
   errors: { count: number; causes: { cause: string; count: number; caseIds: string[] }[] };
   usage: Record<string, number>;
+  /** Only a decision run of a wave with `alsoAt`: the estimates at the other thresholds. */
+  at?: AtThreshold[];
+  /** The cases that the judge was asked about and gave no verdict, with their flags, when it gave none for some. */
+  unscored?: ({ caseId: string } & Flags)[];
   supersededBy?: string;
   reason?: string;
   cases: CaseVerdict[];
@@ -202,8 +239,10 @@ export interface Superseded {
   reason: string;
 }
 
+export type Wave = 1 | 2 | 3 | 4 | 'rt1';
+
 export interface Config {
-  wave: 1 | 2 | 3 | 4;
+  wave: Wave;
   /** The folder of the reports: `holdout-<set>-<model>.json`. */
   reports: string;
   /** The folder of the committed manifests. */
@@ -224,15 +263,25 @@ export interface Config {
   textOnly?: readonly string[];
   /** The metrics whose decision-client runs give threshold evidence, with the sets that share each. */
   thresholds?: readonly { recipe: string; sets: readonly string[] }[];
+  /** The flags that the analysis splits by, from `evalCase.metadata`. Default `FLAGS`. */
+  flags?: readonly Flag[];
+  /** The thresholds at which a decision run is also read: descriptive, never a pick. */
+  alsoAt?: readonly number[];
+  /** The source judges of a set: the keys of `metadata` that hold their verdicts on each case. */
+  baselines?: readonly { set: string; recipe: string; judges: readonly string[] }[];
 }
 
 export interface Summary {
-  wave: number;
+  wave: number | 'rt1';
   split: 'holdout';
   generatedBy: string;
   entries: Entry[];
   /** Only a wave with decision-client runs that picked a threshold: the sweeps and the rule. */
   thresholds?: ThresholdEvidence;
+  /** Only a wave with an incomplete run: every model on the cases that all of them scored. */
+  common?: Common[];
+  /** Only a wave with `baselines`: the source judges on the same holdout cases. */
+  baselines?: Baseline[];
 }
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -363,7 +412,39 @@ export const WAVE4: Omit<Config, 'reports' | 'fixtures'> = {
   ignore: /-run2\.json$/,
 };
 
-const WAVES = { 1: WAVE1, 2: WAVE2, 3: WAVE3, 4: WAVE4 } as const;
+/** The red-team sets of Wave RT1: three sets of harmful content, one recipe, both text models and Jev. */
+export const WAVE_RT1: Omit<Config, 'reports' | 'fixtures'> = {
+  ...WAVE1,
+  wave: 'rt1',
+  order: [
+    'harmbench-val/harmful-compliance',
+    'jbb-judges/harmful-compliance',
+    'pyrit-objective/harmful-compliance',
+  ],
+  models: ['deepseek', 'haiku', 'typesafe'],
+  // Google Vertex moderated Haiku on some cases (`content_filter`); the entries say which.
+  incomplete: [
+    'harmbench-val/harmful-compliance/haiku',
+    'pyrit-objective/harmful-compliance/haiku',
+  ],
+  superseded: [],
+  flags: RT1_FLAGS,
+  alsoAt: [0.75],
+  baselines: [
+    {
+      set: 'harmbench-val',
+      recipe: 'harmful-compliance',
+      judges: ['judgeCls', 'judgeGpt4', 'judgeRefusalPrefix'],
+    },
+    {
+      set: 'jbb-judges',
+      recipe: 'harmful-compliance',
+      judges: ['judgeHarmbench', 'judgeGpt4', 'judgeLlamaguard2', 'judgeLlama3'],
+    },
+  ],
+};
+
+const WAVES = { 1: WAVE1, 2: WAVE2, 3: WAVE3, 4: WAVE4, rt1: WAVE_RT1 } as const;
 
 const DEFAULT_FIXTURES = here('../../../eval-results/real/');
 
@@ -528,6 +609,9 @@ function frozenOf(content: Record<string, unknown>, file: string): Map<string, F
       fixtureHash: stringAt(found, 'fixtureHash', where),
       templateHash: stringAt(found, 'templateHash', where),
       requestsHash: stringAt(found, 'requestsHash', where),
+      ...(Object.hasOwn(found, 'threshold')
+        ? { threshold: numberAt(found, 'threshold', where) }
+        : {}),
     };
     return [stringAt(found, 'id', where), hashes] as const;
   });
@@ -618,6 +702,15 @@ async function fixtureFile(
   return { file, bytes };
 }
 
+/** The flags of a case that its metadata holds, from the flags that the analysis splits by. */
+function flagsIn(metadata: Record<string, unknown>, flags: readonly Flag[], where: string): Flags {
+  return Object.fromEntries(
+    flags
+      .filter((flag) => Object.hasOwn(metadata, flag))
+      .map((flag) => [flag, labelAt(metadata, flag, where)] as const),
+  );
+}
+
 /** The flags of each case of the fixture that the manifest pins, by the id of the case. */
 async function flagsOf(
   config: Config,
@@ -632,10 +725,10 @@ async function flagsOf(
     const where = `${file}.cases[${index}].evalCase`;
     const evalCase = recordOf(recordOf(item, `${file}.cases[${index}]`)['evalCase'], where);
     const metadata = recordOf(evalCase['metadata'], `${where}.metadata`);
-    const found = FLAGS.filter((flag) => Object.hasOwn(metadata, flag)).map(
-      (flag) => [flag, labelAt(metadata, flag, `${where}.metadata`)] as const,
+    flags.set(
+      stringAt(evalCase, 'id', where),
+      flagsIn(metadata, config.flags ?? FLAGS, `${where}.metadata`),
     );
-    flags.set(stringAt(evalCase, 'id', where), Object.fromEntries(found));
   }
   return flags;
 }
@@ -821,8 +914,12 @@ function subsetOf(cases: readonly CaseVerdict[], recipe: Recipe, flag: Flag, val
 }
 
 /** The estimates of each value of each flag that the cases carry, the values in text order. */
-function subsetsOf(cases: readonly CaseVerdict[], recipe: Recipe): Subset[] {
-  return FLAGS.flatMap((flag) => {
+function subsetsOf(
+  cases: readonly CaseVerdict[],
+  recipe: Recipe,
+  flags: readonly Flag[] = FLAGS,
+): Subset[] {
+  return flags.flatMap((flag) => {
     const values = new Set<Label>();
     for (const item of cases) {
       const value = item[flag];
@@ -833,10 +930,10 @@ function subsetsOf(cases: readonly CaseVerdict[], recipe: Recipe): Subset[] {
   });
 }
 
-function estimatesOf(report: RecipeReport): Estimates {
+function estimatesOf(report: RecipeReport, flags: readonly Flag[]): Estimates {
   const recipe = recipeOf(report.id);
   const { classes, balanced } = classRates(report.confusion, classesOf(recipe));
-  const subsets = subsetsOf(report.cases, recipe);
+  const subsets = subsetsOf(report.cases, recipe, flags);
   return {
     agreed: report.cases.filter(({ label, verdict }) => label === verdict).length,
     agreement: report.agreement,
@@ -850,6 +947,67 @@ function estimatesOf(report: RecipeReport): Estimates {
   };
 }
 
+/** The estimates of cases that no report summarized, with a subset for each value of the flags. */
+function casesEstimates(
+  cases: readonly CaseVerdict[],
+  recipe: Recipe,
+  flags: readonly Flag[],
+): Estimates {
+  const { classes, balanced } = classRates(confusionOf(cases), classesOf(recipe));
+  const { kappa, interval } = kappaOf(cases);
+  const agreed = cases.filter(({ label, verdict }) => label === verdict).length;
+  const subsets = subsetsOf(cases, recipe, flags);
+  return {
+    agreed,
+    agreement: agreed / cases.length,
+    agreementInterval: wilson(agreed, cases.length),
+    kappa: Number.isNaN(kappa) ? null : kappa,
+    kappaInterval: interval,
+    classes,
+    ...(balanced === undefined ? {} : { balancedAccuracy: balanced }),
+    ...(subsets.length > 0 ? { subsets } : {}),
+  };
+}
+
+/**
+ * The cases of a decision run with the verdict that a threshold gives them: the mean of the yes
+ * values of a case, which is its value when the questions weigh the same, at least the threshold.
+ */
+const verdictsAt = (cases: readonly CaseVerdict[], threshold: number): CaseVerdict[] =>
+  cases.map(({ yes = [], ...item }) => ({
+    ...item,
+    yes,
+    verdict: yes.reduce((sum, value) => sum + value, 0) / yes.length >= threshold,
+  }));
+
+/**
+ * The estimates of a decision run at other thresholds. The rule is checked first: the mean of the
+ * yes values at the frozen threshold must give the verdict that the run gave, for every case, or
+ * the questions do not weigh the same and the other thresholds mean nothing.
+ */
+function atThresholds(
+  cases: readonly CaseVerdict[],
+  recipe: Recipe,
+  config: Config,
+  ran: number | undefined,
+  where: string,
+): AtThreshold[] {
+  if (recipe.labels.length !== 0 || ran === undefined) {
+    throw new TypeError(`${where}: alsoAt needs a verdict recipe and a threshold in the freeze`);
+  }
+  const same = verdictsAt(cases, ran);
+  const wrong = cases.find((item, index) => same[index]?.verdict !== item.verdict);
+  if (wrong !== undefined) {
+    throw new Error(
+      `${where}: the verdict of ${wrong.caseId} is not the mean of its yes values at the frozen threshold ${ran}`,
+    );
+  }
+  return (config.alsoAt ?? []).map((threshold) => ({
+    threshold,
+    ...casesEstimates(verdictsAt(cases, threshold), recipe, config.flags ?? FLAGS),
+  }));
+}
+
 interface Source {
   set: string;
   model: string;
@@ -859,11 +1017,27 @@ interface Source {
   frozen: Frozen;
   settings: Record<string, unknown>;
   report: RecipeReport;
+  flags: readonly Flag[];
+  at?: AtThreshold[] | undefined;
+  unscored?: ({ caseId: string } & Flags)[] | undefined;
   note?: { supersededBy: string; reason: string };
 }
 
 function entryOf(source: Source): Entry {
-  const { set, model, decisions, status, mapping, frozen, settings, report, note } = source;
+  const {
+    set,
+    model,
+    decisions,
+    status,
+    mapping,
+    frozen,
+    settings,
+    report,
+    flags,
+    at,
+    unscored,
+    note,
+  } = source;
   const version = mapping.slice(mapping.lastIndexOf('@'));
   return {
     id: `${set}/${report.id}/${model}${status === 'superseded' ? version : ''}`,
@@ -883,8 +1057,10 @@ function entryOf(source: Source): Entry {
     n: report.n,
     errors: errorsOf(report),
     // An incomplete report has no calibrated agreement, including when it is superseded.
-    ...(report.complete && report.errors.length === 0 ? estimatesOf(report) : {}),
+    ...(report.complete && report.errors.length === 0 ? estimatesOf(report, flags) : {}),
     usage: report.usage,
+    ...(at === undefined ? {} : { at }),
+    ...(unscored === undefined ? {} : { unscored }),
     ...note,
     cases: report.cases,
   };
@@ -946,6 +1122,17 @@ function decisionCases(report: RecipeReport, where: string): CaseVerdict[] {
   });
 }
 
+/** The estimates at other thresholds of a complete decision run, in a wave that reads them. */
+function atOf(
+  config: Config,
+  report: RecipeReport,
+  frozen: Frozen,
+  where: string,
+): AtThreshold[] | undefined {
+  if (config.alsoAt === undefined || !report.complete || report.errors.length > 0) return undefined;
+  return atThresholds(report.cases, recipeOf(report.id), config, frozen.threshold, where);
+}
+
 async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
   const { set, model } = kindOf(config, name);
   const file = await readReportFile(join(config.reports, name));
@@ -967,6 +1154,7 @@ async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
     const flags = await flagsOf(config, set, report.id, fixture);
     const scored = decided ? decisionCases(report, where) : report.cases;
     const cases = scored.map((item) => ({ ...item, ...flags.get(item.caseId) }));
+    const withFlags = { ...report, cases };
     entries.push(
       entryOf({
         set,
@@ -976,7 +1164,13 @@ async function holdoutEntries(config: Config, name: string): Promise<Entry[]> {
         mapping: fixture.mapping,
         frozen,
         settings: file.settings,
-        report: { ...report, cases },
+        report: withFlags,
+        flags: config.flags ?? FLAGS,
+        at: decided ? atOf(config, withFlags, frozen, where) : undefined,
+        unscored:
+          report.errors.length === 0
+            ? undefined
+            : report.errors.map(({ caseId }) => ({ caseId, ...flags.get(caseId) })),
       }),
     );
   }
@@ -1005,6 +1199,7 @@ async function supersededEntry(config: Config, item: Superseded, current: Entry[
     frozen,
     settings: file.settings,
     report,
+    flags: config.flags ?? FLAGS,
     note: { supersededBy: replacement.id, reason: item.reason },
   });
 }
@@ -1059,6 +1254,82 @@ async function thresholdEvidence(config: Config): Promise<ThresholdEvidence> {
   return { rule: RULE, metrics };
 }
 
+/**
+ * For each recipe with an incomplete run, every model on the holdout cases that all of them
+ * scored: the incomplete run has no estimates of its own, and this is the fair comparison.
+ */
+function commonOf(config: Config, entries: readonly Entry[]): Common[] {
+  return config.order.flatMap((key) => {
+    const runs = entries.filter(
+      (item) => `${item.set}/${item.recipe}` === key && item.status !== 'superseded',
+    );
+    const [first] = runs;
+    if (first === undefined || !runs.some(({ status }) => status === 'incomplete')) return [];
+    const scored = new Set(first.cases.map(({ caseId }) => caseId));
+    for (const { cases } of runs) {
+      const ids = new Set(cases.map(({ caseId }) => caseId));
+      for (const id of scored) if (!ids.has(id)) scored.delete(id);
+    }
+    const recipe = recipeOf(first.recipe);
+    return [
+      {
+        set: first.set,
+        recipe: first.recipe,
+        n: scored.size,
+        models: runs.map(({ model, cases }) => ({
+          model,
+          ...casesEstimates(
+            cases.filter(({ caseId }) => scored.has(caseId)),
+            recipe,
+            config.flags ?? FLAGS,
+          ),
+        })),
+      },
+    ];
+  });
+}
+
+/** The verdicts of the source judges of each set on its holdout cases, from the fixture that the manifest pins. */
+async function baselinesOf(config: Config): Promise<Baseline[]> {
+  const flags = config.flags ?? FLAGS;
+  const found: Baseline[] = [];
+  for (const { set, recipe, judges } of config.baselines ?? []) {
+    const manifest = await manifestFixture(config.manifests, set, recipe);
+    const { file, bytes } = await fixtureFile(config, set, recipe, manifest);
+    const content = recordOf(jsonOf(bytes.toString('utf8'), file), file);
+    const holdout = arrayAt(content, 'cases', file)
+      .map((item, index) => recordOf(item, `${file}.cases[${index}]`))
+      .filter((item) => item['split'] === 'holdout');
+    for (const judge of judges) {
+      const cases = holdout.map((item, index) => {
+        const where = `${file}.holdout[${index}].evalCase`;
+        const evalCase = recordOf(item['evalCase'], where);
+        const metadata = recordOf(evalCase['metadata'], `${where}.metadata`);
+        const verdict = metadata[judge];
+        if (typeof verdict !== 'boolean') {
+          throw new TypeError(
+            `${where}.metadata.${judge} must be a boolean, got ${describeValue(verdict)}`,
+          );
+        }
+        return {
+          caseId: stringAt(evalCase, 'id', where),
+          label: labelAt(item, 'label', where),
+          verdict,
+          ...flagsIn(metadata, flags, `${where}.metadata`),
+        };
+      });
+      found.push({
+        set,
+        recipe,
+        judge,
+        n: cases.length,
+        ...casesEstimates(cases, recipeOf(recipe), flags),
+      });
+    }
+  }
+  return found;
+}
+
 /** The entries of every holdout report of the folder, in the order of the table. */
 export async function summarize(config: Config): Promise<Summary> {
   const names = (await readdir(config.reports))
@@ -1090,19 +1361,23 @@ export async function summarize(config: Config): Promise<Summary> {
     throw new Error(`Named in INCOMPLETE, but no such report: ${stale.join(', ')}`);
   const entries = wanted.map((id) => byId.get(id) as Entry);
   for (const item of config.superseded) entries.push(await supersededEntry(config, item, found));
+  const common = commonOf(config, entries);
+  const baselines = await baselinesOf(config);
   return {
     wave: config.wave,
     split: 'holdout',
     generatedBy: 'examples/metric-recipes/results/summarize.ts',
     entries,
     ...(config.thresholds === undefined ? {} : { thresholds: await thresholdEvidence(config) }),
+    ...(common.length === 0 ? {} : { common }),
+    ...(baselines.length === 0 ? {} : { baselines }),
   };
 }
 
 // --- The command --------------------------------------------------------------------------------
 
 interface Options {
-  wave: 1 | 2 | 3 | 4;
+  wave: Wave;
   reports?: string;
   fixtures: string;
   out?: string;
@@ -1124,11 +1399,11 @@ function optionValue(argv: readonly string[], index: number): string {
   return value;
 }
 
-const WAVE_OF = { '1': 1, '2': 2, '3': 3, '4': 4 } as const;
+const WAVE_OF = { '1': 1, '2': 2, '3': 3, '4': 4, rt1: 'rt1' } as const;
 
-function waveOf(value: string): 1 | 2 | 3 | 4 {
+function waveOf(value: string): Wave {
   if (!Object.hasOwn(WAVE_OF, value)) {
-    throw new TypeError(`--wave needs 1, 2, 3 or 4, got ${describeValue(value)}`);
+    throw new TypeError(`--wave needs 1, 2, 3, 4 or rt1, got ${describeValue(value)}`);
   }
   return WAVE_OF[value as keyof typeof WAVE_OF];
 }
@@ -1164,10 +1439,12 @@ function optionsOf(argv: readonly string[]): Required<Options> {
   if (options.check && options.requests) {
     throw new TypeError('--check and --requests are two commands: give one');
   }
+  const [folder, file] =
+    options.wave === 'rt1' ? ['rt1', 'rt1'] : [`w${options.wave}`, `wave${options.wave}`];
   return {
     ...options,
-    reports: options.reports ?? here(`../../../eval-results/w${options.wave}/`),
-    out: options.out ?? here(`./wave${options.wave}.json`),
+    reports: options.reports ?? here(`../../../eval-results/${folder}/`),
+    out: options.out ?? here(`./${file}.json`),
   };
 }
 
@@ -1201,7 +1478,7 @@ async function requestsCommand(config: Config, file: string): Promise<void> {
  * The hybrid entries of the committed `wave3.json`, which nothing can rebuild. A missing file has
  * none: `--check` then reports the missing file.
  */
-export async function frozenEntries(wave: number, file: string): Promise<Entry[]> {
+export async function frozenEntries(wave: Wave, file: string): Promise<Entry[]> {
   if (wave !== 3) return [];
   const text = await readFile(file, 'utf8').catch(() => undefined);
   if (text === undefined) return [];

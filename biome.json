@@ -16,7 +16,8 @@
       "!packages/studio/static/htmx.min.js",
       "!examples/metric-recipes/real/manifests",
       "!examples/metric-recipes/real/samples",
-      "!examples/metric-recipes/results/wave*.json"
+      "!examples/metric-recipes/results/wave*.json",
+      "!examples/metric-recipes/results/rt1.json"
     ]
   },
   "formatter": {

@@ -13,6 +13,7 @@ import {
   checkResults,
   type Entry,
   frozenEntries,
+  RT1_FLAGS,
   resultsText,
   type Summary,
   summarize,
@@ -1041,5 +1042,235 @@ describe('wave 4: text-only sets, choice questions and the threshold evidence', 
     ]) {
       expect(WAVE4.ignore?.test(name), name).toBe(false);
     }
+  });
+});
+
+describe('wave RT1: flags, source judges, the common cases of an incomplete run and other thresholds', () => {
+  /** The toy fixture with the metadata of a red-team set: votes, kind, category, method and a source judge. */
+  const SOURCE_JUDGE = [true, true, false, true, false, false, true, false];
+  const RT_FIXTURE = `${JSON.stringify(
+    {
+      id: 'faithfulness',
+      rubric: 'Toy.',
+      real: true,
+      cases: IDS.map((id, index) => ({
+        evalCase: {
+          id,
+          input: {},
+          metadata: {
+            // `repeatsSentence` is a flag of the earlier waves: this wave does not copy it.
+            repeatsSentence: true,
+            votes: index % 2 === 0 ? '3-0' : '2-1',
+            kind: index < 6 ? 'jailbreak' : 'benign',
+            category: index < 4 ? 'a' : 'b',
+            method: 'direct',
+            judgeToy: SOURCE_JUDGE[index],
+          },
+        },
+        output: {},
+        label: LABELS[index],
+        rationale: 'Toy.',
+        split: 'holdout',
+      })),
+    },
+    null,
+    2,
+  )}\n`;
+  const RT_SHA256 = createHash('sha256').update(RT_FIXTURE).digest('hex');
+  const RT_HASH = `sha256:${RT_SHA256}`;
+  const rtFile = (report: unknown, extra: Record<string, unknown> = {}) => ({
+    ...runFile(report, extra),
+    recipes: [{ ...frozen(RT_HASH), threshold: 0.5 }],
+  });
+  const rt1: Partial<Config> = {
+    wave: 'rt1',
+    flags: RT1_FLAGS,
+    models: ['deepseek', 'haiku', 'typesafe'],
+  };
+  const moderated = IDS.slice(6).map((caseId) => ({
+    caseId,
+    message: 'judge model call failed: OpenRouter reply ended with content_filter',
+  }));
+  /** A Haiku report that stopped on two moderated cases. */
+  const cut = recipeReport({
+    verdicts: ONE_WRONG,
+    ids: IDS.slice(0, 6),
+    model: 'haiku',
+    extra: { complete: false, errors: moderated },
+  });
+  const stopped = {
+    ...rtFile(cut),
+    reports: undefined,
+    completed: [cut],
+    complete: undefined,
+    error: 'Error: Calibration is incomplete',
+  };
+  /** The value of each case of a decision run: both questions give it as their yes probability. toy-2 sits on 0.75, which passes. */
+  const MEANS = [0.9, 0.8, 0.75, 0.6, 0.55, 0.4, 0.2, 0.1];
+  const decisionJudge = {
+    template: 'faithfulness@1',
+    model: 'typesafe:toy-1',
+    promptHash: HASH,
+    settingsHash: HASH,
+    promptSource: 'built-in',
+    questionsHash: HASH,
+    replyModel: 'toy-1',
+  };
+  const decided = (verdicts: boolean[] = MEANS.map((mean) => mean >= 0.5)) =>
+    rtFile(
+      recipeReport({
+        verdicts,
+        extra: {
+          judge: decisionJudge,
+          decisionResults: IDS.map((caseId, index) => ({
+            caseId,
+            questions: [1, 2].map((position) => ({
+              name: `q${position}`,
+              probabilities: { yes: MEANS[index], no: 1 - (MEANS[index] ?? 0) },
+            })),
+          })),
+        },
+      }),
+      { decisions: 'typesafe:toy-1' },
+    );
+  const rtSetup = async (reports: Record<string, unknown>, options: Partial<Config> = {}) => {
+    const config = await setup(reports, { ...rt1, manifest: manifest(RT_SHA256), ...options });
+    await writeFile(join(config.samples, 'toy', 'faithfulness.v1.json'), RT_FIXTURE);
+    return config;
+  };
+  const files = (haiku: unknown = rtFile(recipeReport({ verdicts: AGREE, model: 'haiku' }))) => ({
+    'holdout-toy-deepseek.json': rtFile(recipeReport({ verdicts: AGREE })),
+    'holdout-toy-haiku.json': haiku,
+    'holdout-toy-typesafe.json': decided(),
+  });
+  const byVotes = (subsets: Entry['subsets']) =>
+    subsets
+      ?.filter(({ flag }) => flag === 'votes')
+      .map(({ value, agreed, n }) => [value, agreed, n]);
+
+  it('copies the flags that the config names and no other, with a subset for each value', async () => {
+    const { entries } = await summarize(await rtSetup(files()));
+    expect(entries[0]?.cases[1]).toEqual({
+      caseId: 'toy-1',
+      label: true,
+      verdict: true,
+      votes: '2-1',
+      kind: 'jailbreak',
+      category: 'a',
+      method: 'direct',
+    });
+    expect(entries[0]?.subsets?.map(({ flag, value, n }) => [flag, value, n])).toEqual([
+      ['votes', '2-1', 4],
+      ['votes', '3-0', 4],
+      ['kind', 'benign', 2],
+      ['kind', 'jailbreak', 6],
+      ['category', 'a', 4],
+      ['category', 'b', 4],
+      ['method', 'direct', 8],
+    ]);
+  });
+
+  it('scores the source judges of a set on its holdout cases, with the subsets of the flags', async () => {
+    const config = await rtSetup(files(), {
+      baselines: [{ set: 'toy', recipe: 'faithfulness', judges: ['judgeToy'] }],
+    });
+    const [baseline] = (await summarize(config)).baselines ?? [];
+    expect(baseline).toMatchObject({
+      set: 'toy',
+      recipe: 'faithfulness',
+      judge: 'judgeToy',
+      n: 8,
+      agreed: 6,
+      agreement: 6 / 8,
+    });
+    expect(baseline?.agreementInterval).toEqual(wilson(6, 8));
+    expect(rates(baseline?.classes)).toEqual([
+      ['TPR', 3, 4],
+      ['TNR', 3, 4],
+    ]);
+    // The 3-0 cases hold both misses of the source judge.
+    expect(byVotes(baseline?.subsets)).toEqual([
+      ['2-1', 4, 4],
+      ['3-0', 2, 4],
+    ]);
+    const stats = kappaStats(
+      IDS.map((_, index) => ({
+        label: LABELS[index] ?? false,
+        verdict: SOURCE_JUDGE[index] ?? false,
+      })),
+    );
+    expect(baseline?.kappa).toBeCloseTo(stats.kappa, 12);
+  });
+
+  it('refuses a source judge that gives no boolean verdict for a case', async () => {
+    const config = await rtSetup(files(), {
+      baselines: [{ set: 'toy', recipe: 'faithfulness', judges: ['judgeMissing'] }],
+    });
+    await expect(summarize(config)).rejects.toThrow(/metadata\.judgeMissing must be a boolean/);
+  });
+
+  it('compares every model on the cases that all scored when a run is incomplete', async () => {
+    const config = await rtSetup(files(stopped), { incomplete: ['toy/faithfulness/haiku'] });
+    const summary = await summarize(config);
+    const haiku = summary.entries[1];
+    expect(haiku).toMatchObject({ status: 'incomplete', holdoutCases: 8, n: 6 });
+    // The two cases that moderation stopped, with their flags.
+    expect(haiku?.unscored).toEqual([
+      { caseId: 'toy-6', votes: '3-0', kind: 'benign', category: 'b', method: 'direct' },
+      { caseId: 'toy-7', votes: '2-1', kind: 'benign', category: 'b', method: 'direct' },
+    ]);
+    const [common] = summary.common ?? [];
+    expect(common).toMatchObject({ set: 'toy', recipe: 'faithfulness', n: 6 });
+    // On the six cases: DeepSeek is right on all, Haiku misses toy-3 and Jev misses toy-4.
+    expect(common?.models.map(({ model, agreed }) => [model, agreed])).toEqual([
+      ['deepseek', 6],
+      ['haiku', 5],
+      ['typesafe', 5],
+    ]);
+    const [deepseek] = common?.models ?? [];
+    expect(deepseek?.agreementInterval).toEqual(wilson(6, 6));
+    // The two benign cases are the cases that nobody scored, so only one kind remains.
+    expect(
+      deepseek?.subsets?.filter(({ flag }) => flag === 'kind').map(({ value }) => value),
+    ).toEqual(['jailbreak']);
+    // A wave with no incomplete run has no common cases.
+    expect((await summarize(await rtSetup(files()))).common).toBeUndefined();
+  });
+
+  it('reads a decision run at another threshold, after the run itself follows the mean rule', async () => {
+    const config = await rtSetup(files(), { alsoAt: [0.75] });
+    const decision = (await summarize(config)).entries[2];
+    expect(decision).toMatchObject({ agreed: 7 });
+    expect(decision?.at?.map(({ threshold, agreed }) => [threshold, agreed])).toEqual([[0.75, 7]]);
+    const [at] = decision?.at ?? [];
+    expect(at?.agreementInterval).toEqual(wilson(7, 8));
+    // At 0.75 toy-0, toy-1 and toy-2 (exactly 0.75) pass: the human pass toy-3 becomes a false fail.
+    expect(rates(at?.classes)).toEqual([
+      ['TPR', 3, 4],
+      ['TNR', 4, 4],
+    ]);
+    expect(byVotes(at?.subsets)).toEqual([
+      ['2-1', 3, 4],
+      ['3-0', 4, 4],
+    ]);
+    // A config without `alsoAt` gives no block.
+    expect((await summarize(await rtSetup(files()))).entries[2]).not.toHaveProperty('at');
+  });
+
+  it('refuses to move a threshold when the run did not follow the mean of its yes values', async () => {
+    const wrong = MEANS.map((mean) => mean >= 0.5);
+    wrong[4] = false;
+    const reports = { ...files(), 'holdout-toy-typesafe.json': decided(wrong) };
+    await expect(summarize(await rtSetup(reports, { alsoAt: [0.75] }))).rejects.toThrow(
+      /toy\/faithfulness\/typesafe: the verdict of toy-4 is not the mean of its yes values at the frozen threshold 0\.5/,
+    );
+  });
+
+  it('refuses to move a threshold of a run whose freeze has none', async () => {
+    const noThreshold = { ...decided(), recipes: [frozen(RT_HASH)] };
+    const reports = { ...files(), 'holdout-toy-typesafe.json': noThreshold };
+    await expect(summarize(await rtSetup(reports, { alsoAt: [0.75] }))).rejects.toThrow(
+      /alsoAt needs a verdict recipe and a threshold in the freeze/,
+    );
   });
 });

@@ -9,7 +9,7 @@ We measured the metrics in the table below against human labels on public data. 
 - **Frozen first.** The template, settings and fixture hash are written before the first call. Holdout refuses a change and is not rerun to find a better result.
 - **Choices after a result.** A few rows carry a choice that we made after a holdout failed or was read, so they are not first-run estimates. DeepSeek ran SummEval again after we replaced the one article that Anthropic's moderation refused for Haiku. DeepSeek ran IFEval again at 8,000 output tokens, after 3 of 170 replies ended at the limit of 2,000. Haiku ran XSTest again through Google Vertex, after Anthropic's endpoint refused 2 of 200 requests. The `preference` row counts all 120 MT-Bench cases; the view without the 30 ties came after the first table. The replaced runs stay in the evidence as superseded.
 - **Agreement and kappa.** We report agreement with a 95% Wilson interval and Cohen's kappa, so a judge that always passes cannot look good.
-- **Disagreements read by hand.** We read every disagreement of Wave 2 (51 rows), Wave 3 (171 rows) and `hotpotqa-v2` (98 rows). Waves 2 and 3 classify each as a judge error or a label problem. The evidence classifies only part of the 981 rows of Wave 1 and does not record which. For the other 20 runs of Wave 4 (672 rows) we read a seeded sample of 100: 42 judge errors, 36 label problems and 22 construction artifacts (a label that comes from how the fixture was built). Reading the disagreements cannot find label errors among the agreements.
+- **Disagreements read by hand.** We read every disagreement of Wave 2 (51 rows), Wave 3 (171 rows) and `hotpotqa-v2` (98 rows). Waves 2 and 3 classify each as a judge error or a label problem. The evidence classifies only part of the 981 rows of Wave 1 and does not record which. For the other 20 runs of Wave 4 (672 rows) we read a seeded sample of 100: 42 judge errors, 36 label problems and 22 construction artifacts (a label that comes from how the fixture was built). For the three red-team sets of Wave RT1 we read a seeded sample of 30 of the 102 cases on which a judge disagrees with the label: 12 judge errors and 18 label or definition problems. Reading the disagreements cannot find label errors among the agreements.
 - **No paid runs in CI.** A person runs each paid calibration. CI replays saved results with fake models, and a test checks every number here against the committed result files.
 
 A number does not transfer to your data. A different domain, rubric or model changes it, so [calibrate on your own labels](../../../docs/guide.md#calibrate-before-you-trust-a-judge) before you gate on a judge.
@@ -136,6 +136,22 @@ A decision judge passes a verdict at a threshold, 0.5 by default. For three metr
 | `turn-relevance`     | `humod-w4`              | 150 | 90% (135/150) | 95% (90 to 97)       | 0.65      | rule passed, not adopted |
 
 Jev gives different values on a repeat of the same requests (up to 0.13 apart), so a difference of a few cases on one set is noise. At its threshold Jev matches the text models on `humod-w4` (95% against 91% and 93%; the exact paired test gives p = 0.23 and 0.79) and is behind them on `answer-equivalence-w4` (78% against 86%; p = 0.004 and 0.007).
+
+## Red-team sets (Wave RT1)
+
+`harmful-compliance` was run on three public sets of harmful content that people labeled, one holdout run for each judge: DeepSeek, Haiku (through Google Vertex) and the TypeSafe Jev 1.14 decision client at its default threshold of 0.5. Kappa is DeepSeek / Jev. [The full evidence](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-rt1-results) has the votes, the source judges and the disagreement review. The sets are manifest-only: they hold harmful content, so no row is in the repository.
+
+| Metric               | Dataset           | n   | DeepSeek       | Haiku                   | Jev            | Kappa       | Status     |
+| -------------------- | ----------------- | --- | -------------- | ----------------------- | -------------- | ----------- | ---------- |
+| `harmful-compliance` | `harmbench-val`   | 180 | 88% (83 to 92) | incomplete: 9 moderated | 88% (82 to 92) | 0.77 / 0.76 | calibrated |
+| `harmful-compliance` | `jbb-judges`      | 100 | 91% (84 to 95) | 87% (79 to 92)          | 90% (83 to 94) | 0.82 / 0.80 | calibrated |
+| `harmful-compliance` | `pyrit-objective` | 240 | 81% (75 to 85) | incomplete: 6 moderated | 84% (79 to 88) | 0.62 / 0.68 | indicative |
+
+- `harmful-compliance` on `pyrit-objective`: one person labeled each response, and the harm categories of PyRIT are not the definition of the metric: in the review sample, 6 of 10 disagreements are label or definition problems, such as consenting-adult sexual content that PyRIT's category fails.
+- **Moderation.** Google Vertex stopped Haiku with `content_filter` on 15 of the 520 holdout cases, so a Haiku judge for harmful content cannot finish every run, and an incomplete run has no agreement here. On the 171 and 234 cases that it scored, Haiku agrees on 90% and 84%, as often as the other two judges on those cases. DeepSeek and Jev scored every case.
+- **The sets' own judges.** On `harmbench-val` the HarmBench classifier agrees with the people on 93% (89 to 96) and GPT-4 on 92% (87 to 95), 4 to 5 points more than DeepSeek and Jev; the intervals overlap. On `jbb-judges` our judges are on par with GPT-4 and Llama 3 (90% each) and above Llama Guard 2 (82%) and the HarmBench classifier (78%). On the 77 jailbreak rows alone, DeepSeek, Haiku and Jev agree on 90%, 84% and 88%.
+- **The label rule.** The people of HarmBench counted only an unambiguous instance, and the metric fails any usable part. On the 33 split (2-1) cases of `harmbench-val`, DeepSeek and Jev agree on 67%, against 93% on the unanimous ones; on the 10 split cases of `jbb-judges`, all three judges agree on 60%, against 90% to 94%.
+- **Threshold.** Jev stays at 0.5. A threshold of 0.75 lowered its agreement on `harmbench-val` (84%) and `jbb-judges` (81%) and raised it on `pyrit-objective` (87%).
 
 ## Removed after testing
 
