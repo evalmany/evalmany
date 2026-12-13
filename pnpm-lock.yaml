@@ -358,6 +358,9 @@ importers:
       '@trialkit/judge':
         specifier: workspace:*
         version: link:packages/judge
+      '@trialkit/redteam':
+        specifier: workspace:*
+        version: link:packages/redteam
       '@trialkit/replay':
         specifier: workspace:*
         version: link:packages/replay
@@ -721,6 +724,8 @@ importers:
         injected: true
       '@trialkit/judge':
         injected: true
+      '@trialkit/redteam':
+        injected: true
       '@trialkit/replay':
         injected: true
       trialkit:
@@ -735,6 +740,9 @@ importers:
       '@trialkit/judge':
         specifier: workspace:*
         version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@trialkit/redteam':
+        specifier: workspace:*
+        version: file:packages/redteam(@trialkit/core@file:packages/core)
       '@trialkit/replay':
         specifier: workspace:*
         version: file:packages/replay(@trialkit/core@file:packages/core)
@@ -1081,6 +1089,12 @@ importers:
         version: openai@7.0.0(zod@4.6.7)
 
   packages/node-test:
+    devDependencies:
+      '@trialkit/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/redteam:
     devDependencies:
       '@trialkit/core':
         specifier: workspace:*
@@ -2914,6 +2928,12 @@ packages:
 
   '@trialkit/node-test@file:packages/node-test':
     resolution: {directory: packages/node-test, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@trialkit/core': workspace:^
+
+  '@trialkit/redteam@file:packages/redteam':
+    resolution: {directory: packages/redteam, type: directory}
     engines: {node: '>=22.23.4'}
     peerDependencies:
       '@trialkit/core': workspace:^
@@ -8941,6 +8961,10 @@ snapshots:
       ai: 7.0.159(zod@4.6.7)
 
   '@trialkit/node-test@file:packages/node-test(@trialkit/core@file:packages/core)':
+    dependencies:
+      '@trialkit/core': file:packages/core
+
+  '@trialkit/redteam@file:packages/redteam(@trialkit/core@file:packages/core)':
     dependencies:
       '@trialkit/core': file:packages/core
 

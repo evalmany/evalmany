@@ -32,11 +32,12 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 
 ## Cases and traces
 
-| Contract                                 | What it fixes                                                     |
-| ---------------------------------------- | ----------------------------------------------------------------- |
-| [cases.md](cases.md)                     | Case files (JSON Lines, CSV, YAML, TOML) and case rows            |
-| [generated-cases.md](generated-cases.md) | `generateCases` and `writeCases`: options, errors, rows and files |
-| [traces.md](traces.md)                   | Trace export imports, case selection, redaction and evidence      |
+| Contract                                 | What it fixes                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| [cases.md](cases.md)                     | Case files (JSON Lines, CSV, YAML, TOML) and case rows                          |
+| [generated-cases.md](generated-cases.md) | `generateCases` and `writeCases`: options, errors, rows and files               |
+| [redteam.md](redteam.md)                 | Red-team transforms and `expandCases`: wrappers, ids, tags, metadata and errors |
+| [traces.md](traces.md)                   | Trace export imports, case selection, redaction and evidence                    |
 
 ## Scorers, judges and models
 

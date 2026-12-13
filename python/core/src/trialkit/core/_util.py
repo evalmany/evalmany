@@ -34,6 +34,7 @@ from trialkit.core._jsontext import (
     MAX_DEPTH,
     TOO_DEEP,
     describe_value,
+    is_well_formed,
     js_number,
     json_kind,
     number_text,
@@ -650,8 +651,6 @@ def _is_path(value: object) -> bool:
 
 
 def _string(text: str) -> str:
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        raise TypeError("canonical_json: a string has a lone surrogate") from None
+    if not is_well_formed(text):
+        raise TypeError("canonical_json: a string has a lone surrogate")
     return json.dumps(text, ensure_ascii=False)

@@ -1,11 +1,11 @@
 """Helpers that the trialkit packages share: same version only, no compatibility promise.
 
-`trialkit-scorers`, `trialkit-judge`, `trialkit-cases`, `trialkit-report-mlflow`,
-`trialkit-report-otel`, `trialkit` (the command line) and `pytest-trialkit` import these from here
-instead of keeping a private copy each. A new release may change or remove any of them without
-notice, and the packages require the same release of `trialkit-core`. Do not import this module in
-your own code: `trialkit.core.util` has the helpers that are for custom scorers. TypeScript
-separates these helpers in `@trialkit/core/internal`.
+`trialkit-scorers`, `trialkit-judge`, `trialkit-cases`, `trialkit-redteam`,
+`trialkit-report-mlflow`, `trialkit-report-otel`, `trialkit` (the command line) and
+`pytest-trialkit` import these from here instead of keeping a private copy each. A new release
+may change or remove any of them without notice, and the packages require the same release of
+`trialkit-core`. Do not import this module in your own code: `trialkit.core.util` has the helpers
+that are for custom scorers. TypeScript separates these helpers in `@trialkit/core/internal`.
 """
 
 from trialkit.core._context import TrialContext
@@ -14,6 +14,7 @@ from trialkit.core._discover import discover_jsonl_files
 from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsonl import parse_json_line, read_json_int
 from trialkit.core._jsontext import (
+    is_well_formed,
     javascript_items,
     js_number,
     json_problem,
@@ -57,6 +58,7 @@ __all__ = [
     "check_trial_dispatch",
     "copy_input",
     "discover_jsonl_files",
+    "is_well_formed",
     "javascript_items",
     "js_number",
     "json_problem",

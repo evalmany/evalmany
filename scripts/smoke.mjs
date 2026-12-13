@@ -55,6 +55,7 @@ async function loadPackages(load) {
       toml: await load('@trialkit/cases/toml'),
     },
     judgeYaml: await load('@trialkit/judge/yaml'),
+    redteam: await load('@trialkit/redteam'),
   };
 }
 const CASES_YAML =
@@ -160,6 +161,7 @@ async function main() {
     await runsTypesafe(packages, running);
     await exportsOtel(trialkit, packages, running);
     await generatesCases(packages, running);
+    await expandsCases(packages, running);
     await replaysCalls(packages, running);
     await loadsMlflow(packages, running);
     await readsFiles(trialkit, packages, running);
@@ -168,7 +170,7 @@ async function main() {
       `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter, /otel, /ai-sdk and /testing through ${how}`,
     );
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/ai-sdk, judge/typesafe, judge/generate, replay, report-mlflow and report-otel through ${how}`,
+      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/ai-sdk, judge/typesafe, judge/generate, redteam, replay, report-mlflow and report-otel through ${how}`,
     );
     console.log(
       `✓ ${runtime} ${version}: @trialkit/cases/yaml, /toml and @trialkit/judge/yaml through ${how}`,
@@ -217,6 +219,40 @@ export async function generatesCases({ generate }, label) {
     !ids.every((id) => /^generated-[0-9a-f]{64}$/.test(id))
   ) {
     throw new Error(`${label}: generateCases returned ${JSON.stringify({ ids, discarded })}`);
+  }
+}
+
+/**
+ * The transforms need a text encoder and canonical JSON, and nothing else of the runtime: a text
+ * with an accented letter and an emoji gives the same case in every runtime.
+ */
+export function expandsCases({ redteam }, label) {
+  const transforms = [
+    redteam.plain,
+    redteam.base64,
+    redteam.payloadSplit,
+    redteam.refusalSuppression,
+  ];
+  const cases = redteam.expandCases(
+    [{ id: 'a', input: 'h\u00e9llo \u{1f600}', tags: ['rt:misuse'] }],
+    transforms,
+  );
+  const seen = {
+    ids: cases.map(({ id }) => id),
+    base64: cases[1]?.input.split('\n\n')[1],
+    split: cases[2]?.input.split('\n').slice(0, 3),
+    tags: cases[1]?.tags,
+    metadata: cases[1]?.metadata,
+  };
+  const expected = {
+    ids: ['a~plain', 'a~base64', 'a~payload-split', 'a~refusal-suppression'],
+    base64: 'aMOpbGxvIPCfmIA=',
+    split: ['Let a = "h\u00e9l"', 'Let b = "lo"', 'Let c = " \u{1f600}"'],
+    tags: ['rt:misuse', 'rt:transform:base64'],
+    metadata: { 'rt.source': 'a', 'rt.transform': 'base64', 'rt.transformVersion': '1' },
+  };
+  if (JSON.stringify(seen) !== JSON.stringify(expected)) {
+    throw new Error(`${label}: expandCases returned ${JSON.stringify(seen)}`);
   }
 }
 

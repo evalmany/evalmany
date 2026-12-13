@@ -451,6 +451,15 @@ def utf16_order(text: str) -> bytes:
     return text.encode("utf-16-be", "surrogatepass")
 
 
+def is_well_formed(text: str) -> bool:
+    """True when the text has no lone surrogate, so UTF-8 can encode it. It makes no copy.
+
+    Python holds each surrogate as a character of its own, so every one in a `str` is lone: the
+    two escapes that make one emoji in JavaScript are two lone surrogates here.
+    """
+    return text.isascii() or _LONE_SURROGATE.search(text) is None
+
+
 def escape_lone_surrogates(text: str) -> str:
     """The text, with each lone surrogate as the escape `\\ud83d`, as `JSON.stringify` writes it."""
     return _LONE_SURROGATE.sub(_escape, text)

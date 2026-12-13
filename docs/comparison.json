@@ -3739,14 +3739,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Bring your own attacks: tag cases with `rt:` category tags, score the replies with the existing judges and deterministic scorers, gate the attack success rate with set checks and compare a defended version with `trialkit compare`. Attack transforms and generation are planned, not built",
+          "value": "Bring your own attacks: tag cases with `rt:` category tags, rewrite them with three fixed transforms (Base64, payload split, refusal suppression) in `@trialkit/redteam` and `trialkit-redteam`, score the replies with the existing judges and deterministic scorers, gate the attack success rate for each tag with set checks and compare a defended version with `trialkit compare`. Attack generation is planned, not built",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#red-team-your-app-with-your-own-attacks",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#red-teaming",
-            "https://github.com/lzehrung/trialkit/blob/main/examples/redteam/README.md"
+            "https://github.com/lzehrung/trialkit/blob/main/examples/redteam/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/redteam/README.md",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/redteam.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the guide section, the design subsection and examples/redteam; documented design, not a live run; unverified until the pull request merges",
+          "method": "Read the guide section, the design subsection, spec/redteam.md, packages/redteam and examples/redteam; ran the shared transform fixtures and the example tests in TypeScript and Python; documented design, not a live run; unverified until the pull request merges",
           "verified": false
         }
       },

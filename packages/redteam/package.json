@@ -1,0 +1,59 @@
+{
+  "name": "@trialkit/redteam",
+  "version": "0.1.0",
+  "description": "Rewrite red-team attack cases with fixed rules (Base64, payload splitting, refusal suppression) and expand them into one case per transform. No model calls.",
+  "keywords": [
+    "trialkit",
+    "eval",
+    "evals",
+    "llm",
+    "red-team",
+    "security"
+  ],
+  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/redteam#readme",
+  "bugs": {
+    "url": "https://github.com/lzehrung/trialkit/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "directory": "packages/redteam"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/cjs/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/build-package.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@trialkit/core": "workspace:^"
+  },
+  "devDependencies": {
+    "@trialkit/core": "workspace:*"
+  }
+}

@@ -18,6 +18,7 @@
       "@trialkit/judge": ["../../packages/judge/src/index.ts"],
       "@trialkit/judge/metrics": ["../../packages/judge/src/metrics.ts"],
       "@trialkit/judge/openai": ["../../packages/judge/src/openai.ts"],
+      "@trialkit/redteam": ["../../packages/redteam/src/index.ts"],
       "@trialkit/replay": ["../../packages/replay/src/index.ts"],
       "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"]
     }

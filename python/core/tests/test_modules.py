@@ -39,10 +39,27 @@ def test_internal_exports_the_json_text_depth_scanner() -> None:
     assert internal.nests_too_deep is nests_too_deep
 
 
+def test_internal_exports_the_well_formed_check() -> None:
+    assert "is_well_formed" in internal.__all__
+    assert internal.is_well_formed("héllo 😀")
+    assert not internal.is_well_formed("\ud83d")
+    # Python holds the two escapes that make an emoji in JavaScript as two lone surrogates.
+    assert not internal.is_well_formed("\ud83d\ude00")
+    assert internal.is_well_formed("")
+
+
 def test_sibling_packages_import_only_public_modules_of_core() -> None:
     offenders = [
         str(file.relative_to(ROOT))
-        for package in ("cases", "judge", "pytest", "report-mlflow", "report-otel", "scorers")
+        for package in (
+            "cases",
+            "judge",
+            "pytest",
+            "redteam",
+            "report-mlflow",
+            "report-otel",
+            "scorers",
+        )
         for file in (ROOT / "python" / package / "src").rglob("*.py")
         if "trialkit.core._" in file.read_text("utf-8")
     ]

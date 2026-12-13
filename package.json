@@ -56,6 +56,7 @@
     "@trialkit/cases": "workspace:*",
     "@trialkit/core": "workspace:*",
     "@trialkit/judge": "workspace:*",
+    "@trialkit/redteam": "workspace:*",
     "@trialkit/replay": "workspace:*",
     "@trialkit/report-mlflow": "workspace:*",
     "@trialkit/report-otel": "workspace:*",

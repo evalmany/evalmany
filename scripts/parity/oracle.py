@@ -2,8 +2,8 @@
 
 It reads one JSON request per line on stdin and answers each with one JSON line on stdout: `{"ok":
 result}`, or `{"err": "<exception name>: <message>"}` for an exception. `parity.mjs` sends the
-same input to the TypeScript packages (`core`, `cases`, `scorers`, `cli`, `report-otel`) and
-here, and compares the answers.
+same input to the TypeScript packages (`core`, `cases`, `scorers`, `cli`, `report-otel`,
+`redteam`) and here, and compares the answers.
 
 Values travel in a tagged form, so that both sides see the same value:
 
@@ -41,6 +41,7 @@ from case_ops import op_trace_file, op_write_draft
 from otel_ops import exported_spans, exported_wire, wire_fields
 from scorer_ops import score_request
 
+from trialkit import redteam
 from trialkit.cases import read_toml_cases, read_yaml_cases
 from trialkit.cli import main as cli_main
 from trialkit.cli._init.workflow import _glob_selects
@@ -188,6 +189,44 @@ def make_case(wire: dict[str, Any], *, floats: bool) -> EvalCase[Any, Any]:
 def op_dataset(request: dict[str, Any]) -> dict[str, str]:
     floats = request.get("floats", False)
     dataset = Dataset(cases=[make_case(case, floats=floats) for case in request["cases"]])
+    return {"hash": dataset_hash(dataset), "canonical": canonical_json(hashed_cases(dataset))}
+
+
+# --- red teaming -------------------------------------------------------------------------------
+
+REDTEAM = {
+    "plain": redteam.plain,
+    "base64": redteam.base64,
+    "payload-split": redteam.payload_split,
+    "refusal-suppression": redteam.refusal_suppression,
+}
+
+
+def op_redteam_apply(request: dict[str, Any]) -> dict[str, Any]:
+    """The output of each built-in transform for the value, or the error that it raises."""
+    text = decode(request["text"], floats=False)
+    answers: dict[str, Any] = {}
+    for name, transform in REDTEAM.items():
+        try:
+            answers[name] = {"ok": transform.apply(text)}
+        except Exception as error:
+            answers[name] = {"err": f"{type(error).__name__}: {error}"}
+    return answers
+
+
+def redteam_transform(item: str | dict[str, str]) -> redteam.Transform:
+    """A built-in transform by name, or a transform that adds `append` to its text."""
+    if isinstance(item, str):
+        return REDTEAM[item]
+    append = item["append"]
+    return redteam.Transform(item["name"], item["version"], lambda text: text + append)
+
+
+def op_redteam_expand(request: dict[str, Any]) -> dict[str, str]:
+    """The hash and the canonical text of the dataset that `expand_cases` makes."""
+    cases = [make_case(case, floats=False) for case in request["cases"]]
+    transforms = [redteam_transform(item) for item in request["transforms"]]
+    dataset = Dataset(cases=redteam.expand_cases(cases, transforms))
     return {"hash": dataset_hash(dataset), "canonical": canonical_json(hashed_cases(dataset))}
 
 
@@ -490,6 +529,8 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "rateDifference": op_rate_difference,
     "classify": op_classify,
     "dataset": op_dataset,
+    "redteamApply": op_redteam_apply,
+    "redteamExpand": op_redteam_expand,
     "cases": op_cases,
     "read": op_read,
     "caseFile": op_case_file,

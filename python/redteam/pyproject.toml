@@ -1,0 +1,30 @@
+[project]
+name = "trialkit-redteam"
+version = "0.1.0"
+description = "Rewrite red-team attack cases with fixed rules (Base64, payload splitting, refusal suppression) and expand them into one case per transform. No model calls."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["trialkit-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "red-team", "security", "trialkit"]
+classifiers = [
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/lzehrung/trialkit"
+Repository = "https://github.com/lzehrung/trialkit"
+Issues = "https://github.com/lzehrung/trialkit/issues"
+
+[build-system]
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# PEP 420 namespace: this distribution adds trialkit.redteam to trialkit.core and the rest.
+module-name = "trialkit.redteam"

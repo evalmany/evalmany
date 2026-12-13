@@ -1,0 +1,47 @@
+# @trialkit/redteam
+
+exports:
+. import.types: dist/esm/index.d.ts
+. require.types: dist/cjs/index.d.ts
+
+=== dist/cjs/expand.d.ts ===
+import type { Transform } from './transforms.js';
+import { type EvalCase } from '@trialkit/core';
+export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknown, E>[], transforms: readonly Transform[]): EvalCase<string, E>[];
+
+=== dist/cjs/index.d.ts ===
+export type { EvalCase } from '@trialkit/core';
+export { base64, payloadSplit, plain, refusalSuppression, type Transform } from './transforms.js';
+export { expandCases } from './expand.js';
+
+=== dist/cjs/transforms.d.ts ===
+export interface Transform {
+    readonly name: string;
+    readonly version: string;
+    apply(text: string): string;
+}
+export declare const base64: Transform;
+export declare const payloadSplit: Transform;
+export declare const plain: Transform;
+export declare const refusalSuppression: Transform;
+
+=== dist/esm/expand.d.ts ===
+import type { Transform } from './transforms.js';
+import { type EvalCase } from '@trialkit/core';
+export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknown, E>[], transforms: readonly Transform[]): EvalCase<string, E>[];
+
+=== dist/esm/index.d.ts ===
+export type { EvalCase } from '@trialkit/core';
+export { base64, payloadSplit, plain, refusalSuppression, type Transform } from './transforms.js';
+export { expandCases } from './expand.js';
+
+=== dist/esm/transforms.d.ts ===
+export interface Transform {
+    readonly name: string;
+    readonly version: string;
+    apply(text: string): string;
+}
+export declare const base64: Transform;
+export declare const payloadSplit: Transform;
+export declare const plain: Transform;
+export declare const refusalSuppression: Transform;

@@ -9,13 +9,13 @@
 // the scorers (the shared corpus, and generated rows for text, list, JSON, loop, numeric, audio and
 // voice scorers), the traces and cases that `readTraces` and `casesFromTraces` make of changed
 // fixture files, Fisher tails, the text, Markdown and JSON of `trialkit compare` and `trialkit
-// report`, init workspace globs, JUnit XML, OpenTelemetry spans, and runs of scenarios (outcomes,
-// counts, set checks, summary, and whole events). The comparison of an event replaces only a run
-// id, a timestamp, a duration, the offset of a log line, an error stack and the package name of the
-// core. When concurrency is above 1, it groups events of cases that ran together by case. A serial
-// run keeps the event order, and events of one case keep their order in both modes. Each property
-// has a fixed seed, so a failure is the same on every run. A failure prints the seed and the
-// smallest case that fast-check found.
+// report`, init workspace globs, JUnit XML, OpenTelemetry spans, the transforms and expanded cases
+// of `@trialkit/redteam`, and runs of scenarios (outcomes, counts, set checks, summary, and whole
+// events). The comparison of an event replaces only a run id, a timestamp, a duration, the offset
+// of a log line, an error stack and the package name of the core. When concurrency is above 1, it
+// groups events of cases that ran together by case. A serial run keeps the event order, and events
+// of one case keep their order in both modes. Each property has a fixed seed, so a failure is the
+// same on every run. A failure prints the seed and the smallest case that fast-check found.
 // The step needs the build (`pnpm build`) and the Python workspace (`uv sync`).
 //
 //   node scripts/parity.mjs [part of a property name ...]    (default: every property)
@@ -33,6 +33,7 @@ import { junitProperties } from './parity/junit.mjs';
 import { startOracle } from './parity/oracle.mjs';
 import { otelProperties } from './parity/otel.mjs';
 import { readerProperties } from './parity/reader.mjs';
+import { redteamProperties } from './parity/redteam.mjs';
 import { runProperties } from './parity/run.mjs';
 import { scenarioProperties } from './parity/scenarios.mjs';
 import { scorerProperties } from './parity/scorers.mjs';
@@ -58,6 +59,7 @@ try {
       ...initGlobsProperties(oracle),
       ...junitProperties(oracle, { directory }),
       ...otelProperties(oracle),
+      ...redteamProperties(oracle),
       ...fisherProperties(oracle),
       ...scenarioProperties(oracle),
     ],

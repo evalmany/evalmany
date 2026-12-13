@@ -25,6 +25,7 @@ members = [
     "trialkit-cases",
     "trialkit-core",
     "trialkit-judge",
+    "trialkit-redteam",
     "trialkit-replay",
     "trialkit-report-mlflow",
     "trialkit-report-otel",
@@ -54,6 +55,7 @@ dev = [
     { name = "trialkit-cases", editable = "python/cases" },
     { name = "trialkit-core", editable = "python/core" },
     { name = "trialkit-judge", editable = "python/judge" },
+    { name = "trialkit-redteam", editable = "python/redteam" },
     { name = "trialkit-replay", editable = "python/replay" },
     { name = "trialkit-report-mlflow", editable = "python/report-mlflow" },
     { name = "trialkit-report-otel", editable = "python/report-otel" },
@@ -1670,6 +1672,17 @@ requires-dist = [
     { name = "trialkit-core", editable = "python/core" },
 ]
 provides-extras = ["yaml"]
+
+[[package]]
+name = "trialkit-redteam"
+version = "0.1.0"
+source = { editable = "python/redteam" }
+dependencies = [
+    { name = "trialkit-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "trialkit-core", editable = "python/core" }]
 
 [[package]]
 name = "trialkit-replay"

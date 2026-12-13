@@ -27,6 +27,7 @@ export {
   labelMapKey,
   MAX_TIMER_MS,
   optionNames,
+  plainResult,
   rejectUnknownKeys,
   requirePlainFunction,
   requireText,

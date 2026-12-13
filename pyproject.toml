@@ -12,6 +12,7 @@ trialkit-replay = { workspace = true }
 trialkit-scorers = { workspace = true }
 trialkit-judge = { workspace = true }
 trialkit-cases = { workspace = true }
+trialkit-redteam = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -24,6 +25,7 @@ dev = [
   "trialkit-scorers",
   "trialkit-judge",
   "trialkit-cases",
+  "trialkit-redteam",
   "ruamel.yaml>=0.17.11,<0.20",
   "pytest>=9.0.3,<10",
   "ruff>=0.9",
@@ -92,7 +94,7 @@ python_version = "3.11"
 strict = true
 files = ["python/*/src", "python/*/tests"]
 explicit_package_bases = true
-mypy_path = ["python/core/src", "python/cli/src", "python/pytest/src", "python/report-mlflow/src", "python/report-otel/src", "python/replay/src", "python/scorers/src", "python/judge/src", "python/cases/src"]
+mypy_path = ["python/core/src", "python/cli/src", "python/pytest/src", "python/report-mlflow/src", "python/report-otel/src", "python/replay/src", "python/scorers/src", "python/judge/src", "python/cases/src", "python/redteam/src"]
 
 [tool.coverage.run]
 source = ["trialkit", "pytest_trialkit"]

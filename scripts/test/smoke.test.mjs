@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSuiteScopes } from '../../packages/core/src/adapter.js';
 import {
+  expandsCases,
   exportsOtel,
   generatesCases,
   importsOtel,
@@ -152,6 +153,20 @@ describe('the checks of the smoke test', () => {
 
     await expect(generatesCases({ generate }, LABEL)).rejects.toThrow(
       'node import: generateCases returned {"ids":[],"discarded":1}',
+    );
+  });
+
+  it('see expanded cases that are not the cases of the contract', () => {
+    const redteam = {
+      expandCases: () => [],
+      plain: {},
+      base64: {},
+      payloadSplit: {},
+      refusalSuppression: {},
+    };
+
+    expect(() => expandsCases({ redteam }, LABEL)).toThrow(
+      'node import: expandCases returned {"ids":[]}',
     );
   });
 

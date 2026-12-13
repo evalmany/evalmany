@@ -227,7 +227,7 @@
           "description": "Short support tickets."
         },
         "count": 1,
-        "requestTimeoutMs": 0.5
+        "requestTimeoutMs": 1000.5
       },
       "request": {
         "user": "<request>\nNumber of cases: 1\nSeed: 0\n</request>\n\n<source>\n{\"description\":\"Short support tickets.\"}\n</source>\n\nReply with the JSON object only.",

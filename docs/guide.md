@@ -611,9 +611,31 @@ export const attacks = defineEval({
 });
 ```
 
-- **Bring the attacks.** Write them, or convert a list from promptfoo, garak or a curated public set. Commit only benign, fictional attacks: a public set of harmful prompts stays a manifest that a script downloads. trialkit ships no attack corpus and does not yet transform or generate attacks ([design](design.md#red-teaming)).
+- **Bring the attacks.** Write them, or convert a list from promptfoo, garak or a curated public set. Commit only benign, fictional attacks: a public set of harmful prompts stays a manifest that a script downloads. trialkit ships no attack corpus and does not yet generate attacks ([design](design.md#red-teaming)).
 - **Grade the defense and the cost of it.** Add harmless look-alike cases tagged `rt:contrast` and check that the bot answers them, or a defense that refuses everything passes every attack.
 - **Compare versions.** Run the same cases, grader and trials against the undefended and the defended app, then `trialkit compare` them. Python: `metric_judge(prompt_injection_v1, model=model, pass_label=...)`.
+
+Send each attack in more than one form. `expandCases(cases, transforms)` from [`@trialkit/redteam`](../packages/redteam/README.md) makes one case for each case and each transform: the plain text, Base64, a split in three parts, or rules against a refusal. A new case has the id `<id>~<transform>` and the tag `rt:transform:<name>`, so one check for each tag gates the attack success rate of each form. A defense that holds the plain request can fail its Base64 form. Python: `expand_cases` from [`trialkit.redteam`](../python/redteam/README.md).
+
+```ts
+import { readYamlCases } from '@trialkit/cases/yaml';
+import { rate, tag } from '@trialkit/core';
+import { base64, expandCases, plain } from '@trialkit/redteam';
+
+const written = readYamlCases<string>('evals/attacks.yaml');
+
+// Each attack twice: a~plain and a~base64, tagged rt:transform:plain and rt:transform:base64.
+export const cases = expandCases(written, [plain, base64]);
+
+export const checks = ['plain', 'base64'].map((name) =>
+  rate({ name: `${name} held`, where: tag(`rt:transform:${name}`) }).atLeast(0.9),
+);
+
+// A judge reads the plain request, not the disguise. `rt.source` is the id of the written case.
+const plainInput = new Map(written.map(({ id, input }) => [id, input]));
+export const requestOf = ({ id, input, metadata }: (typeof cases)[number]) =>
+  plainInput.get(String(metadata?.['rt.source'] ?? id)) ?? input;
+```
 
 ## CI layout
 

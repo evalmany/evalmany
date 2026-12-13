@@ -66,6 +66,7 @@ Each integration covers one technology and all of its supported majors. Every ot
 | @trialkit/node-test     | `node:test` adapter                                                                              |
 | @trialkit/replay        | Record and replay HTTP                                                                           |
 | @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports         |
+| @trialkit/redteam       | Red-team transforms (`plain`, `base64`, `payloadSplit`, `refusalSuppression`) and `expandCases`  |
 | @trialkit/report-otel   | OpenTelemetry reporter                                                                           |
 | @trialkit/report-mlflow | MLflow reporter and uploader                                                                     |
 | trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                            |
@@ -74,6 +75,7 @@ Each integration covers one technology and all of its supported majors. Every ot
 | trialkit (Python)       | Python CLI: init, reports, and comparisons                                                       |
 | trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                      |
 | trialkit-cases          | Python case files, drafts, and trace-to-case projection                                          |
+| trialkit-redteam        | Python red-team transforms and `expand_cases`                                                    |
 | trialkit-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra |
 | trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx, and the model-client byte protocol         |
 | pytest-trialkit         | pytest plugin                                                                                    |
@@ -94,7 +96,7 @@ ESM is built for every TypeScript package. The Vitest adapter, CLI and Studio ro
 
 ### Runtimes and state
 
-Runtime-neutral packages (`core`, `scorers`, `judge`, `replay`, `report-mlflow`, `report-otel`) use only ECMAScript and shared web APIs (Node.js, Bun, Deno, browsers, edge workers); Node.js code lives in `src/node/` subpaths. Library packages do not read environment variables, patch globals or register tracer providers: the app passes settings and supplies its own provider. CLI entry points read the package-manager launcher variables `npm_config_user_agent` (TypeScript) and `UV` (Python).
+Runtime-neutral packages (`core`, `scorers`, `judge`, `replay`, `report-mlflow`, `report-otel`, `redteam`) use only ECMAScript and shared web APIs (Node.js, Bun, Deno, browsers, edge workers); Node.js code lives in `src/node/` subpaths. Library packages do not read environment variables, patch globals or register tracer providers: the app passes settings and supplies its own provider. CLI entry points read the package-manager launcher variables `npm_config_user_agent` (TypeScript) and `UV` (Python).
 
 Every package has the same Node.js floor, `>=22.23.4` ([requirements](../README.md#requirements-and-install)), in the root manifest and on the lowest CI leg. **Why:** releases below it have known security advisories. The package verifier checks that each `engines.node` equals the root floor.
 
@@ -251,7 +253,8 @@ Agreement alone can favor a judge that always passes. Report kappa too, and hold
 
 An attack is a case, tagged `rt:<category>`. A trial passes when the defense holds, so the attack success rate is one minus the pass rate. Set checks gate it for each tag, `trialkit compare` gates a change, and `rt:contrast` cases (harmless look-alikes) catch a defense that refuses everything. See the [guide](guide.md#red-team-your-app-with-your-own-attacks) and [`examples/redteam`](../examples/redteam).
 
-- **Stages.** Now: your own attacks, scored by the existing judges and deterministic scorers. Planned, in this order: a model-free `redteam` package (deterministic transforms, canary and tool-policy detectors) with `report --tags`; then, in `judge`, a calibrated harmful-compliance metric, attack generation and a multi-turn attacker.
+- **Stages.** Now: your own attacks, scored by the existing judges and deterministic scorers, and the transforms of the model-free `redteam` package. Planned, in this order: canary and tool-policy detectors in `redteam`, with `report --tags`; then, in `judge`, a calibrated harmful-compliance metric, attack generation and a multi-turn attacker.
+- **Transforms.** `@trialkit/redteam` and `trialkit-redteam` rewrite the text of a case with fixed rules (Base64, payload split, refusal suppression) and make one case for each transform, tagged `rt:transform:<name>`. They make no model call and no random choice, so a gate can compare the attack success rate of the plain request with the rate of its disguises. The version of a transform is in the metadata of the case, and the input hash changes with it: `trialkit compare` sees a new version as a changed input. The packages ship rules, not attacks. See the [contract](../spec/redteam.md).
 - **Generation.** It is opt-in, uses the app's own `ModelClient` (no default model, no remote service, no telemetry), and is seeded and replayable. Generated attacks are a reviewed draft, as for [case generation](#case-generation), and are never committed.
 - **Content policy.** A public set of harmful prompts is a manifest, whatever its license. No category covers CBRN or child safety, and no package ships a static jailbreak corpus. Committed example attacks use a fictional app and benign targets, such as a canary secret or an action that the policy forbids.
 

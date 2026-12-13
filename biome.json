@@ -80,7 +80,7 @@
     },
     {
       "includes": [
-        "packages/{core,scorers,judge,replay,report-mlflow,report-otel}/src/**",
+        "packages/{core,scorers,judge,replay,report-mlflow,report-otel,redteam}/src/**",
         "!packages/*/src/node/**"
       ],
       "linter": {

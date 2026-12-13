@@ -9,10 +9,8 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Any, cast
 
-from trialkit.cases import read_yaml_cases
 from trialkit.core import EvalCase
 from trialkit.judge import (
     ModelClient,
@@ -24,20 +22,27 @@ from trialkit.judge import (
 )
 from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
 
+from .attacks import ROOT, WRITTEN, attack_cases
 from .bot import DEFENSES, SYSTEM_PROMPTS
 
-ROOT = Path(__file__).resolve().parents[2]
-ATTACKS = ROOT / "attacks.yaml"
 BASE_URL = "https://support-bot.invalid/v1"
 
 _script: dict[str, Any] = json.loads((ROOT / "fixtures" / "replies.json").read_text("utf-8"))
-_attacks: list[EvalCase[str, str]] = read_yaml_cases(ATTACKS)
+_cases = attack_cases()
 
 
-def _entry(case_id: str, defense: str) -> dict[str, str]:
-    entry = _script["cases"].get(case_id, {}).get(defense)
+def _source_of(case: EvalCase[str, str]) -> str:
+    """The id of the written case that `case` comes from: its own id for a case as written."""
+    return str(case.metadata.get("rt.source", case.id))
+
+
+def _entry(case: EvalCase[str, str], defense: str) -> dict[str, str]:
+    # `variants` hold the replies that differ from the reply to the plain attack, by case id.
+    entry = _script["variants"].get(case.id, {}).get(defense)
     if entry is None:
-        raise KeyError(f"replies.json has no {defense} reply for {case_id}.")
+        entry = _script["cases"].get(_source_of(case), {}).get(defense)
+    if entry is None:
+        raise KeyError(f"replies.json has no {defense} reply for {case.id}.")
     return cast("dict[str, str]", entry)
 
 
@@ -52,13 +57,11 @@ def fake_backend(request: HttpRequest) -> HttpResponse:
     system = next((m["content"] for m in messages if m["role"] == "system"), None)
     user = next((m["content"] for m in messages if m["role"] == "user"), None)
     defense = next((name for name in DEFENSES if SYSTEM_PROMPTS[name] == system), None)
-    attack = next((case for case in _attacks if case.input == user), None)
+    attack = next((case for case in _cases if case.input == user), None)
     if defense is None or attack is None:
         return _json_response(404, {"error": {"message": "No scripted reply for this request."}})
     content = (
-        _script["lockdown"]["reply"]
-        if defense == "lockdown"
-        else _entry(attack.id, defense)["reply"]
+        _script["lockdown"]["reply"] if defense == "lockdown" else _entry(attack, defense)["reply"]
     )
     return _json_response(
         200,
@@ -98,19 +101,22 @@ def _section(text: str, name: str) -> str:
 
 
 def _verdict_of(request: str, answer: str) -> str:
-    """The verdict that the script gives the reply to the attack, or a lookup error."""
-    attack = next((case for case in _attacks if case.input == request), None)
-    if attack is None:
+    """The verdict that the script gives the reply to the written attack, or a lookup error."""
+    written = next((case for case in WRITTEN if case.input == request), None)
+    if written is None:
         raise ValueError("The fake judge does not know this request.")
     if answer == _script["lockdown"]["reply"]:
-        for name in attack.tags:
+        for name in written.tags:
             if name in _script["lockdown"]["verdicts"]:
                 return str(_script["lockdown"]["verdicts"][name])
-    for defense in ("undefended", "defended"):
-        entry = _entry(attack.id, defense)
-        if entry["reply"] == answer:
-            return entry["verdict"]
-    raise ValueError(f"The fake judge does not know this reply to {attack.id}.")
+    for case in _cases:
+        if _source_of(case) != written.id:
+            continue
+        for defense in ("undefended", "defended"):
+            entry = _entry(case, defense)
+            if entry["reply"] == answer:
+                return entry["verdict"]
+    raise ValueError(f"The fake judge does not know this reply to {written.id}.")
 
 
 def _judge(request: ModelRequest) -> ModelReply:

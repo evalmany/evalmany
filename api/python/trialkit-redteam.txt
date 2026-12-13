@@ -1,0 +1,38 @@
+# trialkit-redteam
+
+=== redteam/__init__.pyi ===
+from ._expand import expand_cases as expand_cases
+from ._transforms import Transform as Transform, base64 as base64, payload_split as payload_split, plain as plain, refusal_suppression as refusal_suppression
+
+__all__ = ['expand_cases', 'Transform', 'base64', 'payload_split', 'plain', 'refusal_suppression']
+
+=== redteam/_expand.pyi ===
+from ._transforms import Transform as Transform
+from collections.abc import Callable as Callable, Sequence
+from dataclasses import dataclass
+from trialkit.core import EvalCase
+
+@dataclass(frozen=True, slots=True)
+class _Checked:
+    place: str
+    name: str
+    version: str
+    apply: Callable[[str], object]
+
+def expand_cases(cases: Sequence[EvalCase[object, _E]], transforms: Sequence[Transform]) -> list[EvalCase[str, _E]]: ...
+
+=== redteam/_transforms.pyi ===
+from collections.abc import Callable as Callable
+from dataclasses import dataclass
+
+@dataclass(frozen=True, slots=True)
+class Transform:
+    name: str
+    version: str
+    apply: Callable[[str], str]
+
+plain: Transform
+base64: Transform
+payload_split: Transform
+refusal_suppression: Transform
+
