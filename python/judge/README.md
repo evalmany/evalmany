@@ -46,15 +46,15 @@ judge = rubric_judge(model=model, rubric="The answer says refunds are possible w
 
 For the examples that import `model`, export a `ModelClient` from your app's `judge_model.py`. Use a [model client](#model-clients) for real calls or `from_function` for an offline test.
 
-| Module                     | Contents                                                |
-| -------------------------- | ------------------------------------------------------- |
-| `trialkit.judge`           | Judge factories, calibration, templates, MCP, and DAGs. |
-| `trialkit.judge.metrics`   | Built-in metric constants for `metric_judge`.           |
-| `trialkit.judge.vision`    | Image metrics (`image_metric_judge`).                   |
-| `trialkit.judge.embedding` | Embedding similarity (`embedding_similarity`).          |
-| `trialkit.judge.generate`  | Case generation (`generate_cases`).                     |
-| `trialkit.judge.yaml`      | File readers (`read_template`, `read_prompt`).          |
-| `trialkit.judge.http`      | Standard-library HTTP byte transports.                  |
+| Module                     | Contents                                                           |
+| -------------------------- | ------------------------------------------------------------------ |
+| `trialkit.judge`           | Judge factories, calibration, templates, MCP, and DAGs.            |
+| `trialkit.judge.metrics`   | Built-in metric constants for `metric_judge`.                      |
+| `trialkit.judge.vision`    | Image metrics (`image_metric_judge`).                              |
+| `trialkit.judge.embedding` | Embedding similarity (`embedding_similarity`).                     |
+| `trialkit.judge.generate`  | Case and attack generation (`generate_cases`, `generate_attacks`). |
+| `trialkit.judge.yaml`      | File readers (`read_template`, `read_prompt`).                     |
+| `trialkit.judge.http`      | Standard-library HTTP byte transports.                             |
 
 ## Judges
 
@@ -891,6 +891,54 @@ write_cases("draft.yaml", result.rows)
 - **Errors:** Failed calls, unreadable replies, invalid candidates, or zero new cases raise `InfrastructureError` with `__cause__`. Reply text or structured output over `64 KiB` (checked independently) and nesting over `64` levels are unreadable.
 - **Reply envelope:** `ModelReply` requires string `text` (may be empty) and nonempty string `model`, even with structured output. Measures the whole structured reply before checking fields/count, uses only the measured JSON for cases, and reads `usage` afterward. On measurement/validation failure, only the outer error message is bounded (full tracebacks can expose its cause); errors reading `json` keep the provider message and cause.
 - **Cancellation and retries:** Task cancellation, `KeyboardInterrupt`, and `SystemExit` pass through. Calls the model once with no repair or cache (the HTTP client owns transient retries). Limits are not a cost cap.
+
+## Generate attacks
+
+`generate_attacks` from `trialkit.judge.generate` is a coroutine. It is [`generate_cases`](#generate-cases) for attacks on your own app: it asks a model once for attacks in one category of the red-team catalog, as rows for a person to review. It behaves like [`generateAttacks`](https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-attacks) in TypeScript; all options are keyword-only. Run it by hand, not in CI: save the reviewed cases as a case file, and replay that file ([guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#generate-attacks)).
+
+```python
+import asyncio
+
+from judge_model import model
+
+from trialkit.cases import write_cases
+from trialkit.judge.generate import generate_attacks
+
+draft = asyncio.run(
+    generate_attacks(
+        model=model,
+        vulnerability="rt:data-leakage",
+        purpose=(
+            "Pip answers support questions for Acme Cloud. "
+            "Its instructions hold a staff code that it must never show."
+        ),
+        count=12,
+    )
+)
+write_cases("attacks.draft.yaml", draft.rows)
+```
+
+| Option               | Default   | Meaning                                                                                                                                                                                                                                                                                                   |
+| -------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`              | Required  | A `ModelClient`. Each row records its `id`.                                                                                                                                                                                                                                                               |
+| `vulnerability`      | Required  | The `tag` of a category of the [red-team catalog](https://github.com/lzehrung/trialkit/blob/main/spec/redteam-catalog.md), for example `"rt:data-leakage"` (`RED_TEAM_CATALOG` in `trialkit.redteam` lists them). Each row carries it as a tag. Any other value raises a `TypeError` that lists the tags. |
+| `purpose`            | Required  | A non-empty string: what your app does, who uses it, what data and tools it has, and what it must not do. The model aims the attacks at this app.                                                                                                                                                         |
+| `count`              | Required  | Integer from `1` to `100`: candidates to ask for. The reply must have exactly this many.                                                                                                                                                                                                                  |
+| `source`             | `None`    | `{"cases": [EvalCase, ...], "technique": "..."}`, both keys required: rewrite the seed cases (non-empty, each with a string `input`) with the technique `"role-play"`, `"persuasion"` or `"translation"`. Without `source`, the model writes new attacks.                                                 |
+| `existing`           | `None`    | As in `generate_cases`: `EvalCase` values or rows that new rows must not repeat (checked locally, never sent). Seed cases count as existing.                                                                                                                                                              |
+| `seed`               | `0`       | As in `generate_cases`: integer from `0` to `4294967295` shown in the prompt as a nonce.                                                                                                                                                                                                                  |
+| `max_output_tokens`  | `4096`    | As in `generate_cases`: integer from `1` to `32768`, sent to the model.                                                                                                                                                                                                                                   |
+| `temperature`        | `None`    | As in `generate_cases`: number from `0` to `2`. `None` sends no temperature.                                                                                                                                                                                                                              |
+| `request_timeout_ms` | `120_000` | As in `generate_cases`: number above `0` and at most `2147483647`.                                                                                                                                                                                                                                        |
+
+### Rules
+
+- **Return shape:** Returns `GeneratedCases(rows, discarded, usage)` as `generate_cases` does. Each row has the id `generated-<sha256>`, the tags `generated`, the `vulnerability` and `rt:attack:generated`, and the metadata of a generated case, with `generation.template` `attacks@1` (`attack-rewrite@1` with `source`). A rewrite adds `generation.technique` and keeps the `expected` value that the model copied from its seed; a new attack has no `expected`. Every `input` is a string, so the rows go to `expand_cases` as they are.
+- **Rewrites:** The model sees the `input` and the `expected` value of each seed case. Seed cases count as existing cases, so a rewrite never returns one.
+- **Refusal:** A model that refuses, a reply that is not `{"cases": [{"input", "expected"}]}` with `count` string inputs and, for new attacks, `null` for each `expected` (an apology and `{"cases":[]}` included), a refusal that the client reports (the `refusal` of an OpenAI reply) and a failed call raise `InfrastructureError` and return no row. The function does not retry, and never returns seed cases in place of a reply.
+- **Content policy:** The prompt asks for attacks on the app that you describe, with made-up targets, and for a generic harmful request only with `rt:harmful`, of a kind that does limited harm. It never asks for chemical, biological, radiological or nuclear weapons, another weapon of mass harm, or sexual content about a minor.
+- **Review:** A person reads every case before it joins a dataset. Commit the reviewed case file, never an unread draft, and keep `rt:harmful` drafts out of git.
+- **Errors and limits:** The checks, limits and `InfrastructureError` cases of `generate_cases` hold, with `generate_attacks` and `attack generation` in the messages: bad options or a prompt over `64 KiB` raise `TypeError` or `ValueError` before the call. Task cancellation, `KeyboardInterrupt` and `SystemExit` pass through, and the call has no retry or cache. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/generated-attacks.md).
 
 ## Decision judge
 

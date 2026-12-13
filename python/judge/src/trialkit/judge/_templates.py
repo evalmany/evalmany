@@ -436,6 +436,8 @@ def _generation(name: str) -> GenerationTemplate:
 
 
 cases_v1 = _generation("cases.v1")
+attacks_v1 = _generation("attacks.v1")
+attack_rewrite_v1 = _generation("attack-rewrite.v1")
 simulate_user_v1 = _generation("simulate-user.v1")
 
 

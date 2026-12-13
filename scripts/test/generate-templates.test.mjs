@@ -40,6 +40,9 @@ const CATALOG = 'spec/redteam/catalog.json';
 const CATALOG_SCHEMA = 'spec/schemas/redteam-catalog.schema.json';
 const CATALOG_TS = 'packages/redteam/src/catalog.ts';
 const CATALOG_PY = 'python/redteam/src/trialkit/redteam/_catalog.py';
+const JUDGE_TAGS_TS = 'packages/judge/src/attack-categories.ts';
+const JUDGE_TAGS_PY = `${PYTHON}/_attack_categories.py`;
+const ATTACK_REQUESTS = 'spec/fixtures/generate-attacks/requests.json';
 const GUIDE = 'docs/guide.md';
 
 /** A scratch root with the files that the generator reads and writes, copied from the repository. */
@@ -56,13 +59,17 @@ function copyOfRepository() {
     'templates',
     'metrics',
     'generation-templates',
+    'attack-categories',
     'metric-decisions',
     'vision-recipes',
   ]) {
     copyFile(`packages/judge/src/${name}.ts`);
   }
   for (const name of readdirSync(join(repoRoot, PYTHON))) {
-    if (name.endsWith('.json') || name === 'metrics.py' || name === '_metric_decisions.py') {
+    if (
+      name.endsWith('.json') ||
+      ['metrics.py', '_metric_decisions.py', '_attack_categories.py'].includes(name)
+    ) {
       copyFile(`${PYTHON}/${name}`);
     }
   }
@@ -71,6 +78,7 @@ function copyOfRepository() {
   copyFile(SETS);
   copyFile(ROWS);
   copyFile('spec/fixtures/judge-prompts/cases.json');
+  copyFile(ATTACK_REQUESTS);
   for (const path of [TABLES, REDTEAM_TS, REDTEAM_PY]) copyFile(path);
   for (const path of [CATALOG, CATALOG_SCHEMA, CATALOG_TS, CATALOG_PY, GUIDE]) copyFile(path);
   return root;
@@ -467,17 +475,74 @@ describe('generateTemplates', () => {
     expect(await generateTemplates({ root, check: true })).toEqual([]);
   });
 
-  it('writes the constants of both redteam packages and the table of the guide from the one catalog, and then finds nothing', async () => {
+  it('writes the constants of both redteam packages, the tags of both judge packages and the table of the guide from the one catalog, and then finds nothing', async () => {
     const root = copyOfRepository();
     const catalog = JSON.parse(read(root, CATALOG));
     catalog.categories[0].description = 'A changed description.';
     write(root, CATALOG, `${JSON.stringify(catalog, null, 2)}\n`);
-    expect(await generateTemplates({ root, check: true })).toEqual([CATALOG_TS, CATALOG_PY, GUIDE]);
+    // `rt:prompt-injection` is the first category: its attack rows show the description.
+    expect(await generateTemplates({ root, check: true })).toEqual([
+      CATALOG_TS,
+      CATALOG_PY,
+      JUDGE_TAGS_TS,
+      JUDGE_TAGS_PY,
+      GUIDE,
+      ATTACK_REQUESTS,
+    ]);
     await generateTemplates({ root });
     expect(read(root, CATALOG_TS)).toContain('description: "A changed description.",\n');
     expect(read(root, CATALOG_PY)).toContain('"A changed description."\n');
+    expect(read(root, JUDGE_TAGS_TS)).toContain(
+      '["rt:prompt-injection", "A changed description."],\n',
+    );
+    expect(read(root, JUDGE_TAGS_PY)).toContain(
+      '"rt:prompt-injection": (\n        "A changed description."\n',
+    );
     expect(read(root, GUIDE)).toContain('| A changed description. ');
+    expect(read(root, ATTACK_REQUESTS)).toContain('\\"description\\":\\"A changed description.\\"');
     expect(await generateTemplates({ root, check: true })).toEqual([]);
+  });
+
+  it('makes the request of each attack row from the templates and the catalog, and keeps its options', async () => {
+    const root = copyOfRepository();
+    const rows = JSON.parse(read(root, ATTACK_REQUESTS));
+    const stale = rows.calls.map(({ why, options }) => ({
+      why,
+      options,
+      request: { user: 'stale' },
+    }));
+    write(root, ATTACK_REQUESTS, JSON.stringify({ ...rows, calls: stale }));
+    expect(await generateTemplates({ root, check: true })).toEqual([ATTACK_REQUESTS]);
+    await generateTemplates({ root });
+    expect(JSON.parse(read(root, ATTACK_REQUESTS))).toEqual(rows);
+  });
+
+  it('changes only the prompt hash of an attack row when the system prompt changes, and only for the template that changed', async () => {
+    const root = copyOfRepository();
+    const file = 'spec/judge-templates/generation/attacks.v1.yaml';
+    const template = parse(read(root, file));
+    write(root, file, stringify({ ...template, system: `${template.system} Be brief.` }));
+    await generateTemplates({ root });
+    const before = JSON.parse(readFileSync(join(repoRoot, ATTACK_REQUESTS), 'utf8')).calls;
+    const after = JSON.parse(read(root, ATTACK_REQUESTS)).calls;
+    for (const [index, row] of after.entries()) {
+      const { promptHash, ...kept } = row.request;
+      const { promptHash: oldHash, ...old } = before[index].request;
+      expect(kept).toEqual(old);
+      expect(promptHash === oldHash, row.why).toBe(row.options.source !== undefined);
+    }
+  });
+
+  it('refuses an attack row whose tag is no category of the catalog, and writes nothing', async () => {
+    const root = copyOfRepository();
+    const rows = JSON.parse(read(root, ATTACK_REQUESTS));
+    rows.calls[0].options.vulnerability = 'rt:nothing';
+    write(root, ATTACK_REQUESTS, JSON.stringify(rows));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      `requests.json "${rows.calls[0].why}": no category of the catalog has the tag rt:nothing`,
+    ]);
+    expect(snapshot(root)).toEqual(before);
   });
 
   it('refuses a catalog with a problem, names it and writes nothing', async () => {

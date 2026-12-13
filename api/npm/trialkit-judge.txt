@@ -81,6 +81,20 @@ interface AnthropicReply {
 }
 export declare function anthropicModel(options: AnthropicModelOptions): ModelClient;
 
+=== dist/cjs/attacks.d.ts ===
+import type { EvalCase } from '@trialkit/core';
+import { type DraftOptions, type GeneratedCases } from './draft.js';
+export type AttackTechnique = 'role-play' | 'persuasion' | 'translation';
+export interface GenerateAttacksOptions extends DraftOptions {
+    vulnerability: string;
+    purpose: string;
+    source?: {
+        cases: readonly EvalCase<unknown, unknown>[];
+        technique: AttackTechnique;
+    } | undefined;
+}
+export declare function generateAttacks(options: GenerateAttacksOptions): Promise<GeneratedCases>;
+
 === dist/cjs/calibrate.d.ts ===
 import { type EvalCase, type Interval, type Scorer, type Span, type TokenUsage } from '@trialkit/core';
 import { type LabelFile } from './label-file.js';
@@ -349,6 +363,50 @@ export declare function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I
     }>;
 };
 
+=== dist/cjs/draft.d.ts ===
+import { type EvalCase, type Metadata, type ModelClient, type TokenUsage } from '@trialkit/core';
+import { type GenerationTemplate } from './template.js';
+export interface DraftKind {
+    readonly who: string;
+    readonly subject: string;
+    readonly optionNames: readonly string[];
+    readonly textInputs: boolean;
+    readonly read: (options: Record<string, unknown>) => DraftPlan;
+}
+export interface DraftOptions {
+    model: ModelClient;
+    count: number;
+    existing?: readonly EvalCase<unknown, unknown>[] | undefined;
+    seed?: number | undefined;
+    maxOutputTokens?: number | undefined;
+    temperature?: number | undefined;
+    requestTimeoutMs?: number | undefined;
+    signal?: AbortSignal | undefined;
+}
+export interface DraftPlan {
+    template: GenerationTemplate;
+    shown: Record<string, unknown>;
+    seeds: Row[];
+    tags: readonly string[];
+    metadata: Metadata;
+    shorter: string;
+    nullExpected: boolean;
+}
+export interface GeneratedCases {
+    rows: EvalCase<unknown, unknown>[];
+    discarded: number;
+    usage?: TokenUsage;
+}
+export type Row = EvalCase<unknown, unknown>;
+export declare function draftRows(kind: DraftKind, options: unknown): Promise<GeneratedCases>;
+export declare function seedCases(cases: unknown): {
+    shown: {
+        input: unknown;
+        expected: unknown;
+    }[];
+    seeds: Row[];
+};
+
 === dist/cjs/embedding.d.ts ===
 export type { Scorer } from '@trialkit/core';
 export { MeteredResponseError } from './reply.js';
@@ -453,7 +511,10 @@ export declare function renderEvidence(evidence: Evidence): Record<string, strin
 
 === dist/cjs/generate.d.ts ===
 export type { EvalCase, TokenUsage } from '@trialkit/core';
-import { type EvalCase, type ModelClient, type TokenUsage } from '@trialkit/core';
+export type { GeneratedCases } from './draft.js';
+export { type AttackTechnique, type GenerateAttacksOptions, generateAttacks } from './attacks.js';
+import type { EvalCase } from '@trialkit/core';
+import { type DraftOptions, type GeneratedCases } from './draft.js';
 export type CaseSource = {
     cases: readonly EvalCase<unknown, unknown>[];
     documents?: never;
@@ -467,21 +528,8 @@ export type CaseSource = {
     cases?: never;
     documents?: never;
 };
-export interface GenerateCasesOptions {
-    model: ModelClient;
+export interface GenerateCasesOptions extends DraftOptions {
     source: CaseSource;
-    count: number;
-    existing?: readonly EvalCase<unknown, unknown>[] | undefined;
-    seed?: number | undefined;
-    maxOutputTokens?: number | undefined;
-    temperature?: number | undefined;
-    requestTimeoutMs?: number | undefined;
-    signal?: AbortSignal | undefined;
-}
-export interface GeneratedCases {
-    rows: EvalCase<unknown, unknown>[];
-    discarded: number;
-    usage?: TokenUsage;
 }
 export interface SourceDocument {
     id: string;
@@ -1392,6 +1440,20 @@ interface AnthropicReply {
 }
 export declare function anthropicModel(options: AnthropicModelOptions): ModelClient;
 
+=== dist/esm/attacks.d.ts ===
+import type { EvalCase } from '@trialkit/core';
+import { type DraftOptions, type GeneratedCases } from './draft.js';
+export type AttackTechnique = 'role-play' | 'persuasion' | 'translation';
+export interface GenerateAttacksOptions extends DraftOptions {
+    vulnerability: string;
+    purpose: string;
+    source?: {
+        cases: readonly EvalCase<unknown, unknown>[];
+        technique: AttackTechnique;
+    } | undefined;
+}
+export declare function generateAttacks(options: GenerateAttacksOptions): Promise<GeneratedCases>;
+
 === dist/esm/calibrate.d.ts ===
 import { type EvalCase, type Interval, type Scorer, type Span, type TokenUsage } from '@trialkit/core';
 import { type LabelFile } from './label-file.js';
@@ -1660,6 +1722,50 @@ export declare function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I
     }>;
 };
 
+=== dist/esm/draft.d.ts ===
+import { type EvalCase, type Metadata, type ModelClient, type TokenUsage } from '@trialkit/core';
+import { type GenerationTemplate } from './template.js';
+export interface DraftKind {
+    readonly who: string;
+    readonly subject: string;
+    readonly optionNames: readonly string[];
+    readonly textInputs: boolean;
+    readonly read: (options: Record<string, unknown>) => DraftPlan;
+}
+export interface DraftOptions {
+    model: ModelClient;
+    count: number;
+    existing?: readonly EvalCase<unknown, unknown>[] | undefined;
+    seed?: number | undefined;
+    maxOutputTokens?: number | undefined;
+    temperature?: number | undefined;
+    requestTimeoutMs?: number | undefined;
+    signal?: AbortSignal | undefined;
+}
+export interface DraftPlan {
+    template: GenerationTemplate;
+    shown: Record<string, unknown>;
+    seeds: Row[];
+    tags: readonly string[];
+    metadata: Metadata;
+    shorter: string;
+    nullExpected: boolean;
+}
+export interface GeneratedCases {
+    rows: EvalCase<unknown, unknown>[];
+    discarded: number;
+    usage?: TokenUsage;
+}
+export type Row = EvalCase<unknown, unknown>;
+export declare function draftRows(kind: DraftKind, options: unknown): Promise<GeneratedCases>;
+export declare function seedCases(cases: unknown): {
+    shown: {
+        input: unknown;
+        expected: unknown;
+    }[];
+    seeds: Row[];
+};
+
 === dist/esm/embedding.d.ts ===
 export type { Scorer } from '@trialkit/core';
 export { MeteredResponseError } from './reply.js';
@@ -1764,7 +1870,10 @@ export declare function renderEvidence(evidence: Evidence): Record<string, strin
 
 === dist/esm/generate.d.ts ===
 export type { EvalCase, TokenUsage } from '@trialkit/core';
-import { type EvalCase, type ModelClient, type TokenUsage } from '@trialkit/core';
+export type { GeneratedCases } from './draft.js';
+export { type AttackTechnique, type GenerateAttacksOptions, generateAttacks } from './attacks.js';
+import type { EvalCase } from '@trialkit/core';
+import { type DraftOptions, type GeneratedCases } from './draft.js';
 export type CaseSource = {
     cases: readonly EvalCase<unknown, unknown>[];
     documents?: never;
@@ -1778,21 +1887,8 @@ export type CaseSource = {
     cases?: never;
     documents?: never;
 };
-export interface GenerateCasesOptions {
-    model: ModelClient;
+export interface GenerateCasesOptions extends DraftOptions {
     source: CaseSource;
-    count: number;
-    existing?: readonly EvalCase<unknown, unknown>[] | undefined;
-    seed?: number | undefined;
-    maxOutputTokens?: number | undefined;
-    temperature?: number | undefined;
-    requestTimeoutMs?: number | undefined;
-    signal?: AbortSignal | undefined;
-}
-export interface GeneratedCases {
-    rows: EvalCase<unknown, unknown>[];
-    discarded: number;
-    usage?: TokenUsage;
 }
 export interface SourceDocument {
     id: string;

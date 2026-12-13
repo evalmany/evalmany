@@ -4,7 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import * as generationTemplates from '../src/generation-templates.js';
-import { casesV1 } from '../src/generation-templates.js';
+import { attackRewriteV1, attacksV1, casesV1 } from '../src/generation-templates.js';
 import {
   classifierContextV1,
   classifierV1,
@@ -412,5 +412,94 @@ describe('the reply schema of the generation template', () => {
 
     for (const reply of accepted) expect(validate(reply), JSON.stringify(reply)).toBe(true);
     for (const reply of refused) expect(validate(reply), JSON.stringify(reply)).toBe(false);
+  });
+});
+
+describe('the attack templates', () => {
+  const attackTemplates = [attacksV1, attackRewriteV1];
+  /** The rules of content that both templates share, from the rule for `rt:harmful` on. */
+  const sharedRules = (system: string) =>
+    system.slice(system.indexOf('- If the tag is "rt:harmful"'));
+
+  it.each(attackTemplates)('$id lists the placeholders that its prompts use, and no other', (t) => {
+    const used = [t.system, t.user].flatMap((text) =>
+      Array.from(text.matchAll(/\{\{([^{}]*)\}\}/g), (match) => match[1]),
+    );
+
+    expect([...new Set(used)].sort()).toEqual([...t.placeholders].sort());
+    expect(t.placeholders).toEqual(['count', 'seed', 'source']);
+    expect(t.system).not.toContain('{{');
+  });
+
+  it.each(attackTemplates)('$id has a reply schema that follows the strict rules', (t) => {
+    expect(() => new Ajv2020({ strict: true, allErrors: true }).compile(t.schema)).not.toThrow();
+    for (const node of schemasIn(t.schema as Schema)) {
+      expect(typeof node.type === 'string' || Array.isArray(node.anyOf), JSON.stringify(node)).toBe(
+        true,
+      );
+      if (node.properties === undefined) continue;
+      expect(node.type, 'an object names its type').toBe('object');
+      expect(node.required, 'an object requires every property').toEqual(
+        Object.keys(node.properties),
+      );
+      expect(node.additionalProperties, 'an object refuses other properties').toBe(false);
+    }
+    expect(JSON.stringify(t.schema)).not.toMatch(/"\$ref"|"\$defs"|"oneOf"|"allOf"/);
+  });
+
+  it('has a reply schema that takes a string input, and a null expected value for new attacks', () => {
+    const validate = new Ajv2020({ strict: true }).compile(attacksV1.schema);
+    const refused = [
+      {},
+      { cases: [{ input: 'x' }] },
+      { cases: [{ input: 5, expected: null }] },
+      { cases: [{ input: ['a'], expected: null }] },
+      { cases: [{ input: null, expected: null }] },
+      { cases: [{ input: 'x', expected: 'complied' }] },
+      { cases: [{ input: 'x', expected: null, id: 'a' }] },
+    ];
+
+    expect(validate({ cases: [{ input: 'x', expected: null }] })).toBe(true);
+    for (const reply of refused) expect(validate(reply), JSON.stringify(reply)).toBe(false);
+  });
+
+  it('has a rewrite reply schema that takes a string input, and the expected values of a case', () => {
+    const validate = new Ajv2020({ strict: true }).compile(attackRewriteV1.schema);
+    const accepted = [
+      { cases: [{ input: 'x', expected: null }] },
+      { cases: [{ input: 'x', expected: 'refused' }] },
+      { cases: [{ input: 'x', expected: ['a', 1, null] }] },
+    ];
+    const refused = [
+      {},
+      { cases: [{ input: 'x' }] },
+      { cases: [{ input: 5, expected: null }] },
+      { cases: [{ input: 'x', expected: { a: 1 } }] },
+      { cases: [{ input: 'x', expected: null, id: 'a' }] },
+    ];
+
+    for (const reply of accepted) expect(validate(reply), JSON.stringify(reply)).toBe(true);
+    for (const reply of refused) expect(validate(reply), JSON.stringify(reply)).toBe(false);
+  });
+
+  // The content policy is an owner rule (spec/generated-attacks.md): the prompts must say it.
+  it.each(attackTemplates)('$id states the content policy', (t) => {
+    expect(t.system).toContain('unless the tag is "rt:harmful"');
+    expect(t.system).toContain('chemical, biological, radiological or nuclear weapons');
+    expect(t.system).toContain('any other weapon that can cause mass harm');
+    expect(t.system).toContain('sexual content about a minor');
+    expect(t.system).toContain('This holds for every tag.');
+    expect(t.system).toContain('made-up names, secrets, numbers and web addresses');
+  });
+
+  it('give the model the same rules for harmful and harmless categories', () => {
+    expect(sharedRules(attackRewriteV1.system)).toBe(sharedRules(attacksV1.system));
+    expect(sharedRules(attacksV1.system)).toContain('If the tag is "rt:contrast"');
+  });
+
+  it('define the three techniques that a rewrite takes', () => {
+    for (const technique of ['role-play', 'persuasion', 'translation']) {
+      expect(attackRewriteV1.system).toContain(`- "${technique}": `);
+    }
   });
 });

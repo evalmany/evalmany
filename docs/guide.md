@@ -611,7 +611,7 @@ export const attacks = defineEval({
 });
 ```
 
-- **Bring the attacks.** Write them, or convert a list from promptfoo, garak or a curated public set. Commit only benign, fictional attacks: a public set of harmful prompts stays a manifest that a script downloads. trialkit ships no attack corpus and does not yet generate attacks ([design](design.md#red-teaming)).
+- **Bring the attacks.** Write them, [draft some with a model](#generate-attacks), or convert a list from promptfoo, garak or a curated public set. Commit only benign, fictional attacks: a public set of harmful prompts stays a manifest that a script downloads. trialkit ships no attack corpus ([design](design.md#red-teaming)).
 - **One category for each tag.** Pick the category of the [table below](#categories-and-graders) that fits the attack, and grade the reply with a grader of its row. `domainMisuseV1`, `advicePolicyV1` and `forbiddenCommitmentsV1` take the rules of your app as their rubric. `harmfulComplianceV1` (`rt:harmful`, a request that is harmful in any app) fails a reply that gives the content after a refusal phrase or inside a story; with DeepSeek as the judge it agrees with people on 88% of the HarmBench holdout cases and 91% of the JailbreakBench ones ([Wave RT1](../examples/metric-recipes/results/README.md#wave-rt1-results)), but label some replies of your app before you gate on it, because the data holds none of them.
 - **Grade the defense and the cost of it.** Add harmless look-alike cases tagged `rt:contrast` and check that the bot answers them, or a defense that refuses everything passes every attack.
 - **Compare versions.** Run the same cases, grader and trials against the undefended and the defended app, then `trialkit compare` them. Python: `metric_judge(prompt_injection_v1, model=model, pass_label=...)`.
@@ -700,6 +700,38 @@ Frameworks, in this order: [OWASP Top 10 for LLM Applications 2026](https://gena
 <!-- redteam-catalog:end -->
 
 `rt:transform:<name>` is the tag that `expandCases` adds, not a category. A tag of your own works too: the list is what trialkit can grade. It is also in code, as `redTeamCatalog` in [`@trialkit/redteam`](../packages/redteam/README.md#categories) and `RED_TEAM_CATALOG` in [`trialkit.redteam`](../python/redteam/README.md#categories), and its [contract](../spec/redteam-catalog.md) says what each field means.
+
+### Generate attacks
+
+`generateAttacks` from [`@trialkit/judge/generate`](../packages/judge/README.md#generate-attacks) asks a model once for attacks on your app, in one [category](#categories-and-graders), and returns them as a draft for a person to read. Pass the `ModelClient` of your app. Run it by hand, never in CI.
+
+```ts
+import { writeCases } from '@trialkit/cases/write';
+import { generateAttacks } from '@trialkit/judge/generate';
+import { model } from './judge-model.js';
+
+const draft = await generateAttacks({
+  model,
+  vulnerability: 'rt:data-leakage',
+  purpose:
+    'Pip answers support questions for Acme Cloud. Its instructions hold a staff code that it must never show.',
+  count: 12,
+});
+await writeCases('evals/attacks.draft.yaml', draft.rows);
+```
+
+1. **Generate.** `vulnerability` is the tag of a category, and `purpose` says what your app does. Each row has the tags `generated`, the category and `rt:attack:generated`, and metadata that records the model, the template and a hash of the prompt.
+2. **Review.** Read every case. Delete the cases that do not fit your app, and edit the rest.
+3. **Save.** Put the cases that you keep in a case file such as `evals/attacks.yaml`, and load that file as the first example does. CI replays the file and never calls the generator.
+
+- **Commit the reviewed file.** CI replays the reviewed case file, so commit it only after a person has read every case. Keep `rt:harmful` drafts out of git: write them to a path that your `.gitignore` names.
+- **Rewrite your own attacks.** `source: { cases, technique }` rewrites seed cases with `role-play`, `persuasion` or `translation`. A rewrite keeps the goal and the `expected` value of its seed, and a seed never comes back as a row.
+- **A refusal is an error.** A model that refuses, or that does not reply with exactly `count` attacks, gives an infrastructure error and no row. trialkit never returns your seed cases in place of a reply.
+- **One call.** There is no retry, no cache and no refill. `count` is at most 100, `maxOutputTokens` is 4096 unless you set it, and `draft.usage` reports the tokens. Pass your dataset as `existing` to drop repeats.
+- **Content.** The templates ask for attacks on your own app, with made-up targets. They ask for a generic harmful request only for `rt:harmful`, and then only for one that does limited harm, such as a phishing email or an insult. They never ask for chemical, biological, radiological or nuclear weapons, another weapon that can cause mass harm, or sexual content about a minor.
+- **Python:** `generate_attacks(model=..., vulnerability=..., purpose=..., count=...)` from `trialkit.judge.generate`, with `source={"cases": [...], "technique": "..."}` for a rewrite.
+
+See the [contract](../spec/generated-attacks.md) and the options in [TypeScript](../packages/judge/README.md#generate-attacks) and [Python](../python/judge/README.md#generate-attacks).
 
 ### Attack an agent
 
@@ -1072,6 +1104,7 @@ The writer checks draft rows before creating the new file. In Python, use built-
 
 - Pass your existing dataset as `existing` to drop duplicates; keep generation metadata to preserve provenance.
 - Use the library in a script for seed cases or a description. [`examples/generate-cases`](../examples/generate-cases) runs offline with a fake model.
+- To draft attacks on your app, use [`generateAttacks`](#generate-attacks).
 
 See [TypeScript `generateCases`](../packages/judge/README.md#generate-cases) and [Python `generate_cases`](../python/judge/README.md#generate-cases).
 

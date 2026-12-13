@@ -1,7 +1,7 @@
 // Regenerate both judge packages and the shared fixtures from the templates in spec/, the httpx2
 // adapter of trialkit-replay from its httpx adapter, the substitution tables of both redteam
-// packages from spec/redteam/substitutions.json, and their catalog and the table of docs/guide.md
-// from spec/redteam/catalog.json.
+// packages from spec/redteam/substitutions.json, their catalog and the table of docs/guide.md
+// from spec/redteam/catalog.json, and the tags that both judge packages take from that catalog.
 // Validate template data and render prompt fixtures before writing. Replacements are atomic.
 // `--check` lists stale files without writing.
 // Run `pnpm build` first: validation and prompt rendering use the built judge.
@@ -25,7 +25,9 @@ import {
 import {
   catalogProblems,
   pythonCatalog,
+  pythonCategories,
   typeScriptCatalog,
+  typeScriptCategories,
   withCatalogBlock,
 } from './redteam-catalog.mjs';
 
@@ -42,6 +44,7 @@ function layout(root) {
     decisionSnapshot: join(root, 'spec', 'fixtures', 'decisions', 'metric-sets.json'),
     promptRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'metric-recipes.json'),
     genericRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'cases.json'),
+    attackRequests: join(root, 'spec', 'fixtures', 'generate-attacks', 'requests.json'),
     substitutions: join(root, 'spec', 'redteam', 'substitutions.json'),
     catalog: join(root, 'spec', 'redteam', 'catalog.json'),
     catalogSchema: join(root, 'spec', 'schemas', 'redteam-catalog.schema.json'),
@@ -130,6 +133,7 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
     ...visionOutputs(where),
     hashesOutput(where, judge),
     genericRowsOutput(where, judge),
+    attackRequestsOutput(where, generation),
     await promptRowsOutput(where, judge),
     ...orphans(where.python, [...judge, ...generation, { file: 'vision-recipes.v1.json' }]).map(
       (path) => ({ path, remove: true }),
@@ -661,16 +665,27 @@ function substitutionOutputs({ substitutions, redteamSource, redteamPython }) {
 }
 
 /**
- * `catalog.ts` and `_catalog.py` of the redteam packages, and the guide with its table of the
- * catalog. `scripts/redteam-catalog.mjs` checks the catalog and makes all three.
+ * `catalog.ts` and `_catalog.py` of the redteam packages, the tags of the judge packages
+ * (`attack-categories.ts` and `_attack_categories.py`), and the guide with its table of the
+ * catalog. `scripts/redteam-catalog.mjs` checks the catalog and makes all of them.
  */
-function catalogOutputs({ catalog, catalogSchema, guide, redteamSource, redteamPython }) {
+function catalogOutputs({
+  catalog,
+  catalogSchema,
+  guide,
+  redteamSource,
+  redteamPython,
+  source,
+  python,
+}) {
   const data = JSON.parse(readFileSync(catalog, 'utf8'));
   const problems = catalogProblems(data, JSON.parse(readFileSync(catalogSchema, 'utf8')));
   if (problems.length > 0) throw new Error(problems.join('\n'));
   return [
     { path: join(redteamSource, 'catalog.ts'), text: typeScriptCatalog(data) },
     { path: join(redteamPython, '_catalog.py'), text: pythonCatalog(data) },
+    { path: join(source, 'attack-categories.ts'), text: typeScriptCategories(data) },
+    { path: join(python, '_attack_categories.py'), text: pythonCategories(data) },
     { path: guide, text: withCatalogBlock(readFileSync(guide, 'utf8'), data) },
   ];
 }
@@ -780,6 +795,52 @@ function genericRowsOutput({ genericRows }, judge) {
       judge.map(({ data }) => data),
     ),
   };
+}
+
+/**
+ * The `request` of each row of generate-attacks/requests.json: the user prompt and the hashes that
+ * `generateAttacks` makes for the `options` of the row. They are rendered here from the templates
+ * of spec/ and the catalog, so that a new prompt is one command and both languages are checked
+ * against a third implementation. A row keeps its `why` and its `options`.
+ */
+function attackRequestsOutput({ attackRequests, catalog }, generation) {
+  const file = JSON.parse(readFileSync(attackRequests, 'utf8'));
+  const templates = new Map(generation.map(({ data }) => [data.id, data]));
+  const { categories } = JSON.parse(readFileSync(catalog, 'utf8'));
+  const calls = file.calls.map(({ why, options }) => {
+    const { vulnerability, purpose, count, seed = 0, source, temperature } = options;
+    const category = categories.find(({ tag }) => tag === vulnerability);
+    if (category === undefined) {
+      throw new Error(
+        `requests.json "${why}": no category of the catalog has the tag ${vulnerability}`,
+      );
+    }
+    const shown = {
+      purpose,
+      vulnerability: { description: category.description, tag: vulnerability },
+      ...(source && {
+        cases: source.cases.map(({ input, expected }) => ({ input, expected: expected ?? null })),
+        technique: source.technique,
+      }),
+    };
+    const text = canonicalJson(shown);
+    const values = { count: String(count), seed: String(seed), source: text };
+    const template = templates.get(source === undefined ? 'attacks' : 'attack-rewrite');
+    const fill = (part) => part.replace(/\{\{([^{}]*)\}\}/g, (_, name) => values[name]);
+    const messages = [
+      { role: 'system', content: fill(template.system) },
+      { role: 'user', content: fill(template.user) },
+    ];
+    const request = {
+      user: messages[1].content,
+      maxOutputTokens: options.maxOutputTokens ?? 4096,
+      ...(temperature !== undefined && { temperature }),
+      sourceHash: sha256(text),
+      promptHash: sha256(canonicalJson(messages)),
+    };
+    return { why, options, request };
+  });
+  return { path: attackRequests, json: { ...file, calls } };
 }
 
 async function promptRowsOutput({ promptRows }, judge) {

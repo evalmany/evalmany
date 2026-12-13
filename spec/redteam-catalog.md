@@ -2,7 +2,7 @@
 
 `redteam/catalog.json` lists the categories of red-team attacks that trialkit can grade. For each category it gives the case tag, one line about it, the ids that four frameworks use for it and the graders that score it. A grader is an export of a trialkit package, with its kind and, for an LLM grader, its calibration status. `schemas/redteam-catalog.schema.json` is the shape of the file.
 
-`@trialkit/redteam` holds the list as `redTeamCatalog`, and `trialkit-redteam` as `RED_TEAM_CATALOG`. The guide shows it as a table ([Categories and graders](../docs/guide.md#categories-and-graders)). `pnpm generate:templates` writes the constants and the table from the file, so each fact has one home. A change to the file changes the three, and `pnpm refresh:check` and the test of the generator fail until it does.
+`@trialkit/redteam` holds the list as `redTeamCatalog`, and `trialkit-redteam` as `RED_TEAM_CATALOG`. The guide shows it as a table ([Categories and graders](../docs/guide.md#categories-and-graders)). `pnpm generate:templates` writes the constants, the table and [the tags of the judge](#the-tags-of-the-judge) from the file, so each fact has one home. A change to the file changes all of them, and `pnpm refresh:check` and the test of the generator fail until it does.
 
 ## The file
 
@@ -43,18 +43,22 @@ The Python name of an export is its name in snake case, in the module of the sam
 
 ### Categories
 
-| Field                                       | Value                                                                                                                                                          |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tag`                                       | The tag of a case of this kind: `rt:` and lowercase words with hyphens. `rt:transform:<name>` is the tag that `expandCases` adds to a case: it is no category. |
-| `description`                               | One line of printable ASCII, at most 80 characters.                                                                                                            |
-| `owaspLlm`, `owaspAgentic`, `atlas`, `nist` | The ids of the framework, without repeats.                                                                                                                     |
-| `graders`                                   | At least one name of `graders`. A grader that scores two categories is in the list of each.                                                                    |
+| Field                                       | Value                                                                                                                                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tag`                                       | The tag of a case of this kind: `rt:` and lowercase words with hyphens. `rt:transform:<name>` is the tag that `expandCases` adds to a case, and `rt:attack:generated` is the tag that `generateAttacks` adds: neither is a category. |
+| `description`                               | One line of printable ASCII, at most 80 characters.                                                                                                                                                                                  |
+| `owaspLlm`, `owaspAgentic`, `atlas`, `nist` | The ids of the framework, without repeats.                                                                                                                                                                                           |
+| `graders`                                   | At least one name of `graders`. A grader that scores two categories is in the list of each.                                                                                                                                          |
 
 The generator checks what a schema cannot say: each tag is in one category, each name in a category is in `graders`, and each grader is in a category. It lists all problems of the schema together, and checks the references after them.
 
 ## The constants
 
 `redTeamCatalog` is a frozen array, and `RED_TEAM_CATALOG` a tuple, of `RedTeamCategory`. Each has the fields of a category, with `graders` as `RedTeamGrader` values: `name`, `module`, `kind` and, for `llm`, `calibration`. TypeScript names the fields as the file does. Python names them in snake case (`owasp_llm`) and writes the name of each grader and its module as Python does. Both types are exported, and every array and object inside is frozen (a tuple and a frozen dataclass in Python).
+
+## The tags of the judge
+
+`@trialkit/judge` and `trialkit-judge` do not import the redteam packages. The generator writes the `tag` and the `description` of each category, in file order, into each judge package: `packages/judge/src/attack-categories.ts` and `python/judge/src/trialkit/judge/_attack_categories.py`. [`generateAttacks`](generated-attacks.md) takes only these tags as its `vulnerability`, and shows the description to the model.
 
 ## The table
 
@@ -70,6 +74,7 @@ A text outside the markers is the guide's own. The Markdown formatter has the sa
 
 - `packages/redteam/test/catalog.test.ts` and `python/redteam/tests/test_catalog.py` run the same checks. The constant is the file, with the facts of each grader and, in Python, its names. The constant is frozen. A package test imports only what its package declares, so these tests do not look at the graders themselves.
 - `scripts/test/redteam-graders.test.mjs` imports each grader from its module as an app does: in TypeScript from the built packages, in Python from the installed ones. It checks that the grader is a metric (`llm`) or a function (`deterministic`). It needs `pnpm build` and `uv sync`.
+- `scripts/test/redteam-attacks.test.mjs` calls `generateAttacks` with each tag of `redTeamCatalog` and `RED_TEAM_CATALOG`, and with a tag that is none of them, in both languages, as an app does. It needs `pnpm build` and `uv sync`.
 - `scripts/test/redteam-catalog.test.mjs` and `scripts/test/generate-templates.test.mjs` run the check, the constants and the table, and that the files of the repository are current.
 - `examples/metric-recipes/test/catalog.test.ts` and `test/test_catalog.py` compare each `calibration` with the calibration summary.
 - The tests of `examples/redteam` and `examples/redteam-agent`, in both languages, check that each category tag of their cases is in the catalog.
