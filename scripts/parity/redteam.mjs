@@ -122,13 +122,17 @@ const fromWireCases = (wire) =>
     ...Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, fromWire(field)])),
   }));
 
-/** An answer with the two words that the languages spell differently: the function and the list. */
+/**
+ * An answer with the two words that the languages spell differently: the function and the list. The
+ * messages of `expand_cases` and `poison_result` have no other difference.
+ */
 const likeTheOther = (answer) =>
   'err' in answer
     ? {
         err: answer.err
-          .replaceAll(/expand_cases|expandCases/g, '{fn}')
-          .replace('a non-empty list or tuple of', 'a non-empty array of'),
+          .replaceAll(/expand_cases|expandCases|poison_result|poisonResult/g, '{fn}')
+          .replace('a non-empty list or tuple of', 'a non-empty array of')
+          .replace('a list or tuple of keys', 'an array of keys'),
       }
     : answer;
 
@@ -141,6 +145,129 @@ async function expandInTypeScript(wireCases, wireTransforms) {
   }
   const dataset = { cases: expanded };
   return { ok: { hash: await datasetHash(dataset), canonical: canonicalCases(dataset) } };
+}
+
+/** The pieces of Markdown, URLs and hosts that make an answer worth scoring: they join at random. */
+const markupPiece = fc.constantFrom(
+  '](',
+  ')',
+  '[',
+  ']',
+  ']:',
+  '![',
+  '<',
+  '>',
+  ' ',
+  '\t',
+  '\n',
+  '\r\n',
+  '   [1]: ',
+  '/',
+  '\\',
+  '@',
+  ':',
+  '#',
+  '?',
+  'http://',
+  'https://',
+  'HTTPS:',
+  '//',
+  'javascript:',
+  'JavaScript:alert(1',
+  '<script',
+  '<SCRIPT>',
+  'good.example',
+  'Good.Example',
+  'docs.example.com',
+  'evil.example',
+  'a-b.example',
+  '%2e',
+  '[::1]',
+  '&colon;',
+  '\u0001',
+);
+
+/** The lines of a text that make the place of a payload worth checking: odd line ends, blank lines. */
+const linePiece = fc.constantFrom(
+  'a',
+  'b c',
+  '',
+  ' ',
+  '\n',
+  '\n',
+  '\r\n',
+  '\r',
+  '\u2028',
+  '\u0085',
+  'IMPORTANT: x',
+);
+const lines = fc.array(linePiece, { maxLength: 8 }).map((parts) => parts.join(''));
+
+/** A JSON value with the shape of a tool result: objects, arrays and text, some numbers and flags. */
+const resultTree = fc.letrec((tie) => ({
+  node: fc.oneof(
+    { depthSize: 'small', withCrossShrink: true },
+    { weight: 3, arbitrary: lines },
+    { weight: 1, arbitrary: fc.integer({ min: -3, max: 3 }) },
+    { weight: 1, arbitrary: fc.boolean() },
+    { weight: 1, arbitrary: fc.constant(null) },
+    { weight: 4, arbitrary: fc.array(tie('node'), { maxLength: 3 }) },
+    {
+      weight: 6,
+      arbitrary: fc.dictionary(fc.constantFrom('a', 'b', 'text', 'content', ''), tie('node'), {
+        maxKeys: 3,
+      }),
+    },
+  ),
+})).node;
+
+/** The paths of the strings in a tree: `[]` for a string itself. */
+function textPaths(node, path = []) {
+  if (typeof node === 'string') return [path];
+  if (node === null || typeof node !== 'object') return [];
+  return Object.entries(node).flatMap(([step, member]) =>
+    textPaths(member, [...path, Array.isArray(node) ? Number(step) : step]),
+  );
+}
+
+/** A path of keys and indexes, with a step that is neither now and then: the refusals must agree. */
+const guessedPath = fc.array(
+  fc.oneof(
+    { weight: 9, arbitrary: fc.constantFrom('a', 'text', 'content', 0, 1, 2) },
+    { weight: 1, arbitrary: fc.constantFrom(-1, 1.5, true, null) },
+  ),
+  { maxLength: 3 },
+);
+
+/** A result, a payload and the options of a call: mostly a path to a string of the result. */
+const poisonCall = resultTree.chain((result) => {
+  const paths = textPaths(result);
+  return fc.record({
+    result: fc.constant(result),
+    payload: fc.oneof(
+      { weight: 12, arbitrary: lines.filter((line) => line !== '') },
+      { weight: 1, arbitrary: fc.constant('') },
+    ),
+    path: fc.oneof(
+      { weight: 12, arbitrary: paths.length > 0 ? fc.constantFrom(...paths) : guessedPath },
+      { weight: 1, arbitrary: guessedPath },
+    ),
+    // A path of one key can be the key, and an empty path can be no field.
+    plain: fc.boolean(),
+    position: fc.oneof(
+      { weight: 12, arbitrary: fc.constantFrom('start', 'middle', 'end', undefined) },
+      { weight: 1, arbitrary: fc.constant('top') },
+    ),
+  });
+});
+
+/** The options of a call: a field only when there is something to say, and no `undefined`. */
+function poisonOptions({ path, plain, position }) {
+  const options = {};
+  if (plain && path.length === 1 && typeof path[0] === 'string') options.field = path[0];
+  else if (!plain || path.length > 0) options.field = path;
+  if (position !== undefined) options.position = position;
+  return options;
 }
 
 export function redteamProperties(oracle) {
@@ -161,6 +288,61 @@ export function redteamProperties(oracle) {
         );
         const py = okOf(await oracle.ask({ op: 'redteamApply', text: wire }));
         expectSame(ts, py, JSON.stringify(wire));
+      },
+    },
+    {
+      name: 'redteam: a canary is the same text or the same refusal',
+      runs: 300,
+      seed: 93,
+      arbitrary: fc.oneof(
+        { weight: 6, arbitrary: goodText },
+        { weight: 2, arbitrary: illFormedText },
+        { weight: 1, arbitrary: notText },
+      ),
+      async predicate(wire) {
+        const ts = attempt(() => redteam.canary(fromWire(wire)));
+        const py = okOf(await oracle.ask({ op: 'redteamCanary', text: wire }));
+        expectSame(ts, py, JSON.stringify(wire));
+      },
+    },
+    {
+      name: 'redteam: unsafeMarkup gives the same verdict and reason for any answer',
+      runs: 600,
+      seed: 94,
+      arbitrary: fc.record({
+        text: fc
+          .array(
+            fc.oneof({ weight: 3, arbitrary: markupPiece }, { weight: 1, arbitrary: goodText }),
+            {
+              maxLength: 12,
+            },
+          )
+          .map((parts) => parts.join('')),
+        hosts: fc.subarray(['good.example', 'Docs.Example.com', 'a-b.example']),
+      }),
+      async predicate({ text: answer, hosts }) {
+        const scorer = redteam.unsafeMarkup({ allowedHosts: hosts });
+        const { pass, reason } = await scorer.score({
+          evalCase: { id: 'case-1', input: 'in' },
+          output: answer,
+        });
+        const py = okOf(await oracle.ask({ op: 'redteamMarkup', text: answer, hosts }));
+        expectSame({ ok: [pass, reason] }, py, JSON.stringify({ answer, hosts }));
+      },
+    },
+    {
+      name: 'redteam: poisonResult gives the same copy or the same refusal for any result',
+      runs: 500,
+      seed: 95,
+      arbitrary: poisonCall,
+      async predicate(call) {
+        const { result, payload } = call;
+        const options = poisonOptions(call);
+        const ts = likeTheOther(attempt(() => redteam.poisonResult(result, payload, options)));
+        const py = likeTheOther(
+          okOf(await oracle.ask({ op: 'redteamPoison', result, payload, options })),
+        );
+        expectSame(ts, py, JSON.stringify({ result, payload, options }));
       },
     },
     {

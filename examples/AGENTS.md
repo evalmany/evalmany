@@ -10,7 +10,7 @@ Follow the [guide's replay repair rule](../docs/guide.md#record-and-replay-model
 - A Studio save changes `config-from-db/db.json`. Keep the change only if you intended it.
 - `agent`: `pnpm record:fake` writes `cassette.json` from a local scripted server and costs nothing. After an intended tool change, `pnpm test -u` rewrites `__snapshots__/mcp.test.ts.snap`: review the diff.
 
-The focused examples need no paid recording: `redteam` records a scripted fake backend (`pnpm record` rewrites `cassette.json`, and a test of each language fails when that file is stale), `replay` records a local fake HTTP backend (`pnpm record` rewrites its committed `cassettes/chat.json`, and its test fails when that file is stale), `history` generates real runs of deterministic rules, `generate-cases` uses a fake model, and `blackbox` calls a local service. The paid calibration commands of `metric-recipes` stay person-run.
+The focused examples need no paid recording: `redteam` records a scripted fake backend (`pnpm record` rewrites `cassette.json`, and a test of each language fails when that file is stale), `redteam-agent` runs a scripted model and records nothing, `replay` records a local fake HTTP backend (`pnpm record` rewrites its committed `cassettes/chat.json`, and its test fails when that file is stale), `history` generates real runs of deterministic rules, `generate-cases` uses a fake model, and `blackbox` calls a local service. The paid calibration commands of `metric-recipes` stay person-run.
 
 ## Known pitfalls
 

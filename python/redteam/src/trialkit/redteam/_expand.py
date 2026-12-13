@@ -6,10 +6,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from trialkit.core import EvalCase, cases_from_rows
+from trialkit.core import EvalCase
 from trialkit.core.internal import is_well_formed, plain_result, require_plain_function
 from trialkit.core.util import describe_value
 
+from ._cases import checked_cases
 from ._transforms import Transform
 
 _WHO = "expand_cases"
@@ -58,37 +59,6 @@ def _check_transforms(transforms: object) -> list[_Checked]:
             )
         names.add(item.name)
     return checked
-
-
-def _row(case: EvalCase[Any, Any]) -> dict[str, Any]:
-    """The case as a row for `cases_from_rows`. It reads each field once."""
-    return {
-        "id": case.id,
-        "input": case.input,
-        "expected": case.expected,
-        "tags": case.tags,
-        "metadata": case.metadata,
-        "skip": case.skip,
-        "xfail": case.xfail,
-    }
-
-
-def _checked_cases(cases: object) -> list[EvalCase[Any, Any]]:
-    """The cases, checked by the rules of `cases_from_rows`. The first problem in order wins."""
-    if not isinstance(cases, list | tuple):
-        raise TypeError(f"{_WHO}: cases must be an array")
-    rows: list[dict[str, Any]] = []
-    for index, case in enumerate(cases):
-        if not isinstance(case, EvalCase):
-            # `cases_from_rows` reports the first problem of the rows before this one.
-            if rows:
-                cases_from_rows(rows, source=_WHO)
-            raise TypeError(
-                f"{_WHO}: row {index + 1}: dataset.cases[{index}] must be an EvalCase, "
-                f"got {describe_value(case)}"
-            )
-        rows.append(_row(case))
-    return cases_from_rows(rows, source=_WHO)
 
 
 def _apply_to(case: EvalCase[Any, Any], text: str, checked: _Checked) -> object:
@@ -147,7 +117,7 @@ def expand_cases(
     """
     checked = _check_transforms(transforms)
     expanded: list[EvalCase[str, _E]] = []
-    for case in _checked_cases(cases):
+    for case in checked_cases(_WHO, cases):
         if not isinstance(case.input, str):
             raise TypeError(
                 f"{_WHO}: case {describe_value(case.id)}: input must be a string, "

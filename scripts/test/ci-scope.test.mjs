@@ -182,6 +182,7 @@ describe('CI scope by changed path', () => {
     ['both', 'examples/quickstart-pytest/test_example.py'],
     ['both', 'examples/metric-recipes/real/samples/data.json'],
     ['both', 'examples/redteam/py/test_redteam.py'],
+    ['both', 'examples/redteam-agent/py/test_redteam_agent.py'],
     ['both', 'action/action.yml'],
     ['both', 'api/npm/trialkit-core.txt'],
     ['both', 'api/python/trialkit-core.txt'],

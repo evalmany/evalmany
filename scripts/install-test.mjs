@@ -118,7 +118,15 @@ import { typesafeDecisions } from '@trialkit/judge/typesafe';
 import { generateCases } from '@trialkit/judge/generate';
 import { writeCases } from '@trialkit/cases/write';
 import { readTraces, casesFromTraces, writeTraceEvidence } from '@trialkit/cases/traces';
-import { base64, expandCases, plain } from '@trialkit/redteam';
+import {
+  base64,
+  canary,
+  canaryLeak,
+  expandCases,
+  plain,
+  plantCanary,
+  unsafeMarkup,
+} from '@trialkit/redteam';
 import {
   editDistance,
   exact,
@@ -180,6 +188,12 @@ export const saveEvidence = async () => writeTraceEvidence('evidence.jsonl', (aw
 // What case expansion returns, exported: the declaration has to name EvalCase through the redteam
 // package, because the app cannot import core.
 export const attacks = expandCases([{ id: 'a', input: 'x', expected: 'refused' }], [plain, base64]);
+
+// What a canary and its scorer return, exported: the declarations have to name EvalCase and Scorer
+// through the redteam package, because the app cannot import core.
+export const planted = plantCanary(attacks, canary('staff-code'));
+export const leakScorer = canaryLeak();
+export const markupScorer = unsafeMarkup({ allowedHosts: ['docs.example.com'] });
 `;
 
 /**

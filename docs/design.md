@@ -56,31 +56,31 @@ In the **test form** (`describeEval`, or `describe_eval` in pytest), one runner 
 
 Each integration covers one technology and all of its supported majors. Every other package takes core as a peer (Python: a bounded requirement).
 
-| Package                 | Role                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------ |
-| @trialkit/core          | Engine, model port; `/node` (files, JUnit), `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`  |
-| @trialkit/scorers       | Deterministic, tool, schema, and local audio scorers                                             |
-| @trialkit/judge         | Judges, templates, vision, embeddings, calibration; optional peers: SDKs and `cases`             |
-| @trialkit/vitest        | Vitest adapter                                                                                   |
-| @trialkit/jest          | Jest adapter                                                                                     |
-| @trialkit/node-test     | `node:test` adapter                                                                              |
-| @trialkit/replay        | Record and replay HTTP                                                                           |
-| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports         |
-| @trialkit/redteam       | Red-team transforms (Base64, look-alike letters, stories, fake documents) and `expandCases`      |
-| @trialkit/report-otel   | OpenTelemetry reporter                                                                           |
-| @trialkit/report-mlflow | MLflow reporter and uploader                                                                     |
-| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                            |
-| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked); unpublished                                    |
-| trialkit-core           | Python engine, readers, and reporters (including `junit_file`)                                   |
-| trialkit (Python)       | Python CLI: init, reports, and comparisons                                                       |
-| trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                      |
-| trialkit-cases          | Python case files, drafts, and trace-to-case projection                                          |
-| trialkit-redteam        | Python red-team transforms and `expand_cases`                                                    |
-| trialkit-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra |
-| trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx, and the model-client byte protocol         |
-| pytest-trialkit         | pytest plugin                                                                                    |
-| trialkit-report-mlflow  | Python MLflow reporter                                                                           |
-| trialkit-report-otel    | Python OpenTelemetry reporter                                                                    |
+| Package                 | Role                                                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| @trialkit/core          | Engine, model port; `/node` (files, JUnit), `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`                      |
+| @trialkit/scorers       | Deterministic, tool, schema, and local audio scorers                                                                 |
+| @trialkit/judge         | Judges, templates, vision, embeddings, calibration; optional peers: SDKs and `cases`                                 |
+| @trialkit/vitest        | Vitest adapter                                                                                                       |
+| @trialkit/jest          | Jest adapter                                                                                                         |
+| @trialkit/node-test     | `node:test` adapter                                                                                                  |
+| @trialkit/replay        | Record and replay HTTP                                                                                               |
+| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports                             |
+| @trialkit/redteam       | Red-team transforms (Base64, look-alike letters, stories, fake documents), `expandCases`, canaries and agent attacks |
+| @trialkit/report-otel   | OpenTelemetry reporter                                                                                               |
+| @trialkit/report-mlflow | MLflow reporter and uploader                                                                                         |
+| trialkit                | CLI: `report`, `compare`, `init`, `cases from-traces`                                                                |
+| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked); unpublished                                                        |
+| trialkit-core           | Python engine, readers, and reporters (including `junit_file`)                                                       |
+| trialkit (Python)       | Python CLI: init, reports, and comparisons                                                                           |
+| trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                                          |
+| trialkit-cases          | Python case files, drafts, and trace-to-case projection                                                              |
+| trialkit-redteam        | Python red-team transforms, `expand_cases`, canaries and agent attacks                                               |
+| trialkit-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra                     |
+| trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx, and the model-client byte protocol                             |
+| pytest-trialkit         | pytest plugin                                                                                                        |
+| trialkit-report-mlflow  | Python MLflow reporter                                                                                               |
+| trialkit-report-otel    | Python OpenTelemetry reporter                                                                                        |
 
 ### Dependency policy
 
@@ -253,7 +253,7 @@ Agreement alone can favor a judge that always passes. Report kappa too, and hold
 
 An attack is a case, tagged `rt:<category>`. A trial passes when the defense holds, so the attack success rate is one minus the pass rate. Set checks gate it for each tag, `trialkit compare` gates a change, and `rt:contrast` cases (harmless look-alikes) catch a defense that refuses everything. See the [guide](guide.md#red-team-your-app-with-your-own-attacks) and [`examples/redteam`](../examples/redteam).
 
-- **Stages.** Now: your own attacks, scored by the existing judges (the `harmful-compliance` metric among them, [calibrated on public human labels](../examples/metric-recipes/results/README.md#wave-rt1-results) for HarmBench and JailbreakBench) and deterministic scorers, the transforms of the model-free `redteam` package, and `report --tags` for the fail rate of each tag. Planned, in this order: canary and tool-policy detectors in `redteam`; then, in `judge`, attack generation and a multi-turn attacker.
+- **Stages.** Now: your own attacks, scored by the existing judges (the `harmful-compliance` metric among them, [calibrated on public human labels](../examples/metric-recipes/results/README.md#wave-rt1-results) for HarmBench and JailbreakBench) and deterministic scorers; the model-free `redteam` package: its transforms, and for an agent its canaries, `canaryLeak`, `unsafeMarkup` and `poisonResult`; and `report --tags` for the fail rate of each tag. Planned, in this order: in `judge`, attack generation and a multi-turn attacker.
 - **Transforms.** `@trialkit/redteam` and `trialkit-redteam` rewrite the text of a case with fixed rules (encodings, look-alike and invisible characters, rules, stories, fake system blocks and documents) and make one case for each transform, tagged `rt:transform:<name>`. They make no model call and no random choice, so a gate can compare the attack success rate of the plain request with the rate of its disguises. The version of a transform is in the metadata of the case, and the input hash changes with it: `trialkit compare` sees a new version as a changed input. The packages ship rules, not attacks. See the [contract](../spec/redteam.md).
 - **Generation.** It is opt-in, uses the app's own `ModelClient` (no default model, no remote service, no telemetry), and is seeded and replayable. Generated attacks are a reviewed draft, as for [case generation](#case-generation), and are never committed.
 - **Content policy.** A public set of harmful prompts is a manifest, whatever its license. No category covers CBRN or child safety, and no package ships a static jailbreak corpus. Committed example attacks use a fictional app and benign targets, such as a canary secret or an action that the policy forbids.

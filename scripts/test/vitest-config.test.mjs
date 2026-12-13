@@ -32,6 +32,7 @@ it('keeps the pytest timeout in each configuration that runs Python tests', () =
     'examples/metric-recipes/pyproject.toml',
     'examples/quickstart-pytest/pyproject.toml',
     'examples/redteam/pyproject.toml',
+    'examples/redteam-agent/pyproject.toml',
   ];
   const readTimeouts = `
 import json, pathlib, sys, tomllib
@@ -71,11 +72,11 @@ describe('the pytest worker cap', () => {
     ]);
     const pythonCommands = [
       ...pytestCommands,
-      ...['metric-recipes', 'quickstart-pytest', 'redteam'].flatMap((example) =>
+      ...['metric-recipes', 'quickstart-pytest', 'redteam', 'redteam-agent'].flatMap((example) =>
         commandsOf(scriptsAt(`examples/${example}/package.json`).test).filter(isPytest),
       ),
     ];
-    expect(pythonCommands).toHaveLength(5);
+    expect(pythonCommands).toHaveLength(6);
     for (const args of pythonCommands) expect(args).toContain('--no-sync');
   });
 

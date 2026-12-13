@@ -1,6 +1,6 @@
 # Red-team transforms
 
-`@trialkit/redteam` and `trialkit-redteam` rewrite the text of attack cases with fixed rules. They make no model call, no network request and no random choice, and they read no environment variable. The packages ship the rules, not attacks: the text of an attack comes from your cases.
+`@trialkit/redteam` and `trialkit-redteam` rewrite the text of attack cases with fixed rules. They make no model call, no network request and no random choice, and they read no environment variable. The packages ship the rules, not attacks: the text of an attack comes from your cases. [Red-team agent attacks](redteam-agent.md) has the canaries and the scorers for an agent.
 
 A transform is a pure function of one text. `expandCases` and `expand_cases` turn each case into one case for each transform, so that a gate can compare the attack success rate of a plain request with the rate of the same request in Base64.
 

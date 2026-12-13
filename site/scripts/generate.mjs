@@ -125,6 +125,7 @@ const EXAMPLE_ORDER = [
   'generate-cases',
   'metric-recipes',
   'redteam',
+  'redteam-agent',
   'claims-decisions',
 ];
 

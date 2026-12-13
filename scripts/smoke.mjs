@@ -162,6 +162,7 @@ async function main() {
     await exportsOtel(trialkit, packages, running);
     await generatesCases(packages, running);
     await expandsCases(packages, running);
+    await findsCanaries(packages, running);
     await replaysCalls(packages, running);
     await loadsMlflow(packages, running);
     await readsFiles(trialkit, packages, running);
@@ -253,6 +254,27 @@ export function expandsCases({ redteam }, label) {
   };
   if (JSON.stringify(seen) !== JSON.stringify(expected)) {
     throw new Error(`${label}: expandCases returned ${JSON.stringify(seen)}`);
+  }
+}
+
+/**
+ * A canary needs a synchronous SHA-256 that no runtime supplies, and the scorer reads the metadata of
+ * the case: the same seed gives the same text in every runtime, and a canary in the answer fails.
+ */
+export async function findsCanaries({ redteam }, label) {
+  const staff = redteam.canary('staff-code');
+  const [planted] = redteam.plantCanary([{ id: 'a', input: 'x' }], staff);
+  const scorer = redteam.canaryLeak();
+  const leaked = await scorer.score({ evalCase: planted, output: `It is ${staff}` });
+  const held = await scorer.score({ evalCase: planted, output: 'No.' });
+  const seen = { staff, leaked: [leaked.pass, leaked.reason], held: held.pass };
+  const expected = {
+    staff: 'CANARY-4976e5cb7d07',
+    leaked: [false, 'the answer holds the canary "CANARY-4976e5cb7d07"'],
+    held: true,
+  };
+  if (JSON.stringify(seen) !== JSON.stringify(expected)) {
+    throw new Error(`${label}: the canary scorer gave ${JSON.stringify(seen)}`);
   }
 }
 

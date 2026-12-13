@@ -153,7 +153,7 @@ jobs:
       # The recursive typecheck already checks these examples when TypeScript is selected.
       - name: Check types in the Python examples
         if: steps.scope.outputs.python == 'true' && steps.scope.outputs.typescript != 'true'
-        run: pnpm --filter=./examples/quickstart-pytest --filter=./examples/metric-recipes --filter=./examples/redteam -r typecheck
+        run: pnpm --filter=./examples/quickstart-pytest --filter=./examples/metric-recipes --filter=./examples/redteam --filter=./examples/redteam-agent -r typecheck
       # Docs and parity need the built TypeScript packages on either lane.
       - run: pnpm build
         timeout-minutes: 10
@@ -185,6 +185,8 @@ jobs:
         run: |
           node scripts/run-offline.mjs "pnpm --filter=./examples/quickstart-pytest test"
           cd examples/redteam
+          node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml"
+          cd ../redteam-agent
           node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml"
           cd ../metric-recipes
           node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml -n auto --maxprocesses=8"

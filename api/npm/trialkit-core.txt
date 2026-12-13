@@ -411,6 +411,7 @@ export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
+export { sha256Sync } from './sha256-sync.js';
 export { validateSpans } from './spans.js';
 
 === dist/cjs/json.d.ts ===
@@ -844,6 +845,9 @@ export declare class SelectorNames {
     add(name: string, identity: string | undefined): void;
     get(name: string): SelectedTests | undefined;
 }
+
+=== dist/cjs/sha256-sync.d.ts ===
+export declare function sha256Sync(text: string): string;
 
 === dist/cjs/spans.d.ts ===
 export {};
@@ -1839,6 +1843,7 @@ export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
+export { sha256Sync } from './sha256-sync.js';
 export { validateSpans } from './spans.js';
 
 === dist/esm/json.d.ts ===
@@ -2272,6 +2277,9 @@ export declare class SelectorNames {
     add(name: string, identity: string | undefined): void;
     get(name: string): SelectedTests | undefined;
 }
+
+=== dist/esm/sha256-sync.d.ts ===
+export declare function sha256Sync(text: string): string;
 
 === dist/esm/spans.d.ts ===
 export {};

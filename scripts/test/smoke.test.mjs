@@ -3,6 +3,7 @@ import { createSuiteScopes } from '../../packages/core/src/adapter.js';
 import {
   expandsCases,
   exportsOtel,
+  findsCanaries,
   generatesCases,
   importsOtel,
   loadsMlflow,
@@ -167,6 +168,18 @@ describe('the checks of the smoke test', () => {
 
     expect(() => expandsCases({ redteam }, LABEL)).toThrow(
       'node import: expandCases returned {"ids":[]}',
+    );
+  });
+
+  it('see a canary scorer that finds no leak in the answer', async () => {
+    const redteam = {
+      canary: () => 'CANARY-4976e5cb7d07',
+      plantCanary: (cases) => cases,
+      canaryLeak: () => ({ score: async () => ({ pass: true, reason: 'no canary' }) }),
+    };
+
+    await expect(findsCanaries({ redteam }, LABEL)).rejects.toThrow(
+      'node import: the canary scorer gave {"staff":"CANARY-4976e5cb7d07","leaked":[true,"no canary"],"held":true}',
     );
   });
 

@@ -1,0 +1,3 @@
+from trialkit.core import TrialContext
+
+async def run_agent(message: str, ctx: TrialContext) -> str: ...

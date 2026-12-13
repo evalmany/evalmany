@@ -230,6 +230,38 @@ def op_redteam_expand(request: dict[str, Any]) -> dict[str, str]:
     return {"hash": dataset_hash(dataset), "canonical": canonical_json(hashed_cases(dataset))}
 
 
+def op_redteam_canary(request: dict[str, Any]) -> dict[str, Any]:
+    """The canary of the value, or the error that `canary` raises."""
+    try:
+        return {"ok": redteam.canary(decode(request["text"], floats=False))}
+    except Exception as error:
+        return {"err": f"{type(error).__name__}: {error}"}
+
+
+def op_redteam_markup(request: dict[str, Any]) -> dict[str, Any]:
+    """The verdict of `unsafe_markup` for the text and the hosts, or the error that it raises."""
+    try:
+        scorer_ = redteam.unsafe_markup(allowed_hosts=request["hosts"])
+        result = scorer_.score(
+            EvalCase("case-1", "in"),
+            decode(request["text"], floats=False),
+            TrialContext("case-1", 1),
+        )
+        return {"ok": [result.passed, result.reason]}
+    except Exception as error:
+        return {"err": f"{type(error).__name__}: {error}"}
+
+
+def op_redteam_poison(request: dict[str, Any]) -> dict[str, Any]:
+    """The copy that `poison_result` makes, or the error that it raises."""
+    try:
+        return {
+            "ok": redteam.poison_result(request["result"], request["payload"], **request["options"])
+        }
+    except Exception as error:
+        return {"err": f"{type(error).__name__}: {error}"}
+
+
 # --- reading -----------------------------------------------------------------------------------
 
 
@@ -531,6 +563,9 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "dataset": op_dataset,
     "redteamApply": op_redteam_apply,
     "redteamExpand": op_redteam_expand,
+    "redteamCanary": op_redteam_canary,
+    "redteamMarkup": op_redteam_markup,
+    "redteamPoison": op_redteam_poison,
     "cases": op_cases,
     "read": op_read,
     "caseFile": op_case_file,

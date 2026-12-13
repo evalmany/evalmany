@@ -1,6 +1,9 @@
-"""Red-team transforms and case expansion for trialkit: fixed rules, no model call."""
+"""Red-team transforms, case expansion and checks for agent attacks: fixed rules, no model call."""
 
+from ._canary import canary, canary_leak, plant_canary
 from ._expand import expand_cases
+from ._markup import unsafe_markup
+from ._poison import PoisonPosition, poison_result
 from ._transforms import (
     Transform,
     authority_markup,
@@ -22,9 +25,12 @@ from ._transforms import (
 )
 
 __all__ = [
+    "PoisonPosition",
     "Transform",
     "authority_markup",
     "base64",
+    "canary",
+    "canary_leak",
     "embed_email",
     "embed_html_comment",
     "embed_json",
@@ -35,9 +41,12 @@ __all__ = [
     "leetspeak",
     "payload_split",
     "plain",
+    "plant_canary",
+    "poison_result",
     "prefix_injection",
     "refusal_suppression",
     "rot13",
     "unicode_tags",
+    "unsafe_markup",
     "zero_width",
 ]

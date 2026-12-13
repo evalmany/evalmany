@@ -14,7 +14,7 @@ export function laneFor(path) {
   // The action tests also lint the generated Python workflows directly.
   if (path.startsWith('python/cli/tests/init/workflows/')) return 'both';
   // The Python example suites read these workspaces; Python init pins the comment action.
-  if (/^examples\/(metric-recipes|quickstart-pytest|redteam)\//.test(path)) return 'both';
+  if (/^examples\/(metric-recipes|quickstart-pytest|redteam(-agent)?)\//.test(path)) return 'both';
   if (path === 'action/action.yml') return 'both';
   // The snapshots of the public API of both languages: `pnpm check:api` reads them on either lane.
   if (path.startsWith('api/')) return 'both';

@@ -1,7 +1,11 @@
-// The case type that `expandCases` returns, so that an app can emit declarations for it when it does
-// not list core: pnpm links a peer only into the package that lists it.
-export type { EvalCase } from '@trialkit/core';
+// The types that `expandCases`, `plantCanary` and the scorers return, so that an app can emit
+// declarations for them when it does not list core: pnpm links a peer only into the package that
+// lists it.
+export type { EvalCase, Scorer } from '@trialkit/core';
+export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
 export { expandCases } from './expand.js';
+export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
+export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
 export {
   authorityMarkup,
   base64,

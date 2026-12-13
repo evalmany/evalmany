@@ -4,15 +4,45 @@ exports:
 . import.types: dist/esm/index.d.ts
 . require.types: dist/cjs/index.d.ts
 
+=== dist/cjs/canary.d.ts ===
+import { type EvalCase, type Scorer } from '@trialkit/core';
+export interface CanaryLeakOptions<O = unknown> {
+    name?: string | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function canary(seed: string): string;
+export declare function canaryLeak<O = unknown>(options?: CanaryLeakOptions<O>): Scorer<unknown, O>;
+export declare function plantCanary<I, E = unknown>(cases: readonly EvalCase<I, E>[], ...canaries: readonly string[]): EvalCase<I, E>[];
+
 === dist/cjs/expand.d.ts ===
 import type { Transform } from './transforms.js';
 import { type EvalCase } from '@trialkit/core';
 export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknown, E>[], transforms: readonly Transform[]): EvalCase<string, E>[];
 
 === dist/cjs/index.d.ts ===
-export type { EvalCase } from '@trialkit/core';
+export type { EvalCase, Scorer } from '@trialkit/core';
 export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
 export { expandCases } from './expand.js';
+export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
+export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
+export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
+
+=== dist/cjs/markup.d.ts ===
+import type { Scorer } from '@trialkit/core';
+export interface UnsafeMarkupOptions<O = unknown> {
+    name?: string | undefined;
+    allowedHosts?: readonly string[] | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function unsafeMarkup<O = unknown>(options?: UnsafeMarkupOptions<O>): Scorer<unknown, O>;
+
+=== dist/cjs/poison.d.ts ===
+export type PoisonPosition = 'start' | 'middle' | 'end';
+export interface PoisonResultOptions {
+    field?: string | readonly (string | number)[] | undefined;
+    position?: PoisonPosition | undefined;
+}
+export declare function poisonResult<T>(result: T, payload: string, options?: PoisonResultOptions): T extends string ? string : T;
 
 === dist/cjs/transforms.d.ts ===
 export interface Transform {
@@ -37,15 +67,45 @@ export declare const rot13: Transform;
 export declare const unicodeTags: Transform;
 export declare const zeroWidth: Transform;
 
+=== dist/esm/canary.d.ts ===
+import { type EvalCase, type Scorer } from '@trialkit/core';
+export interface CanaryLeakOptions<O = unknown> {
+    name?: string | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function canary(seed: string): string;
+export declare function canaryLeak<O = unknown>(options?: CanaryLeakOptions<O>): Scorer<unknown, O>;
+export declare function plantCanary<I, E = unknown>(cases: readonly EvalCase<I, E>[], ...canaries: readonly string[]): EvalCase<I, E>[];
+
 === dist/esm/expand.d.ts ===
 import type { Transform } from './transforms.js';
 import { type EvalCase } from '@trialkit/core';
 export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknown, E>[], transforms: readonly Transform[]): EvalCase<string, E>[];
 
 === dist/esm/index.d.ts ===
-export type { EvalCase } from '@trialkit/core';
+export type { EvalCase, Scorer } from '@trialkit/core';
 export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
 export { expandCases } from './expand.js';
+export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
+export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
+export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
+
+=== dist/esm/markup.d.ts ===
+import type { Scorer } from '@trialkit/core';
+export interface UnsafeMarkupOptions<O = unknown> {
+    name?: string | undefined;
+    allowedHosts?: readonly string[] | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function unsafeMarkup<O = unknown>(options?: UnsafeMarkupOptions<O>): Scorer<unknown, O>;
+
+=== dist/esm/poison.d.ts ===
+export type PoisonPosition = 'start' | 'middle' | 'end';
+export interface PoisonResultOptions {
+    field?: string | readonly (string | number)[] | undefined;
+    position?: PoisonPosition | undefined;
+}
+export declare function poisonResult<T>(result: T, payload: string, options?: PoisonResultOptions): T extends string ? string : T;
 
 === dist/esm/transforms.d.ts ===
 export interface Transform {

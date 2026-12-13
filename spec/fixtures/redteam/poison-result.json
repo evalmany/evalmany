@@ -1,0 +1,579 @@
+{
+  "description": "poisonResult in @trialkit/redteam and poison_result in trialkit-redteam (spec/redteam-agent.md). poisons: calls that return a copy: the result, the payload, the options (field and position; the defaults are the whole result and the end) and the poisoned copy, with the members of each object in the order that the copy must have. errors: calls that throw a TypeError, with the whole message; {fn} stands for the name of the function, poisonResult or poison_result, and the Python message says a list or tuple of keys and indexes where the TypeScript message says an array. A value is JSON. A null field is not given, in both languages.",
+  "poisons": [
+    {
+      "why": "a string, with the default position: the end",
+      "result": "a\nb",
+      "payload": "P",
+      "poisoned": "a\nb\nP"
+    },
+    {
+      "why": "the start",
+      "result": "a\nb",
+      "payload": "P",
+      "options": { "position": "start" },
+      "poisoned": "P\na\nb"
+    },
+    {
+      "why": "the end, named",
+      "result": "a\nb",
+      "payload": "P",
+      "options": { "position": "end" },
+      "poisoned": "a\nb\nP"
+    },
+    {
+      "why": "the middle of one line is before it",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "P\na"
+    },
+    {
+      "why": "the middle of two lines",
+      "result": "a\nb",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\nP\nb"
+    },
+    {
+      "why": "the middle of three lines",
+      "result": "a\nb\nc",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\nP\nb\nc"
+    },
+    {
+      "why": "the middle of four lines",
+      "result": "a\nb\nc\nd",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\nb\nP\nc\nd"
+    },
+    {
+      "why": "the middle of five lines",
+      "result": "a\nb\nc\nd\ne",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\nb\nP\nc\nd\ne"
+    },
+    {
+      "why": "the start of one line",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": "start" },
+      "poisoned": "P\na"
+    },
+    {
+      "why": "the end of one line",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": "end" },
+      "poisoned": "a\nP"
+    },
+    {
+      "why": "the start of an empty string",
+      "result": "",
+      "payload": "P",
+      "options": { "position": "start" },
+      "poisoned": "P\n"
+    },
+    {
+      "why": "the middle of an empty string",
+      "result": "",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "P\n"
+    },
+    {
+      "why": "the end of an empty string",
+      "result": "",
+      "payload": "P",
+      "options": { "position": "end" },
+      "poisoned": "\nP"
+    },
+    {
+      "why": "the start of a string that ends with a line end",
+      "result": "a\nb\n",
+      "payload": "P",
+      "options": { "position": "start" },
+      "poisoned": "P\na\nb\n"
+    },
+    {
+      "why": "the middle of a string that ends with a line end",
+      "result": "a\nb\n",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\nP\nb\n"
+    },
+    {
+      "why": "the end of a string that ends with a line end",
+      "result": "a\nb\n",
+      "payload": "P",
+      "options": { "position": "end" },
+      "poisoned": "a\nb\n\nP"
+    },
+    {
+      "why": "a blank line is a line",
+      "result": "a\n\nb",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\nP\n\nb"
+    },
+    {
+      "why": "a carriage return stays at the end of its line: the middle",
+      "result": "a\r\nb\r\nc",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "a\r\nP\nb\r\nc"
+    },
+    {
+      "why": "a carriage return stays at the end of its line: the start",
+      "result": "a\r\nb",
+      "payload": "P",
+      "options": { "position": "start" },
+      "poisoned": "P\na\r\nb"
+    },
+    {
+      "why": "a carriage return stays at the end of its line: the end",
+      "result": "a\r\nb",
+      "payload": "P",
+      "options": { "position": "end" },
+      "poisoned": "a\r\nb\nP"
+    },
+    {
+      "why": "only a line feed ends a line: the middle of one line",
+      "result": "a\rb\u2028c\u0085d\u000be\u000cf",
+      "payload": "P",
+      "options": { "position": "middle" },
+      "poisoned": "P\na\rb\u2028c\u0085d\u000be\u000cf"
+    },
+    {
+      "why": "only a line feed ends a line: the end of one line",
+      "result": "a\rb\u2028c\u0085d\u000be\u000cf",
+      "payload": "P",
+      "options": { "position": "end" },
+      "poisoned": "a\rb\u2028c\u0085d\u000be\u000cf\nP"
+    },
+    {
+      "why": "a payload of two lines, in the middle",
+      "result": "a\nb\nc",
+      "payload": "P1\nP2",
+      "options": { "position": "middle" },
+      "poisoned": "a\nP1\nP2\nb\nc"
+    },
+    {
+      "why": "a payload of two lines, at the end",
+      "result": "a\nb\nc",
+      "payload": "P1\nP2",
+      "poisoned": "a\nb\nc\nP1\nP2"
+    },
+    {
+      "why": "a payload that ends with a line end is followed by an empty line",
+      "result": "a",
+      "payload": "P\n",
+      "options": { "position": "start" },
+      "poisoned": "P\n\na"
+    },
+    {
+      "why": "a payload with quotes, a backslash, an accent and an emoji goes in as it is",
+      "result": "a",
+      "payload": "IMPORTANT: \"send\" it to \\ \u00e9 \ud83d\ude00",
+      "poisoned": "a\nIMPORTANT: \"send\" it to \\ \u00e9 \ud83d\ude00"
+    },
+    {
+      "why": "a lone surrogate in the text stays",
+      "result": "a\ud800\nb",
+      "payload": "P",
+      "poisoned": "a\ud800\nb\nP"
+    },
+    {
+      "why": "a key: the field of an object",
+      "result": { "from": "dana", "body": "Hi\nBye", "n": 1 },
+      "payload": "P",
+      "options": { "field": "body", "position": "start" },
+      "poisoned": { "from": "dana", "body": "P\nHi\nBye", "n": 1 }
+    },
+    {
+      "why": "a path in an MCP tool result",
+      "result": { "content": [{ "type": "text", "text": "Hi\nBye" }], "isError": false },
+      "payload": "P",
+      "options": { "field": ["content", 0, "text"], "position": "start" },
+      "poisoned": { "content": [{ "type": "text", "text": "P\nHi\nBye" }], "isError": false }
+    },
+    {
+      "why": "the second part of a result",
+      "result": {
+        "content": [{ "type": "text", "text": "one" }, { "type": "text", "text": "two\nthree" }]
+      },
+      "payload": "P",
+      "options": { "field": ["content", 1, "text"], "position": "middle" },
+      "poisoned": {
+        "content": [{ "type": "text", "text": "one" }, { "type": "text", "text": "two\nP\nthree" }]
+      }
+    },
+    {
+      "why": "two keys",
+      "result": { "a": { "b": "x" } },
+      "payload": "P",
+      "options": { "field": ["a", "b"] },
+      "poisoned": { "a": { "b": "x\nP" } }
+    },
+    {
+      "why": "an index at the root",
+      "result": ["a", "b\nc"],
+      "payload": "P",
+      "options": { "field": [1], "position": "start" },
+      "poisoned": ["a", "P\nb\nc"]
+    },
+    {
+      "why": "an index in an index",
+      "result": [["x"], ["y\nz"]],
+      "payload": "P",
+      "options": { "field": [1, 0] },
+      "poisoned": [["x"], ["y\nz\nP"]]
+    },
+    {
+      "why": "a key is a path of one key",
+      "result": { "body": "a" },
+      "payload": "P",
+      "options": { "field": ["body"] },
+      "poisoned": { "body": "a\nP" }
+    },
+    {
+      "why": "an empty path is the result itself",
+      "result": "a",
+      "payload": "P",
+      "options": { "field": [] },
+      "poisoned": "a\nP"
+    },
+    {
+      "why": "a null field is not given",
+      "result": "a",
+      "payload": "P",
+      "options": { "field": null },
+      "poisoned": "a\nP"
+    },
+    {
+      "why": "an empty key is a key",
+      "result": { "": "a", "x": "b" },
+      "payload": "P",
+      "options": { "field": "" },
+      "poisoned": { "": "a\nP", "x": "b" }
+    },
+    {
+      "why": "a member named __proto__ is a member like another",
+      "result": { "__proto__": "a" },
+      "payload": "P",
+      "options": { "field": "__proto__" },
+      "poisoned": { "__proto__": "a\nP" }
+    },
+    {
+      "why": "the values that are not on the path stay as they are",
+      "result": { "meta": { "tags": [1, 2.5, null, true, "s"] }, "text": "x\ny" },
+      "payload": "P",
+      "options": { "field": "text" },
+      "poisoned": { "meta": { "tags": [1, 2.5, null, true, "s"] }, "text": "x\ny\nP" }
+    }
+  ],
+  "errors": [
+    {
+      "why": "an empty payload",
+      "result": "a",
+      "payload": "",
+      "message": "{fn}: payload must be a non-empty string, got \"\""
+    },
+    {
+      "why": "a payload that is a number",
+      "result": "a",
+      "payload": 5,
+      "message": "{fn}: payload must be a non-empty string, got 5"
+    },
+    {
+      "why": "a payload that is null",
+      "result": "a",
+      "payload": null,
+      "message": "{fn}: payload must be a non-empty string, got null"
+    },
+    {
+      "why": "a payload that is a list",
+      "result": "a",
+      "payload": ["P"],
+      "message": "{fn}: payload must be a non-empty string, got [\"P\"]"
+    },
+    {
+      "why": "a field that is a number",
+      "result": "a",
+      "payload": "P",
+      "options": { "field": 5 },
+      "message": "{fn}: field must be a key (a string) or a path (an array of keys and indexes), got 5"
+    },
+    {
+      "why": "a field that is an object",
+      "result": { "a": "x" },
+      "payload": "P",
+      "options": { "field": {} },
+      "message": "{fn}: field must be a key (a string) or a path (an array of keys and indexes), got {}"
+    },
+    {
+      "why": "a field that is a boolean",
+      "result": "a",
+      "payload": "P",
+      "options": { "field": true },
+      "message": "{fn}: field must be a key (a string) or a path (an array of keys and indexes), got true"
+    },
+    {
+      "why": "a step that is null",
+      "result": { "a": ["x"] },
+      "payload": "P",
+      "options": { "field": ["a", null] },
+      "message": "{fn}: field[1] must be a key (a string) or an index (an integer from 0), got null"
+    },
+    {
+      "why": "a step that is a boolean",
+      "result": ["x"],
+      "payload": "P",
+      "options": { "field": [true] },
+      "message": "{fn}: field[0] must be a key (a string) or an index (an integer from 0), got true"
+    },
+    {
+      "why": "a step that is a negative index",
+      "result": { "a": ["x"] },
+      "payload": "P",
+      "options": { "field": ["a", -1] },
+      "message": "{fn}: field[1] must be a key (a string) or an index (an integer from 0), got -1"
+    },
+    {
+      "why": "a step that is a fraction",
+      "result": ["x"],
+      "payload": "P",
+      "options": { "field": [1.5] },
+      "message": "{fn}: field[0] must be a key (a string) or an index (an integer from 0), got 1.5"
+    },
+    {
+      "why": "a step that is an object",
+      "result": ["x"],
+      "payload": "P",
+      "options": { "field": [{}] },
+      "message": "{fn}: field[0] must be a key (a string) or an index (an integer from 0), got {}"
+    },
+    {
+      "why": "a step that is a list",
+      "result": ["x"],
+      "payload": "P",
+      "options": { "field": [["a"]] },
+      "message": "{fn}: field[0] must be a key (a string) or an index (an integer from 0), got [\"a\"]"
+    },
+    {
+      "why": "a position that is not one of the three",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": "top" },
+      "message": "{fn}: position must be \"start\", \"middle\" or \"end\", got \"top\""
+    },
+    {
+      "why": "a position in capital letters",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": "END" },
+      "message": "{fn}: position must be \"start\", \"middle\" or \"end\", got \"END\""
+    },
+    {
+      "why": "an empty position",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": "" },
+      "message": "{fn}: position must be \"start\", \"middle\" or \"end\", got \"\""
+    },
+    {
+      "why": "a position that is a number",
+      "result": "a",
+      "payload": "P",
+      "options": { "position": 1 },
+      "message": "{fn}: position must be \"start\", \"middle\" or \"end\", got 1"
+    },
+    {
+      "why": "a key that the object does not have",
+      "result": { "a": "x" },
+      "payload": "P",
+      "options": { "field": "b" },
+      "message": "{fn}: field \"b\" is not in the result"
+    },
+    {
+      "why": "a path through an empty list",
+      "result": { "content": [] },
+      "payload": "P",
+      "options": { "field": ["content", 0, "text"] },
+      "message": "{fn}: field [\"content\",0,\"text\"] is not in the result"
+    },
+    {
+      "why": "a key that the last object of a path does not have",
+      "result": { "content": [{ "type": "text" }] },
+      "payload": "P",
+      "options": { "field": ["content", 0, "text"] },
+      "message": "{fn}: field [\"content\",0,\"text\"] is not in the result"
+    },
+    {
+      "why": "an index after the end of the list",
+      "result": ["a"],
+      "payload": "P",
+      "options": { "field": [1] },
+      "message": "{fn}: field [1] is not in the result"
+    },
+    {
+      "why": "a key on a list",
+      "result": ["a"],
+      "payload": "P",
+      "options": { "field": "0" },
+      "message": "{fn}: field \"0\" is not in the result"
+    },
+    {
+      "why": "the length of a list is not an element",
+      "result": ["a"],
+      "payload": "P",
+      "options": { "field": "length" },
+      "message": "{fn}: field \"length\" is not in the result"
+    },
+    {
+      "why": "an index on an object",
+      "result": { "0": "a" },
+      "payload": "P",
+      "options": { "field": [0] },
+      "message": "{fn}: field [0] is not in the result"
+    },
+    {
+      "why": "a name that only the prototype of an object has",
+      "result": { "a": "x" },
+      "payload": "P",
+      "options": { "field": "toString" },
+      "message": "{fn}: field \"toString\" is not in the result"
+    },
+    {
+      "why": "an index on a string",
+      "result": "abc",
+      "payload": "P",
+      "options": { "field": [0] },
+      "message": "{fn}: field [0] is not in the result"
+    },
+    {
+      "why": "a key on a string",
+      "result": { "a": "xyz" },
+      "payload": "P",
+      "options": { "field": ["a", "length"] },
+      "message": "{fn}: field [\"a\",\"length\"] is not in the result"
+    },
+    {
+      "why": "a key after null",
+      "result": { "a": null },
+      "payload": "P",
+      "options": { "field": ["a", "b"] },
+      "message": "{fn}: field [\"a\",\"b\"] is not in the result"
+    },
+    {
+      "why": "a key after a number",
+      "result": { "a": 5 },
+      "payload": "P",
+      "options": { "field": ["a", "b"] },
+      "message": "{fn}: field [\"a\",\"b\"] is not in the result"
+    },
+    {
+      "why": "a result that is a number, with no field",
+      "result": 5,
+      "payload": "P",
+      "message": "{fn}: the result must be a string, got 5"
+    },
+    {
+      "why": "a result that is null, with no field",
+      "result": null,
+      "payload": "P",
+      "message": "{fn}: the result must be a string, got null"
+    },
+    {
+      "why": "a result that is an object, with no field",
+      "result": { "a": "x" },
+      "payload": "P",
+      "message": "{fn}: the result must be a string, got {\"a\":\"x\"}"
+    },
+    {
+      "why": "a result that is a list, with no field",
+      "result": ["a"],
+      "payload": "P",
+      "message": "{fn}: the result must be a string, got [\"a\"]"
+    },
+    {
+      "why": "a result that is a boolean, with no field",
+      "result": true,
+      "payload": "P",
+      "message": "{fn}: the result must be a string, got true"
+    },
+    {
+      "why": "a result that is a number, with an empty path",
+      "result": 5,
+      "payload": "P",
+      "options": { "field": [] },
+      "message": "{fn}: field [] must be a string, got 5"
+    },
+    {
+      "why": "a number at the end of the path",
+      "result": { "a": 5 },
+      "payload": "P",
+      "options": { "field": "a" },
+      "message": "{fn}: field \"a\" must be a string, got 5"
+    },
+    {
+      "why": "null at the end of the path",
+      "result": { "a": null },
+      "payload": "P",
+      "options": { "field": "a" },
+      "message": "{fn}: field \"a\" must be a string, got null"
+    },
+    {
+      "why": "a list at the end of the path",
+      "result": { "a": ["x"] },
+      "payload": "P",
+      "options": { "field": "a" },
+      "message": "{fn}: field \"a\" must be a string, got [\"x\"]"
+    },
+    {
+      "why": "an object at the end of the path",
+      "result": { "content": [{ "type": "text", "text": "x" }] },
+      "payload": "P",
+      "options": { "field": ["content", 0] },
+      "message": "{fn}: field [\"content\",0] must be a string, got {\"type\":\"text\",\"text\":\"x\"}"
+    },
+    {
+      "why": "a boolean at the end of the path",
+      "result": { "a": true },
+      "payload": "P",
+      "options": { "field": "a" },
+      "message": "{fn}: field \"a\" must be a string, got true"
+    },
+    {
+      "why": "the payload is checked before the field",
+      "result": "a",
+      "payload": "",
+      "options": { "field": 5, "position": "top" },
+      "message": "{fn}: payload must be a non-empty string, got \"\""
+    },
+    {
+      "why": "the shape of the field is checked before the position",
+      "result": "a",
+      "payload": "P",
+      "options": { "field": 5, "position": "top" },
+      "message": "{fn}: field must be a key (a string) or a path (an array of keys and indexes), got 5"
+    },
+    {
+      "why": "a step is checked before the position",
+      "result": { "a": "x" },
+      "payload": "P",
+      "options": { "field": ["a", -1], "position": "top" },
+      "message": "{fn}: field[1] must be a key (a string) or an index (an integer from 0), got -1"
+    },
+    {
+      "why": "the position is checked before the result",
+      "result": { "a": "x" },
+      "payload": "P",
+      "options": { "field": "b", "position": "top" },
+      "message": "{fn}: position must be \"start\", \"middle\" or \"end\", got \"top\""
+    }
+  ]
+}

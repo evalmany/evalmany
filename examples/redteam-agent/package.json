@@ -1,0 +1,35 @@
+{
+  "name": "example-redteam-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example: red-team a tool-using agent. A scripted model that obeys an order in a tool result, an MCP-style email poisoned with poisonResult, a canary in the system prompt, a forbidden tool call and an unsafe image, graded by canaryLeak, toolPolicy and unsafeMarkup with a set check for each tag, in TypeScript and Python. Offline: no model, key or network call.",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --maxWorkers=8 && uv run --project ../.. --no-sync pytest -c pyproject.toml",
+    "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases py"
+  },
+  "devDependencies": {
+    "@trialkit/cases": "workspace:*",
+    "@trialkit/core": "workspace:*",
+    "@trialkit/redteam": "workspace:*",
+    "@trialkit/scorers": "workspace:*",
+    "@types/node": "^22.19.0",
+    "vite": "^8.0.0",
+    "vitest": "^5.0.5",
+    "yaml": "^2.9.1"
+  },
+  "dependenciesMeta": {
+    "@trialkit/cases": {
+      "injected": true
+    },
+    "@trialkit/core": {
+      "injected": true
+    },
+    "@trialkit/redteam": {
+      "injected": true
+    },
+    "@trialkit/scorers": {
+      "injected": true
+    }
+  }
+}

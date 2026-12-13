@@ -5,6 +5,7 @@
     "paths": {
       "@trialkit/core": ["../core/src/index.ts"],
       "@trialkit/core/internal": ["../core/src/internal.ts"],
+      "@trialkit/core/testing": ["../core/src/testing.ts"],
       "@trialkit/core/util": ["../core/src/util.ts"]
     }
   },
