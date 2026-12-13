@@ -19,7 +19,13 @@ import { runConverter } from './shared/cli.ts';
 import type { Converter, FixtureSpec } from './shared/converter.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
 import { readParquet } from './shared/parquet.ts';
-import { evidenceFits, MAX_EVIDENCE_BYTES, rankOf, SEED } from './shared/selection.ts';
+import {
+  evidenceFits,
+  looksEnglish,
+  MAX_EVIDENCE_BYTES,
+  rankOf,
+  SEED,
+} from './shared/selection.ts';
 import { inStratum, NO_STRATUM, perStratum } from './strata.ts';
 import {
   arrayAt,
@@ -60,28 +66,6 @@ export const MSMARCO_COLUMNS = ['query', 'query_id', 'query_type', 'answers', 'p
 const OTHER_PASSAGES = 4;
 /** The placeholder answer of a query that has none. */
 const NO_ANSWER = 'No Answer Present.';
-
-const ENGLISH_WORDS = new Set(
-  'the of and to in is for that with are was it on as by this from at be or an have not which can'.split(
-    ' ',
-  ),
-);
-
-/**
- * True when the texts look like English: nearly all letters are Latin, and at least 4 different
- * common English words occur. It drops queries in other scripts and languages, not dialects.
- */
-export function looksEnglish(texts: readonly string[]): boolean {
-  const text = texts.join(' ');
-  const letters = text.replace(/\P{L}/gu, '').length;
-  const latin = text.replace(/[^A-Za-z]/g, '').length;
-  if (letters === 0 || latin / letters < 0.9) return false;
-  const words = new Set<string>();
-  for (const word of text.toLowerCase().match(/[a-z']+/g) ?? []) {
-    if (ENGLISH_WORDS.has(word)) words.add(word);
-  }
-  return words.size >= 4;
-}
 
 export interface MsmarcoRow {
   readonly queryId: number;

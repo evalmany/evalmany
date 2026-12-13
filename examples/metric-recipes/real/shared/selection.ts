@@ -21,6 +21,28 @@ export function evidenceFits(texts: readonly string[]): boolean {
   );
 }
 
+const ENGLISH_WORDS = new Set(
+  'the of and to in is for that with are was it on as by this from at be or an have not which can'.split(
+    ' ',
+  ),
+);
+
+/**
+ * True when the texts look like English: nearly all letters are Latin, and at least 4 different
+ * common English words occur. It drops text in other scripts and languages, not dialects.
+ */
+export function looksEnglish(texts: readonly string[]): boolean {
+  const text = texts.join(' ');
+  const letters = text.replace(/\P{L}/gu, '').length;
+  const latin = text.replace(/[^A-Za-z]/g, '').length;
+  if (letters === 0 || latin / letters < 0.9) return false;
+  const words = new Set<string>();
+  for (const word of text.toLowerCase().match(/[a-z']+/g) ?? []) {
+    if (ENGLISH_WORDS.has(word)) words.add(word);
+  }
+  return words.size >= 4;
+}
+
 /** What a ranking and a selection depend on, besides the items. */
 export interface Selection {
   readonly dataset: string;

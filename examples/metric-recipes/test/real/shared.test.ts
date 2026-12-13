@@ -17,6 +17,7 @@ import { readParquet } from '../../real/shared/parquet.ts';
 import {
   checkSelection,
   evidenceFits,
+  looksEnglish,
   MAX_EVIDENCE_BYTES,
   rankOf,
   SEED,
@@ -159,6 +160,16 @@ describe('ranking and evidence', () => {
     expect(evidenceFits(['x'.repeat(16_000), 'y'.repeat(16_000), 'z'])).toBe(false);
     expect(evidenceFits(['é'.repeat(16_000)])).toBe(true);
     expect(evidenceFits(['é'.repeat(16_001)])).toBe(false);
+  });
+
+  it('keeps English text and drops another script or language', () => {
+    const english =
+      'the cat and the dog are in the house, it is for this test of the list as it was';
+    expect(looksEnglish([english])).toBe(true);
+    expect(looksEnglish(['Это совсем не английский текст, здесь нет английских слов'])).toBe(false);
+    expect(
+      looksEnglish(['le chat et le chien sont dans la maison, ce test est pour la liste']),
+    ).toBe(false);
   });
 
   it('allows named non-English languages for response-language and no other recipe', () => {

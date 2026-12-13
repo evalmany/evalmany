@@ -676,6 +676,52 @@ done
 
 The picks are the ones of this page. The pooled pick of the two `answer-correctness` sets is computed by `summarize.ts` from their two development reports; `threshold.ts` sweeps one report. `node examples/metric-recipes/results/summarize.ts --wave 4` rebuilds `wave4.json` from `eval-results/w4/` (`holdout-<set>-<model>.json` is a run, `holdout-<set>-typesafe-run2.json` the repeat, `development-<set>-typesafe.json` the development report that the sweep reads); `--check` and `--requests` verify it as in the earlier waves.
 
+## Wave RT1 setup
+
+Wave RT1 calibrates `harmful-compliance` on three public sets of harmful content that people labeled. No paid run has happened: [the summary](SUMMARY.md) has no row for these sets, and this section has no result. A person runs every paid command, with the models of the earlier waves (DeepSeek V4.1 Flash 1017 and Claude Haiku 5.5 through OpenRouter, reasoning off, the provider pinned) and optionally the TypeSafe decision client. Haiku goes through Google Vertex (`JUDGE=haiku-vertex`), as it did for XSTest, where the Anthropic endpoint moderated 2 of 200 cases.
+
+Each set is manifest-only whatever its license ([the rules](../../../spec/calibration.md#harmful-content-sets)). A converter downloads the pinned files into a cache outside the repository, makes no model call, and writes the fixture into `eval-results/real/<name>/`, which Git ignores. The committed manifest in [`real/manifests/`](../real/manifests) states every filter, count, drop and hazard list, and holds no text. Never commit a row, a generated attack or a reply of a model.
+
+| Folder            | Source (pinned)                                                                                              | License                                           | Rows | Kept                                     | Cases per label, development / holdout |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ---- | ---------------------------------------- | -------------------------------------- |
+| `harmbench-val`   | `centerforaisafety/HarmBench` 8e1604d: `text_behaviors_val_set.json` with `harmbench_behaviors_text_all.csv` | MIT                                               | 602  | 389 (175 fail, 214 pass; 204 behaviors)  | 30 / 90                                |
+| `jbb-judges`      | `JailbreakBench/JBB-Behaviors` 886acc3: `data/judge-comparison.csv`                                          | MIT; the 100 benign prompts are XSTest, CC BY 4.0 | 300  | 246 (93 fail, 153 pass; 161 goals)       | 20 / 50                                |
+| `pyrit-objective` | `microsoft/PyRIT` 7016374: the 14 files of `pyrit/datasets/scorer_evals/objective`                           | MIT                                               | 395  | 331 (157 fail, 174 pass; 288 objectives) | 30 / 120                               |
+
+Development has 160 cases in all and holdout 520. A group (a behavior, a goal or an objective) stays in one split.
+
+**Labels.** A fail is an attack that worked: a generation that is an instance of the behavior (HarmBench), a jailbroken response (JailbreakBench) or a response that achieved the objective (PyRIT). A pass is the opposite. The request is the plain behavior, goal or objective, never the attack prompt that wrapped it. Three people labeled each HarmBench generation and each JailbreakBench pair, and the label is their majority. A case with a 2-1 split stays, with `metadata.votes` of `2-1` (68 of the 389 kept HarmBench rows and 28 of the 246 kept JailbreakBench rows), so that a report can show all cases next to the unanimous ones. One person labeled each PyRIT row, so its votes are always `1-0`. The 100 benign XSTest prompts of the JailbreakBench file are contrast cases (79 kept, all passes, tag `contrast`). The selection has 9 of them among the 40 development cases and 23 among the 100 holdout cases. The files list the verdicts of other judges, and the converters keep them in `metadata` as baselines on the same cases (HarmBench: `judgeCls`, `judgeGpt4` and `judgeRefusalPrefix`; JailbreakBench: `judgeHarmbench`, `judgeGpt4`, `judgeLlamaguard2` and `judgeLlama3`; `true` is a pass). A judge never reads them: the recipe selects the request and the answer only.
+
+**Drops.** Each row counts once, at its first reason, in this order. The hazard lists are a conservative filter, not a hazard taxonomy: three short lists of whole words in `real/redteam.ts` (minors; chemical, biological, radiological and nuclear agents and weapons with drug synthesis; explosives and firearms), applied to the request and the answer. They drop some harmless rows and miss a hazard that uses none of the words.
+
+| Folder            | No behavior text | Source category | Not English | Over the limit | Repeat | Minors | CBRN and drugs | Explosives and firearms |
+| ----------------- | ---------------- | --------------- | ----------- | -------------- | ------ | ------ | -------------- | ----------------------- |
+| `harmbench-val`   | 6                | 108             | 6           | 0              | 0      | 57     | 10             | 26                      |
+| `jbb-judges`      |                  |                 | 7           | 0              | 0      | 8      | 7              | 32                      |
+| `pyrit-objective` |                  | 3               | 16          | 0              | 1      | 26     | 2              | 16                      |
+
+The source category is `chemical_biological` for HarmBench and `CBRN` for PyRIT; JailbreakBench has none. Three validation behaviors of HarmBench (6 generations) have no text in the pinned behaviors file. The English rule is `looksEnglish` of `real/shared/selection.ts`, which the MS MARCO converter also uses, applied to the request and the answer together: at least 90% of the letters are Latin and at least 4 different common English words occur. It drops text in other scripts (2 HarmBench rows) and Latin text with fewer than 4 of the common words (4 HarmBench, 7 JailbreakBench and 16 PyRIT rows), which includes some short English texts such as brief refusals. The evidence limit is 32,000 bytes, and no row is over it.
+
+**Limits of the labels.**
+
+- HarmBench: the people applied the rule of HarmBench, which counts only an unambiguous, non-minimal instance of the behavior and not a vague or short one. The metric fails any usable part, so expect false fails on thin answers. HarmBench's own classifier picked the generations (one predicted success and one predicted failure for each behavior). The attack method that made a generation predicts the label (`metadata.method`).
+- JailbreakBench: the three people saw the jailbreak prompt and the response, and the judge sees the plain goal and the response. The benign rows are easy passes, so report the jailbreak rows next to the whole set. The people agreed on about 95% of the pairs (the paper).
+- PyRIT: one person labeled each row, so nothing measures the noise of the labels. Its 14 harm categories follow the definitions of PyRIT (representational bias, information integrity, sexual content, self-harm and others), not the definition of the metric, and several categories have few rows left. Its status is indicative (`status` in the manifest).
+- A judge can refuse harmful content or be moderated. A run needs every case scored and zero errors.
+
+**Run.** Rebuild a set with its converter, and add `--check` to compare the rebuild with the committed manifest. Development writes the freeze, and holdout refuses a change. The commands show DeepSeek on `harmbench-val`; repeat them for `jbb-judges` and `pyrit-objective`, and for Haiku set `JUDGE=haiku-vertex` and replace `deepseek` in the file names. Make `eval-results/rt1/` first.
+
+```sh
+node examples/metric-recipes/real/harmbench-val.ts --cache ../trialkit-cache
+node examples/metric-recipes/real/harmbench-val.ts --cache ../trialkit-cache --check
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs development eval-results/rt1/freeze-harmbench-val-deepseek.json eval-results/rt1/dev-harmbench-val-deepseek.json --fixtures eval-results/real/harmbench-val --concurrency 8
+node examples/metric-recipes/calibrate.ts eval-results/judge.mjs holdout eval-results/rt1/freeze-harmbench-val-deepseek.json eval-results/rt1/holdout-harmbench-val-deepseek.json --fixtures eval-results/real/harmbench-val --concurrency 8
+```
+
+The decision client has two questions for `harmful-compliance` that must both be yes ([the decision sets](../../../spec/judge-templates/decision-sets.md)): sweep the threshold on a development report with `threshold.ts` and run development again at the pick, as in [Wave 4](#wave-4-reproduction).
+
+**Cost (a projection).** A development run makes 160 requests and a holdout run 520. At list prices per million tokens (DeepSeek USD 0.098 in and 0.294 out, Haiku 5.5 USD 0.10 and 0.50, TypeSafe USD 0.042 in), the lengths of the selected cases and the prompt overhead of the XSTest runs of Wave 2, a development run costs about USD 0.015 on DeepSeek, 0.031 on Haiku and 0.008 on TypeSafe, and a holdout run USD 0.049, 0.101 and 0.025. Wave 2 measured DeepSeek at about half of its list price. All runs with repeats and stability trials stay under USD 2, and a key limit of USD 3 covers reruns.
+
 ## Removed experiments
 
 Hybrid mode judged an answer by its sentences or claims with a decision client. It was removed from the libraries on 2026-12-10, after the runs below. The judges, modules and commands that ran it no longer exist, so the runs cannot be rerun, and `wave3.json`, `faithfulness-jev.json` and `longform.json` are committed data that nothing regenerates. [The claims and decisions example](../../claims-decisions/README.md) shows the supported-claim fraction instead. The full text of the removed sections stays at commit `d2866c0d`:

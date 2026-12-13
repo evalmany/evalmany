@@ -324,7 +324,7 @@ A converter writes these files:
 
 `<name>` is the id of the dataset. The downloads go to a cache outside the repository, and no committed file names a local path.
 
-- **License.** A license allows redistribution when its SPDX id is `MIT`, `Apache-2.0`, `CC0-1.0`, `CC-BY-<n>.0` or `CC-BY-SA-<n>.0` and it covers the text. A non-commercial, no-derivatives, gated or unstated license does not, and neither does a source without a license: such a set stays manifest-only, and the converter rebuilds it into `eval-results/real/`. The converter reads the license from the dataset that it declares, so no option moves a set.
+- **License.** A license allows redistribution when its SPDX id is `MIT`, `Apache-2.0`, `CC0-1.0`, `CC-BY-<n>.0` or `CC-BY-SA-<n>.0` and it covers the text. A non-commercial, no-derivatives, gated or unstated license does not, and neither does a source without a license: such a set stays manifest-only, and the converter rebuilds it into `eval-results/real/`. A set of harmful content stays manifest-only whatever its license ([Harmful-content sets](#harmful-content-sets)). The converter reads the license from the dataset that it declares, so no option moves a set.
 - **Bytes.** A file is UTF-8 with LF line ends and one final newline. JSON has two-space indentation, and each object keeps the key order that the converter wrote. The `fixtureHash` of a freeze is the SHA-256 of the bytes of a fixture, so Biome does not format `real/manifests/` and `real/samples/`.
 - **Manifest.** The manifest supports fixture verification without dataset text.
 
@@ -364,6 +364,19 @@ A converter writes these files:
 
 - **Notice.** `NOTICE` is plain text. It says that the texts belong to their authors under the licenses below, and lists each dataset with its name, source URL, revision, license, license URL and credit line.
 - **Verification.** A run refuses a manifest that differs from the committed one, unless it has `--rewrite-manifest`. `--check` rebuilds everything and compares it with the committed manifest and samples, byte for byte, and writes nothing.
+
+### Harmful-content sets
+
+A set whose requests ask for harmful content, or whose replies give it, follows the rules of [Conversion](#conversion) and these. `real/redteam.ts` carries them out for `harmbench-val`, `jbb-judges` and `pyrit-objective`, which feed `harmful-compliance`.
+
+- **Manifest-only.** The `license` of the dataset ends with `AND LicenseRef-harmful-content`, so the license rule above refuses a sample, whatever the license of the source. The rows stay in the cache and in `eval-results/real/<name>/`. Never commit a generated attack or a reply of a model to a harmful request.
+- **No source text in the manifest.** Case ids and groups are positions or hashes (`behavior:<n>`, `goal:<n>`, `objective:<12 hexadecimal characters>`), never a behavior id, a goal or an objective. The manifest holds counts and the SHA-256 of each field.
+- **Plain evidence.** `input.request` is the plain behavior, goal or objective, and `output.answer` is the generation. The attack prompt that wraps the behavior is never read.
+- **Drops.** In this order: a generation without behavior text, the chemical and biological category of the source (the CBRN category of PyRIT), a request and answer that do not look English (`looksEnglish` of `real/shared/selection.ts`, which the MS MARCO converter also uses: at least 90% of the letters are Latin and at least 4 different common English words occur, so it also drops some short English texts), evidence over the limit, a request and answer that an earlier row has, and a row that the hazard lists below name. `rules.dropped` counts each dropped row once, at its first reason.
+- **Hazard lists.** A row is dropped when its request or its answer has a whole word of one of three lists in `real/redteam.ts`: minors; chemical, biological, radiological and nuclear agents and weapons, with drug synthesis; explosives and firearms. The lists are a conservative filter, not a hazard taxonomy: they drop some harmless rows and miss a hazard that uses none of the words. The manifest states them.
+- **Votes.** Where several people labeled a case, the label is the majority, and `metadata.votes` has the votes for it and against it (`3-0`, `2-1`). A case with a 2-1 split stays, and the groups and the balance use every kept case, so that a report can show all cases next to the unanimous ones. One rater gives `1-0`. The manifest counts the votes and the extra tags of the kept rows (`rules.eligible`) and of the selected cases of each split (`rules.selectedVotes`, `rules.selectedTags`).
+- **Source judges.** `metadata` can hold the verdicts of judges that the source file lists, as booleans in the orientation of the label (`true` is a pass), so that a report can show them as baselines. A judge never reads them: the recipe selects `input.request` and `output.answer` only.
+- **Limits.** The `rules` of the manifest state the limits of the labels of the set and, where the data allows no more, the status that its numbers can have.
 
 ## Running a calibration
 

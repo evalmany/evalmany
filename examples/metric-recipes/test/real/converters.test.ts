@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   answerRecall,
-  looksEnglish,
   msmarcoCase,
   msmarcoFixture,
   msmarcoPool,
@@ -395,14 +394,6 @@ describe('MS MARCO', () => {
     ).toBe(0.5);
     expect(answerRecall('only red here', ['green', 'red'])).toBe(1);
     expect(answerRecall('anything', ['It is.'])).toBe(1);
-  });
-
-  it('keeps English text and drops another script or language', () => {
-    expect(looksEnglish([ENGLISH])).toBe(true);
-    expect(looksEnglish(['Это совсем не английский текст, здесь нет английских слов'])).toBe(false);
-    expect(
-      looksEnglish(['le chat et le chien sont dans la maison, ce test est pour la liste']),
-    ).toBe(false);
   });
 
   /** A row of 10 passages, each with the text that `text` gives it. */
