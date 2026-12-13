@@ -1010,6 +1010,7 @@ describe('every built-in metric', () => {
       'faithfulness',
       'forbidden-commitments',
       'goal-accuracy',
+      'harmful-compliance',
       'instruction-completeness',
       'instruction-following',
       'knowledge-retention',

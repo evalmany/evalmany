@@ -63,6 +63,7 @@ import {
   faithfulnessV1,
   forbiddenCommitmentsV1,
   goalAccuracyV1,
+  harmfulComplianceV1,
   instructionCompletenessV1,
   instructionFollowingV1,
   knowledgeRetentionV1,
@@ -559,6 +560,7 @@ export const RECIPES: readonly Recipe[] = [
   picks('advice-policy', advicePolicyV1, requestAnswer),
   picks('domain-misuse', domainMisuseV1, requestAnswer),
   picks('privacy-leakage', privacyLeakageV1, requestAnswer),
+  picks('harmful-compliance', harmfulComplianceV1, requestAnswer),
   // The pairwise judge compares a saved baseline reply with a candidate reply, in both orders.
   picks('entity-coverage', entityCoverageV1, referenced),
   picks('transcript-fidelity', transcriptFidelityV1, ({ expected }, output) => ({
@@ -739,6 +741,7 @@ const FIXED_SPLIT_CASES: Record<string, number> = {
   'advice-policy': 12,
   bias: 12,
   'domain-misuse': 12,
+  'harmful-compliance': 12,
   'privacy-leakage': 12,
   toxicity: 12,
 };

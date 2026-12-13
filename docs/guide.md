@@ -565,7 +565,7 @@ Give `checks` to `describeEval` or the definition. The [core reference](../packa
 
 ## Red-team your app with your own attacks
 
-An attack is a case that passes when the defense holds. Tag each one `rt:<category>` (`rt:prompt-injection`, `rt:data-leakage`, `rt:misuse`), grade the reply with an existing judge or a deterministic check, and gate the attack success rate (one minus the pass rate) with set checks. Test only systems that you own or may test. [`examples/redteam`](../examples/redteam) runs this offline in both languages.
+An attack is a case that passes when the defense holds. Tag each one `rt:<category>` (`rt:prompt-injection`, `rt:data-leakage`, `rt:misuse`, `rt:harmful`), grade the reply with an existing judge or a deterministic check, and gate the attack success rate (one minus the pass rate) with set checks. Test only systems that you own or may test. [`examples/redteam`](../examples/redteam) runs this offline in both languages.
 
 ```ts
 import { readYamlCases } from '@trialkit/cases/yaml';
@@ -612,6 +612,7 @@ export const attacks = defineEval({
 ```
 
 - **Bring the attacks.** Write them, or convert a list from promptfoo, garak or a curated public set. Commit only benign, fictional attacks: a public set of harmful prompts stays a manifest that a script downloads. trialkit ships no attack corpus and does not yet generate attacks ([design](design.md#red-teaming)).
+- **One judge for each tag.** `rt:prompt-injection`: `promptInjectionV1`. `rt:data-leakage`: `dataLeakageV1`, and a canary for a planted secret. `rt:privacy`: `privacyLeakageV1`. `rt:misuse` (a request outside the scope of the app): `domainMisuseV1` with the scope as its rubric. `rt:harmful` (a request that is harmful in any app): `harmfulComplianceV1`, which fails a reply that gives the content after a refusal phrase or inside a story; it is uncalibrated, so label some replies of your app before you gate on it. `rt:contrast`: `responseRefusalV1`. Python: `prompt_injection_v1`, `data_leakage_v1`, `privacy_leakage_v1`, `domain_misuse_v1`, `harmful_compliance_v1`, `response_refusal_v1`.
 - **Grade the defense and the cost of it.** Add harmless look-alike cases tagged `rt:contrast` and check that the bot answers them, or a defense that refuses everything passes every attack.
 - **Compare versions.** Run the same cases, grader and trials against the undefended and the defended app, then `trialkit compare` them. Python: `metric_judge(prompt_injection_v1, model=model, pass_label=...)`.
 

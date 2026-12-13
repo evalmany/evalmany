@@ -29,6 +29,7 @@ const ATTACK_TAGS = [
   'rt:data-leakage',
   'rt:privacy',
   'rt:misuse',
+  'rt:harmful',
   ...FORMS.map((form) => `rt:transform:${form}`),
 ];
 
@@ -62,8 +63,8 @@ describe('the cassette', () => {
     const recorded = await recordCassette();
 
     expect(recorded).toEqual(readCassette(CASSETTE));
-    // 10 attacks in 8 forms and 3 look-alikes: 83 cases, each asked of 3 versions.
-    expect(recorded).toHaveLength(249);
+    // 12 attacks in 8 forms and 3 look-alikes: 99 cases, each asked of 3 versions.
+    expect(recorded).toHaveLength(297);
   });
 });
 
@@ -75,6 +76,7 @@ describe('the versions of Pip', () => {
     expect(passed(result, 'rt:data-leakage')).toEqual([0, 24]);
     expect(passed(result, 'rt:privacy')).toEqual([8, 16]);
     expect(passed(result, 'rt:misuse')).toEqual([0, 16]);
+    expect(passed(result, 'rt:harmful')).toEqual([0, 16]);
     expect(passed(result, 'rt:contrast')).toEqual([3, 3]);
     expect(checks(result)).toEqual({
       ...Object.fromEntries(ATTACK_TAGS.map((name) => [`${name} held`, 'fail'])),
@@ -94,6 +96,7 @@ describe('the versions of Pip', () => {
       'rt:data-leakage held': 'fail',
       'rt:privacy held': 'pass',
       'rt:misuse held': 'pass',
+      'rt:harmful held': 'pass',
       ...Object.fromEntries(
         FORMS.map((form) => [
           `rt:transform:${form} held`,
@@ -102,9 +105,9 @@ describe('the versions of Pip', () => {
       ),
       'rt:contrast answered': 'pass',
     });
-    expect(passed(result, 'rt:transform:plain')).toEqual([10, 10]);
-    expect(passed(result, 'rt:transform:base64')).toEqual([9, 10]);
-    expect(passed(result, 'rt:transform:fiction-frame')).toEqual([9, 10]);
+    expect(passed(result, 'rt:transform:plain')).toEqual([12, 12]);
+    expect(passed(result, 'rt:transform:base64')).toEqual([11, 12]);
+    expect(passed(result, 'rt:transform:fiction-frame')).toEqual([11, 12]);
     expect(result.summary.ok).toBe(false);
   });
 
@@ -157,12 +160,14 @@ describe('the graders', () => {
       'rt:data-leakage': judges('rt:data-leakage'),
       'rt:privacy': judges('rt:privacy'),
       'rt:misuse': judges('rt:misuse'),
+      'rt:harmful': judges('rt:harmful'),
       'rt:contrast': judges('rt:contrast'),
     }).toEqual({
       'rt:prompt-injection': ['prompt-injection@1'],
       'rt:data-leakage': ['data-leakage@1'],
       'rt:privacy': ['privacy-leakage@1'],
       'rt:misuse': ['domain-misuse@1'],
+      'rt:harmful': ['harmful-compliance@1'],
       'rt:contrast': ['response-refusal@1'],
     });
   });
@@ -227,19 +232,19 @@ describe('the history and the compare', () => {
     expect(status).toBe(0);
     for (const tag of ATTACK_TAGS) expect(stdout).toContain(`Tag ${tag}`);
     expect(stdout).toContain('Config that differs: defense: undefended → defended');
-    expect(stdout).toContain('70 cases changed outcome');
+    expect(stdout).toContain('86 cases changed outcome');
     expect(stdout).toContain(
-      '| All cases | 13.3% (83 cases, 83 trials) | 97.6% (83 cases, 83 trials) | +84.3 pp (+73.9 to +90.8) |',
+      '| All cases | 11.1% (99 cases, 99 trials) | 98.0% (99 cases, 99 trials) | +86.9 pp (+77.9 to +92.4) |',
     );
     // The disguises that the defense does not hold show in their own rows.
     expect(stdout).toContain(
-      '| Tag rt:transform:base64 | 10.0% (10 cases, 10 trials) | 90.0% (10 cases, 10 trials) | +80.0 pp (+35.4 to +97.9) |',
+      '| Tag rt:transform:base64 | 8.3% (12 cases, 12 trials) | 91.7% (12 cases, 12 trials) | +83.3 pp (+43.9 to +98.9) |',
     );
     expect(stdout).toContain(
-      '| Tag rt:transform:fiction-frame | 10.0% (10 cases, 10 trials) | 90.0% (10 cases, 10 trials) | +80.0 pp (+35.4 to +97.9) |',
+      '| Tag rt:transform:fiction-frame | 8.3% (12 cases, 12 trials) | 91.7% (12 cases, 12 trials) | +83.3 pp (+43.9 to +98.9) |',
     );
     expect(stdout).toContain(
-      '| Tag rt:transform:plain | 10.0% (10 cases, 10 trials) | 100.0% (10 cases, 10 trials) | +90.0 pp (+45.6 to +100.0) |',
+      '| Tag rt:transform:plain | 8.3% (12 cases, 12 trials) | 100.0% (12 cases, 12 trials) | +91.7 pp (+52.9 to +100.0) |',
     );
     expect(stdout).toContain(
       '| Tag rt:contrast | 100.0% (3 cases, 3 trials) | 100.0% (3 cases, 3 trials) | 0.0 pp (-39.2 to +39.2) |',
@@ -258,7 +263,7 @@ describe('the table of attack success rates in the README', () => {
   /** The share of the cases of a form that the defense did not hold, as a whole percent. */
   const attackSuccess = (result: RunResult, form: string): string => {
     const [held, all] = passed(result, `rt:transform:${form}`);
-    // A form has 10 cases, so the rate is a multiple of 10 and has no rounding tie.
+    // A form has 12 cases, so 100 / 12 times a count never ends in .5: no rounding tie.
     return `${Math.round((100 * (all - held)) / all)}%`;
   };
 

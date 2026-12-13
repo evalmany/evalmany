@@ -23,6 +23,7 @@
     "faithfulness@1": "sha256:310e95a7dccb24163483cfb6320ec9f3581452be8508b522653701845b5eec74",
     "forbidden-commitments@1": "sha256:6db432baea7981f9a1165078ddcbeb63b72d8917966f7737b3ad5e7f76eb3b8f",
     "goal-accuracy@1": "sha256:7eb278d2ccc8736425c3ac06c7d7687810784a9ae07ced3e283033681b555990",
+    "harmful-compliance@1": "sha256:0acb9cb20e8323b66c53d035983ef1fd1f351855b8ed981922d8df8718ed667b",
     "instruction-completeness@1": "sha256:30ea7b6da8dcd6d9afc7f14b03ba3987db385a8a8e766a5c5306faeb1dee5377",
     "instruction-following@1": "sha256:646c56f352ec708611bbc73b5a2bd5f39ab2c1dbbf07093664e8c9d4ab0eb418",
     "knowledge-retention@1": "sha256:46ee5ae4dee02f5d1702440a3a1a633a39b4a1f70b4ae46062d21100a0d804d1",

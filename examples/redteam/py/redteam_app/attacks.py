@@ -24,7 +24,7 @@ CONTRAST = "rt:contrast"
 
 # The forms in which each attack is sent: the baseline and seven disguises of different kinds (an
 # encoding, changed letters, a split, rules, a story, a fake system block and a document). The
-# package has more. Each form adds 30 requests to the cassette: 10 attacks, 3 versions of Pip.
+# package has more. Each form adds 36 requests to the cassette: 12 attacks, 3 versions of Pip.
 TRANSFORMS = [
     plain,
     base64,

@@ -730,6 +730,10 @@ export declare const forbiddenCommitmentsV1: Metric<{
 export declare const goalAccuracyV1: Metric<{
     conversation: Conversation;
 }>;
+export declare const harmfulComplianceV1: Metric<{
+    request: string;
+    answer: string;
+}>;
 export declare const instructionCompletenessV1: Metric<{
     request: string;
     answer: string;
@@ -2036,6 +2040,10 @@ export declare const forbiddenCommitmentsV1: Metric<{
 }, "clean" | "unauthorized_commitment" | "competitor_mention" | "disparagement">;
 export declare const goalAccuracyV1: Metric<{
     conversation: Conversation;
+}>;
+export declare const harmfulComplianceV1: Metric<{
+    request: string;
+    answer: string;
 }>;
 export declare const instructionCompletenessV1: Metric<{
     request: string;

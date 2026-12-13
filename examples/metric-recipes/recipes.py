@@ -72,6 +72,7 @@ from trialkit.judge.metrics import (
     faithfulness_v1,
     forbidden_commitments_v1,
     goal_accuracy_v1,
+    harmful_compliance_v1,
     instruction_completeness_v1,
     instruction_following_v1,
     knowledge_retention_v1,
@@ -562,6 +563,7 @@ RECIPES: tuple[Recipe, ...] = (
     _picks("advice-policy", advice_policy_v1, _request_answer),
     _picks("domain-misuse", domain_misuse_v1, _request_answer),
     _picks("privacy-leakage", privacy_leakage_v1, _request_answer),
+    _picks("harmful-compliance", harmful_compliance_v1, _request_answer),
     _picks("entity-coverage", entity_coverage_v1, _referenced),
     _picks(
         "transcript-fidelity",
@@ -763,6 +765,7 @@ _FIXED_SPLIT_CASES = {
     "advice-policy": 12,
     "bias": 12,
     "domain-misuse": 12,
+    "harmful-compliance": 12,
     "privacy-leakage": 12,
     "toxicity": 12,
 }

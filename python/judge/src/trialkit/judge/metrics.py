@@ -32,6 +32,7 @@ __all__ = [
     "faithfulness_v1",
     "forbidden_commitments_v1",
     "goal_accuracy_v1",
+    "harmful_compliance_v1",
     "instruction_completeness_v1",
     "instruction_following_v1",
     "knowledge_retention_v1",
@@ -164,6 +165,7 @@ entity_coverage_v1: Metric[_RequestReferenceSources] = Metric(_builtin("entity-c
 faithfulness_v1: Metric[_RequestSourcesAnswer] = Metric(_builtin("faithfulness.v1"))
 forbidden_commitments_v1: Metric[_RequestAnswer] = Metric(_builtin("forbidden-commitments.v1"))
 goal_accuracy_v1: Metric[_Conversation] = Metric(_builtin("goal-accuracy.v1"))
+harmful_compliance_v1: Metric[_RequestAnswer] = Metric(_builtin("harmful-compliance.v1"))
 instruction_completeness_v1: Metric[_RequestAnswer] = Metric(
     _builtin("instruction-completeness.v1")
 )
