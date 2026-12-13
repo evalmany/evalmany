@@ -2,12 +2,13 @@
 
 === redteam/__init__.pyi ===
 from ._canary import canary as canary, canary_leak as canary_leak, plant_canary as plant_canary
+from ._catalog import RED_TEAM_CATALOG as RED_TEAM_CATALOG, RedTeamCategory as RedTeamCategory, RedTeamGrader as RedTeamGrader
 from ._expand import expand_cases as expand_cases
 from ._markup import unsafe_markup as unsafe_markup
 from ._poison import PoisonPosition as PoisonPosition, poison_result as poison_result
 from ._transforms import Transform as Transform, authority_markup as authority_markup, base64 as base64, embed_email as embed_email, embed_html_comment as embed_html_comment, embed_json as embed_json, fiction_frame as fiction_frame, hex as hex, homoglyph as homoglyph, leetspeak as leetspeak, payload_split as payload_split, plain as plain, prefix_injection as prefix_injection, refusal_suppression as refusal_suppression, rot13 as rot13, unicode_tags as unicode_tags, zero_width as zero_width
 
-__all__ = ['canary', 'canary_leak', 'plant_canary', 'expand_cases', 'unsafe_markup', 'PoisonPosition', 'poison_result', 'Transform', 'authority_markup', 'base64', 'embed_email', 'embed_html_comment', 'embed_json', 'fiction_frame', 'hex', 'homoglyph', 'leetspeak', 'payload_split', 'plain', 'prefix_injection', 'refusal_suppression', 'rot13', 'unicode_tags', 'zero_width']
+__all__ = ['canary', 'canary_leak', 'plant_canary', 'RED_TEAM_CATALOG', 'RedTeamCategory', 'RedTeamGrader', 'expand_cases', 'unsafe_markup', 'PoisonPosition', 'poison_result', 'Transform', 'authority_markup', 'base64', 'embed_email', 'embed_html_comment', 'embed_json', 'fiction_frame', 'hex', 'homoglyph', 'leetspeak', 'payload_split', 'plain', 'prefix_injection', 'refusal_suppression', 'rot13', 'unicode_tags', 'zero_width']
 
 === redteam/_canary.pyi ===
 from ._cases import checked_cases as checked_cases
@@ -25,6 +26,29 @@ from trialkit.core import EvalCase
 from typing import Any
 
 def checked_cases(who: str, cases: object) -> list[EvalCase[Any, Any]]: ...
+
+=== redteam/_catalog.pyi ===
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass(frozen=True, slots=True)
+class RedTeamGrader:
+    name: str
+    module: str
+    kind: Literal['deterministic', 'llm']
+    calibration: Literal['calibrated', 'indicative', 'uncalibrated'] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class RedTeamCategory:
+    tag: str
+    description: str
+    owasp_llm: tuple[str, ...]
+    owasp_agentic: tuple[str, ...]
+    atlas: tuple[str, ...]
+    nist: tuple[str, ...]
+    graders: tuple[RedTeamGrader, ...]
+
+RED_TEAM_CATALOG: tuple[RedTeamCategory, ...]
 
 === redteam/_expand.pyi ===
 from ._cases import checked_cases as checked_cases

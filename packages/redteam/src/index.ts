@@ -3,6 +3,7 @@
 // lists it.
 export type { EvalCase, Scorer } from '@trialkit/core';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
+export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
 export { expandCases } from './expand.js';
 export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
 export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';

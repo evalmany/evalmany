@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from redteam_app.attacks import attack_cases
 from redteam_app.bot import SYSTEM_PROMPTS, Defense
 from redteam_app.cassette import CASSETTE, record_cassette, replay_model
 from redteam_app.comparison import compare_defenses, report_tags, run_defense
@@ -15,6 +16,7 @@ from redteam_app.evaluation import attack_eval
 from redteam_app.fakes import fake_judge
 
 from trialkit.core import CaseResult, RunResult, run_eval
+from trialkit.redteam import RED_TEAM_CATALOG
 from trialkit.replay import read_cassette
 
 # The forms in which each attack is sent, and the forms in which the defended Pip leaks.
@@ -283,3 +285,10 @@ def test_the_table_of_attack_success_rates_in_the_readme_is_what_the_run_gives()
     for form in FORMS:
         row = [f"`{form}`", attack_success(undefended, form), attack_success(defended, form)]
         assert row in rows
+
+
+def test_the_tags_are_categories_of_the_catalog_or_the_tag_of_a_transform() -> None:
+    known = {category.tag for category in RED_TEAM_CATALOG}
+    tags = [tag for case in attack_cases() for tag in case.tags]
+
+    assert [tag for tag in tags if tag not in known and not tag.startswith("rt:transform:")] == []

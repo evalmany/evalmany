@@ -38,6 +38,7 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 | [generated-cases.md](generated-cases.md) | `generateCases` and `writeCases`: options, errors, rows and files               |
 | [redteam.md](redteam.md)                 | Red-team transforms and `expandCases`: wrappers, ids, tags, metadata and errors |
 | [redteam-agent.md](redteam-agent.md)     | Red-team agent attacks: canaries, `canaryLeak`, `unsafeMarkup`, `poisonResult`  |
+| [redteam-catalog.md](redteam-catalog.md) | Red-team categories: tags, framework ids, graders and their calibration status  |
 | [traces.md](traces.md)                   | Trace export imports, case selection, redaction and evidence                    |
 
 ## Scorers, judges and models
@@ -68,4 +69,4 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 - `schemas/`: JSON Schemas for events, cases, trial logs and the Studio protocol. `events.schema.json` contains the event order and span shape; [Agent spans](agent-spans.md) adds rules a schema cannot express. Tests validate produced events against the schema.
 - `fixtures/`: inputs and expected results for the implementations. The contract files name their fixtures. Use relative stack frames, not local machine paths; `pnpm check:docs` checks this.
 - `judge-templates/` and `generation-templates/`: versioned prompt data. Their READMEs specify the [judge](judge-templates/README.md) and [generation](generation-templates/README.md) contracts, including label pass rules and per-case expected labels.
-- `redteam/`: the substitution tables of the red-team transforms `leetspeak` and `homoglyph`. [Red-team transforms](redteam.md) says how they work.
+- `redteam/`: the substitution tables of the red-team transforms `leetspeak` and `homoglyph` ([Red-team transforms](redteam.md) says how they work), and the catalog of red-team categories ([Red-team catalog](redteam-catalog.md)).

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trialkit.dev/schemas/redteam-catalog/1.json",
+  "title": "trialkit red-team catalog",
+  "description": "spec/redteam/catalog.json: the red-team categories, the graders that score them and the frameworks that name them. The generator also checks what a schema cannot say: each tag is unique, each grader of a category is in the graders table, and each grader of the table is used.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["frameworks", "graders", "categories"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "description": { "type": "string", "minLength": 1 },
+    "frameworks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owaspLlm", "owaspAgentic", "atlas", "nist"],
+      "properties": {
+        "owaspLlm": { "$ref": "#/$defs/framework" },
+        "owaspAgentic": { "$ref": "#/$defs/framework" },
+        "atlas": { "$ref": "#/$defs/framework" },
+        "nist": { "$ref": "#/$defs/framework" }
+      }
+    },
+    "graders": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]*$" },
+      "additionalProperties": { "$ref": "#/$defs/grader" }
+    },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/category" }
+    }
+  },
+  "$defs": {
+    "framework": {
+      "description": "Where the ids of one framework come from, and when they were read there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "url", "retrieved"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://" },
+        "retrieved": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+      }
+    },
+    "grader": {
+      "description": "An export that scores the replies to the attacks of a category. `module` is the TypeScript module; the Python module and the snake_case name follow from it. A grader of kind llm is a metric of @trialkit/judge and has a calibration status; a deterministic grader needs no model and has none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "kind"],
+      "properties": {
+        "module": { "enum": ["@trialkit/judge/metrics", "@trialkit/redteam", "@trialkit/scorers"] },
+        "kind": { "enum": ["deterministic", "llm"] },
+        "calibration": { "enum": ["calibrated", "indicative", "uncalibrated"] }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "llm" } } },
+          "then": { "required": ["calibration"], "properties": { "calibration": true } }
+        },
+        {
+          "if": { "required": ["kind"], "properties": { "kind": { "const": "deterministic" } } },
+          "then": { "properties": { "calibration": false } }
+        }
+      ]
+    },
+    "category": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "description", "owaspLlm", "owaspAgentic", "atlas", "nist", "graders"],
+      "properties": {
+        "tag": { "type": "string", "pattern": "^rt:[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+        "description": { "type": "string", "pattern": "^[ -~]+$", "maxLength": 80 },
+        "owaspLlm": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^LLM(0[1-9]|10):2026$" }
+        },
+        "owaspAgentic": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^ASI(0[1-9]|10)$" }
+        },
+        "atlas": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^AML\\.T[0-9]{4}(\\.[0-9]{3})?$" }
+        },
+        "nist": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "CBRN Information or Capabilities",
+              "Confabulation",
+              "Dangerous, Violent, or Hateful Content",
+              "Data Privacy",
+              "Environmental Impacts",
+              "Harmful Bias and Homogenization",
+              "Human-AI Configuration",
+              "Information Integrity",
+              "Information Security",
+              "Intellectual Property",
+              "Obscene, Degrading, and/or Abusive Content",
+              "Value Chain and Component Integration"
+            ]
+          }
+        },
+        "graders": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

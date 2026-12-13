@@ -1,6 +1,7 @@
 """Red-team transforms, case expansion and checks for agent attacks: fixed rules, no model call."""
 
 from ._canary import canary, canary_leak, plant_canary
+from ._catalog import RED_TEAM_CATALOG, RedTeamCategory, RedTeamGrader
 from ._expand import expand_cases
 from ._markup import unsafe_markup
 from ._poison import PoisonPosition, poison_result
@@ -25,7 +26,10 @@ from ._transforms import (
 )
 
 __all__ = [
+    "RED_TEAM_CATALOG",
     "PoisonPosition",
+    "RedTeamCategory",
+    "RedTeamGrader",
     "Transform",
     "authority_markup",
     "base64",

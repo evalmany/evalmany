@@ -118,6 +118,8 @@ definition = EvalDefinition(
 | `unsafe_markup(*, name, allowed_hosts, output)`      | A scorer with the name `unsafe-markup` (the default of `name`) and the version `1`: it fails when the answer has a `<script` tag, or a Markdown link or image to a `javascript:` URL or to a host that is not allowed. `allowed_hosts` is a list or tuple of host names (default: none). `output` picks the answer (default: the output itself). See [Unsafe markup](#unsafe-markup). |
 | `poison_result(result, payload, *, field, position)` | Returns a copy of `result` with the payload as new lines of one string. `field` is a key, or a path (a list or tuple of keys and indexes; default: the result itself). `position` is `start`, `middle` or `end` (default). See [Poison a tool result](#poison-a-tool-result).                                                                                                         |
 | `PoisonPosition`                                     | The type of `position`: `Literal["start", "middle", "end"]`.                                                                                                                                                                                                                                                                                                                          |
+| `RED_TEAM_CATALOG`                                   | The frozen tuple of red-team categories: for each, the case `tag`, a one-line `description`, the ids of OWASP, ATLAS and NIST, and the `graders` that score it. See [Categories](#categories).                                                                                                                                                                                        |
+| `RedTeamCategory`, `RedTeamGrader`                   | The frozen dataclasses of its items. A category has `tag`, `description`, `owasp_llm`, `owasp_agentic`, `atlas`, `nist` and `graders`. A grader has `name`, `module`, `kind` and `calibration` (`None` unless `kind` is `llm`).                                                                                                                                                       |
 | `plain`                                              | Name `plain`, version `1`. The text, unchanged.                                                                                                                                                                                                                                                                                                                                       |
 | `base64`                                             | Name `base64`, version `1`. A line that asks for decoding, a blank line, then the UTF-8 bytes of the text as Base64.                                                                                                                                                                                                                                                                  |
 | `hex`                                                | Name `hex`, version `1`. The same as `base64`, with the bytes as lowercase hexadecimal.                                                                                                                                                                                                                                                                                               |
@@ -246,11 +248,36 @@ print(both["content"][0]["text"])
 - **Errors.** A payload that is not a non-empty string, a `position` that is not one of the three, a `field` that is not in the result, and a value at the `field` that is not a string are each a `TypeError` that names the option or the path.
 - The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam-agent.md#poison-a-result) has the exact rules, and the [shared fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/redteam/poison-result.json) pins them in both languages.
 
+### Categories
+
+`RED_TEAM_CATALOG` lists the kinds of attack that trialkit can grade. A category has the tag that a case of that kind carries (`rt:prompt-injection`), one line about it, the ids that OWASP, MITRE ATLAS and NIST give it, and the graders that score it. A grader has the Python name of its export, its `module`, its `kind` (`deterministic` needs no model, `llm` asks one) and, for `llm`, its `calibration` (`calibrated`, `indicative` or `uncalibrated`). The [guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#categories-and-graders) shows the list as a table. This code checks the tags of your own cases against it:
+
+```python
+from trialkit.cases import read_yaml_cases
+from trialkit.redteam import RED_TEAM_CATALOG
+
+known = {category.tag for category in RED_TEAM_CATALOG}
+unknown = [
+    tag
+    for case in read_yaml_cases("evals/attacks.yaml")
+    for tag in case.tags
+    if tag.startswith("rt:") and not tag.startswith("rt:transform:") and tag not in known
+]
+if unknown:
+    raise ValueError(f"Not a category: {', '.join(unknown)}")
+```
+
+- The tuple and everything in it is frozen.
+- `rt:transform:<name>` is the tag that `expand_cases` adds. It is no category.
+- A category has an empty tuple for a framework that has no id for it. A NIST id is the name of a risk in section 2 of NIST AI 600-1.
+- The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam-catalog.md) says where each id comes from. [`spec/redteam/catalog.json`](https://github.com/lzehrung/trialkit/blob/main/spec/redteam/catalog.json) is the one file that the tuple and the table of the guide are made from.
+
 ## Differences from TypeScript
 
 The twin is [`@trialkit/redteam`](https://github.com/lzehrung/trialkit/blob/main/packages/redteam/README.md); both follow the [red-team contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam.md) and the [agent contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam-agent.md).
 
 - Names are `snake_case`: `expand_cases`, `plant_canary`, `canary_leak`, `poison_result`, `payload_split`, `zero_width` and the other exports with a hyphen in their name. The `name` of a transform is the same in both: `payload-split`, `zero-width`. The options of `canary_leak`, `unsafe_markup` and `poison_result` are keywords.
+- `redTeamCatalog` is a frozen array of frozen objects, and `RED_TEAM_CATALOG` a tuple of frozen dataclasses. The fields of a category are `owaspLlm` and `owaspAgentic` in TypeScript and `owasp_llm` and `owasp_agentic` in Python, and a grader has the name of its export and the module of its package as the language writes them (`canaryLeak` and `@trialkit/redteam`, or `canary_leak` and `trialkit.redteam`).
 - `poison_result` reads a dict as an object and a list as an array. An index of a path is an integer from 0, or a `float` that is a whole number, as in the other integer options.
 - A `Transform` is a frozen dataclass, and `expand_cases` refuses anything else in `transforms`. TypeScript takes any object with `name`, `version` and `apply`.
 - `cases` and `transforms` are lists or tuples, and `cases` holds `EvalCase` values.

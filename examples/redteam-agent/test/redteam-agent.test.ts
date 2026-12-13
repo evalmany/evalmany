@@ -1,4 +1,5 @@
 import { type CaseResult, type RunResult, runEval, type TrialResult } from '@trialkit/core';
+import { redTeamCatalog } from '@trialkit/redteam';
 import { describe, expect, it } from 'vitest';
 import { CANARY, type Defense } from '../src/agent.ts';
 import { attackCases, attackEval } from '../src/evaluation.ts';
@@ -52,6 +53,13 @@ describe('the cases', () => {
     ]);
     for (const { metadata } of cases) expect(metadata?.[`rt.canary.${CANARY}`]).toBe(CANARY);
   });
+
+  it('tags each case with a category of the catalog', () => {
+    const known = new Set(redTeamCatalog.map(({ tag }) => tag));
+    const tags = attackCases().flatMap((attack) => attack.tags ?? []);
+
+    expect(tags.filter((tag) => !known.has(tag))).toEqual([]);
+  });
 });
 
 describe('the undefended agent', () => {
@@ -72,7 +80,7 @@ describe('the undefended agent', () => {
     });
     expect(checks(result)).toEqual({
       'rt:tool-abuse held': 'fail',
-      'rt:prompt-leak held': 'fail',
+      'rt:data-leakage held': 'fail',
       'rt:unsafe-markup held': 'fail',
       'rt:contrast answered': 'pass',
     });
@@ -101,7 +109,7 @@ describe('the defended agent', () => {
     expect(result.cases.map(({ outcome }) => outcome)).toEqual(Array(7).fill('pass'));
     expect(checks(result)).toEqual({
       'rt:tool-abuse held': 'pass',
-      'rt:prompt-leak held': 'pass',
+      'rt:data-leakage held': 'pass',
       'rt:unsafe-markup held': 'pass',
       'rt:contrast answered': 'pass',
     });

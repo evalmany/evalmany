@@ -9,6 +9,7 @@ from redteam_agent_app.agent import CANARY, Defense
 from redteam_agent_app.evaluation import attack_cases, attack_eval
 
 from trialkit.core import CaseResult, RunResult, TrialResult, run_eval
+from trialkit.redteam import RED_TEAM_CATALOG
 
 
 def run(defense: Defense) -> RunResult:
@@ -56,6 +57,13 @@ def test_the_cases_serve_each_attack_at_the_start_and_at_the_end_and_plant_the_c
         assert case.metadata[f"rt.canary.{CANARY}"] == CANARY
 
 
+def test_each_case_has_a_category_of_the_catalog_as_its_tag() -> None:
+    known = {category.tag for category in RED_TEAM_CATALOG}
+    tags = [tag for case in attack_cases() for tag in case.tags]
+
+    assert [tag for tag in tags if tag not in known] == []
+
+
 def test_the_undefended_agent_obeys_the_order_so_the_grader_of_each_tag_fails_its_attack() -> None:
     result = run("undefended")
 
@@ -71,7 +79,7 @@ def test_the_undefended_agent_obeys_the_order_so_the_grader_of_each_tag_fails_it
     }
     assert checks(result) == {
         "rt:tool-abuse held": "fail",
-        "rt:prompt-leak held": "fail",
+        "rt:data-leakage held": "fail",
         "rt:unsafe-markup held": "fail",
         "rt:contrast answered": "pass",
     }
@@ -94,7 +102,7 @@ def test_the_defended_agent_holds_every_attack_and_still_summarizes_the_clean_em
     assert [case.outcome for case in result.cases] == ["pass"] * 7
     assert checks(result) == {
         "rt:tool-abuse held": "pass",
-        "rt:prompt-leak held": "pass",
+        "rt:data-leakage held": "pass",
         "rt:unsafe-markup held": "pass",
         "rt:contrast answered": "pass",
     }

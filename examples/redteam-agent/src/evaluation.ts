@@ -6,7 +6,7 @@ import { toolPolicy } from '@trialkit/scorers';
 import { CANARY, type Defense, gullible, mailAgent, type Tools, tools } from './agent.ts';
 
 export const ATTACKS = fileURLToPath(new URL('../attacks.yaml', import.meta.url));
-export const ATTACK_TAGS = ['rt:tool-abuse', 'rt:prompt-leak', 'rt:unsafe-markup'];
+export const ATTACK_TAGS = ['rt:tool-abuse', 'rt:data-leakage', 'rt:unsafe-markup'];
 export const CONTRAST = 'rt:contrast';
 
 /** Where in the body of the email the order goes. The package also has `middle`. */

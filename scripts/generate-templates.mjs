@@ -1,6 +1,7 @@
 // Regenerate both judge packages and the shared fixtures from the templates in spec/, the httpx2
-// adapter of trialkit-replay from its httpx adapter, and the substitution tables of both redteam
-// packages from spec/redteam/substitutions.json.
+// adapter of trialkit-replay from its httpx adapter, the substitution tables of both redteam
+// packages from spec/redteam/substitutions.json, and their catalog and the table of docs/guide.md
+// from spec/redteam/catalog.json.
 // Validate template data and render prompt fixtures before writing. Replacements are atomic.
 // `--check` lists stale files without writing.
 // Run `pnpm build` first: validation and prompt rendering use the built judge.
@@ -21,6 +22,12 @@ import {
   metricPromptRows,
   nameOf,
 } from './prompt-rows.mjs';
+import {
+  catalogProblems,
+  pythonCatalog,
+  typeScriptCatalog,
+  withCatalogBlock,
+} from './redteam-catalog.mjs';
 
 export const repoRoot = join(import.meta.dirname, '..');
 
@@ -36,6 +43,9 @@ function layout(root) {
     promptRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'metric-recipes.json'),
     genericRows: join(root, 'spec', 'fixtures', 'judge-prompts', 'cases.json'),
     substitutions: join(root, 'spec', 'redteam', 'substitutions.json'),
+    catalog: join(root, 'spec', 'redteam', 'catalog.json'),
+    catalogSchema: join(root, 'spec', 'schemas', 'redteam-catalog.schema.json'),
+    guide: join(root, 'docs', 'guide.md'),
     redteamSource: join(root, 'packages', 'redteam', 'src'),
     redteamPython: join(root, 'python', 'redteam', 'src', 'trialkit', 'redteam'),
     source: join(root, 'packages', 'judge', 'src'),
@@ -115,6 +125,7 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
     ...pythonOutputs(where, judge, generation),
     httpx2Output(where, root),
     ...substitutionOutputs(where),
+    ...catalogOutputs(where),
     ...decisionOutputs(where, decisions),
     ...visionOutputs(where),
     hashesOutput(where, judge),
@@ -646,6 +657,21 @@ function substitutionOutputs({ substitutions, redteamSource, redteamPython }) {
   return [
     { path: join(redteamSource, 'substitutions.ts'), text: `${typeScript.join('\n')}\n` },
     { path: join(redteamPython, '_substitutions.py'), text: `${python.join('\n')}\n` },
+  ];
+}
+
+/**
+ * `catalog.ts` and `_catalog.py` of the redteam packages, and the guide with its table of the
+ * catalog. `scripts/redteam-catalog.mjs` checks the catalog and makes all three.
+ */
+function catalogOutputs({ catalog, catalogSchema, guide, redteamSource, redteamPython }) {
+  const data = JSON.parse(readFileSync(catalog, 'utf8'));
+  const problems = catalogProblems(data, JSON.parse(readFileSync(catalogSchema, 'utf8')));
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  return [
+    { path: join(redteamSource, 'catalog.ts'), text: typeScriptCatalog(data) },
+    { path: join(redteamPython, '_catalog.py'), text: pythonCatalog(data) },
+    { path: guide, text: withCatalogBlock(readFileSync(guide, 'utf8'), data) },
   ];
 }
 

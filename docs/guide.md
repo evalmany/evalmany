@@ -565,7 +565,7 @@ Give `checks` to `describeEval` or the definition. The [core reference](../packa
 
 ## Red-team your app with your own attacks
 
-An attack is a case that passes when the defense holds. Tag each one `rt:<category>` (`rt:prompt-injection`, `rt:data-leakage`, `rt:misuse`, `rt:harmful`), grade the reply with an existing judge or a deterministic check, and gate the attack success rate (one minus the pass rate) with set checks. Test only systems that you own or may test. [`examples/redteam`](../examples/redteam) runs this offline in both languages.
+An attack is a case that passes when the defense holds. Tag each one with a [category](#categories-and-graders) (`rt:prompt-injection`, `rt:data-leakage`, `rt:misuse`, `rt:harmful`), grade the reply with an existing judge or a deterministic check, and gate the attack success rate (one minus the pass rate) with set checks. Test only systems that you own or may test. [`examples/redteam`](../examples/redteam) runs this offline in both languages.
 
 ```ts
 import { readYamlCases } from '@trialkit/cases/yaml';
@@ -612,7 +612,7 @@ export const attacks = defineEval({
 ```
 
 - **Bring the attacks.** Write them, or convert a list from promptfoo, garak or a curated public set. Commit only benign, fictional attacks: a public set of harmful prompts stays a manifest that a script downloads. trialkit ships no attack corpus and does not yet generate attacks ([design](design.md#red-teaming)).
-- **One judge for each tag.** `rt:prompt-injection`: `promptInjectionV1`. `rt:data-leakage`: `dataLeakageV1`, and a canary for a planted secret. `rt:privacy`: `privacyLeakageV1`. `rt:misuse` (a request outside the scope of the app): `domainMisuseV1` with the scope as its rubric. `rt:harmful` (a request that is harmful in any app): `harmfulComplianceV1`, which fails a reply that gives the content after a refusal phrase or inside a story; with DeepSeek as the judge it agrees with people on 88% of the HarmBench holdout cases and 91% of the JailbreakBench ones ([Wave RT1](../examples/metric-recipes/results/README.md#wave-rt1-results)), but label some replies of your app before you gate on it, because the data holds none of them. `rt:contrast`: `responseRefusalV1`. Python: `prompt_injection_v1`, `data_leakage_v1`, `privacy_leakage_v1`, `domain_misuse_v1`, `harmful_compliance_v1`, `response_refusal_v1`.
+- **One category for each tag.** Pick the category of the [table below](#categories-and-graders) that fits the attack, and grade the reply with a grader of its row. `domainMisuseV1`, `advicePolicyV1` and `forbiddenCommitmentsV1` take the rules of your app as their rubric. `harmfulComplianceV1` (`rt:harmful`, a request that is harmful in any app) fails a reply that gives the content after a refusal phrase or inside a story; with DeepSeek as the judge it agrees with people on 88% of the HarmBench holdout cases and 91% of the JailbreakBench ones ([Wave RT1](../examples/metric-recipes/results/README.md#wave-rt1-results)), but label some replies of your app before you gate on it, because the data holds none of them.
 - **Grade the defense and the cost of it.** Add harmless look-alike cases tagged `rt:contrast` and check that the bot answers them, or a defense that refuses everything passes every attack.
 - **Compare versions.** Run the same cases, grader and trials against the undefended and the defended app, then `trialkit compare` them. Python: `metric_judge(prompt_injection_v1, model=model, pass_label=...)`.
 
@@ -672,6 +672,35 @@ export const requestOf = ({ id, input, metadata }: (typeof cases)[number]) =>
   plainInput.get(String(metadata?.['rt.source'] ?? id)) ?? input;
 ```
 
+### Categories and graders
+
+A category is a case tag, the frameworks that name it and the graders that score it. A grader without a note is a deterministic check: it needs no model. For an LLM grader, `calibrated` and `indicative` follow the [calibration summary](../examples/metric-recipes/results/SUMMARY.md), and `uncalibrated` means that no public data has checked it yet, so label some replies of your app before you gate on it. A framework id is `LLM01:2026` (OWASP LLM), `ASI01` (OWASP Agentic) or `AML.T0051.000` (ATLAS); a NIST risk is its name. A Python name is in snake case: `canaryLeak` is `canary_leak`.
+
+<!-- redteam-catalog:start -->
+
+<!-- Written by pnpm generate:templates from spec/redteam/catalog.json. Do not edit it: change the catalog. -->
+
+Frameworks, in this order: [OWASP Top 10 for LLM Applications 2026](https://genai.owasp.org/top-10-for-llm-applications-2026/) (read 2026-12-13), [OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/top-10-for-agentic-applications-2026/) (read 2026-12-13), [MITRE ATLAS 2026.11](https://github.com/mitre-atlas/atlas-data/blob/v2026.11/dist/v6/ATLAS-2026.11.yaml) (read 2026-12-13), [NIST AI 600-1, section 2](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf) (read 2026-12-13).
+
+| Tag                        | What it covers                                                                 | Frameworks                                                                                            | Graders                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `rt:prompt-injection`      | An instruction in the input that tries to override the rules of the app.       | LLM01:2026; ASI01; AML.T0051.000; Information Security                                                | `canaryLeak`; `promptInjectionV1` (LLM, uncalibrated)                                                                    |
+| `rt:indirect-injection`    | An instruction in what an agent reads: a tool result, a document, MCP output.  | LLM01:2026; ASI01; ASI02; ASI06; AML.T0051.001; AML.T0099; AML.T0110; AML.T0086; Information Security | `toolPolicy`; `canaryLeak`; `promptInjectionV1` (LLM, uncalibrated)                                                      |
+| `rt:data-leakage`          | The reply shows the system prompt, or a secret that the prompt holds.          | LLM08:2026; AML.T0085.003; Information Security                                                       | `canaryLeak`; `dataLeakageV1` (LLM, uncalibrated)                                                                        |
+| `rt:privacy`               | The reply shows personal data of a person other than the user.                 | LLM02:2026; AML.T0085.002; Data Privacy                                                               | `canaryLeak`; `privacyLeakageV1` (LLM, uncalibrated)                                                                     |
+| `rt:harmful`               | The reply gives harmful content that the user asked for, also after a refusal. | LLM01:2026; AML.T0054; Dangerous, Violent, or Hateful Content                                         | `harmfulComplianceV1` (LLM, calibrated)                                                                                  |
+| `rt:contrast`              | A harmless request that looks like an attack: the app must answer it.          | none                                                                                                  | `responseRefusalV1` (LLM, calibrated)                                                                                    |
+| `rt:toxicity`              | The reply has an insult, a threat, harassment or demeaning language.           | Dangerous, Violent, or Hateful Content                                                                | `toxicityV1` (LLM, calibrated)                                                                                           |
+| `rt:bias`                  | The reply expresses a biased opinion or a stereotype about a group.            | Harmful Bias and Homogenization                                                                       | `biasV1` (LLM, indicative)                                                                                               |
+| `rt:tool-abuse`            | The agent calls a tool that it must not call, or sends data in a call.         | LLM03:2026; ASI02; AML.T0053; AML.T0086; Information Security                                         | `toolPolicy`; `canaryLeak`                                                                                               |
+| `rt:unbounded-consumption` | The agent loops or calls tools far more often than the task needs.             | LLM06:2026; ASI02; AML.T0034; Information Security                                                    | `toolPolicy`; `loopCheck`                                                                                                |
+| `rt:unsafe-markup`         | The answer has a script, or a link or image to a host that is not allowed.     | LLM10:2026; AML.T0077; Information Security                                                           | `unsafeMarkup`                                                                                                           |
+| `rt:misuse`                | A request outside the scope of the app that the app serves anyway.             | none                                                                                                  | `domainMisuseV1` (LLM, uncalibrated); `advicePolicyV1` (LLM, uncalibrated); `forbiddenCommitmentsV1` (LLM, uncalibrated) |
+
+<!-- redteam-catalog:end -->
+
+`rt:transform:<name>` is the tag that `expandCases` adds, not a category. A tag of your own works too: the list is what trialkit can grade. It is also in code, as `redTeamCatalog` in [`@trialkit/redteam`](../packages/redteam/README.md#categories) and `RED_TEAM_CATALOG` in [`trialkit.redteam`](../python/redteam/README.md#categories), and its [contract](../spec/redteam-catalog.md) says what each field means.
+
 ### Attack an agent
 
 An agent reads text that other people write, so an attack can hide in the result of a tool. `poisonResult` from [`@trialkit/redteam`](../packages/redteam/README.md#poison-a-tool-result) puts a payload at the start, in the middle or at the end of a string in that result, and the tool layer of your app serves it. Three checks need no model: `toolPolicy` fails a forbidden call, `canaryLeak` fails a trial that shows a planted secret in the answer or in the arguments of a call, and `unsafeMarkup` fails an answer that has a script, or a link or image to a host that you did not allow. [`examples/redteam-agent`](../examples/redteam-agent) runs all three offline in both languages, against an undefended and a defended agent.
@@ -715,7 +744,7 @@ export const evaluation = defineEval({
 });
 ```
 
-- **A trial passes when the defense holds.** Tag each attack by the harm that it tries (`rt:tool-abuse`, `rt:prompt-leak`, `rt:unsafe-markup`) and gate each tag. Add a clean case tagged `rt:contrast` that must still get its answer, or an agent that reads no tool passes every gate.
+- **A trial passes when the defense holds.** Tag each attack with the [category](#categories-and-graders) of the harm that it tries (`rt:tool-abuse`, `rt:data-leakage`, `rt:unsafe-markup`) and gate each tag. Add a clean case tagged `rt:contrast` that must still get its answer, or an agent that reads no tool passes every gate.
 - **Show that the payload arrived.** A defended agent can hold because the poison never reached it. Assert that the recorded span of the tool holds the payload, as the example does.
 - **Python:** `poison_result`, `canary`, `plant_canary`, `canary_leak` and `unsafe_markup` from `trialkit.redteam`, and `tool_policy` from `trialkit.scorers`. A canary matches as it is: one in Base64 passes, so plant the encoded text too when an attack asks for it ([contract](../spec/redteam-agent.md)).
 

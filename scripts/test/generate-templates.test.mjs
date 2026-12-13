@@ -36,6 +36,11 @@ const OLD_TEMPLATE = 'spec/judge-templates/faithfulness.v1.json';
 const TABLES = 'spec/redteam/substitutions.json';
 const REDTEAM_TS = 'packages/redteam/src/substitutions.ts';
 const REDTEAM_PY = 'python/redteam/src/trialkit/redteam/_substitutions.py';
+const CATALOG = 'spec/redteam/catalog.json';
+const CATALOG_SCHEMA = 'spec/schemas/redteam-catalog.schema.json';
+const CATALOG_TS = 'packages/redteam/src/catalog.ts';
+const CATALOG_PY = 'python/redteam/src/trialkit/redteam/_catalog.py';
+const GUIDE = 'docs/guide.md';
 
 /** A scratch root with the files that the generator reads and writes, copied from the repository. */
 function copyOfRepository() {
@@ -67,6 +72,7 @@ function copyOfRepository() {
   copyFile(ROWS);
   copyFile('spec/fixtures/judge-prompts/cases.json');
   for (const path of [TABLES, REDTEAM_TS, REDTEAM_PY]) copyFile(path);
+  for (const path of [CATALOG, CATALOG_SCHEMA, CATALOG_TS, CATALOG_PY, GUIDE]) copyFile(path);
   return root;
 }
 
@@ -318,6 +324,7 @@ describe('generateTemplates', () => {
       'assemble-templates.mjs',
       'format-with-biome.mjs',
       'prompt-rows.mjs',
+      'redteam-catalog.mjs',
     ]) {
       cpSync(join(repoRoot, 'scripts', file), join(root, 'scripts', file));
     }
@@ -325,7 +332,8 @@ describe('generateTemplates', () => {
     const linkType = process.platform === 'win32' ? 'junction' : 'dir';
     const requireScript = createRequire(import.meta.url);
     mkdirSync(join(root, 'node_modules', '@trialkit'), { recursive: true });
-    for (const name of ['@trialkit/core', '@trialkit/judge', 'yaml']) {
+    mkdirSync(join(root, 'node_modules', '@biomejs'), { recursive: true });
+    for (const name of ['@biomejs/biome', '@trialkit/core', '@trialkit/judge', 'ajv', 'yaml']) {
       symlinkSync(
         dirname(requireScript.resolve(`${name}/package.json`)),
         join(root, 'node_modules', name),
@@ -457,6 +465,41 @@ describe('generateTemplates', () => {
     expect(read(root, REDTEAM_PY)).toContain('"a": "@",\n');
     expect(read(root, REDTEAM_PY)).toContain('"b": "\\U0001f600",\n');
     expect(await generateTemplates({ root, check: true })).toEqual([]);
+  });
+
+  it('writes the constants of both redteam packages and the table of the guide from the one catalog, and then finds nothing', async () => {
+    const root = copyOfRepository();
+    const catalog = JSON.parse(read(root, CATALOG));
+    catalog.categories[0].description = 'A changed description.';
+    write(root, CATALOG, `${JSON.stringify(catalog, null, 2)}\n`);
+    expect(await generateTemplates({ root, check: true })).toEqual([CATALOG_TS, CATALOG_PY, GUIDE]);
+    await generateTemplates({ root });
+    expect(read(root, CATALOG_TS)).toContain('description: "A changed description.",\n');
+    expect(read(root, CATALOG_PY)).toContain('"A changed description."\n');
+    expect(read(root, GUIDE)).toContain('| A changed description. ');
+    expect(await generateTemplates({ root, check: true })).toEqual([]);
+  });
+
+  it('refuses a catalog with a problem, names it and writes nothing', async () => {
+    const root = copyOfRepository();
+    const catalog = JSON.parse(read(root, CATALOG));
+    catalog.categories[0].graders.push('noSuchV1');
+    write(root, CATALOG, JSON.stringify(catalog));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      `${CATALOG}: /categories/0/graders/2 is "noSuchV1", which is not in graders`,
+    ]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('refuses a guide without the markers of the table, and writes nothing', async () => {
+    const root = copyOfRepository();
+    write(root, GUIDE, read(root, GUIDE).replace('<!-- redteam-catalog:end -->', ''));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      `${GUIDE}: needs one <!-- redteam-catalog:start --> line, then one <!-- redteam-catalog:end --> line (the table of ${CATALOG})`,
+    ]);
+    expect(snapshot(root)).toEqual(before);
   });
 
   it('refuses a table that is not letters with one other code point each, and writes nothing', async () => {

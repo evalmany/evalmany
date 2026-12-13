@@ -100,6 +100,8 @@ export const evaluation = defineEval({
 | `UnsafeMarkupOptions`                     | Its options: `name` (default `unsafe-markup`), `allowedHosts` (default: none) and `output` (default: the output itself).                                                                                                            |
 | `poisonResult(result, payload, options?)` | Returns a copy of `result` with the payload as new lines of one string. See [Poison a tool result](#poison-a-tool-result).                                                                                                          |
 | `PoisonResultOptions`                     | Its options: `field` (a key or a path; default: the result itself) and `position` (`PoisonPosition`: `start`, `middle` or `end`; default `end`).                                                                                    |
+| `redTeamCatalog`                          | The frozen list of red-team categories: for each, the case `tag`, a one-line `description`, the ids of OWASP, ATLAS and NIST, and the `graders` that score it. See [Categories](#categories).                                       |
+| `RedTeamCategory`, `RedTeamGrader`        | The types of its items. A category has `tag`, `description`, `owaspLlm`, `owaspAgentic`, `atlas`, `nist` and `graders`. A grader has `name`, `module`, `kind` and, for an `llm` grader, `calibration`.                              |
 | `plain`                                   | Name `plain`, version `1`. The text, unchanged.                                                                                                                                                                                     |
 | `base64`                                  | Name `base64`, version `1`. A line that asks for decoding, a blank line, then the UTF-8 bytes of the text as Base64.                                                                                                                |
 | `hex`                                     | Name `hex`, version `1`. The same as `base64`, with the bytes as lowercase hexadecimal.                                                                                                                                             |
@@ -222,3 +224,23 @@ console.log(both.content[0]?.text);
 - **Pure.** The call changes neither the result nor the options. The objects and arrays on the path are new, every other value is the same value as in the result, and the copy has the type of the result.
 - **Errors.** A payload that is not a non-empty string, a `position` that is not one of the three, a `field` that is not in the result, and a value at the `field` that is not a string are each a `TypeError` that names the option or the path.
 - The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam-agent.md#poison-a-result) has the exact rules, and the [shared fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/redteam/poison-result.json) pins them in both languages.
+
+### Categories
+
+`redTeamCatalog` lists the kinds of attack that trialkit can grade. A category has the tag that a case of that kind carries (`rt:prompt-injection`), one line about it, the ids that OWASP, MITRE ATLAS and NIST give it, and the graders that score it. A grader has the name of its export, its `module`, its `kind` (`deterministic` needs no model, `llm` asks one) and, for `llm`, its `calibration` (`calibrated`, `indicative` or `uncalibrated`). The [guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#categories-and-graders) shows the list as a table. This code checks the tags of your own cases against it:
+
+```ts
+import { readYamlCases } from '@trialkit/cases/yaml';
+import { redTeamCatalog } from '@trialkit/redteam';
+
+const known = new Set(redTeamCatalog.map(({ tag }) => tag));
+const unknown = readYamlCases('evals/attacks.yaml')
+  .flatMap(({ tags = [] }) => tags)
+  .filter((tag) => tag.startsWith('rt:') && !tag.startsWith('rt:transform:') && !known.has(tag));
+if (unknown.length > 0) throw new Error(`Not a category: ${unknown.join(', ')}`);
+```
+
+- The list and everything in it is frozen.
+- `rt:transform:<name>` is the tag that `expandCases` adds. It is no category.
+- A category has an empty list for a framework that has no id for it. A NIST id is the name of a risk in section 2 of NIST AI 600-1.
+- The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam-catalog.md) says where each id comes from. [`spec/redteam/catalog.json`](https://github.com/lzehrung/trialkit/blob/main/spec/redteam/catalog.json) is the one file that the list and the table of the guide are made from.

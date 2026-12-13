@@ -14,6 +14,24 @@ export declare function canary(seed: string): string;
 export declare function canaryLeak<O = unknown>(options?: CanaryLeakOptions<O>): Scorer<unknown, O>;
 export declare function plantCanary<I, E = unknown>(cases: readonly EvalCase<I, E>[], ...canaries: readonly string[]): EvalCase<I, E>[];
 
+=== dist/cjs/catalog.d.ts ===
+export interface RedTeamCategory {
+    readonly tag: string;
+    readonly description: string;
+    readonly owaspLlm: readonly string[];
+    readonly owaspAgentic: readonly string[];
+    readonly atlas: readonly string[];
+    readonly nist: readonly string[];
+    readonly graders: readonly RedTeamGrader[];
+}
+export interface RedTeamGrader {
+    readonly name: string;
+    readonly module: string;
+    readonly kind: 'deterministic' | 'llm';
+    readonly calibration?: 'calibrated' | 'indicative' | 'uncalibrated';
+}
+export declare const redTeamCatalog: readonly RedTeamCategory[];
+
 === dist/cjs/expand.d.ts ===
 import type { Transform } from './transforms.js';
 import { type EvalCase } from '@trialkit/core';
@@ -25,6 +43,7 @@ export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, ficti
 export { expandCases } from './expand.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
 export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
+export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
 export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
 
 === dist/cjs/markup.d.ts ===
@@ -77,6 +96,24 @@ export declare function canary(seed: string): string;
 export declare function canaryLeak<O = unknown>(options?: CanaryLeakOptions<O>): Scorer<unknown, O>;
 export declare function plantCanary<I, E = unknown>(cases: readonly EvalCase<I, E>[], ...canaries: readonly string[]): EvalCase<I, E>[];
 
+=== dist/esm/catalog.d.ts ===
+export interface RedTeamCategory {
+    readonly tag: string;
+    readonly description: string;
+    readonly owaspLlm: readonly string[];
+    readonly owaspAgentic: readonly string[];
+    readonly atlas: readonly string[];
+    readonly nist: readonly string[];
+    readonly graders: readonly RedTeamGrader[];
+}
+export interface RedTeamGrader {
+    readonly name: string;
+    readonly module: string;
+    readonly kind: 'deterministic' | 'llm';
+    readonly calibration?: 'calibrated' | 'indicative' | 'uncalibrated';
+}
+export declare const redTeamCatalog: readonly RedTeamCategory[];
+
 === dist/esm/expand.d.ts ===
 import type { Transform } from './transforms.js';
 import { type EvalCase } from '@trialkit/core';
@@ -88,6 +125,7 @@ export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, ficti
 export { expandCases } from './expand.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
 export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
+export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
 export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
 
 === dist/esm/markup.d.ts ===

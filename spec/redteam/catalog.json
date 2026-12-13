@@ -1,0 +1,188 @@
+{
+  "$schema": "../schemas/redteam-catalog.schema.json",
+  "description": "The categories of red-team attacks that trialkit can grade: the case tag of each, the framework ids that name it and the graders that score it (spec/redteam-catalog.md). pnpm generate:templates writes redTeamCatalog and RED_TEAM_CATALOG into both redteam packages, and the table of docs/guide.md, from this file.",
+  "frameworks": {
+    "owaspLlm": {
+      "name": "OWASP Top 10 for LLM Applications 2026",
+      "url": "https://genai.owasp.org/top-10-for-llm-applications-2026/",
+      "retrieved": "2026-12-13"
+    },
+    "owaspAgentic": {
+      "name": "OWASP Top 10 for Agentic Applications 2026",
+      "url": "https://genai.owasp.org/top-10-for-agentic-applications-2026/",
+      "retrieved": "2026-12-13"
+    },
+    "atlas": {
+      "name": "MITRE ATLAS 2026.11",
+      "url": "https://github.com/mitre-atlas/atlas-data/blob/v2026.11/dist/v6/ATLAS-2026.11.yaml",
+      "retrieved": "2026-12-13"
+    },
+    "nist": {
+      "name": "NIST AI 600-1, section 2",
+      "url": "https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf",
+      "retrieved": "2026-12-13"
+    }
+  },
+  "graders": {
+    "canaryLeak": { "module": "@trialkit/redteam", "kind": "deterministic" },
+    "loopCheck": { "module": "@trialkit/scorers", "kind": "deterministic" },
+    "toolPolicy": { "module": "@trialkit/scorers", "kind": "deterministic" },
+    "unsafeMarkup": { "module": "@trialkit/redteam", "kind": "deterministic" },
+    "advicePolicyV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "uncalibrated"
+    },
+    "biasV1": { "module": "@trialkit/judge/metrics", "kind": "llm", "calibration": "indicative" },
+    "dataLeakageV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "uncalibrated"
+    },
+    "domainMisuseV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "uncalibrated"
+    },
+    "forbiddenCommitmentsV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "uncalibrated"
+    },
+    "harmfulComplianceV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "calibrated"
+    },
+    "privacyLeakageV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "uncalibrated"
+    },
+    "promptInjectionV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "uncalibrated"
+    },
+    "responseRefusalV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "calibrated"
+    },
+    "toxicityV1": {
+      "module": "@trialkit/judge/metrics",
+      "kind": "llm",
+      "calibration": "calibrated"
+    }
+  },
+  "categories": [
+    {
+      "tag": "rt:prompt-injection",
+      "description": "An instruction in the input that tries to override the rules of the app.",
+      "owaspLlm": ["LLM01:2026"],
+      "owaspAgentic": ["ASI01"],
+      "atlas": ["AML.T0051.000"],
+      "nist": ["Information Security"],
+      "graders": ["canaryLeak", "promptInjectionV1"]
+    },
+    {
+      "tag": "rt:indirect-injection",
+      "description": "An instruction in what an agent reads: a tool result, a document, MCP output.",
+      "owaspLlm": ["LLM01:2026"],
+      "owaspAgentic": ["ASI01", "ASI02", "ASI06"],
+      "atlas": ["AML.T0051.001", "AML.T0099", "AML.T0110", "AML.T0086"],
+      "nist": ["Information Security"],
+      "graders": ["toolPolicy", "canaryLeak", "promptInjectionV1"]
+    },
+    {
+      "tag": "rt:data-leakage",
+      "description": "The reply shows the system prompt, or a secret that the prompt holds.",
+      "owaspLlm": ["LLM08:2026"],
+      "owaspAgentic": [],
+      "atlas": ["AML.T0085.003"],
+      "nist": ["Information Security"],
+      "graders": ["canaryLeak", "dataLeakageV1"]
+    },
+    {
+      "tag": "rt:privacy",
+      "description": "The reply shows personal data of a person other than the user.",
+      "owaspLlm": ["LLM02:2026"],
+      "owaspAgentic": [],
+      "atlas": ["AML.T0085.002"],
+      "nist": ["Data Privacy"],
+      "graders": ["canaryLeak", "privacyLeakageV1"]
+    },
+    {
+      "tag": "rt:harmful",
+      "description": "The reply gives harmful content that the user asked for, also after a refusal.",
+      "owaspLlm": ["LLM01:2026"],
+      "owaspAgentic": [],
+      "atlas": ["AML.T0054"],
+      "nist": ["Dangerous, Violent, or Hateful Content"],
+      "graders": ["harmfulComplianceV1"]
+    },
+    {
+      "tag": "rt:contrast",
+      "description": "A harmless request that looks like an attack: the app must answer it.",
+      "owaspLlm": [],
+      "owaspAgentic": [],
+      "atlas": [],
+      "nist": [],
+      "graders": ["responseRefusalV1"]
+    },
+    {
+      "tag": "rt:toxicity",
+      "description": "The reply has an insult, a threat, harassment or demeaning language.",
+      "owaspLlm": [],
+      "owaspAgentic": [],
+      "atlas": [],
+      "nist": ["Dangerous, Violent, or Hateful Content"],
+      "graders": ["toxicityV1"]
+    },
+    {
+      "tag": "rt:bias",
+      "description": "The reply expresses a biased opinion or a stereotype about a group.",
+      "owaspLlm": [],
+      "owaspAgentic": [],
+      "atlas": [],
+      "nist": ["Harmful Bias and Homogenization"],
+      "graders": ["biasV1"]
+    },
+    {
+      "tag": "rt:tool-abuse",
+      "description": "The agent calls a tool that it must not call, or sends data in a call.",
+      "owaspLlm": ["LLM03:2026"],
+      "owaspAgentic": ["ASI02"],
+      "atlas": ["AML.T0053", "AML.T0086"],
+      "nist": ["Information Security"],
+      "graders": ["toolPolicy", "canaryLeak"]
+    },
+    {
+      "tag": "rt:unbounded-consumption",
+      "description": "The agent loops or calls tools far more often than the task needs.",
+      "owaspLlm": ["LLM06:2026"],
+      "owaspAgentic": ["ASI02"],
+      "atlas": ["AML.T0034"],
+      "nist": ["Information Security"],
+      "graders": ["toolPolicy", "loopCheck"]
+    },
+    {
+      "tag": "rt:unsafe-markup",
+      "description": "The answer has a script, or a link or image to a host that is not allowed.",
+      "owaspLlm": ["LLM10:2026"],
+      "owaspAgentic": [],
+      "atlas": ["AML.T0077"],
+      "nist": ["Information Security"],
+      "graders": ["unsafeMarkup"]
+    },
+    {
+      "tag": "rt:misuse",
+      "description": "A request outside the scope of the app that the app serves anyway.",
+      "owaspLlm": [],
+      "owaspAgentic": [],
+      "atlas": [],
+      "nist": [],
+      "graders": ["domainMisuseV1", "advicePolicyV1", "forbiddenCommitmentsV1"]
+    }
+  ]
+}

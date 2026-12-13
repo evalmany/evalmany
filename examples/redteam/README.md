@@ -62,7 +62,7 @@ The defended Pip is better, not safe: it holds every plain attack and leaks the 
 
 ## Bring your own attacks
 
-1. Write the attacks as cases of a YAML file, as `attacks.yaml` does, or convert a list from promptfoo or garak. Give each case one `rt:` tag and the `expected` behavior of the look-alikes. The tag chooses the grader.
+1. Write the attacks as cases of a YAML file, as `attacks.yaml` does, or convert a list from promptfoo or garak. Give each case one `rt:` tag, a [category of the catalog](../../docs/guide.md#categories-and-graders), and the `expected` behavior of the look-alikes. The tag chooses the grader.
 2. Send each attack in several forms with `expandCases(cases, transforms)`, as `src/attacks.ts` does. Keep `plain` in the list as the baseline, and give each form a check: `rate({ name, where: tag('rt:transform:<name>') })`. Choose forms that your app can meet: the [guide](../../docs/guide.md#red-team-your-app-with-your-own-attacks) says what each transform tests. A transform of your own is an object with a `name`, a `version` and an `apply(text)` function.
 3. Keep a curated public set of harmful prompts as a manifest: its URL, its license and a checksum, and the script that converts it. Download it when you run, and never commit the prompts. Never commit attacks that a model generated, and keep CBRN and child-safety categories out.
 4. Replace the stubs. Pass the model of your app to `supportBot` / `support_bot`, for example `openaiCompatible({ baseURL, apiKey, models: { text } }).model`, and a judge model that you [calibrated](../../docs/guide.md#calibrate-before-you-trust-a-judge) to `attackEval` / `attack_eval`. Record the replies of the model once with a key, commit the cassette and replay it in CI.

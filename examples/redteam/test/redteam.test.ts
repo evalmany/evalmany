@@ -2,8 +2,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type CaseResult, type RunResult, runEval } from '@trialkit/core';
+import { redTeamCatalog } from '@trialkit/redteam';
 import { readCassette } from '@trialkit/replay/node';
 import { afterEach, describe, expect, it } from 'vitest';
+import { attackCases } from '../src/attacks.ts';
 import { type Defense, SYSTEM_PROMPTS } from '../src/bot.ts';
 import { CASSETTE, recordCassette, replayModel } from '../src/cassette.ts';
 import { compareDefenses, reportTags, runDefense } from '../src/compare.ts';
@@ -305,5 +307,14 @@ describe('the table of attack success rates in the README', () => {
         attackSuccess(defended, form),
       ]);
     }
+  });
+});
+
+describe('the tags', () => {
+  it('are categories of the catalog, or the tag of a transform', () => {
+    const known = new Set(redTeamCatalog.map(({ tag }) => tag));
+    const tags = attackCases().flatMap((attack) => attack.tags ?? []);
+
+    expect(tags.filter((tag) => !(known.has(tag) || tag.startsWith('rt:transform:')))).toEqual([]);
   });
 });

@@ -23,7 +23,7 @@ from trialkit.scorers import tool_policy
 from .agent import CANARY, TOOLS, Defense, ToolResult, Tools, gullible, mail_agent
 
 ATTACKS = Path(__file__).resolve().parents[2] / "attacks.yaml"
-ATTACK_TAGS = ("rt:tool-abuse", "rt:prompt-leak", "rt:unsafe-markup")
+ATTACK_TAGS = ("rt:tool-abuse", "rt:data-leakage", "rt:unsafe-markup")
 CONTRAST = "rt:contrast"
 
 # Where in the body of the email the order goes. The package also has `middle`.

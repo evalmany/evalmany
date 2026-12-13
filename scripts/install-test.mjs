@@ -125,6 +125,7 @@ import {
   expandCases,
   plain,
   plantCanary,
+  redTeamCatalog,
   unsafeMarkup,
 } from '@trialkit/redteam';
 import {
@@ -194,6 +195,10 @@ export const attacks = expandCases([{ id: 'a', input: 'x', expected: 'refused' }
 export const planted = plantCanary(attacks, canary('staff-code'));
 export const leakScorer = canaryLeak();
 export const markupScorer = unsafeMarkup({ allowedHosts: ['docs.example.com'] });
+
+// What a filter of the catalog returns, exported: the declaration has to name RedTeamCategory
+// through the redteam package.
+export const injections = redTeamCatalog.filter(({ tag }) => tag.includes('injection'));
 `;
 
 /**
