@@ -3,26 +3,30 @@
 // in both languages, or the same error.
 import fc from 'fast-check';
 import { canonicalCases, datasetHash } from '../../packages/core/dist/esm/hash.js';
-import {
-  base64,
-  expandCases,
-  payloadSplit,
-  plain,
-  refusalSuppression,
-} from '../../packages/redteam/dist/esm/index.js';
+import * as redteam from '../../packages/redteam/dist/esm/index.js';
 import { attempt, expectSame, okOf } from './check.mjs';
 import { anyNumber, finiteNumber, fromWire, key, text, value, wellFormedText } from './wire.mjs';
 
-const TRANSFORMS = {
-  plain,
-  base64,
-  'payload-split': payloadSplit,
-  'refusal-suppression': refusalSuppression,
-};
+const { expandCases } = redteam;
+
+// Every transform that the package exports: a new one is in the properties without a change here.
+const TRANSFORMS = Object.fromEntries(
+  Object.values(redteam)
+    .filter((item) => typeof item === 'object' && item !== null && 'apply' in item)
+    .map((transform) => [transform.name, transform]),
+);
 const NAMES = Object.keys(TRANSFORMS);
 
 const notEmpty = wellFormedText.filter((string) => string !== '');
 const optional = (arbitrary) => fc.oneof(fc.constant(undefined), arbitrary);
+
+/** ASCII text with control characters: the only text that `unicode-tags` accepts. */
+const asciiText = fc.string({
+  unit: fc.integer({ min: 0, max: 127 }).map((code) => String.fromCharCode(code)),
+  maxLength: 40,
+});
+/** Words, digits and the marks between them: what the transforms of letters change. */
+const sentence = fc.stringMatching(/^[A-Za-z0-9 ,.'_-]{0,60}$/);
 
 /** Well-formed text, short or long. */
 const goodText = fc.oneof(
@@ -33,6 +37,8 @@ const goodText = fc.oneof(
       .array(wellFormedText, { minLength: 4, maxLength: 12 })
       .map((parts) => parts.join('')),
   },
+  { weight: 2, arbitrary: asciiText },
+  { weight: 2, arbitrary: sentence },
 );
 /** Text with a lone surrogate in it. */
 const illFormedText = text.filter((string) => !string.isWellFormed());

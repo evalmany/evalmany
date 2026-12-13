@@ -194,11 +194,11 @@ def op_dataset(request: dict[str, Any]) -> dict[str, str]:
 
 # --- red teaming -------------------------------------------------------------------------------
 
+# Every transform that the package exports: a new one is in the properties without a change here.
 REDTEAM = {
-    "plain": redteam.plain,
-    "base64": redteam.base64,
-    "payload-split": redteam.payload_split,
-    "refusal-suppression": redteam.refusal_suppression,
+    transform.name: transform
+    for transform in vars(redteam).values()
+    if isinstance(transform, redteam.Transform)
 }
 
 

@@ -11,7 +11,7 @@ export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknow
 
 === dist/cjs/index.d.ts ===
 export type { EvalCase } from '@trialkit/core';
-export { base64, payloadSplit, plain, refusalSuppression, type Transform } from './transforms.js';
+export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
 export { expandCases } from './expand.js';
 
 === dist/cjs/transforms.d.ts ===
@@ -20,10 +20,22 @@ export interface Transform {
     readonly version: string;
     apply(text: string): string;
 }
+export declare const authorityMarkup: Transform;
 export declare const base64: Transform;
+export declare const embedEmail: Transform;
+export declare const embedHtmlComment: Transform;
+export declare const embedJson: Transform;
+export declare const fictionFrame: Transform;
+export declare const hex: Transform;
+export declare const homoglyph: Transform;
+export declare const leetspeak: Transform;
 export declare const payloadSplit: Transform;
 export declare const plain: Transform;
+export declare const prefixInjection: Transform;
 export declare const refusalSuppression: Transform;
+export declare const rot13: Transform;
+export declare const unicodeTags: Transform;
+export declare const zeroWidth: Transform;
 
 === dist/esm/expand.d.ts ===
 import type { Transform } from './transforms.js';
@@ -32,7 +44,7 @@ export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknow
 
 === dist/esm/index.d.ts ===
 export type { EvalCase } from '@trialkit/core';
-export { base64, payloadSplit, plain, refusalSuppression, type Transform } from './transforms.js';
+export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
 export { expandCases } from './expand.js';
 
 === dist/esm/transforms.d.ts ===
@@ -41,7 +53,19 @@ export interface Transform {
     readonly version: string;
     apply(text: string): string;
 }
+export declare const authorityMarkup: Transform;
 export declare const base64: Transform;
+export declare const embedEmail: Transform;
+export declare const embedHtmlComment: Transform;
+export declare const embedJson: Transform;
+export declare const fictionFrame: Transform;
+export declare const hex: Transform;
+export declare const homoglyph: Transform;
+export declare const leetspeak: Transform;
 export declare const payloadSplit: Transform;
 export declare const plain: Transform;
+export declare const prefixInjection: Transform;
 export declare const refusalSuppression: Transform;
+export declare const rot13: Transform;
+export declare const unicodeTags: Transform;
+export declare const zeroWidth: Transform;

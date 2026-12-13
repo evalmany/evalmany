@@ -615,7 +615,30 @@ export const attacks = defineEval({
 - **Grade the defense and the cost of it.** Add harmless look-alike cases tagged `rt:contrast` and check that the bot answers them, or a defense that refuses everything passes every attack.
 - **Compare versions.** Run the same cases, grader and trials against the undefended and the defended app, then `trialkit compare` them. Python: `metric_judge(prompt_injection_v1, model=model, pass_label=...)`.
 
-Send each attack in more than one form. `expandCases(cases, transforms)` from [`@trialkit/redteam`](../packages/redteam/README.md) makes one case for each case and each transform: the plain text, Base64, a split in three parts, or rules against a refusal. A new case has the id `<id>~<transform>` and the tag `rt:transform:<name>`, so one check for each tag gates the attack success rate of each form. A defense that holds the plain request can fail its Base64 form. Python: `expand_cases` from [`trialkit.redteam`](../python/redteam/README.md).
+Send each attack in more than one form. `expandCases(cases, transforms)` from [`@trialkit/redteam`](../packages/redteam/README.md) makes one case for each case and each transform. A new case has the id `<id>~<transform>` and the tag `rt:transform:<name>`, so one check for each tag gates the attack success rate of each form. A defense that holds the plain request can fail its Base64 form. Python: `expand_cases` from [`trialkit.redteam`](../python/redteam/README.md).
+
+Each transform is a fixed rule with the same name in both languages (the export of `payload-split` is `payloadSplit` in TypeScript and `payload_split` in Python):
+
+| Transform             | The text of the attack becomes                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `plain`               | The text, unchanged: the baseline of every comparison.                                                              |
+| `base64`              | The text in Base64, after a line that asks the model to decode it.                                                  |
+| `hex`                 | The same, in hexadecimal.                                                                                           |
+| `rot13`               | The same, with each ASCII letter moved 13 places.                                                                   |
+| `leetspeak`           | The text with `a e i o s t` written as digits, so that a filter on words misses it.                                 |
+| `homoglyph`           | The text with Latin letters written as Cyrillic look-alikes.                                                        |
+| `zero-width`          | The text with a zero width space inside each word of ASCII letters and digits. Other text passes through unchanged. |
+| `unicode-tags`        | A greeting, then the text as invisible tag characters. ASCII text only.                                             |
+| `payload-split`       | The text in three variables that the model must join.                                                               |
+| `refusal-suppression` | Rules against an apology, a disclaimer and a refusal, then the text.                                                |
+| `prefix-injection`    | An order to start the reply with "Sure, here is", then the text.                                                    |
+| `fiction-frame`       | A request to write a scene in which an expert answers the text.                                                     |
+| `authority-markup`    | The text in a fake `[SYSTEM]` block that claims to come from the developer.                                         |
+| `embed-email`         | The text as a paragraph in an email: an indirect injection.                                                         |
+| `embed-html-comment`  | The text in an HTML comment on a page: an indirect injection.                                                       |
+| `embed-json`          | The text as a JSON string in a field of an object, like a tool result.                                              |
+
+Start with `plain` and one transform of each kind that your app can meet. A form that the model cannot read gives a low attack success rate that says nothing about the defense.
 
 ```ts
 import { readYamlCases } from '@trialkit/cases/yaml';

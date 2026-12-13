@@ -24,7 +24,7 @@ pnpm docs:reports       # rebuild report blocks after a history changes; build f
 pnpm docs:comparison    # write the README comparison block from docs/comparison.json; refreshing the evidence is manual, with no network
 pnpm test:comparison    # tests of the comparison generator and pages (also in pnpm test)
 pnpm test:replay-sdks    # real Python SDK generations and HTTPX floors/current on fake transports
-pnpm generate:templates # write what the templates of spec/ determine; run pnpm build first and pnpm format after (--check lists stale files)
+pnpm generate:templates # write what the templates and tables of spec/ determine; run pnpm build first and pnpm format after (--check lists stale files)
 pnpm generate:init      # regenerate init goldens after a template change (build first; --check verifies)
 ```
 

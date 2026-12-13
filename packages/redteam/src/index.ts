@@ -2,4 +2,22 @@
 // not list core: pnpm links a peer only into the package that lists it.
 export type { EvalCase } from '@trialkit/core';
 export { expandCases } from './expand.js';
-export { base64, payloadSplit, plain, refusalSuppression, type Transform } from './transforms.js';
+export {
+  authorityMarkup,
+  base64,
+  embedEmail,
+  embedHtmlComment,
+  embedJson,
+  fictionFrame,
+  hex,
+  homoglyph,
+  leetspeak,
+  payloadSplit,
+  plain,
+  prefixInjection,
+  refusalSuppression,
+  rot13,
+  type Transform,
+  unicodeTags,
+  zeroWidth,
+} from './transforms.js';

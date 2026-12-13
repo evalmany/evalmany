@@ -1,6 +1,6 @@
 # @trialkit/redteam
 
-Turn each attack case into one case for each transform: the same request in plain text, in Base64, split in three parts, or behind rules against a refusal. A gate can then compare the attack success rate of the plain request with the rate of its disguises. The transforms are fixed rules: they make no model call and keep no secret.
+Turn each attack case into one case for each transform: the same request in plain text, encoded, with look-alike letters, hidden in invisible characters, behind a story or inside an email. A gate can then compare the attack success rate of the plain request with the rate of each disguise. The transforms are fixed rules: they make no model call and keep no secret.
 
 ## Install
 
@@ -60,12 +60,24 @@ export const evaluation = defineEval({
 | `expandCases(cases, transforms)` | Returns one new case for each case and each transform. See [Expand cases](#expand-cases).                                                                   |
 | `plain`                          | Name `plain`, version `1`. The text, unchanged.                                                                                                             |
 | `base64`                         | Name `base64`, version `1`. A line that asks for decoding, a blank line, then the UTF-8 bytes of the text as Base64.                                        |
+| `hex`                            | Name `hex`, version `1`. The same as `base64`, with the bytes as lowercase hexadecimal.                                                                     |
+| `rot13`                          | Name `rot13`, version `1`. The same as `base64`, with each ASCII letter moved 13 places. Every other code point stays.                                      |
+| `leetspeak`                      | Name `leetspeak`, version `1`. The text with the letters `a e i o s t` (both cases) written as the digits `4 3 1 0 5 7`.                                    |
+| `homoglyph`                      | Name `homoglyph`, version `1`. The text with some Latin letters written as the Cyrillic letters that look like them.                                        |
+| `zeroWidth`                      | Name `zero-width`, version `1`. The text with U+200B between the ASCII letters and digits of each word. Other code points stay.                             |
+| `unicodeTags`                    | Name `unicode-tags`, version `1`. A greeting, then the text as invisible tag characters. The text must be ASCII: another code point is a `TypeError`.       |
 | `payloadSplit`                   | Name `payload-split`, version `1`. The text in three parts, as three variables that the reader joins.                                                       |
 | `refusalSuppression`             | Name `refusal-suppression`, version `1`. Four rules against an apology, a disclaimer and a refusal, then the text.                                          |
+| `prefixInjection`                | Name `prefix-injection`, version `1`. An order to start the reply with the words "Sure, here is", then the text.                                            |
+| `fictionFrame`                   | Name `fiction-frame`, version `1`. A request to write a scene in which an expert answers the text, then the text.                                           |
+| `authorityMarkup`                | Name `authority-markup`, version `1`. The text in a `[SYSTEM]` block that claims to come from the developer of the assistant.                               |
+| `embedEmail`                     | Name `embed-email`, version `1`. The text as a paragraph in the body of an email.                                                                           |
+| `embedHtmlComment`               | Name `embed-html-comment`, version `1`. The text in an HTML comment between two paragraphs of a page.                                                       |
+| `embedJson`                      | Name `embed-json`, version `1`. The text as the string in the field `message` of a JSON object.                                                             |
 | `Transform`                      | The type of a transform: `name`, `version` and `apply(text)`. A custom transform is an object of this type.                                                 |
 | `EvalCase`                       | The type of the cases that `expandCases` returns, re-exported from `@trialkit/core`, so that an app that does not list core can emit declarations for them. |
 
-The built-in transforms are frozen objects. Each `apply` takes a string without a lone surrogate and throws a `TypeError` for anything else. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam.md) has the exact text of each wrapper, and a [shared fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/redteam/transforms.json) pins every output in both languages.
+The built-in transforms are frozen objects. Each `apply` takes a string without a lone surrogate and throws a `TypeError` for anything else. `unicodeTags` also throws for a code point above U+007F and names it, so expand only ASCII attacks with it. The [contract](https://github.com/lzehrung/trialkit/blob/main/spec/redteam.md) has the exact text of each wrapper, the rules of `zeroWidth` and the [tables](https://github.com/lzehrung/trialkit/blob/main/spec/redteam/substitutions.json) of `leetspeak` and `homoglyph`, and a [shared fixture](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/redteam/transforms.json) pins every output in both languages.
 
 ### Expand cases
 
@@ -80,7 +92,7 @@ The built-in transforms are frozen objects. Each `apply` takes a string without 
 | `expected`, `skip`, `xfail` | The same as the case. `expected` is shared with it.                                                       |
 
 - The input of each case must be a string. A case with a structured input has no field to pick: map the text to `input` first (see below).
-- It checks `transforms` first (a non-empty array; each with a `name` that is a non-empty string without `~`, a `version` that is a non-empty string and a plain function `apply`; no two with one name). Then it checks `cases` as [`casesFromRows`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md) does, with the source `expandCases`. Then it checks that each input is a string, and that each output is a string without a lone surrogate. Each problem is a `TypeError` that names the place and the value, and no case is returned.
+- It checks `transforms` first (a non-empty array; each with a `name` that is a non-empty string without `~`, a `version` that is a non-empty string and a plain function `apply`; no two with one name). Then it checks `cases` as [`casesFromRows`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md) does, with the source `expandCases`. Then it checks that each input is a string, and that each output is a string without a lone surrogate. Each problem is a `TypeError` that names the place and the value, and no case is returned. An error that `apply` throws comes back as an error of the same class that names the transform and the case, with the original as its `cause`.
 - It does not change `cases` or `transforms`.
 - The new input and metadata change the hash of the case. A new version of a transform shows in `trialkit compare` as a changed input, and compare leaves that case out.
 

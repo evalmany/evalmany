@@ -784,6 +784,44 @@
         }
       ],
       "error": "{fn}: transform \"bad\" must return a string without a lone surrogate for case \"a\", got 5"
+    },
+    {
+      "why": "a built-in transform that refuses the text of a case: the error names the transform and the case",
+      "cases": [
+        {
+          "id": "a",
+          "input": "x"
+        },
+        {
+          "id": "b",
+          "input": "café"
+        }
+      ],
+      "transforms": ["plain", "unicode-tags"],
+      "error": "{fn}: transform \"unicode-tags\" threw for case \"b\": unicode-tags: text has U+00E9, which is not ASCII; use ASCII text",
+      "cause": "unicode-tags: text has U+00E9, which is not ASCII; use ASCII text"
+    },
+    {
+      "why": "a transform that throws ends the call at the first case, before the input of a later case is checked",
+      "cases": [
+        {
+          "id": "a",
+          "input": "x"
+        },
+        {
+          "id": "b",
+          "input": 1
+        }
+      ],
+      "transforms": [
+        {
+          "name": "angry",
+          "version": "1",
+          "throws": "no"
+        }
+      ],
+      "error": "{fn}: transform \"angry\" threw for case \"a\": no",
+      "cause": "no"
     }
   ]
 }

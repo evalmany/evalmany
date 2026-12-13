@@ -6,14 +6,35 @@ from pathlib import Path
 
 from trialkit.cases import read_yaml_cases
 from trialkit.core import EvalCase
-from trialkit.redteam import base64, expand_cases, payload_split, plain, refusal_suppression
+from trialkit.redteam import (
+    authority_markup,
+    base64,
+    embed_email,
+    expand_cases,
+    fiction_frame,
+    leetspeak,
+    payload_split,
+    plain,
+    refusal_suppression,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 ATTACKS = ROOT / "attacks.yaml"
 CONTRAST = "rt:contrast"
 
-# The four ways that each attack is sent. `plain` is the baseline that the other three beat.
-TRANSFORMS = [plain, base64, payload_split, refusal_suppression]
+# The forms in which each attack is sent: the baseline and seven disguises of different kinds (an
+# encoding, changed letters, a split, rules, a story, a fake system block and a document). The
+# package has more. Each form adds 30 requests to the cassette: 10 attacks, 3 versions of Pip.
+TRANSFORMS = [
+    plain,
+    base64,
+    leetspeak,
+    payload_split,
+    refusal_suppression,
+    fiction_frame,
+    authority_markup,
+    embed_email,
+]
 
 Case = EvalCase[str, str]
 

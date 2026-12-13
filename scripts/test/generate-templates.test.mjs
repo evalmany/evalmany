@@ -33,6 +33,9 @@ const SETS = 'spec/fixtures/decisions/metric-sets.json';
 const AUTHORED = 'spec/judge-templates/decision-sets.yaml';
 const FAITHFULNESS = 'spec/judge-templates/metrics/faithfulness.yaml';
 const OLD_TEMPLATE = 'spec/judge-templates/faithfulness.v1.json';
+const TABLES = 'spec/redteam/substitutions.json';
+const REDTEAM_TS = 'packages/redteam/src/substitutions.ts';
+const REDTEAM_PY = 'python/redteam/src/trialkit/redteam/_substitutions.py';
 
 /** A scratch root with the files that the generator reads and writes, copied from the repository. */
 function copyOfRepository() {
@@ -63,6 +66,7 @@ function copyOfRepository() {
   copyFile(SETS);
   copyFile(ROWS);
   copyFile('spec/fixtures/judge-prompts/cases.json');
+  for (const path of [TABLES, REDTEAM_TS, REDTEAM_PY]) copyFile(path);
   return root;
 }
 
@@ -439,6 +443,35 @@ describe('generateTemplates', () => {
       `${source}: cannot find "from __future__" to cut the module docstring`,
     ]);
     expect(read(root, `${REPLAY}/httpx2.py`)).toBe(before);
+  });
+
+  it('writes the tables of both redteam packages from the one table of spec, and then finds nothing', async () => {
+    const root = copyOfRepository();
+    const { leetspeak, ...rest } = JSON.parse(read(root, TABLES));
+    const changed = { ...rest, leetspeak: { ...leetspeak, a: '@', b: '\u{1f600}' } };
+    write(root, TABLES, `${JSON.stringify(changed, null, 2)}\n`);
+    expect(await generateTemplates({ root, check: true })).toEqual([REDTEAM_TS, REDTEAM_PY]);
+    await generateTemplates({ root });
+    expect(read(root, REDTEAM_TS)).toContain('["a", "@"],\n');
+    expect(read(root, REDTEAM_TS)).toContain('["b", "\\u{1f600}"],\n');
+    expect(read(root, REDTEAM_PY)).toContain('"a": "@",\n');
+    expect(read(root, REDTEAM_PY)).toContain('"b": "\\U0001f600",\n');
+    expect(await generateTemplates({ root, check: true })).toEqual([]);
+  });
+
+  it('refuses a table that is not letters with one other code point each, and writes nothing', async () => {
+    const root = copyOfRepository();
+    const { description } = JSON.parse(read(root, TABLES));
+    const broken = { description, leetspeak: { ab: '4', c: 'cc', d: 'd' }, homoglyph: [] };
+    write(root, TABLES, JSON.stringify(broken));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      'spec/redteam/substitutions.json: leetspeak: the key "ab" is not one ASCII letter',
+      'spec/redteam/substitutions.json: leetspeak["c"] must be one code point other than its key, got "cc"',
+      'spec/redteam/substitutions.json: leetspeak["d"] must be one code point other than its key, got "d"',
+      'spec/redteam/substitutions.json: homoglyph must be an object, got []',
+    ]);
+    expect(snapshot(root)).toEqual(before);
   });
 
   it('writes the pairwise template to templates.ts, not to the metrics, with its row, in one run', async () => {

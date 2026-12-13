@@ -11,8 +11,10 @@ const FIX = 'return the text, not a promise';
 interface CheckedTransform {
   name: string;
   version: string;
-  /** Calls `apply` as a method of the transform, and refuses a promise as its result. */
-  apply: (text: string) => unknown;
+  /** Where `apply` is in the message of a refused result. */
+  place: string;
+  /** Calls `apply` as a method of the transform. */
+  call: (text: string) => unknown;
 }
 
 /** Throws a `TypeError` for a list that `expandCases` cannot use, and returns what it read. */
@@ -42,12 +44,8 @@ function checkTransforms(transforms: unknown): CheckedTransform[] {
     checked.push({
       name,
       version,
-      apply: (text) =>
-        plainResult(
-          `${place}.apply`,
-          (apply as (text: string) => unknown).call(transform, text),
-          FIX,
-        ),
+      place: `${place}.apply`,
+      call: (text) => (apply as (text: string) => unknown).call(transform, text),
     });
   }
   const names = new Set<string>();
@@ -62,13 +60,29 @@ function checkTransforms(transforms: unknown): CheckedTransform[] {
   return checked;
 }
 
+/**
+ * Calls `apply`. An error that it throws becomes an error of the same class that names the
+ * transform and the case, with the original as its `cause`. Another thrown value stays as it is.
+ */
+function applyTo(caseId: string, input: string, { name, call }: CheckedTransform): unknown {
+  try {
+    return call(input);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    const Same = error.constructor as new (message: string, options: { cause: Error }) => Error;
+    const who = `${WHO}: transform ${describeValue(name)} threw for case ${describeValue(caseId)}`;
+    throw new Same(`${who}: ${error.message}`, { cause: error });
+  }
+}
+
 /** One case for one transform, as `spec/redteam.md` describes it. */
 function expandOne<E>(
   evalCase: EvalCase<unknown, E>,
   input: string,
-  { name, version, apply }: CheckedTransform,
+  transform: CheckedTransform,
 ): EvalCase<string, E> {
-  const text = apply(input);
+  const { name, version } = transform;
+  const text = plainResult(transform.place, applyTo(evalCase.id, input, transform), FIX);
   if (typeof text !== 'string' || !text.isWellFormed()) {
     throw new TypeError(
       `${WHO}: transform ${describeValue(name)} must return a string without a lone surrogate for case ${describeValue(evalCase.id)}, got ${describeValue(text)}`,

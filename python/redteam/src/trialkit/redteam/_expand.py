@@ -91,8 +91,24 @@ def _checked_cases(cases: object) -> list[EvalCase[Any, Any]]:
     return cases_from_rows(rows, source=_WHO)
 
 
+def _apply_to(case: EvalCase[Any, Any], text: str, checked: _Checked) -> object:
+    """Call `apply`. An exception that it raises becomes one of the same class.
+
+    The new message names the transform and the case, and the original is its `__cause__`. An
+    interrupt and another `BaseException` stay as they are.
+    """
+    try:
+        return checked.apply(text)
+    except Exception as error:
+        who = (
+            f"{_WHO}: transform {describe_value(checked.name)} threw for case "
+            f"{describe_value(case.id)}"
+        )
+        raise type(error)(f"{who}: {error}") from error
+
+
 def _expand_one(case: EvalCase[Any, _E], text: str, checked: _Checked) -> EvalCase[str, _E]:
-    output = plain_result(f"{checked.place}.apply", checked.apply(text))
+    output = plain_result(f"{checked.place}.apply", _apply_to(case, text, checked))
     if not isinstance(output, str) or not is_well_formed(output):
         raise TypeError(
             f"{_WHO}: transform {describe_value(checked.name)} must return a string without a "

@@ -1,7 +1,7 @@
 {
   "name": "@trialkit/redteam",
   "version": "0.1.0",
-  "description": "Rewrite red-team attack cases with fixed rules (Base64, payload splitting, refusal suppression) and expand them into one case per transform. No model calls.",
+  "description": "Rewrite red-team attack cases with fixed rules (encodings, look-alike and invisible characters, rules, stories, fake documents) and expand them into one case per transform. No model calls.",
   "keywords": [
     "trialkit",
     "eval",

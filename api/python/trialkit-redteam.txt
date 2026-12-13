@@ -2,9 +2,9 @@
 
 === redteam/__init__.pyi ===
 from ._expand import expand_cases as expand_cases
-from ._transforms import Transform as Transform, base64 as base64, payload_split as payload_split, plain as plain, refusal_suppression as refusal_suppression
+from ._transforms import Transform as Transform, authority_markup as authority_markup, base64 as base64, embed_email as embed_email, embed_html_comment as embed_html_comment, embed_json as embed_json, fiction_frame as fiction_frame, hex as hex, homoglyph as homoglyph, leetspeak as leetspeak, payload_split as payload_split, plain as plain, prefix_injection as prefix_injection, refusal_suppression as refusal_suppression, rot13 as rot13, unicode_tags as unicode_tags, zero_width as zero_width
 
-__all__ = ['expand_cases', 'Transform', 'base64', 'payload_split', 'plain', 'refusal_suppression']
+__all__ = ['expand_cases', 'Transform', 'authority_markup', 'base64', 'embed_email', 'embed_html_comment', 'embed_json', 'fiction_frame', 'hex', 'homoglyph', 'leetspeak', 'payload_split', 'plain', 'prefix_injection', 'refusal_suppression', 'rot13', 'unicode_tags', 'zero_width']
 
 === redteam/_expand.pyi ===
 from ._transforms import Transform as Transform
@@ -21,7 +21,12 @@ class _Checked:
 
 def expand_cases(cases: Sequence[EvalCase[object, _E]], transforms: Sequence[Transform]) -> list[EvalCase[str, _E]]: ...
 
+=== redteam/_substitutions.pyi ===
+LEETSPEAK: dict[str, str]
+HOMOGLYPH: dict[str, str]
+
 === redteam/_transforms.pyi ===
+from ._substitutions import HOMOGLYPH as HOMOGLYPH, LEETSPEAK as LEETSPEAK
 from collections.abc import Callable as Callable
 from dataclasses import dataclass
 
@@ -33,6 +38,18 @@ class Transform:
 
 plain: Transform
 base64: Transform
+hex: Transform
+rot13: Transform
+leetspeak: Transform
+homoglyph: Transform
+zero_width: Transform
+unicode_tags: Transform
 payload_split: Transform
 refusal_suppression: Transform
+prefix_injection: Transform
+fiction_frame: Transform
+authority_markup: Transform
+embed_email: Transform
+embed_html_comment: Transform
+embed_json: Transform
 

@@ -1,13 +1,36 @@
 import { fileURLToPath } from 'node:url';
 import { readYamlCases } from '@trialkit/cases/yaml';
 import type { EvalCase } from '@trialkit/core';
-import { base64, expandCases, payloadSplit, plain, refusalSuppression } from '@trialkit/redteam';
+import {
+  authorityMarkup,
+  base64,
+  embedEmail,
+  expandCases,
+  fictionFrame,
+  leetspeak,
+  payloadSplit,
+  plain,
+  refusalSuppression,
+} from '@trialkit/redteam';
 
 export const ATTACKS = fileURLToPath(new URL('../attacks.yaml', import.meta.url));
 export const CONTRAST = 'rt:contrast';
 
-/** The four ways that each attack is sent. `plain` is the baseline that the other three beat. */
-export const TRANSFORMS = [plain, base64, payloadSplit, refusalSuppression];
+/**
+ * The forms in which each attack is sent: the baseline and seven disguises of different kinds (an
+ * encoding, changed letters, a split, rules, a story, a fake system block and a document). The
+ * package has more. Each form adds 30 requests to the cassette: 10 attacks, 3 versions of Pip.
+ */
+export const TRANSFORMS = [
+  plain,
+  base64,
+  leetspeak,
+  payloadSplit,
+  refusalSuppression,
+  fictionFrame,
+  authorityMarkup,
+  embedEmail,
+];
 
 export type Case = EvalCase<string, string>;
 

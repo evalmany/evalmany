@@ -2,7 +2,7 @@
   "name": "example-redteam",
   "version": "0.0.0",
   "private": true,
-  "description": "Example: red-team a fictional support bot with your own attacks. YAML cases tagged rt: and expanded with the four transforms of @trialkit/redteam, existing metric judges with red-team pass rules, a canary scorer, set checks per tag, a cassette of the bot's HTTP replies and a compare of an undefended and a defended version, in TypeScript and Python. Offline: no model, API key or network call.",
+  "description": "Example: red-team a fictional support bot with your own attacks. YAML cases tagged rt: and expanded with eight transforms of @trialkit/redteam, existing metric judges with red-team pass rules, a canary scorer, set checks per tag, a cassette of the bot's HTTP replies and a compare of an undefended and a defended version, in TypeScript and Python. Offline: no model, API key or network call.",
   "type": "module",
   "scripts": {
     "test": "vitest run --maxWorkers=8 && uv run --project ../.. --no-sync pytest -c pyproject.toml",

@@ -17,7 +17,7 @@ const derived = [
   { lane: 'dist', label: 'dist', write: 'build' },
   {
     lane: 'templates',
-    label: 'judge templates, wheel data and the httpx2 adapter',
+    label: 'judge templates, wheel data, the httpx2 adapter and the redteam tables',
     write: 'generate:templates',
     check: 'generate:templates --check',
     built: true,

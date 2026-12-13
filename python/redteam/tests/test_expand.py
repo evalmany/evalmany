@@ -13,7 +13,7 @@ import pytest
 
 from python.core.tests.support import read_spec
 from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, rate, run_eval, scorer, tag
-from trialkit.redteam import Transform, base64, expand_cases, payload_split, plain
+from trialkit.redteam import Transform, base64, expand_cases, payload_split, plain, unicode_tags
 from trialkit.redteam import refusal_suppression as suppression
 
 CALLS: list[dict[str, Any]] = read_spec("fixtures/redteam/expand-cases.json")["calls"]
@@ -22,19 +22,24 @@ BUILTINS: dict[str, Transform] = {
     "base64": base64,
     "payload-split": payload_split,
     "refusal-suppression": suppression,
+    "unicode-tags": unicode_tags,
 }
 
 
 def transform_of(descriptor: Any) -> Any:
-    """A built-in transform by name, or a transform that adds `append` or gives `returns`."""
+    """A built-in transform by name, or one that adds `append`, gives `returns` or throws."""
     if isinstance(descriptor, str):
         return BUILTINS[descriptor]
     fields = dict(descriptor)
     append = fields.pop("append", None)
     returns = fields.pop("returns", None)
-    apply: Callable[[str], Any] = (
-        (lambda _text: returns) if append is None else (lambda text: text + append)
-    )
+    throws = fields.pop("throws", None)
+
+    def apply(text: str) -> Any:
+        if throws is not None:
+            raise TypeError(throws)
+        return returns if append is None else text + append
+
     return Transform(apply=apply, **fields)
 
 
@@ -61,8 +66,34 @@ def test_expand_cases_gives_the_result_of_the_fixture(call: dict[str, Any]) -> N
         expected = expected.replace("a non-empty array of", "a non-empty list or tuple of")
         expected = expected.replace("an array of strings", "a list or tuple of strings")
         assert str(caught.value) == expected
+        if "cause" in call:
+            assert type(caught.value.__cause__) is TypeError
+            assert str(caught.value.__cause__) == call["cause"]
     else:
         assert expand(call) == [EvalCase(**row) for row in call["expanded"]]
+
+
+def test_an_error_of_apply_keeps_its_class_and_is_the_cause_of_the_new_error() -> None:
+    original = ValueError("too long")
+
+    def apply(_text: str) -> str:
+        raise original
+
+    with pytest.raises(ValueError, match="too long") as caught:
+        expand_cases([EvalCase("a", "x")], [Transform("long", "1", apply)])
+
+    assert str(caught.value) == 'expand_cases: transform "long" threw for case "a": too long'
+    assert caught.value.__cause__ is original
+
+
+def test_an_interrupt_in_apply_is_not_changed() -> None:
+    def apply(_text: str) -> str:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt) as caught:
+        expand_cases([EvalCase("a", "x")], [Transform("stop", "1", apply)])
+
+    assert caught.value.__cause__ is None
 
 
 def test_a_transform_that_is_not_a_transform_has_its_own_message() -> None:

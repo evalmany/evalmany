@@ -8,12 +8,13 @@ import {
   plain,
   refusalSuppression,
   type Transform,
+  unicodeTags,
 } from '../src/index.js';
 import { messageOf, readFixture } from './helpers.js';
 
 type Descriptor =
   | string
-  | { name?: unknown; version?: unknown; append?: string; returns?: unknown };
+  | { name?: unknown; version?: unknown; append?: string; returns?: unknown; throws?: string };
 
 interface Call {
   why: string;
@@ -21,6 +22,7 @@ interface Call {
   transforms: unknown;
   expanded?: unknown;
   error?: string;
+  cause?: string;
 }
 
 // The Python tests run the same file with `expand_cases`.
@@ -31,6 +33,7 @@ const builtins: Record<string, Transform> = {
   base64,
   'payload-split': payloadSplit,
   'refusal-suppression': refusalSuppression,
+  'unicode-tags': unicodeTags,
 };
 
 /** The transform of a descriptor: a built-in name, or an object with the fields it lists. */
@@ -40,10 +43,23 @@ function transformOf(descriptor: Descriptor): Transform {
     if (found === undefined) throw new Error(`the fixture names no transform ${descriptor}`);
     return found;
   }
-  const { append, returns, ...fields } = descriptor;
-  const apply =
-    append === undefined ? () => returns as string : (text: string) => `${text}${append}`;
+  const { append, returns, throws, ...fields } = descriptor;
+  const apply = (text: string): string => {
+    if (throws !== undefined) throw new TypeError(throws);
+    return append === undefined ? (returns as string) : `${text}${append}`;
+  };
   return { ...fields, apply } as Transform;
+}
+
+/** The error that the call throws. */
+function thrownBy(call: () => unknown): Error {
+  try {
+    call();
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw error;
+  }
+  throw new Error('expected the call to throw');
 }
 
 describe('expandCases', () => {
@@ -53,7 +69,7 @@ describe('expandCases', () => {
     expect(calls.filter((item) => item.error !== undefined).length).toBeGreaterThanOrEqual(25);
   });
 
-  it.each(calls)('$why', ({ cases, transforms, expanded, error }) => {
+  it.each(calls)('$why', ({ cases, transforms, expanded, error, cause }) => {
     const list = Array.isArray(transforms)
       ? transforms.map((item) => transformOf(item as Descriptor))
       : transforms;
@@ -62,7 +78,47 @@ describe('expandCases', () => {
       expect(call()).toStrictEqual(expanded);
     } else {
       expect(messageOf(call)).toBe(error.replaceAll('{fn}', 'expandCases'));
+      if (cause !== undefined) {
+        const original = thrownBy(call).cause;
+        expect(original).toBeInstanceOf(TypeError);
+        expect((original as Error).message).toBe(cause);
+      }
     }
+  });
+
+  it('throws an error of the class of the error that apply threw, with that error as its cause', () => {
+    const original = new RangeError('too long');
+    const transform: Transform = {
+      name: 'long',
+      version: '1',
+      apply: () => {
+        throw original;
+      },
+    };
+
+    const thrown = thrownBy(() => expandCases([{ id: 'a', input: 'x' }], [transform]));
+
+    expect(thrown).toBeInstanceOf(RangeError);
+    expect(thrown.message).toBe('expandCases: transform "long" threw for case "a": too long');
+    expect(thrown.cause).toBe(original);
+  });
+
+  it('does not change a thrown value that is not an error', () => {
+    const transform = {
+      name: 'odd',
+      version: '1',
+      apply: () => {
+        // biome-ignore lint/style/useThrowOnlyError: the test throws a string on purpose
+        throw 'plain text';
+      },
+    } as unknown as Transform;
+    let caught: unknown;
+    try {
+      expandCases([{ id: 'a', input: 'x' }], [transform]);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBe('plain text');
   });
 
   it('gives a transform that is not an object its own message', () => {
