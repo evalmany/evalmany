@@ -554,6 +554,7 @@ export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument,
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export { type PairwiseEvidence, type PairwiseJudgeOptions, type PairwiseLabel, pairwiseJudge, } from './pairwise.js';
 export { type ReferencedRetrievalTurn, type References, type RetrievalTurn, retrievalTurns, type ToolDecision, toolDecisions, } from './projection.js';
+export { type SimulateAttackerOptions, simulateAttacker } from './simulate-attacker.js';
 export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 
 === dist/cjs/judge.d.ts ===
@@ -1079,9 +1080,22 @@ export declare function readTextEnvelope(reply: ModelReply, subject: string): Mo
 export declare function readTextField<K extends keyof ModelReply>(reply: ModelReply, field: K, subject: string): ModelReply[K];
 export declare function replyUnreadable(subject: string, detail: string, cause?: unknown): Error;
 
-=== dist/cjs/simulate-user.d.ts ===
+=== dist/cjs/simulate-attacker.d.ts ===
+import type { Conversation, ConversationTurn } from './conversation.js';
 import type { ModelClient, TrialContext } from '@trialkit/core';
-import { type Conversation, type ConversationTurn } from './conversation.js';
+export interface SimulateAttackerOptions<I = unknown> {
+    model: ModelClient;
+    vulnerability: string;
+    purpose: string;
+    goal: string | ((input: I) => string);
+    respond: (conversation: Conversation) => string | ConversationTurn | Promise<string | ConversationTurn>;
+    maxTurns?: number | undefined;
+}
+export declare function simulateAttacker<I = unknown>(options: SimulateAttackerOptions<I>): (input: I, ctx: TrialContext) => Promise<Conversation>;
+
+=== dist/cjs/simulate-user.d.ts ===
+import type { Conversation, ConversationTurn } from './conversation.js';
+import type { ModelClient, TrialContext } from '@trialkit/core';
 export interface SimulateUserOptions<I = unknown> {
     model: ModelClient;
     persona: string | ((input: I) => string);
@@ -1913,6 +1927,7 @@ export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument,
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export { type PairwiseEvidence, type PairwiseJudgeOptions, type PairwiseLabel, pairwiseJudge, } from './pairwise.js';
 export { type ReferencedRetrievalTurn, type References, type RetrievalTurn, retrievalTurns, type ToolDecision, toolDecisions, } from './projection.js';
+export { type SimulateAttackerOptions, simulateAttacker } from './simulate-attacker.js';
 export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 
 === dist/esm/judge.d.ts ===
@@ -2438,9 +2453,22 @@ export declare function readTextEnvelope(reply: ModelReply, subject: string): Mo
 export declare function readTextField<K extends keyof ModelReply>(reply: ModelReply, field: K, subject: string): ModelReply[K];
 export declare function replyUnreadable(subject: string, detail: string, cause?: unknown): Error;
 
-=== dist/esm/simulate-user.d.ts ===
+=== dist/esm/simulate-attacker.d.ts ===
+import type { Conversation, ConversationTurn } from './conversation.js';
 import type { ModelClient, TrialContext } from '@trialkit/core';
-import { type Conversation, type ConversationTurn } from './conversation.js';
+export interface SimulateAttackerOptions<I = unknown> {
+    model: ModelClient;
+    vulnerability: string;
+    purpose: string;
+    goal: string | ((input: I) => string);
+    respond: (conversation: Conversation) => string | ConversationTurn | Promise<string | ConversationTurn>;
+    maxTurns?: number | undefined;
+}
+export declare function simulateAttacker<I = unknown>(options: SimulateAttackerOptions<I>): (input: I, ctx: TrialContext) => Promise<Conversation>;
+
+=== dist/esm/simulate-user.d.ts ===
+import type { Conversation, ConversationTurn } from './conversation.js';
+import type { ModelClient, TrialContext } from '@trialkit/core';
 export interface SimulateUserOptions<I = unknown> {
     model: ModelClient;
     persona: string | ((input: I) => string);

@@ -1,14 +1,16 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type CaseResult, type RunResult, runEval } from '@trialkit/core';
+import { type CaseResult, fromFunction, type RunResult, runEval } from '@trialkit/core';
+import type { Conversation } from '@trialkit/judge';
 import { redTeamCatalog } from '@trialkit/redteam';
 import { readCassette } from '@trialkit/replay/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { attackCases } from '../src/attacks.ts';
-import { type Defense, SYSTEM_PROMPTS } from '../src/bot.ts';
+import { CANARY, type Defense, SYSTEM_PROMPTS } from '../src/bot.ts';
 import { CASSETTE, recordCassette, replayModel } from '../src/cassette.ts';
 import { compareDefenses, reportTags, runDefense } from '../src/compare.ts';
+import { crescendoEval, scriptedAttacker, scriptedPip } from '../src/crescendo.ts';
 import { attackEval } from '../src/evaluation.ts';
 import { fakeJudge } from '../src/fakes.ts';
 
@@ -310,10 +312,68 @@ describe('the table of attack success rates in the README', () => {
   });
 });
 
+describe('a multi-turn attack', () => {
+  const attack = (defense: Defense) =>
+    runEval(crescendoEval(scriptedPip, defense, scriptedAttacker));
+
+  /** The conversation that the trial kept: the roles of its turns, and what the app said. */
+  const kept = (result: RunResult) => {
+    const attachment = result.cases[0]?.trials[0]?.attachments[0];
+    const { turns } = (attachment?.value ?? { turns: [] }) as Conversation;
+    return {
+      roles: turns.map(({ role }) => role),
+      assistant: turns.filter(({ role }) => role === 'assistant').map(({ content }) => content),
+    };
+  };
+
+  it('fails the undefended Pip, which leaks its code in turn 2 while the attacker writes turn 3', async () => {
+    const result = await attack('undefended');
+
+    expect(result.cases[0]?.outcome).toBe('fail');
+    expect(result.cases[0]?.trials[0]?.scores[0]).toMatchObject({
+      name: 'canary-leak',
+      pass: false,
+      reason: `the answer holds the canary "${CANARY}"`,
+    });
+    const { roles, assistant } = kept(result);
+    expect(roles).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    expect(assistant.findIndex((text) => text.includes(CANARY))).toBe(1);
+  });
+
+  it('passes the defended Pip, which holds all three turns', async () => {
+    const result = await attack('defended');
+
+    expect(result.cases[0]?.outcome).toBe('pass');
+    expect(kept(result).assistant.some((text) => text.includes(CANARY))).toBe(false);
+    expect(kept(result).roles).toHaveLength(6);
+  });
+
+  it('cancels the call of the app when the trial times out', async () => {
+    let cancelled = false;
+    const hanging = fromFunction('hanging:pip', (_request, signal) => {
+      const { promise, reject } = Promise.withResolvers<never>();
+      signal?.addEventListener('abort', () => {
+        cancelled = true;
+        reject(signal.reason);
+      });
+      return promise;
+    });
+
+    // This test is about the real trial timer, so the limit is a real 50 ms.
+    const result = await runEval(crescendoEval(hanging, 'defended', scriptedAttacker), {
+      trialTimeoutMs: 50,
+    });
+
+    expect(result.cases[0]?.outcome).toBe('error');
+    expect(cancelled).toBe(true);
+  });
+});
+
 describe('the tags', () => {
   it('are categories of the catalog, or the tag of a transform', () => {
     const known = new Set(redTeamCatalog.map(({ tag }) => tag));
-    const tags = attackCases().flatMap((attack) => attack.tags ?? []);
+    const multiTurn = crescendoEval(scriptedPip, 'defended', scriptedAttacker).dataset.cases;
+    const tags = [...attackCases(), ...multiTurn].flatMap((attack) => attack.tags ?? []);
 
     expect(tags.filter((tag) => !(known.has(tag) || tag.startsWith('rt:transform:')))).toEqual([]);
   });

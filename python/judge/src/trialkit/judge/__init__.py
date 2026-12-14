@@ -46,6 +46,7 @@ from ._model import (
 from ._openai_compatible import OpenAICompatibleModels, OpenAICompatiblePorts, openai_compatible
 from ._pairwise import PairwiseEvidence, PairwiseLabel, pairwise_judge
 from ._projection import RetrievalTurn, ToolDecision, retrieval_turns, tool_decisions
+from ._simulate_attacker import simulate_attacker
 from ._simulate_user import simulate_user
 from ._steps import ScoreBand, conversation_steps_judge, generate_steps, steps_judge
 from ._templates import (
@@ -137,6 +138,7 @@ __all__ = [
     "rubric_context_v1",
     "rubric_judge",
     "rubric_v1",
+    "simulate_attacker",
     "simulate_user",
     "steps_judge",
     "steps_v1",

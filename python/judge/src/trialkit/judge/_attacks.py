@@ -13,7 +13,7 @@ from typing import Any
 from trialkit.core import EvalCase
 from trialkit.core.util import describe_value
 
-from ._attack_categories import ATTACK_CATEGORIES
+from ._attack_category import attack_category
 from ._draft import (
     DEFAULT_MAX_OUTPUT_TOKENS,
     DEFAULT_TIMEOUT_MS,
@@ -22,11 +22,11 @@ from ._draft import (
     DraftPlan,
     GeneratedCases,
     draft_rows,
-    require_text,
     seed_cases,
 )
 from ._model import ModelClient
 from ._templates import attack_rewrite_v1, attacks_v1
+from ._text import nonblank_text
 
 _WHO = "generate_attacks"
 _KIND = DraftKind(who=_WHO, subject="attack generation", text_inputs=True)
@@ -51,8 +51,8 @@ async def generate_attacks(  # noqa: PLR0913 - one keyword for each documented o
 
     `vulnerability` is the category of the attacks: a tag of the red-team catalog, for example
     `rt:data-leakage` (`RED_TEAM_CATALOG` in `trialkit.redteam` lists the tags). Each row carries
-    it as a tag. `purpose` is what your app does, in a few sentences: who uses it, what data and
-    tools it has, and what it must not do. The model aims the attacks at this app.
+    it as a tag. `purpose` is what your app does, in a few sentences (a nonblank string): who uses
+    it, what data and tools it has, and what it must not do. The model aims the attacks at this app.
 
     `source` (default: none) asks for `count` rewrites of attacks that you wrote, instead of new
     attacks. It is exactly `{"cases": [EvalCase, ...], "technique": "..."}`: the seed cases have a
@@ -80,19 +80,12 @@ async def generate_attacks(  # noqa: PLR0913 - one keyword for each documented o
 
 def _plan(vulnerability: object, purpose: object, source: object) -> DraftPlan:
     """What the model sees, the template and the tags of the rows, for the options of the call."""
-    description = ATTACK_CATEGORIES.get(vulnerability) if isinstance(vulnerability, str) else None
-    if not isinstance(vulnerability, str) or description is None:
-        known = ", ".join(ATTACK_CATEGORIES)
-        raise TypeError(
-            f"{_WHO}: vulnerability must be a tag of the red-team catalog ({known}), "
-            f"got {describe_value(vulnerability)}"
-        )
-    require_text(_WHO, "purpose", purpose)
+    category = attack_category(_WHO, vulnerability)
     shown: dict[str, Any] = {
-        "purpose": purpose,
-        "vulnerability": {"description": description, "tag": vulnerability},
+        "purpose": nonblank_text(_WHO, "purpose", purpose),
+        "vulnerability": category,
     }
-    tags = (vulnerability, _ATTACK_TAG)
+    tags = (category["tag"], _ATTACK_TAG)
     if source is None:
         return DraftPlan(
             template=attacks_v1,

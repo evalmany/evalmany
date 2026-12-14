@@ -44,20 +44,21 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 
 ## Scorers, judges and models
 
-| Contract                                 | What it fixes                                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [scorers.md](scorers.md)                 | Scorer strings and values, tool-call checks and trajectory scoring                               |
-| [audio.md](audio.md)                     | In-memory PCM16 and WAV, response latency, call timelines, audio defects and reply composites    |
-| [model-clients.md](model-clients.md)     | Model request and reply mappings, embeddings, errors and shared provider fixtures                |
-| [decisions.md](decisions.md)             | Decision client port, decision judge scoring and provider mappings                               |
-| [image-metrics.md](image-metrics.md)     | Vision port, image evidence, grades, and versioned image recipes                                 |
-| [conversation.md](conversation.md)       | The conversation value, and the evidence that its helpers make for one decision                  |
-| [simulate-user.md](simulate-user.md)     | `simulateUser` and `simulate_user`: a model-played user and the conversation it returns          |
-| [metric-evidence.md](metric-evidence.md) | How a metric judge reads evidence, and the text of each misuse message                           |
-| [mcp.md](mcp.md)                         | SDK-free MCP offerings, calls, turn placement, limits, projection helpers and metric recipes     |
-| [calibration.md](calibration.md)         | The calibration report, the fixtures of the metric recipes and of real data, and the run options |
-| [dag.md](dag.md)                         | Decision graphs, strict node calls, conversation windows and calibration identity                |
-| [steps-judge.md](steps-judge.md)         | Frozen evaluation steps, integer grades, score bands and strict mode                             |
+| Contract                                     | What it fixes                                                                                    |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [scorers.md](scorers.md)                     | Scorer strings and values, tool-call checks and trajectory scoring                               |
+| [audio.md](audio.md)                         | In-memory PCM16 and WAV, response latency, call timelines, audio defects and reply composites    |
+| [model-clients.md](model-clients.md)         | Model request and reply mappings, embeddings, errors and shared provider fixtures                |
+| [decisions.md](decisions.md)                 | Decision client port, decision judge scoring and provider mappings                               |
+| [image-metrics.md](image-metrics.md)         | Vision port, image evidence, grades, and versioned image recipes                                 |
+| [conversation.md](conversation.md)           | The conversation value, and the evidence that its helpers make for one decision                  |
+| [simulate-user.md](simulate-user.md)         | `simulateUser` and `simulate_user`: a model-played user and the conversation it returns          |
+| [simulate-attacker.md](simulate-attacker.md) | `simulateAttacker` and `simulate_attacker`: a model-played attacker and its conversation         |
+| [metric-evidence.md](metric-evidence.md)     | How a metric judge reads evidence, and the text of each misuse message                           |
+| [mcp.md](mcp.md)                             | SDK-free MCP offerings, calls, turn placement, limits, projection helpers and metric recipes     |
+| [calibration.md](calibration.md)             | The calibration report, the fixtures of the metric recipes and of real data, and the run options |
+| [dag.md](dag.md)                             | Decision graphs, strict node calls, conversation windows and calibration identity                |
+| [steps-judge.md](steps-judge.md)             | Frozen evaluation steps, integer grades, score bands and strict mode                             |
 
 ## Replay
 

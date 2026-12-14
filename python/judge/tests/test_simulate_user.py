@@ -213,6 +213,18 @@ def test_checks_text_and_callback_before_calling_model() -> None:
     assert calls == []
 
 
+def test_refuses_a_model_that_is_not_a_model_client_with_the_message_of_simulate_attacker() -> None:
+    with pytest.raises(TypeError) as caught:
+        simulate_user(
+            model=cast(Any, "openai:gpt"), persona=PERSONA, goal=GOAL, respond=lambda _: ""
+        )
+
+    assert str(caught.value) == (
+        "simulate_user: model must be a ModelClient (an id and a generate function), "
+        'got "openai:gpt"'
+    )
+
+
 def test_non_assistant_result_is_refused_before_next_call() -> None:
     model, calls = _fake(NEXT_USER)
 

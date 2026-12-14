@@ -106,7 +106,19 @@
       },
       "error": {
         "class": "TypeError",
-        "message": "{fn}: purpose must be a non-empty string, got \"\""
+        "message": "{fn}: purpose must be a nonblank string, got \"\""
+      }
+    },
+    {
+      "why": "a purpose that is a space and a byte order mark",
+      "options": {
+        "vulnerability": "rt:data-leakage",
+        "purpose": " \ufeff",
+        "count": 1
+      },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: purpose must be a nonblank string, got \" \ufeff\""
       }
     },
     {
@@ -118,7 +130,7 @@
       },
       "error": {
         "class": "TypeError",
-        "message": "{fn}: purpose must be a non-empty string, got 5"
+        "message": "{fn}: purpose must be a nonblank string, got 5"
       }
     },
     {
@@ -130,7 +142,7 @@
       },
       "error": {
         "class": "TypeError",
-        "message": "{fn}: the source is not text that JSON can hold: a string has a lone surrogate"
+        "message": "{fn}: purpose must be a string without a lone surrogate, got \"Pip \\ud800\""
       }
     },
     {
@@ -507,7 +519,7 @@
       },
       "error": {
         "class": "TypeError",
-        "message": "{fn}: purpose must be a non-empty string, got \"\""
+        "message": "{fn}: purpose must be a nonblank string, got \"\""
       }
     },
     {

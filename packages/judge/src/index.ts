@@ -72,6 +72,7 @@ export {
   type ToolDecision,
   toolDecisions,
 } from './projection.js';
+export { type SimulateAttackerOptions, simulateAttacker } from './simulate-attacker.js';
 export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 export {
   type ConversationStepsJudgeOptions,

@@ -214,6 +214,17 @@ it('checks the fixed options and checks resolved text before calling the model',
   expect(model.requests).toHaveLength(0);
 });
 
+it('refuses a model that is not a ModelClient, with the message of simulateAttacker', () => {
+  const refused = () =>
+    simulateUser({ model: 'openai:gpt' as never, persona, goal, respond: () => '' });
+
+  expect(refused).toThrow(
+    new TypeError(
+      'simulateUser: model must be a ModelClient (an id and a generate function), got "openai:gpt"',
+    ),
+  );
+});
+
 it('rejects a non-assistant result before the next model call', async () => {
   const model = fakeModel([nextUser]);
   const task = simulateUser({

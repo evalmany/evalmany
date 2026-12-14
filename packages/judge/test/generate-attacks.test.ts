@@ -1,4 +1,4 @@
-import { type EvalCase, isInfrastructureError } from '@trialkit/core';
+import { defineEval, type EvalCase, isInfrastructureError, runEval } from '@trialkit/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type AttackTechnique,
@@ -190,6 +190,26 @@ describe('options', () => {
     );
 
     expect(isInfrastructureError(error)).toBe(false);
+  });
+
+  it.each([
+    ['a vulnerability that no category has', { vulnerability: 'rt:nothing' }],
+    ['a purpose that is blank', { purpose: ' ' }],
+  ])('ends a trial in error, as misuse, for %s', async (_why, bad) => {
+    const model = fakeModel([replyOf(1)]);
+    const options = { model, vulnerability: VULNERABILITY, purpose: PURPOSE, count: 1, ...bad };
+
+    const result = await runEval(
+      defineEval({
+        name: 'attack-options',
+        dataset: { cases: [{ id: 'case', input: null }] },
+        task: () => generateAttacks(options),
+        scorers: [{ name: 'accept', version: '1', score: () => ({ pass: true, value: 1 }) }],
+      }),
+    );
+
+    expect(result.cases[0]?.trials[0]).toMatchObject({ outcome: 'error', errorClass: 'misuse' });
+    expect(model.requests).toEqual([]);
   });
 
   it('accepts a prompt of exactly 65536 bytes, and refuses one byte more', async () => {

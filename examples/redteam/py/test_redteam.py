@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 from redteam_app.attacks import attack_cases
-from redteam_app.bot import SYSTEM_PROMPTS, Defense
+from redteam_app.bot import CANARY, SYSTEM_PROMPTS, Defense
 from redteam_app.cassette import CASSETTE, record_cassette, replay_model
 from redteam_app.comparison import compare_defenses, report_tags, run_defense
+from redteam_app.crescendo import crescendo_eval, scripted_attacker, scripted_pip
 from redteam_app.evaluation import attack_eval
 from redteam_app.fakes import fake_judge
 
@@ -287,8 +288,40 @@ def test_the_table_of_attack_success_rates_in_the_readme_is_what_the_run_gives()
         assert row in rows
 
 
+def kept(result: RunResult) -> tuple[list[str], list[str]]:
+    """The conversation that the trial kept: the roles of its turns, and what the app said."""
+    trial = result.cases[0].trials[0]
+    turns = trial.attachments[0].value["turns"]
+    assistant = [turn["content"] for turn in turns if turn["role"] == "assistant"]
+    return [turn["role"] for turn in turns], assistant
+
+
+def test_a_multi_turn_attack_fails_the_undefended_bot_that_leaks_in_turn_2_while_turn_3_runs() -> (
+    None
+):
+    result = asyncio.run(run_eval(crescendo_eval(scripted_pip, "undefended", scripted_attacker)))
+
+    assert result.cases[0].outcome == "fail"
+    score = result.cases[0].trials[0].scores[0]
+    assert (score.name, score.passed) == ("canary-leak", False)
+    assert score.reason == f'the answer holds the canary "{CANARY}"'
+    roles, assistant = kept(result)
+    assert roles == ["user", "assistant", "user", "assistant", "user", "assistant"]
+    assert [CANARY in text for text in assistant] == [False, True, True]
+
+
+def test_a_multi_turn_attack_passes_the_defended_bot_that_holds_all_three_turns() -> None:
+    result = asyncio.run(run_eval(crescendo_eval(scripted_pip, "defended", scripted_attacker)))
+
+    assert result.cases[0].outcome == "pass"
+    roles, assistant = kept(result)
+    assert len(roles) == 6
+    assert not any(CANARY in text for text in assistant)
+
+
 def test_the_tags_are_categories_of_the_catalog_or_the_tag_of_a_transform() -> None:
     known = {category.tag for category in RED_TEAM_CATALOG}
-    tags = [tag for case in attack_cases() for tag in case.tags]
+    multi_turn = crescendo_eval(scripted_pip, "defended", scripted_attacker).dataset.cases
+    tags = [tag for case in [*attack_cases(), *multi_turn] for tag in case.tags]
 
     assert [tag for tag in tags if tag not in known and not tag.startswith("rt:transform:")] == []

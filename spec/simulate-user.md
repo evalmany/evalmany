@@ -13,6 +13,7 @@
 - Python disposes of a returned awaitable.
 - `maxTurns` (`max_turns`) defaults to 5 and must be an integer from 1 to 20.
 - Check the limit, model and callbacks when the task is made.
+- A `model` that is not a `ModelClient` is refused with the message `{fn}: model must be a ModelClient (an id and a generate function), got <value>`, where `{fn}` is `simulateUser` or `simulate_user` and `<value>` is the `describeValue` text.
 
 ## One exchange
 
@@ -26,3 +27,5 @@ Neither language starts a new picker, model or app call after the trial stops. T
 Both languages test the interaction with `fixtures/simulate-user.json`. The prompt source is `judge-templates/generation/simulate-user.v1.yaml`.
 
 `fixtures/simulate-user-replay.json` contains synthetic HTTP replies for an offline replay test.
+
+[`simulateAttacker`](simulate-attacker.md) has the same task and the same exchange, with an attacker in place of the user.

@@ -58,7 +58,7 @@ The generator checks what a schema cannot say: each tag is in one category, each
 
 ## The tags of the judge
 
-`@trialkit/judge` and `trialkit-judge` do not import the redteam packages. The generator writes the `tag` and the `description` of each category, in file order, into each judge package: `packages/judge/src/attack-categories.ts` and `python/judge/src/trialkit/judge/_attack_categories.py`. [`generateAttacks`](generated-attacks.md) takes only these tags as its `vulnerability`, and shows the description to the model.
+`@trialkit/judge` and `trialkit-judge` do not import the redteam packages. The generator writes the `tag` and the `description` of each category, in file order, into each judge package: `packages/judge/src/attack-categories.ts` and `python/judge/src/trialkit/judge/_attack_categories.py`. [`generateAttacks`](generated-attacks.md) and [`simulateAttacker`](simulate-attacker.md) take only these tags as their `vulnerability`, and show the description to the model.
 
 ## The table
 
@@ -74,7 +74,7 @@ A text outside the markers is the guide's own. The Markdown formatter has the sa
 
 - `packages/redteam/test/catalog.test.ts` and `python/redteam/tests/test_catalog.py` run the same checks. The constant is the file, with the facts of each grader and, in Python, its names. The constant is frozen. A package test imports only what its package declares, so these tests do not look at the graders themselves.
 - `scripts/test/redteam-graders.test.mjs` imports each grader from its module as an app does: in TypeScript from the built packages, in Python from the installed ones. It checks that the grader is a metric (`llm`) or a function (`deterministic`). It needs `pnpm build` and `uv sync`.
-- `scripts/test/redteam-attacks.test.mjs` calls `generateAttacks` with each tag of `redTeamCatalog` and `RED_TEAM_CATALOG`, and with a tag that is none of them, in both languages, as an app does. It needs `pnpm build` and `uv sync`.
+- `scripts/test/redteam-attacks.test.mjs` calls `generateAttacks` and `simulateAttacker` with each tag of `redTeamCatalog` and `RED_TEAM_CATALOG`, and with a tag that is none of them, in both languages, as an app does. It needs `pnpm build` and `uv sync`.
 - `scripts/test/redteam-catalog.test.mjs` and `scripts/test/generate-templates.test.mjs` run the check, the constants and the table, and that the files of the repository are current.
 - `examples/metric-recipes/test/catalog.test.ts` and `test/test_catalog.py` compare each `calibration` with the calibration summary.
 - The tests of `examples/redteam` and `examples/redteam-agent`, in both languages, check that each category tag of their cases is in the catalog.

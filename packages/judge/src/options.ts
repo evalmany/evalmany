@@ -30,3 +30,20 @@ export function checkWellFormed(option: string, text: string): void {
     );
   }
 }
+
+/**
+ * An option that is text: nonblank (ECMAScript whitespace) and well-formed. A value that is not
+ * text is misuse, and `describe` words it in the message.
+ */
+export function nonblankText(
+  who: string,
+  option: string,
+  value: unknown,
+  describe: (value: unknown) => string = describeValue,
+): string {
+  if (typeof value === 'string' && value.trim() !== '') {
+    checkWellFormed(`${who}: ${option}`, value);
+    return value;
+  }
+  throw misuseError(`${who}: ${option} must be a nonblank string, got ${describe(value)}`);
+}

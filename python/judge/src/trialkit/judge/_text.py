@@ -1,9 +1,9 @@
-"""Unicode rules for judge-owned text and free text in evidence."""
+"""Rules for judge-owned text (nonblank, well-formed Unicode) and free text in evidence."""
 
 import re
 
 from trialkit.core.adapter import misuse
-from trialkit.core.util import describe_value
+from trialkit.core.util import describe_value, trim_text
 
 # Python represents a valid pair as one code point. Every surrogate here is lone.
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
@@ -20,6 +20,19 @@ def check_well_formed(option: str, text: str) -> None:
                 f"{option} must be a string without a lone surrogate, got {describe_value(text)}"
             )
         )
+
+
+def nonblank_text(who: str, option: str, value: object) -> str:
+    """An option that is text: nonblank (ECMAScript whitespace) and well-formed.
+
+    A value that is not text is misuse.
+    """
+    if not isinstance(value, str) or not trim_text(value):
+        raise misuse(
+            TypeError(f"{who}: {option} must be a nonblank string, got {describe_value(value)}")
+        )
+    check_well_formed(f"{who}: {option}", value)
+    return value
 
 
 def escape_surrogates(text: str) -> str:

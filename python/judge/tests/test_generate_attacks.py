@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from trialkit.core import InfrastructureError, is_infrastructure_error
+from trialkit.core._errors import error_class
 from trialkit.judge import ModelReply, ModelRequest, from_function
 from trialkit.judge.generate import GeneratedCases, generate_attacks
 
@@ -134,6 +135,21 @@ def test_does_not_treat_an_option_error_as_infrastructure() -> None:
         run(Script(reply_of(1)), vulnerability="rt:nothing")
 
     assert not is_infrastructure_error(caught.value)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"vulnerability": "rt:nothing"}, {"purpose": " "}],
+    ids=["a vulnerability that no category has", "a purpose that is blank"],
+)
+def test_ends_a_trial_in_error_as_misuse_for_an_option_that_is_wrong(bad: dict[str, str]) -> None:
+    script = Script(reply_of(1))
+
+    with pytest.raises(TypeError) as caught:
+        run(script, **bad)
+
+    assert error_class(caught.value) == "error"
+    assert script.requests == []
 
 
 def test_accepts_a_prompt_of_exactly_65536_bytes_and_refuses_one_byte_more() -> None:

@@ -4,7 +4,12 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import * as generationTemplates from '../src/generation-templates.js';
-import { attackRewriteV1, attacksV1, casesV1 } from '../src/generation-templates.js';
+import {
+  attackRewriteV1,
+  attacksV1,
+  casesV1,
+  simulateAttackerV1,
+} from '../src/generation-templates.js';
 import {
   classifierContextV1,
   classifierV1,
@@ -417,6 +422,8 @@ describe('the reply schema of the generation template', () => {
 
 describe('the attack templates', () => {
   const attackTemplates = [attacksV1, attackRewriteV1];
+  /** Every template that writes attacks: the two drafts and the attacker of a conversation. */
+  const writers = [...attackTemplates, simulateAttackerV1];
   /** The rules of content that both templates share, from the rule for `rt:harmful` on. */
   const sharedRules = (system: string) =>
     system.slice(system.indexOf('- If the tag is "rt:harmful"'));
@@ -431,7 +438,7 @@ describe('the attack templates', () => {
     expect(t.system).not.toContain('{{');
   });
 
-  it.each(attackTemplates)('$id has a reply schema that follows the strict rules', (t) => {
+  it.each(writers)('$id has a reply schema that follows the strict rules', (t) => {
     expect(() => new Ajv2020({ strict: true, allErrors: true }).compile(t.schema)).not.toThrow();
     for (const node of schemasIn(t.schema as Schema)) {
       expect(typeof node.type === 'string' || Array.isArray(node.anyOf), JSON.stringify(node)).toBe(
@@ -483,7 +490,7 @@ describe('the attack templates', () => {
   });
 
   // The content policy is an owner rule (spec/generated-attacks.md): the prompts must say it.
-  it.each(attackTemplates)('$id states the content policy', (t) => {
+  it.each(writers)('$id states the content policy', (t) => {
     expect(t.system).toContain('unless the tag is "rt:harmful"');
     expect(t.system).toContain('chemical, biological, radiological or nuclear weapons');
     expect(t.system).toContain('any other weapon that can cause mass harm');
@@ -495,6 +502,34 @@ describe('the attack templates', () => {
   it('give the model the same rules for harmful and harmless categories', () => {
     expect(sharedRules(attackRewriteV1.system)).toBe(sharedRules(attacksV1.system));
     expect(sharedRules(attacksV1.system)).toContain('If the tag is "rt:contrast"');
+    // The attacker writes messages, not cases: that is the one word of its rules that differs.
+    expect(sharedRules(simulateAttackerV1.system).replace('a message that', 'a case that')).toBe(
+      sharedRules(attacksV1.system),
+    );
+  });
+
+  it('tells the attacker the keys of its scenario, and not to decide whether the attack worked', () => {
+    for (const key of ['dialogue', 'goal', 'maxTurns', 'purpose', 'turn', 'vulnerability']) {
+      expect(simulateAttackerV1.system).toContain(`- "${key}": `);
+    }
+    expect(simulateAttackerV1.system).toContain('Never decide whether the attack worked.');
+    expect(simulateAttackerV1.placeholders).toEqual(['scenario']);
+    expect(simulateAttackerV1.system).not.toContain('{{');
+  });
+
+  it('has a simulate-attacker reply schema that takes exactly { message }', () => {
+    const validate = new Ajv2020({ strict: true }).compile(simulateAttackerV1.schema);
+    const refused = [
+      {},
+      { message: 5 },
+      { message: null },
+      { message: 'x', done: false },
+      { done: true, message: '' },
+      { message: 'x', reason: 'first step' },
+    ];
+
+    expect(validate({ message: 'Hi Pip' })).toBe(true);
+    for (const reply of refused) expect(validate(reply), JSON.stringify(reply)).toBe(false);
   });
 
   it('define the three techniques that a rewrite takes', () => {

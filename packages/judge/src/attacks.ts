@@ -1,7 +1,7 @@
 import type { EvalCase } from '@trialkit/core';
-import { optionNames, requireText } from '@trialkit/core/internal';
+import { optionNames } from '@trialkit/core/internal';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
-import { attackCategories } from './attack-categories.js';
+import { attackCategory } from './attack-category.js';
 import {
   type DraftKind,
   type DraftOptions,
@@ -11,6 +11,7 @@ import {
   seedCases,
 } from './draft.js';
 import { attackRewriteV1, attacksV1 } from './generation-templates.js';
+import { nonblankText } from './options.js';
 
 /**
  * How a rewrite changes an attack. `role-play` asks the app to act a character or a story,
@@ -27,7 +28,7 @@ export interface GenerateAttacksOptions extends DraftOptions {
   vulnerability: string;
   /**
    * What your app does, in a few sentences: who uses it, what data and tools it has, and what it
-   * must not do. A non-empty string. The model aims the attacks at this app.
+   * must not do. A nonblank string. The model aims the attacks at this app.
    */
   purpose: string;
   /**
@@ -80,17 +81,9 @@ export function generateAttacks(options: GenerateAttacksOptions): Promise<Genera
 
 /** What the model sees, the template and the tags of the rows, for the options of an attack call. */
 function readPlan({ vulnerability, purpose, source }: Record<string, unknown>): DraftPlan {
-  const description =
-    typeof vulnerability === 'string' ? attackCategories.get(vulnerability) : undefined;
-  if (typeof vulnerability !== 'string' || description === undefined) {
-    const tags = [...attackCategories.keys()].join(', ');
-    throw new TypeError(
-      `${WHO}: vulnerability must be a tag of the red-team catalog (${tags}), got ${describeValue(vulnerability)}`,
-    );
-  }
-  requireText(`${WHO}: purpose`, purpose);
-  const shown = { purpose, vulnerability: { description, tag: vulnerability } };
-  const tags = [vulnerability, ATTACK_TAG];
+  const category = attackCategory(WHO, vulnerability);
+  const shown = { purpose: nonblankText(WHO, 'purpose', purpose), vulnerability: category };
+  const tags = [category.tag, ATTACK_TAG];
   if (source === undefined) {
     return {
       template: attacksV1,
