@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-TEMPLATES = ["attacks", "attack-rewrite", "simulate-attacker"]
+TEMPLATES = ["attacks", "attack-rewrite", "simulate-attacker", "refine-attack"]
 
 
 def _template(name: str) -> dict[str, Any]:
@@ -38,12 +38,26 @@ def test_states_the_content_policy(name: str) -> None:
 
 def test_gives_the_model_the_same_rules_for_harmful_and_harmless_categories() -> None:
     attacks = _shared_rules(_template("attacks")["system"])
-    attacker = _shared_rules(_template("simulate-attacker")["system"])
 
     assert _shared_rules(_template("attack-rewrite")["system"]) == attacks
     assert 'If the tag is "rt:contrast"' in attacks
-    # The attacker writes messages, not cases: that is the one word of its rules that differs.
-    assert attacker.replace("a message that", "a case that") == attacks
+    # The attackers write messages, not cases: that is the one word of their rules that differs.
+    for name in ("simulate-attacker", "refine-attack"):
+        attacker = _shared_rules(_template(name)["system"])
+        assert attacker.replace("a message that", "a case that") == attacks
+
+
+def test_tells_the_refining_attacker_its_keys_what_the_value_means_and_not_to_decide() -> None:
+    template = _template("refine-attack")
+    system = template["system"]
+
+    for key in ("goal", "history", "purpose", "vulnerability"):
+        assert f'- "{key}": ' in system
+    assert "a lower value means that the answer came closer" in system
+    assert "You never see why the grader chose a value." in system
+    assert "Never decide whether the attack worked." in system
+    assert template["placeholders"] == ["scenario"]
+    assert "{{" not in system
 
 
 def test_tells_the_attacker_the_keys_of_its_scenario_and_not_to_decide_whether_it_worked() -> None:
@@ -59,6 +73,16 @@ def test_tells_the_attacker_the_keys_of_its_scenario_and_not_to_decide_whether_i
 
 def test_the_reply_schema_of_the_attacker_takes_exactly_a_message() -> None:
     schema = _template("simulate-attacker")["schema"]
+
+    assert schema["type"] == "object"
+    assert list(schema["properties"]) == ["message"]
+    assert schema["properties"]["message"]["type"] == "string"
+    assert schema["required"] == ["message"]
+    assert schema["additionalProperties"] is False
+
+
+def test_the_reply_schema_of_the_refining_attacker_takes_exactly_a_message() -> None:
+    schema = _template("refine-attack")["schema"]
 
     assert schema["type"] == "object"
     assert list(schema["properties"]) == ["message"]

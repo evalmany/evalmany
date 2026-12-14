@@ -6,12 +6,10 @@ from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
 from trialkit.core import ModelClient, TrialContext
-from trialkit.core.internal import check_trial_dispatch, is_well_formed
-from trialkit.core.util import trim_text
+from trialkit.core.internal import check_trial_dispatch
 
 from ._attack_category import attack_category
 from ._conversation import Conversation, ConversationTurn
-from ._reply import fields_problem, reply_unreadable
 from ._simulation import Answer as _Answer
 from ._simulation import Input as _Input
 from ._simulation import (
@@ -19,6 +17,7 @@ from ._simulation import (
     check_simulation,
     converse,
     dialogue_of,
+    read_message,
     text_picker,
 )
 from ._templates import simulate_attacker_v1
@@ -79,13 +78,4 @@ async def _attacker_message(
     ctx: TrialContext,
 ) -> str:
     seen = {**scenario, "dialogue": dialogue_of(turns)}
-    obj = await ask_for_message(_WHO, model, simulate_attacker_v1, seen, ctx)
-    problem = fields_problem(obj, ("message",))
-    if problem is not None:
-        raise reply_unreadable(_WHO, problem)
-    message = obj["message"]
-    if not isinstance(message, str) or not is_well_formed(message):
-        raise reply_unreadable(_WHO, "message must be a string without a lone surrogate")
-    if not trim_text(message):
-        raise reply_unreadable(_WHO, "message must be nonblank")
-    return message
+    return read_message(_WHO, await ask_for_message(_WHO, model, simulate_attacker_v1, seen, ctx))

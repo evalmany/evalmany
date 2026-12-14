@@ -14,18 +14,33 @@ import {
 import { checkModel } from './engine.js';
 import { askTextModel } from './model-reply.js';
 import { checkWellFormed, nonblankText } from './options.js';
-import { readObject } from './reply.js';
+import { fieldsProblem, readObject, replyUnreadable } from './reply.js';
 import { type GenerationTemplate, renderTemplate } from './template.js';
 
-// The exchange of a simulated conversation, shared by `simulateUser` and `simulateAttacker`. A
-// simulation says what is its own (its options, its scenario, how it reads the reply of its
-// model); the checks of the options, the turns, the end of the trial and the answers of the app
-// are here, once.
+// What `simulateUser`, `simulateAttacker` and `refineAttack` share: the checks of their options, the
+// model call that writes the next message, and, for the two that hold a conversation, its turns. A
+// simulation says what is its own (its options, its scenario, how it reads the reply of its model).
 
 /** What the app returns for one message: text, or a complete assistant turn. */
 export type Respond = (
   conversation: Conversation,
 ) => string | ConversationTurn | Promise<string | ConversationTurn>;
+
+/** Checks `model` and `respond`, in this order. */
+export function checkParties(who: string, model: ModelClient, respond: unknown): void {
+  checkModel(who, model);
+  if (typeof respond !== 'function')
+    throw misuseError(`${who}: respond must be a function, got ${describeValue(respond)}`);
+}
+
+/** An integer from 1 to `max`, as a limit option takes it. Any other value is misuse. */
+export function checkLimit(who: string, option: string, value: unknown, max: number): number {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max)
+    return value;
+  throw misuseError(
+    `${who}: ${option} must be an integer from 1 to ${max}, got ${describeValue(value)}`,
+  );
+}
 
 /**
  * Checks `model`, `respond` and `maxTurns`, in this order, and returns the turn limit: an integer
@@ -37,14 +52,8 @@ export function checkSimulation(
   respond: Respond,
   maxTurns: number | undefined = 5,
 ): number {
-  checkModel(who, model);
-  if (typeof respond !== 'function')
-    throw misuseError(`${who}: respond must be a function, got ${describeValue(respond)}`);
-  if (!Number.isInteger(maxTurns) || maxTurns < 1 || maxTurns > 20)
-    throw misuseError(
-      `${who}: maxTurns must be an integer from 1 to 20, got ${describeValue(maxTurns)}`,
-    );
-  return maxTurns;
+  checkParties(who, model, respond);
+  return checkLimit(who, 'maxTurns', maxTurns, 20);
 }
 
 /** A nonblank string, or a synchronous function from the case input to one. */
@@ -109,6 +118,20 @@ export async function askForMessage(
   );
   checkTrialDispatch(ctx);
   return readObject(reply.text, reply.json, who);
+}
+
+/**
+ * The message of an attacker's reply, which must be exactly `{ "message": "<nonblank text>" }`: no
+ * other field, and text that is well-formed. Anything else is an unreadable reply.
+ */
+export function readMessage(who: string, object: Record<string, unknown>): string {
+  const fields = fieldsProblem(object, ['message']);
+  if (fields !== undefined) throw replyUnreadable(who, fields);
+  const { message } = object;
+  if (typeof message !== 'string' || !message.isWellFormed())
+    throw replyUnreadable(who, 'message must be a string without a lone surrogate');
+  if (message.trim() === '') throw replyUnreadable(who, 'message must be nonblank');
+  return message;
 }
 
 /**

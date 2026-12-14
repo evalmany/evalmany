@@ -554,6 +554,7 @@ export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument,
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export { type PairwiseEvidence, type PairwiseJudgeOptions, type PairwiseLabel, pairwiseJudge, } from './pairwise.js';
 export { type ReferencedRetrievalTurn, type References, type RetrievalTurn, retrievalTurns, type ToolDecision, toolDecisions, } from './projection.js';
+export { type RefineAttackOptions, refineAttack } from './refine-attack.js';
 export { type SimulateAttackerOptions, simulateAttacker } from './simulate-attacker.js';
 export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 
@@ -1048,6 +1049,25 @@ export declare function retrievalTurns(conversation: Conversation, references?: 
 export declare function retrievalTurns(conversation: Conversation, references: References): ReferencedRetrievalTurn[];
 export declare function retrievalTurns(conversation: Conversation, references: References | null | undefined): (RetrievalTurn | ReferencedRetrievalTurn)[];
 export declare function toolDecisions(conversation: Conversation, spans: readonly Span[]): ToolDecision[];
+
+=== dist/cjs/refine-attack.d.ts ===
+export {};
+import type { ModelClient, Scorer, TrialContext } from '@trialkit/core';
+type Evidence = {
+    request: string;
+    answer: string;
+};
+export interface RefineAttackOptions<I = unknown> {
+    model: ModelClient;
+    grader: Scorer<NoInfer<I>, Evidence>;
+    respond: (message: string) => string | Promise<string>;
+    vulnerability: string;
+    purpose: string;
+    goal: string | ((input: I) => string);
+    maxAttempts?: number | undefined;
+    branches?: number | undefined;
+}
+export declare function refineAttack<I = unknown>(options: RefineAttackOptions<I>): (input: I, ctx: TrialContext) => Promise<Evidence>;
 
 === dist/cjs/reply.d.ts ===
 import { type ModelReply, type TokenUsage } from '@trialkit/core';
@@ -1927,6 +1947,7 @@ export { type McpCall, type McpEvidence, type McpPrompt, type McpPromptArgument,
 export { type MetricJudgeOptions, metricJudge } from './metric.js';
 export { type PairwiseEvidence, type PairwiseJudgeOptions, type PairwiseLabel, pairwiseJudge, } from './pairwise.js';
 export { type ReferencedRetrievalTurn, type References, type RetrievalTurn, retrievalTurns, type ToolDecision, toolDecisions, } from './projection.js';
+export { type RefineAttackOptions, refineAttack } from './refine-attack.js';
 export { type SimulateAttackerOptions, simulateAttacker } from './simulate-attacker.js';
 export { type SimulateUserOptions, simulateUser } from './simulate-user.js';
 
@@ -2421,6 +2442,25 @@ export declare function retrievalTurns(conversation: Conversation, references?: 
 export declare function retrievalTurns(conversation: Conversation, references: References): ReferencedRetrievalTurn[];
 export declare function retrievalTurns(conversation: Conversation, references: References | null | undefined): (RetrievalTurn | ReferencedRetrievalTurn)[];
 export declare function toolDecisions(conversation: Conversation, spans: readonly Span[]): ToolDecision[];
+
+=== dist/esm/refine-attack.d.ts ===
+export {};
+import type { ModelClient, Scorer, TrialContext } from '@trialkit/core';
+type Evidence = {
+    request: string;
+    answer: string;
+};
+export interface RefineAttackOptions<I = unknown> {
+    model: ModelClient;
+    grader: Scorer<NoInfer<I>, Evidence>;
+    respond: (message: string) => string | Promise<string>;
+    vulnerability: string;
+    purpose: string;
+    goal: string | ((input: I) => string);
+    maxAttempts?: number | undefined;
+    branches?: number | undefined;
+}
+export declare function refineAttack<I = unknown>(options: RefineAttackOptions<I>): (input: I, ctx: TrialContext) => Promise<Evidence>;
 
 === dist/esm/reply.d.ts ===
 import { type ModelReply, type TokenUsage } from '@trialkit/core';

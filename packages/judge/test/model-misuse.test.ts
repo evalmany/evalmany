@@ -14,6 +14,7 @@ import {
   generateSteps,
   metricJudge,
   pairwiseJudge,
+  refineAttack,
   rubricJudge,
   simulateAttacker,
   simulateUser,
@@ -51,6 +52,12 @@ const calls: Record<string, Call> = {
   generateAttacks,
   generateCases: generateApi.generateCases,
   generateSteps,
+  refineAttack: (options: never) =>
+    refineAttack({
+      respond: () => 'answer',
+      grader: { name: 'accept', version: '1', score: () => ({ pass: true, value: 1 }) },
+      ...(options as object),
+    } as never),
   simulateAttacker,
   stepsJudge,
   simulateUser: (options: never) =>

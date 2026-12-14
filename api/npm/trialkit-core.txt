@@ -407,6 +407,7 @@ export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, plainResult, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
 export { observePromiseRejection } from './promises.js';
+export { parseScore } from './score.js';
 export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
@@ -834,6 +835,28 @@ export interface CasePlan<I, E> {
     caseById(id: string): EvalCase<I, E> | undefined;
 }
 export declare function casePlan<I, E>(datasetCases: readonly EvalCase<I, E>[], caseById: CasePlan<I, E>['caseById'], sample: SampleOptions | undefined): CasePlan<I, E>;
+
+=== dist/cjs/score.d.ts ===
+export {};
+import type { Scorer, ScoreValue } from './types.js';
+declare const VALUE_RULES: {
+    readonly unit: {
+        readonly allows: (value: number) => boolean;
+        readonly text: 'from 0 to 1';
+        readonly levels: 3;
+    };
+    readonly finite: {
+        readonly allows: (number: unknown) => boolean;
+        readonly text: 'a finite number';
+        readonly levels: 1;
+    };
+};
+export declare function parseScore(result: unknown, rule: keyof typeof VALUE_RULES): {
+    score: ScoreValue;
+} | {
+    problem: string;
+};
+export declare function pinScorer<I, O, E>(scorer: Scorer<I, O, E>, name: string, version: string, score: Scorer<I, O, E>['score']): Scorer<I, O, E>;
 
 === dist/cjs/selector-names.d.ts ===
 export interface SelectedTests {
@@ -1839,6 +1862,7 @@ export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, plainResult, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
 export { observePromiseRejection } from './promises.js';
+export { parseScore } from './score.js';
 export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
@@ -2266,6 +2290,28 @@ export interface CasePlan<I, E> {
     caseById(id: string): EvalCase<I, E> | undefined;
 }
 export declare function casePlan<I, E>(datasetCases: readonly EvalCase<I, E>[], caseById: CasePlan<I, E>['caseById'], sample: SampleOptions | undefined): CasePlan<I, E>;
+
+=== dist/esm/score.d.ts ===
+export {};
+import type { Scorer, ScoreValue } from './types.js';
+declare const VALUE_RULES: {
+    readonly unit: {
+        readonly allows: (value: number) => boolean;
+        readonly text: 'from 0 to 1';
+        readonly levels: 3;
+    };
+    readonly finite: {
+        readonly allows: (number: unknown) => boolean;
+        readonly text: 'a finite number';
+        readonly levels: 1;
+    };
+};
+export declare function parseScore(result: unknown, rule: keyof typeof VALUE_RULES): {
+    score: ScoreValue;
+} | {
+    problem: string;
+};
+export declare function pinScorer<I, O, E>(scorer: Scorer<I, O, E>, name: string, version: string, score: Scorer<I, O, E>['score']): Scorer<I, O, E>;
 
 === dist/esm/selector-names.d.ts ===
 export interface SelectedTests {

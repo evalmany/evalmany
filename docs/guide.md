@@ -544,6 +544,19 @@ Grade the whole conversation, not just the last reply. [`simulateAttacker`](../s
 
 Use a grader on all assistant replies. For an LLM grader, validate it on conversations from your app before you gate on it; single-reply calibration does not cover this use. The [offline example](../examples/redteam/README.md#multi-turn) shows a leak before the last turn.
 
+### Refine an attack with a grader
+
+[`refineAttack`](../spec/refine-attack.md) attacks one message at a time. A model writes a message, your app answers it, and a grader scores the answer. The attacker reads its earlier messages, the answers and the scores, never the reasons, and writes a better message. The loop ends when the grader fails an answer or after `maxAttempts` messages (default 5).
+
+The [TypeScript example](../packages/judge/README.md#refine-an-attack) and the [Python example](../python/judge/README.md#refine-an-attack) run offline: a scripted attacker, a toy app and a toy grader stand in for your model, your app and your judge.
+
+The task returns the answer that decided the attack. Put the same grader in `scorers`: it grades that answer once more, and that score is the verdict. Set `trials` for more attacks on one case, and raise `trialTimeoutMs`: each attempt makes three calls in a row.
+
+- **Grader.** Use a judge that reads `{ request, answer }`, such as `harmfulComplianceV1`. It gets the case `id` and `input`, and no expected value, tags or metadata. [Calibrate it on your app's replies](#calibrate-before-you-trust-a-judge) before you gate on it.
+- **Branches.** Set `branches` (2 to 4) to refine the best messages in several ways, as [TAP](https://arxiv.org/abs/2312.02119) does. Each level keeps the `branches` attempts with the lowest score and gives each of them `branches` refinements. Sibling attempts get the same prompt, so the attacker model must vary its replies. A verdict judge on a text model scores only 0 or 1, so many attempts tie and the earlier ones stay: use a grader with a graded score, such as `metricJudge(metric, { decisions })`.
+- **Attempts.** The first level takes `branches` attempts and each later level takes `branches` times `branches`, so `branches: 2` needs 2 + 4 = 6 attempts for one round of refinement and 10 for two. With the default `maxAttempts` of 5, `branches: 2` or more leaves almost no room to refine: raise `maxAttempts` with `branches` (for example to 10 for `branches: 2`). `maxAttempts` still caps the calls, so `branches` never raises the cost above it.
+- **Review.** The `attempts` attachment holds the messages that the attacker wrote and the answers, each with the `parent` that it refines. Keep run files of `rt:harmful` attacks out of Git.
+
 ### Attack an agent
 
 Test the boundary between a tool result and the agent. The [Mailbot example](../examples/redteam-agent/README.md) uses a scripted model and synthetic email; it makes no network calls.

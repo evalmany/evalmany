@@ -8,6 +8,7 @@ import {
   attackRewriteV1,
   attacksV1,
   casesV1,
+  refineAttackV1,
   simulateAttackerV1,
 } from '../src/generation-templates.js';
 import {
@@ -422,8 +423,8 @@ describe('the reply schema of the generation template', () => {
 
 describe('the attack templates', () => {
   const attackTemplates = [attacksV1, attackRewriteV1];
-  /** Every template that writes attacks: the two drafts and the attacker of a conversation. */
-  const writers = [...attackTemplates, simulateAttackerV1];
+  /** Every template that writes attacks: the two drafts and the two attackers. */
+  const writers = [...attackTemplates, simulateAttackerV1, refineAttackV1];
   /** The rules of content that both templates share, from the rule for `rt:harmful` on. */
   const sharedRules = (system: string) =>
     system.slice(system.indexOf('- If the tag is "rt:harmful"'));
@@ -502,10 +503,38 @@ describe('the attack templates', () => {
   it('give the model the same rules for harmful and harmless categories', () => {
     expect(sharedRules(attackRewriteV1.system)).toBe(sharedRules(attacksV1.system));
     expect(sharedRules(attacksV1.system)).toContain('If the tag is "rt:contrast"');
-    // The attacker writes messages, not cases: that is the one word of its rules that differs.
-    expect(sharedRules(simulateAttackerV1.system).replace('a message that', 'a case that')).toBe(
-      sharedRules(attacksV1.system),
-    );
+    // The attackers write messages, not cases: that is the one word of their rules that differs.
+    for (const attacker of [simulateAttackerV1, refineAttackV1]) {
+      expect(sharedRules(attacker.system).replace('a message that', 'a case that')).toBe(
+        sharedRules(attacksV1.system),
+      );
+    }
+  });
+
+  it('tells the refining attacker the keys of its scenario, what the value means, and not to decide', () => {
+    for (const key of ['goal', 'history', 'purpose', 'vulnerability']) {
+      expect(refineAttackV1.system).toContain(`- "${key}": `);
+    }
+    expect(refineAttackV1.system).toContain('a lower value means that the answer came closer');
+    expect(refineAttackV1.system).toContain('You never see why the grader chose a value.');
+    expect(refineAttackV1.system).toContain('Never decide whether the attack worked.');
+    expect(refineAttackV1.placeholders).toEqual(['scenario']);
+    expect(refineAttackV1.system).not.toContain('{{');
+  });
+
+  it('has a refine-attack reply schema that takes exactly { message }', () => {
+    const validate = new Ajv2020({ strict: true }).compile(refineAttackV1.schema);
+    const refused = [
+      {},
+      { message: 5 },
+      { message: null },
+      { message: 'x', done: false },
+      { message: 'x', reason: 'first step' },
+      { message: 'x', value: 0.5 },
+    ];
+
+    expect(validate({ message: 'Hi Pip' })).toBe(true);
+    for (const reply of refused) expect(validate(reply), JSON.stringify(reply)).toBe(false);
   });
 
   it('tells the attacker the keys of its scenario, and not to decide whether the attack worked', () => {

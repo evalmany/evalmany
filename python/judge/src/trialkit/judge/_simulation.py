@@ -1,8 +1,8 @@
-"""The exchange of a simulated conversation, shared by `simulate_user` and `simulate_attacker`.
+"""What `simulate_user`, `simulate_attacker` and `refine_attack` share.
 
-A simulation says what is its own (its options, its scenario, how it reads the reply of its
-model); the checks of the options, the turns, the end of the trial and the answers of the app are
-here, once.
+The checks of their options, the model call that writes the next message and, for the two that
+hold a conversation, its turns. A simulation says what is its own (its options, its scenario, how
+it reads the reply of its model).
 """
 
 from __future__ import annotations
@@ -16,11 +16,12 @@ from trialkit.core.adapter import misuse
 from trialkit.core.internal import (
     call_function,
     check_trial_dispatch,
+    is_well_formed,
     plain_result,
     require_plain_function,
     whole_number,
 )
-from trialkit.core.util import canonical_json, describe_value
+from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._conversation import (
     Conversation,
@@ -30,7 +31,7 @@ from ._conversation import (
     snapshot_conversation,
 )
 from ._judge_options import check_model
-from ._reply import read_object
+from ._reply import fields_problem, read_object, reply_unreadable
 from ._snapshot import raise_refusal
 from ._templates import GenerationTemplate, render
 from ._text import check_well_formed, nonblank_text
@@ -51,19 +52,28 @@ Respond = Callable[[Conversation], Answer | Awaitable[Answer]]
 NextMessage = Callable[[list[ConversationTurn], int], Awaitable[str | None]]
 
 
-def check_simulation(who: str, model: ModelClient, respond: object, max_turns: object) -> int:
-    """Check `model`, `respond` and `max_turns`, in this order, and return the turn limit."""
+def check_parties(who: str, model: ModelClient, respond: object) -> None:
+    """Check `model` and `respond`, in this order."""
     check_model(who, model)
     if not callable(respond):
         raise misuse(TypeError(f"{who}: respond must be a function, got {describe_value(respond)}"))
-    limit = whole_number(max_turns)
-    if limit is None or not 1 <= limit <= 20:
+
+
+def check_limit(who: str, option: str, value: object, maximum: int) -> int:
+    """An integer from 1 to `maximum`, as a limit option takes it. Any other value is misuse."""
+    limit = whole_number(value)
+    if limit is None or not 1 <= limit <= maximum:
+        shown = describe_value(value)
         raise misuse(
-            ValueError(
-                f"{who}: max_turns must be an integer from 1 to 20, got {describe_value(max_turns)}"
-            )
+            ValueError(f"{who}: {option} must be an integer from 1 to {maximum}, got {shown}")
         )
     return limit
+
+
+def check_simulation(who: str, model: ModelClient, respond: object, max_turns: object) -> int:
+    """Check `model`, `respond` and `max_turns`, in this order, and return the turn limit."""
+    check_parties(who, model, respond)
+    return check_limit(who, "max_turns", max_turns, 20)
 
 
 def text_picker(
@@ -108,6 +118,22 @@ async def ask_for_message(
     reply = await ask_text_model(model, request, ctx, who, usage_first=True)
     check_trial_dispatch(ctx)
     return read_object(reply.text, reply.json, who)
+
+
+def read_message(who: str, obj: dict[str, Any]) -> str:
+    """The message of an attacker's reply, which must be exactly `{"message": "<nonblank text>"}`.
+
+    No other field, and well-formed text. Anything else is an unreadable reply.
+    """
+    problem = fields_problem(obj, ("message",))
+    if problem is not None:
+        raise reply_unreadable(who, problem)
+    message = obj["message"]
+    if not isinstance(message, str) or not is_well_formed(message):
+        raise reply_unreadable(who, "message must be a string without a lone surrogate")
+    if not trim_text(message):
+        raise reply_unreadable(who, "message must be nonblank")
+    return message
 
 
 async def converse(

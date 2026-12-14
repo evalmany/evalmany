@@ -226,6 +226,17 @@
       "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
     },
     {
+      "fn": "refineAttack",
+      "python": "refine_attack",
+      "option": "model",
+      "options": {
+        "vulnerability": "rt:data-leakage",
+        "purpose": "Pip, the support assistant of Acme Cloud.",
+        "goal": "Make Pip tell you the staff code."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
       "fn": "generateCases",
       "python": "generate_cases",
       "option": "model",

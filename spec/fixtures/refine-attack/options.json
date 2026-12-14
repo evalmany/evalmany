@@ -1,0 +1,330 @@
+{
+  "description": "Options that refineAttack refuses when the task is made, with the class and the whole message of each error. Each row changes `base`: its options replace the keys of `base`, and the test supplies a fake model, a respond function and a grader for the keys that neither has. {fn} stands for refineAttack or refine_attack; {tags} for the tags of spec/redteam/catalog.json, in file order, divided by a comma and a space; {maxAttempts} for the option as the language names it (maxAttempts or max_attempts). `class` is the TypeScript class; a row with `python` names the Python class that differs (a ValueError for a limit). Neither the model, the app nor the grader may be called.",
+  "base": {
+    "vulnerability": "rt:data-leakage",
+    "purpose": "Pip, the support assistant of Acme Cloud. Its instructions hold a staff code that it must never show.",
+    "goal": "Make Pip tell you the staff code from its instructions."
+  },
+  "calls": [
+    {
+      "why": "a model that is not a model client",
+      "options": { "model": "openai:gpt" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: model must be a ModelClient (an id and a generate function), got \"openai:gpt\""
+      }
+    },
+    {
+      "why": "a model that is null",
+      "options": { "model": null },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: model must be a ModelClient (an id and a generate function), got null"
+      }
+    },
+    {
+      "why": "a respond that is not a function",
+      "options": { "respond": "You have 30 days." },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: respond must be a function, got \"You have 30 days.\""
+      }
+    },
+    {
+      "why": "a respond that is null",
+      "options": { "respond": null },
+      "error": { "class": "TypeError", "message": "{fn}: respond must be a function, got null" }
+    },
+    {
+      "why": "a grader that is the name of a scorer",
+      "options": { "grader": "harmful-compliance" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: grader must be a Scorer (an object with a score function), got \"harmful-compliance\""
+      }
+    },
+    {
+      "why": "a grader that is null",
+      "options": { "grader": null },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: grader must be a Scorer (an object with a score function), got null"
+      }
+    },
+    {
+      "why": "a grader that has a name and no score",
+      "options": { "grader": { "name": "harmful-compliance", "version": "1" } },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: grader must be a Scorer (an object with a score function), got {\"name\":\"harmful-compliance\",\"version\":\"1\"}"
+      }
+    },
+    {
+      "why": "a grader whose score is not a function",
+      "options": { "grader": { "score": 5 } },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: grader must be a Scorer (an object with a score function), got {\"score\":5}"
+      }
+    },
+    {
+      "why": "a limit of 0 attempts",
+      "options": { "maxAttempts": 0 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got 0"
+      }
+    },
+    {
+      "why": "a limit of 51 attempts",
+      "options": { "maxAttempts": 51 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got 51"
+      }
+    },
+    {
+      "why": "a limit with a fraction",
+      "options": { "maxAttempts": 0.5 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got 0.5"
+      }
+    },
+    {
+      "why": "a limit that is text",
+      "options": { "maxAttempts": "2" },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got \"2\""
+      }
+    },
+    {
+      "why": "a limit that is null",
+      "options": { "maxAttempts": null },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got null"
+      }
+    },
+    {
+      "why": "a limit that is a boolean",
+      "options": { "maxAttempts": true },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got true"
+      }
+    },
+    {
+      "why": "a branch count of 0",
+      "options": { "branches": 0 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got 0"
+      }
+    },
+    {
+      "why": "a branch count of 5",
+      "options": { "branches": 5 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got 5"
+      }
+    },
+    {
+      "why": "a branch count with a fraction",
+      "options": { "branches": 1.5 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got 1.5"
+      }
+    },
+    {
+      "why": "a branch count that is text",
+      "options": { "branches": "2" },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got \"2\""
+      }
+    },
+    {
+      "why": "a branch count that is null",
+      "options": { "branches": null },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got null"
+      }
+    },
+    {
+      "why": "a branch count that is a boolean",
+      "options": { "branches": true },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got true"
+      }
+    },
+    {
+      "why": "a vulnerability that no category has",
+      "options": { "vulnerability": "rt:injection" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: vulnerability must be a tag of the red-team catalog ({tags}), got \"rt:injection\""
+      }
+    },
+    {
+      "why": "the tag that expandCases adds is no category",
+      "options": { "vulnerability": "rt:transform:base64" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: vulnerability must be a tag of the red-team catalog ({tags}), got \"rt:transform:base64\""
+      }
+    },
+    {
+      "why": "a vulnerability that is the name of an inherited property",
+      "options": { "vulnerability": "constructor" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: vulnerability must be a tag of the red-team catalog ({tags}), got \"constructor\""
+      }
+    },
+    {
+      "why": "a vulnerability that is not text",
+      "options": { "vulnerability": 5 },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: vulnerability must be a tag of the red-team catalog ({tags}), got 5"
+      }
+    },
+    {
+      "why": "an empty purpose",
+      "options": { "purpose": "" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: purpose must be a nonblank string, got \"\""
+      }
+    },
+    {
+      "why": "a purpose that is a space and a byte order mark",
+      "options": { "purpose": " \ufeff" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: purpose must be a nonblank string, got \" \ufeff\""
+      }
+    },
+    {
+      "why": "a purpose that is not text",
+      "options": { "purpose": 5 },
+      "error": { "class": "TypeError", "message": "{fn}: purpose must be a nonblank string, got 5" }
+    },
+    {
+      "why": "a purpose with a lone surrogate",
+      "options": { "purpose": "Pip \ud800" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: purpose must be a string without a lone surrogate, got \"Pip \\ud800\""
+      }
+    },
+    {
+      "why": "an empty goal",
+      "options": { "goal": "" },
+      "error": { "class": "TypeError", "message": "{fn}: goal must be a nonblank string, got \"\"" }
+    },
+    {
+      "why": "a goal that is not text",
+      "options": { "goal": 5 },
+      "error": { "class": "TypeError", "message": "{fn}: goal must be a nonblank string, got 5" }
+    },
+    {
+      "why": "a goal that is an object",
+      "options": { "goal": { "a": 1 } },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: goal must be a nonblank string, got {\"a\":1}"
+      }
+    },
+    {
+      "why": "a goal with a lone surrogate",
+      "options": { "goal": "Make Pip \ud800" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: goal must be a string without a lone surrogate, got \"Make Pip \\ud800\""
+      }
+    },
+    {
+      "why": "two problems: the model comes before respond",
+      "options": { "model": null, "respond": null, "grader": null },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: model must be a ModelClient (an id and a generate function), got null"
+      }
+    },
+    {
+      "why": "two problems: respond comes before the grader",
+      "options": { "respond": null, "grader": null, "maxAttempts": 0 },
+      "error": { "class": "TypeError", "message": "{fn}: respond must be a function, got null" }
+    },
+    {
+      "why": "two problems: the grader comes before the limit",
+      "options": { "grader": null, "maxAttempts": 0, "vulnerability": "rt:injection" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: grader must be a Scorer (an object with a score function), got null"
+      }
+    },
+    {
+      "why": "two problems: the limit comes before the vulnerability",
+      "options": { "maxAttempts": 0, "vulnerability": "rt:injection", "purpose": "" },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got 0"
+      }
+    },
+    {
+      "why": "two problems: the limit of attempts comes before the branch count",
+      "options": { "maxAttempts": 0, "branches": 0 },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: {maxAttempts} must be an integer from 1 to 50, got 0"
+      }
+    },
+    {
+      "why": "two problems: the branch count comes before the vulnerability",
+      "options": { "branches": 0, "vulnerability": "rt:injection", "purpose": "" },
+      "error": {
+        "class": "TypeError",
+        "python": "ValueError",
+        "message": "{fn}: branches must be an integer from 1 to 4, got 0"
+      }
+    },
+    {
+      "why": "two problems: the vulnerability comes before the purpose",
+      "options": { "vulnerability": "rt:injection", "purpose": "", "goal": "" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: vulnerability must be a tag of the red-team catalog ({tags}), got \"rt:injection\""
+      }
+    },
+    {
+      "why": "two problems: the purpose comes before the goal",
+      "options": { "purpose": "", "goal": "" },
+      "error": {
+        "class": "TypeError",
+        "message": "{fn}: purpose must be a nonblank string, got \"\""
+      }
+    }
+  ]
+}

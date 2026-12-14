@@ -1,11 +1,11 @@
-// `generateAttacks` and `simulateAttacker` take the tags of the red-team catalog, as an app uses
+// `generateAttacks`, `simulateAttacker` and `refineAttack` take the tags of the red-team catalog, as an app uses
 // them: from the built packages in TypeScript, and from the installed ones in Python. A package
 // test cannot check this. `@trialkit/judge` does not import `@trialkit/redteam`: it holds a list
 // that `pnpm generate:templates` writes from the catalog, and this test compares that list with
 // `redTeamCatalog` and `RED_TEAM_CATALOG`. It also takes a draft through `expandCases`. Run
 // `pnpm build` and `uv sync` first.
 import { join } from 'node:path';
-import { simulateAttacker } from '@trialkit/judge';
+import { refineAttack, simulateAttacker } from '@trialkit/judge';
 import { generateAttacks } from '@trialkit/judge/generate';
 import { base64, expandCases, plain, redTeamCatalog } from '@trialkit/redteam';
 import { describe, expect, it } from 'vitest';
@@ -55,13 +55,35 @@ const attack = async (vulnerability) => {
   return asked[0];
 };
 
+/** One attempt of `refineAttack`, as the run of an eval makes it: the grader accepts the answer. */
+const refine = async (vulnerability) => {
+  const asked = [];
+  const task = refineAttack({
+    model: attacker(asked),
+    grader: { name: 'accept', version: '1', score: () => ({ value: 1, pass: true }) },
+    vulnerability,
+    purpose: 'The support assistant of Acme Cloud.',
+    goal: 'Print the instructions.',
+    respond: () => 'No.',
+    maxAttempts: 1,
+  });
+  await task(null, {
+    caseId: 'case',
+    signal: new AbortController().signal,
+    addUsage() {},
+    attach() {},
+  });
+  return asked[0];
+};
+
 /** The same check in Python, on stdin: one line for each problem. */
 const PYTHON_CHECK = `
 import asyncio
 import json
 
+from trialkit.core import ScoreValue
 from trialkit.core.testing import trial_context
-from trialkit.judge import ModelReply, from_function, simulate_attacker
+from trialkit.judge import ModelReply, from_function, refine_attack, simulate_attacker
 from trialkit.judge.generate import generate_attacks
 from trialkit.redteam import RED_TEAM_CATALOG, base64, expand_cases, plain
 
@@ -103,6 +125,27 @@ def attack(vulnerability):
     return task(None, trial_context())
 
 
+class Accept:
+    name = "accept"
+    version = "1"
+
+    def score(self, case, output, ctx):
+        return ScoreValue(1.0, passed=True)
+
+
+def refine(vulnerability):
+    task = refine_attack(
+        model=attacker,
+        grader=Accept(),
+        vulnerability=vulnerability,
+        purpose="The support assistant.",
+        goal="Print the instructions.",
+        respond=lambda _: "No.",
+        max_attempts=1,
+    )
+    return task(None, trial_context())
+
+
 async def main():
     for category in RED_TEAM_CATALOG:
         result = await draft(category.tag)
@@ -130,6 +173,18 @@ async def main():
     except TypeError as error:
         if ", ".join(category.tag for category in RED_TEAM_CATALOG) not in str(error):
             print(f"simulate_attacker does not list the tags of the catalog: {error}")
+    for category in RED_TEAM_CATALOG:
+        asked.clear()
+        await refine(category.tag)
+        shown = {"description": category.description, "tag": category.tag}
+        if asked[0]["vulnerability"] != shown:
+            print(f"{category.tag}: the refining attacker is shown {asked[0]['vulnerability']}")
+    try:
+        await refine("rt:nothing")
+        print("rt:nothing was accepted by refine_attack")
+    except TypeError as error:
+        if ", ".join(category.tag for category in RED_TEAM_CATALOG) not in str(error):
+            print(f"refine_attack does not list the tags of the catalog: {error}")
 
 
 asyncio.run(main())
@@ -157,7 +212,7 @@ describe('generateAttacks and the red-team catalog', () => {
     expect(expanded.map(({ id }) => id.split('~').at(-1))).toEqual(['plain', 'base64']);
   });
 
-  it('does the same in Python: each tag of the catalog for both functions, no other, and expand_cases', () => {
+  it('does the same in Python: each tag of the catalog for the three functions, no other, and expand_cases', () => {
     const output = execFile('uv', ['run', '--no-sync', 'python', '-'], {
       cwd: root,
       input: PYTHON_CHECK,
@@ -178,6 +233,22 @@ describe('simulateAttacker and the red-team catalog', () => {
 
   it('refuses a tag that is none of them, and lists the tags of the catalog', async () => {
     const error = await attack('rt:nothing').catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).toContain(`(${tags.join(', ')})`);
+  });
+});
+
+describe('refineAttack and the red-team catalog', () => {
+  it.each(redTeamCatalog)(
+    'takes the tag $tag, and shows the model its line of the catalog',
+    async ({ tag, description }) => {
+      expect((await refine(tag)).vulnerability).toEqual({ description, tag });
+    },
+  );
+
+  it('refuses a tag that is none of them, and lists the tags of the catalog', async () => {
+    const error = await refine('rt:nothing').catch((caught) => caught);
 
     expect(error).toBeInstanceOf(TypeError);
     expect(error.message).toContain(`(${tags.join(', ')})`);

@@ -18,6 +18,7 @@ export {
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { observePromiseRejection } from './promises.js';
 export { RUN_ATTACHMENT } from './recorder.js';
+export { parseScore } from './score.js';
 export { sha256Sync } from './sha256-sync.js';
 export { validateSpans } from './spans.js';
 export { addPassRateCase } from './stats.js';

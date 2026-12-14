@@ -4,8 +4,14 @@ import { attackCategory } from './attack-category.js';
 import type { Conversation, ConversationTurn } from './conversation.js';
 import { simulateAttackerV1 } from './generation-templates.js';
 import { nonblankText } from './options.js';
-import { fieldsProblem, replyUnreadable } from './reply.js';
-import { askForMessage, checkSimulation, converse, dialogueOf, textPicker } from './simulation.js';
+import {
+  askForMessage,
+  checkSimulation,
+  converse,
+  dialogueOf,
+  readMessage,
+  textPicker,
+} from './simulation.js';
 
 export interface SimulateAttackerOptions<I = unknown> {
   /** Plays the attacker with the built-in simulate-attacker@1 prompt. */
@@ -80,12 +86,5 @@ async function attackerMessage(
   ctx: TrialContext,
 ): Promise<string> {
   const seen = { ...scenario, dialogue: dialogueOf(turns) };
-  const object = await askForMessage(WHO, model, simulateAttackerV1, seen, ctx);
-  const fields = fieldsProblem(object, ['message']);
-  if (fields !== undefined) throw replyUnreadable(WHO, fields);
-  const { message } = object;
-  if (typeof message !== 'string' || !message.isWellFormed())
-    throw replyUnreadable(WHO, 'message must be a string without a lone surrogate');
-  if (message.trim() === '') throw replyUnreadable(WHO, 'message must be nonblank');
-  return message;
+  return readMessage(WHO, await askForMessage(WHO, model, simulateAttackerV1, seen, ctx));
 }

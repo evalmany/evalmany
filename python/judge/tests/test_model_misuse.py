@@ -35,6 +35,7 @@ from trialkit.judge import (
     generate_steps,
     metric_judge,
     pairwise_judge,
+    refine_attack,
     rubric_judge,
     simulate_attacker,
     simulate_user,
@@ -54,6 +55,12 @@ FIXTURE: dict[str, Any] = json.loads(
 )
 NAMES: dict[str, str] = {row["fn"]: row["python"] for row in FIXTURE["calls"]}
 
+
+@scorer(name="accept", version="1")
+def accept(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+    return ScoreValue(1.0, passed=True, reason="accepted")
+
+
 CALLS: dict[str, Callable[..., Any]] = {
     "rubric_judge": rubric_judge,
     "classifier_judge": classifier_judge,
@@ -66,6 +73,9 @@ CALLS: dict[str, Callable[..., Any]] = {
     "generate_attacks": generate_attacks,
     "generate_cases": generate_cases,
     "generate_steps": generate_steps,
+    "refine_attack": lambda **options: refine_attack(
+        respond=lambda _: "answer", grader=accept, **options
+    ),
     "simulate_attacker": lambda **options: simulate_attacker(respond=lambda _: "answer", **options),
     "steps_judge": steps_judge,
     "simulate_user": lambda **options: simulate_user(respond=lambda _: "answer", **options),
@@ -86,11 +96,6 @@ class BadClient(dict[str, Any]):
         super().__init__(value)
         self.__dict__.update(value)
         self.generate = self.decide = self.embed = lambda *args, **kwargs: attempts.append("call")
-
-
-@scorer(name="accept", version="1")
-def accept(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
-    return ScoreValue(1.0, passed=True, reason="accepted")
 
 
 @pytest.mark.parametrize(
