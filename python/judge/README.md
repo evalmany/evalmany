@@ -155,8 +155,8 @@ for row in draft.rows:
     print(row.label, row.description, row.metadata)
 ```
 
-- `GeneratedLabels` holds `rows` in reply order and checked `usage` (`None` if unreported). Each `LabelSuggestion` has a `label`, a `description` and `metadata`: the client, reply model, template, source hash and prompt hash. The draft does not store the examples.
-- Review the suggestions, merge overlaps and put the approved names and scores in `choices` and their definitions in `rubric`. No judge changes automatically.
+- `GeneratedLabels` holds `rows` in reply order and checked `usage` (`None` if unreported). Each `LabelSuggestion` has a `label`, a `description` and `metadata`. The metadata records the client, reply model, template and hashes of the source and prompt, not the examples.
+- The model can repeat example text in a label or description. Review both before sharing the draft. Merge overlaps and put the approved names and scores in `choices` and their definitions in `rubric`. No judge changes automatically.
 - One `classifier-labels@1` call uses a 64 KiB prompt limit, 4096 output tokens, a 120 s deadline and no temperature. Invalid usage or a malformed or duplicate suggestion rejects the whole draft. See the [label generation contract](https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/README.md#label-generation).
 
 ### Trajectory judge

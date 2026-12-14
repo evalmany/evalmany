@@ -37,7 +37,11 @@ const shared = JSON.parse(
   invalid: { id: string; match?: 'one'; output?: string; matches: unknown; error: string }[];
   calibration: {
     ordinary: { reply: object; omitted: string };
-    unrelated: { data: { matches: string[] }; omitted: string };
+    unrelated: {
+      id: string;
+      data: { matches: unknown[]; judge?: { template: string } };
+      omitted: string;
+    }[];
     clean: { matches: Match[]; unfoundQuotes: number };
     matches: Match[];
     unfoundQuotes: number;
@@ -216,15 +220,14 @@ it('counts unfound quotes on the first scored call only, not per case or per rep
   expect(noLabel.errors[0]?.message).toContain('data.label');
 });
 
-it('does not report quote counts for a keyword scorer that records matches', async () => {
-  const { data, omitted } = shared.calibration.unrelated;
+it.each(shared.calibration.unrelated)('omits quote counts: $id', async ({ data, omitted }) => {
   const keywords = {
     name: 'keywords',
     version: '1',
     score: () => ({ value: 1, pass: true, data }),
   };
   const report = await calibrate(keywords, [{ evalCase: aCase('c', input), output, label: true }]);
-  expect(report).toMatchObject({ n: 1, agreement: 1, judge: null });
+  expect(report).toMatchObject({ n: 1, agreement: 1, judge: data.judge ?? null });
   expect(report).not.toHaveProperty(omitted);
 });
 

@@ -192,9 +192,8 @@ def test_calibration_counts_quotes_only_on_first_call_with_verdict() -> None:
     assert "data.label" in no_label.errors[0].message
 
 
-def test_keyword_scorer_matches_do_not_count_as_quotes() -> None:
-    row = SHARED["calibration"]["unrelated"]
-
+@pytest.mark.parametrize("row", SHARED["calibration"]["unrelated"], ids=lambda row: row["id"])
+def test_unrelated_matches_do_not_count_as_quotes(row: dict[str, Any]) -> None:
     @scorer(name="keywords", version="1")
     def keywords(case: EvalCase[Any, Any], output: str, ctx: TrialContext) -> ScoreValue:
         return ScoreValue(1, passed=True, data=row["data"])
@@ -202,7 +201,11 @@ def test_keyword_scorer_matches_do_not_count_as_quotes() -> None:
     labeled = [LabeledOutput(EvalCase("c", INPUT), OUTPUT, label=True)]
     report = asyncio.run(calibrate(keywords, labeled))
     assert report.n == report.agreement == 1
-    assert report.judge is None
+    if "judge" in row["data"]:
+        assert report.judge is not None
+        assert report.judge.template == row["data"]["judge"]["template"]
+    else:
+        assert report.judge is None
     assert report.unfound_quotes is None
 
 

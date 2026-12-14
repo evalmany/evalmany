@@ -228,7 +228,27 @@
       "reply": { "reason": "The request is about a bill.", "label": "billing" },
       "omitted": "unfoundQuotes"
     },
-    "unrelated": { "data": { "matches": ["billing"] }, "omitted": "unfoundQuotes" },
+    "unrelated": [
+      {
+        "id": "keyword scorer",
+        "data": { "matches": ["billing"] },
+        "omitted": "unfoundQuotes"
+      },
+      {
+        "id": "ordinary classifier with keyword checks",
+        "data": {
+          "judge": {
+            "template": "classifier@1",
+            "model": "fake:judge",
+            "promptHash": "sha256:a",
+            "settingsHash": "sha256:b",
+            "promptSource": "built-in"
+          },
+          "matches": [{ "keyword": "invoice", "found": false }]
+        },
+        "omitted": "unfoundQuotes"
+      }
+    ],
     "clean": { "matches": [], "unfoundQuotes": 0 },
     "matches": [
       { "label": "refund", "field": "input", "quote": "refund" },
