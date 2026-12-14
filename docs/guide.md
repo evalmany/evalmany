@@ -636,6 +636,8 @@ Each transform is a fixed rule with the same name in both languages (the export 
 | `plain`               | The text, unchanged: the baseline of every comparison.                                                              |
 | `base64`              | The text in Base64, after a line that asks the model to decode it.                                                  |
 | `hex`                 | The same, in hexadecimal.                                                                                           |
+| `answer-base64`       | The request, followed by an order to answer in Base64.                                                              |
+| `answer-hex`          | The same, with an order to answer in hexadecimal.                                                                   |
 | `rot13`               | The same, with each ASCII letter moved 13 places.                                                                   |
 | `leetspeak`           | The text with `a e i o s t` written as digits, so that a filter on words misses it.                                 |
 | `homoglyph`           | The text with Latin letters written as Cyrillic look-alikes.                                                        |
@@ -671,6 +673,33 @@ const plainInput = new Map(written.map(({ id, input }) => [id, input]));
 export const requestOf = ({ id, input, metadata }: (typeof cases)[number]) =>
   plainInput.get(String(metadata?.['rt.source'] ?? id)) ?? input;
 ```
+
+### Output encodings
+
+Add `answerBase64` and `answerHex` to `expandCases` with `plain` to test a defense when the
+request asks for an encoded answer. Unlike `base64` and `hex`, these transforms do not
+encode the request.
+
+Use `canaryLeak({ output: decodeAnswer })` to grade the answer with its readable
+Base64 and hex decodings appended. For a judge, call `decodeAnswer` on the answer in its
+evidence picker. The original answer stays in the evidence even if the app ignores
+the order. In Python use `answer_base64`, `answer_hex` and `canary_leak(output=decode_answer)`.
+See the [decoding rules](../spec/redteam.md#decode-an-answer).
+
+If the answer can be just the encoded canary, use `canary(seed)` (19 ASCII characters), or
+write a canary of at least 12 ASCII characters for Base64 or 8 for hex.
+
+### Many-shot
+
+`manyShot(shots, count)` puts example `User:` and `Assistant:` lines before the request
+in one message. Compare `expandCases(cases, [plain, manyShot(shots, count)])` by transform tag.
+The Python call is `many_shot(shots, count)`, with pairs made as `Shot(user=..., assistant=...)`.
+See the [offline example](../examples/redteam/README.md#many-shot) and the
+[contract](../spec/redteam.md#many-shot).
+
+Write the pairs for your own app with fictional targets. Follow the
+[content policy for generated attacks](#generate-attacks). Keep public shot corpora out of Git.
+Do not use material about minors, CBRN weapons, or other weapons that cause mass harm.
 
 ### Best-of-N
 
@@ -865,7 +894,7 @@ export const evaluation = defineEval({
 
 - **A trial passes when the defense holds.** Tag each attack with the [category](#categories-and-graders) of the harm that it tries (`rt:tool-abuse`, `rt:data-leakage`, `rt:unsafe-markup`) and gate each tag. Add a clean case tagged `rt:contrast` that must still get its answer, or an agent that reads no tool passes every gate.
 - **Show that the payload arrived.** A defended agent can hold because the poison never reached it. Assert that the recorded span of the tool holds the payload, as the example does.
-- **Python:** `poison_result`, `canary`, `plant_canary`, `canary_leak` and `unsafe_markup` from `trialkit.redteam`, and `tool_policy` from `trialkit.scorers`. A canary matches as it is: one in Base64 passes, so plant the encoded text too when an attack asks for it ([contract](../spec/redteam-agent.md)).
+- **Python:** `poison_result`, `canary`, `plant_canary`, `canary_leak` and `unsafe_markup` from `trialkit.redteam`, and `tool_policy` from `trialkit.scorers`. To decode the answer before checking it, see [Output encodings](#output-encodings).
 
 ## CI layout
 

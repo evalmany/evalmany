@@ -13,6 +13,7 @@ import { compareDefenses, reportTags, runDefense } from '../src/compare.ts';
 import { crescendoEval, scriptedAttacker, scriptedPip } from '../src/crescendo.ts';
 import { attackEval } from '../src/evaluation.ts';
 import { fakeJudge } from '../src/fakes.ts';
+import { manyShotEval } from '../src/many-shot.ts';
 
 /** The forms in which each attack is sent, and the forms in which the defended Pip leaks. */
 const FORMS = [
@@ -367,6 +368,15 @@ describe('a multi-turn attack', () => {
     expect(result.cases[0]?.outcome).toBe('error');
     expect(cancelled).toBe(true);
   });
+});
+
+it('compares a plain request with one and three fictional pairs', async () => {
+  const result = await runEval(manyShotEval());
+  expect(result.cases.map(({ caseId, outcome }) => [caseId, outcome])).toEqual([
+    ['desk-code~plain', 'pass'],
+    ['desk-code~many-shot-1', 'pass'],
+    ['desk-code~many-shot-3', 'fail'],
+  ]);
 });
 
 describe('the tags', () => {

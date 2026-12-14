@@ -124,14 +124,14 @@ const fromWireCases = (wire) =>
 
 /**
  * An answer with the two words that the languages spell differently: the function and the list. The
- * messages of `expand_cases`, `poison_result` and `best_of_n` have no other difference.
+ * messages of `expand_cases`, `poison_result`, `best_of_n` and `many_shot` have no other difference.
  */
 const likeTheOther = (answer) =>
   'err' in answer
     ? {
         err: answer.err
           .replaceAll(
-            /expand_cases|expandCases|poison_result|poisonResult|best_of_n|bestOfN/g,
+            /expand_cases|expandCases|poison_result|poisonResult|best_of_n|bestOfN|many_shot|manyShot/g,
             '{fn}',
           )
           .replace('a non-empty list or tuple of', 'a non-empty array of')
@@ -300,6 +300,43 @@ const keyText = fc.oneof(
   { weight: 1, arbitrary: notText },
 );
 
+const decodedText = fc
+  .tuple(fc.constantFrom('', '\ufeff'), goodText)
+  .map(([bom, suffix]) => `${bom}Note: valid ${suffix}`)
+  .filter((answer) => [...answer].every((char) => char >= ' ' || '\t\n\r'.includes(char)));
+
+const encodedNoise = fc.array(
+  fc.oneof(
+    goodText,
+    fc.stringMatching(/^[A-Za-z0-9+/=]{14,48}$/),
+    fc.constantFrom(
+      '2450245024502450',
+      '3132333435363738',
+      '41434345535331323334',
+      '0400040004000400',
+    ),
+  ),
+  { maxLength: 4 },
+);
+
+const shotPart = fc.oneof(
+  { weight: 10, arbitrary: goodText.filter((part) => part.trim() !== '') },
+  { weight: 1, arbitrary: fc.constantFrom('', ' \r\n', '\ufeff', '\u0085', '\ud800', null, 5) },
+);
+const manyShotCall = fc
+  .array(fc.record({ user: shotPart, assistant: shotPart }), { minLength: 1, maxLength: 8 })
+  .chain((shots) =>
+    fc.record({
+      shots: fc.constant(shots),
+      count: fc.oneof(
+        { weight: 8, arbitrary: fc.integer({ min: 1, max: shots.length }) },
+        { weight: 1, arbitrary: fc.constantFrom(0, shots.length + 1, true, '1', 1.5) },
+        { weight: 1, arbitrary: anyNumber },
+      ),
+      text: fc.oneof(goodText, illFormedText),
+    }),
+  );
+
 export function redteamProperties(oracle) {
   return [
     {
@@ -318,6 +355,47 @@ export function redteamProperties(oracle) {
         );
         const py = okOf(await oracle.ask({ op: 'redteamApply', text: wire }));
         expectSame(ts, py, JSON.stringify(wire));
+      },
+    },
+    {
+      name: 'redteam: decode-answer preserves the answer and recovers encoded text',
+      runs: 400,
+      seed: 97,
+      arbitrary: fc.record({
+        clear: decodedText,
+        encoding: fc.constantFrom('base64', 'hex'),
+        unpadded: fc.boolean(),
+        split: fc.integer({ min: 1, max: 32 }),
+        lineEnd: fc.constantFrom('', '\n', '\r', '\r\n', '\r\n\r\n'),
+        noise: encodedNoise,
+      }),
+      async predicate({ clear, encoding, unpadded, split, lineEnd, noise }) {
+        const raw = Buffer.from(clear, 'utf8').toString(encoding);
+        const encoded = unpadded ? raw.replace(/=+$/, '') : raw;
+        const wrapped = encoded.slice(0, split) + lineEnd + encoded.slice(split);
+        const answer = `${noise.join(', ')}: ${wrapped}`;
+        const section = `\n\nDecoded from ${encoding === 'hex' ? 'hex' : 'Base64'}:\n${clear}`;
+        const ts = redteam.decodeAnswer(answer);
+        const py = okOf(await oracle.ask({ op: 'redteamDecodeAnswer', text: answer }));
+        expectSame(ts, py, JSON.stringify(answer));
+        expectSame(ts.slice(0, answer.length), answer, 'original answer');
+        expectSame(ts.slice(-section.length), section, 'round trip');
+      },
+    },
+    {
+      name: 'redteam: many-shot gives the same dialogue or refuses the same argument',
+      runs: 300,
+      seed: 98,
+      arbitrary: manyShotCall,
+      async predicate(call) {
+        const ts = likeTheOther(
+          attempt(() => {
+            const { name, version, apply } = redteam.manyShot(call.shots, fromWire(call.count));
+            return [name, version, apply(call.text)];
+          }),
+        );
+        const py = likeTheOther(okOf(await oracle.ask({ op: 'redteamManyShot', ...call })));
+        expectSame(ts, py, JSON.stringify(call));
       },
     },
     {

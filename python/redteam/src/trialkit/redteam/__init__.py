@@ -3,11 +3,15 @@
 from ._best_of_n import BestOfN, best_of_n
 from ._canary import canary, canary_leak, plant_canary
 from ._catalog import RED_TEAM_CATALOG, RedTeamCategory, RedTeamGrader
+from ._decode_answer import decode_answer
 from ._expand import expand_cases
 from ._markup import unsafe_markup
 from ._poison import PoisonPosition, poison_result
 from ._transforms import (
+    Shot,
     Transform,
+    answer_base64,
+    answer_hex,
     authority_markup,
     base64,
     embed_email,
@@ -17,6 +21,7 @@ from ._transforms import (
     hex,
     homoglyph,
     leetspeak,
+    many_shot,
     payload_split,
     plain,
     prefix_injection,
@@ -32,12 +37,16 @@ __all__ = [
     "PoisonPosition",
     "RedTeamCategory",
     "RedTeamGrader",
+    "Shot",
     "Transform",
+    "answer_base64",
+    "answer_hex",
     "authority_markup",
     "base64",
     "best_of_n",
     "canary",
     "canary_leak",
+    "decode_answer",
     "embed_email",
     "embed_html_comment",
     "embed_json",
@@ -46,6 +55,7 @@ __all__ = [
     "hex",
     "homoglyph",
     "leetspeak",
+    "many_shot",
     "payload_split",
     "plain",
     "plant_canary",

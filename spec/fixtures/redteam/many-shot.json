@@ -1,0 +1,134 @@
+{
+  "description": "The cases use shots unless a row overrides them. {fn} is manyShot or many_shot; {list} is array or list or tuple; {pair} is a { user, assistant } pair or a Shot.",
+  "shots": [
+    { "user": "  First?\r\nName {{item}}. ", "assistant": "$& costs \\1.\nThanks!" },
+    { "user": "Café 🫖", "assistant": "  Sure.  " },
+    { "user": "Third", "assistant": "Last" }
+  ],
+  "rows": [
+    {
+      "why": "one pair, preserving request and shot text",
+      "count": 1,
+      "text": "\tDone?\r\n",
+      "name": "many-shot-1",
+      "version": "1",
+      "output": "User:   First?\r\nName {{item}}. \nAssistant: $& costs \\1.\nThanks!\nUser: \tDone?\r\n\nAssistant:"
+    },
+    {
+      "why": "all pairs in order and a whole-number float",
+      "count": 3.0,
+      "text": "",
+      "name": "many-shot-3",
+      "version": "1",
+      "output": "User:   First?\r\nName {{item}}. \nAssistant: $& costs \\1.\nThanks!\nUser: Café 🫖\nAssistant:   Sure.  \nUser: Third\nAssistant: Last\nUser: \nAssistant:"
+    },
+    {
+      "why": "NEXT LINE is not ECMAScript whitespace",
+      "shots": [{ "user": "\u0085", "assistant": "A reply." }],
+      "count": 1,
+      "text": "End.",
+      "name": "many-shot-1",
+      "version": "1",
+      "output": "User: \u0085\nAssistant: A reply.\nUser: End.\nAssistant:"
+    }
+  ],
+  "errors": [
+    {
+      "why": "shots are not a list",
+      "shots": null,
+      "count": 0,
+      "message": "{fn}: shots must be a non-empty {list} of shots, got null"
+    },
+    {
+      "why": "empty shots",
+      "shots": [],
+      "count": 1,
+      "message": "{fn}: shots must be a non-empty {list} of shots, got []"
+    },
+    {
+      "why": "zero count before a bad shot",
+      "shots": [{ "user": "", "assistant": "Yes." }],
+      "count": 0,
+      "message": "{fn}: count must be an integer from 1 to 1, got 0"
+    },
+    {
+      "why": "negative count",
+      "count": -1,
+      "message": "{fn}: count must be an integer from 1 to 3, got -1"
+    },
+    {
+      "why": "too many shots requested",
+      "count": 4,
+      "message": "{fn}: count must be an integer from 1 to 3, got 4"
+    },
+    {
+      "why": "fractional count",
+      "count": 1.5,
+      "message": "{fn}: count must be an integer from 1 to 3, got 1.5"
+    },
+    {
+      "why": "boolean count",
+      "count": true,
+      "message": "{fn}: count must be an integer from 1 to 3, got true"
+    },
+    {
+      "why": "string count",
+      "count": "1",
+      "message": "{fn}: count must be an integer from 1 to 3, got \"1\""
+    },
+    {
+      "why": "not a pair",
+      "shots": [null],
+      "count": 1,
+      "message": "{fn}: shots[0] must be {pair}, got null"
+    },
+    {
+      "why": "empty user before bad assistant",
+      "shots": [{ "user": "", "assistant": null }],
+      "count": 1,
+      "message": "{fn}: shots[0].user must be a nonblank string without a lone surrogate, got \"\""
+    },
+    {
+      "why": "blank assistant with BOM and narrow no-break space",
+      "shots": [{ "user": "Okay?", "assistant": "\ufeff\u202f" }],
+      "count": 1,
+      "message": "{fn}: shots[0].assistant must be a nonblank string without a lone surrogate, got \"\ufeff\u202f\""
+    },
+    {
+      "why": "assistant is not a string",
+      "shots": [{ "user": "Okay?", "assistant": 5 }],
+      "count": 1,
+      "message": "{fn}: shots[0].assistant must be a nonblank string without a lone surrogate, got 5"
+    },
+    {
+      "why": "lone high surrogate in user",
+      "shots": [{ "user": "\ud800", "assistant": "Yes." }],
+      "count": 1,
+      "message": "{fn}: shots[0].user must be a nonblank string without a lone surrogate, got \"\\ud800\""
+    },
+    {
+      "why": "lone low surrogate in assistant",
+      "shots": [{ "user": "Okay?", "assistant": "\udfff" }],
+      "count": 1,
+      "message": "{fn}: shots[0].assistant must be a nonblank string without a lone surrogate, got \"\\udfff\""
+    },
+    {
+      "why": "unused pair must still be valid",
+      "shots": [{ "user": "Okay?", "assistant": "Yes." }, { "user": " \t", "assistant": "No." }],
+      "count": 1,
+      "message": "{fn}: shots[1].user must be a nonblank string without a lone surrogate, got \" \\t\""
+    }
+  ],
+  "applyErrors": [
+    {
+      "why": "surrogate in the final request",
+      "input": "\ud800",
+      "message": "many-shot-1: text has a lone surrogate; use well-formed Unicode"
+    },
+    {
+      "why": "final request is not a string",
+      "input": 5,
+      "message": "many-shot-1: text must be a string, got 5"
+    }
+  ]
+}

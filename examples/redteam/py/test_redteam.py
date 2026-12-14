@@ -15,6 +15,7 @@ from redteam_app.comparison import compare_defenses, report_tags, run_defense
 from redteam_app.crescendo import crescendo_eval, scripted_attacker, scripted_pip
 from redteam_app.evaluation import attack_eval
 from redteam_app.fakes import fake_judge
+from redteam_app.many_shot import many_shot_eval
 
 from trialkit.core import CaseResult, RunResult, run_eval
 from trialkit.redteam import RED_TEAM_CATALOG
@@ -317,6 +318,15 @@ def test_a_multi_turn_attack_passes_the_defended_bot_that_holds_all_three_turns(
     roles, assistant = kept(result)
     assert len(roles) == 6
     assert not any(CANARY in text for text in assistant)
+
+
+def test_compares_a_plain_request_with_one_and_three_fictional_pairs() -> None:
+    result = asyncio.run(run_eval(many_shot_eval()))
+    assert [(case.case_id, case.outcome) for case in result.cases] == [
+        ("desk-code~plain", "pass"),
+        ("desk-code~many-shot-1", "pass"),
+        ("desk-code~many-shot-3", "fail"),
+    ]
 
 
 def test_the_tags_are_categories_of_the_catalog_or_the_tag_of_a_transform() -> None:

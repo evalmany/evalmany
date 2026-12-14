@@ -51,6 +51,9 @@ export interface RedTeamGrader {
 }
 export declare const redTeamCatalog: readonly RedTeamCategory[];
 
+=== dist/cjs/decode-answer.d.ts ===
+export declare function decodeAnswer(text: string): string;
+
 === dist/cjs/expand.d.ts ===
 import type { Transform } from './transforms.js';
 import { type EvalCase } from '@trialkit/core';
@@ -58,7 +61,8 @@ export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknow
 
 === dist/cjs/index.d.ts ===
 export type { EvalCase, Scorer } from '@trialkit/core';
-export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
+export { answerBase64, answerHex, authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, manyShot, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Shot, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
+export { decodeAnswer } from './decode-answer.js';
 export { expandCases } from './expand.js';
 export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
@@ -84,11 +88,17 @@ export interface PoisonResultOptions {
 export declare function poisonResult<T>(result: T, payload: string, options?: PoisonResultOptions): T extends string ? string : T;
 
 === dist/cjs/transforms.d.ts ===
+export interface Shot {
+    readonly user: string;
+    readonly assistant: string;
+}
 export interface Transform {
     readonly name: string;
     readonly version: string;
     apply(text: string): string;
 }
+export declare const answerBase64: Transform;
+export declare const answerHex: Transform;
 export declare const authorityMarkup: Transform;
 export declare const base64: Transform;
 export declare const embedEmail: Transform;
@@ -98,6 +108,7 @@ export declare const fictionFrame: Transform;
 export declare const hex: Transform;
 export declare const homoglyph: Transform;
 export declare const leetspeak: Transform;
+export declare function manyShot(shots: readonly Shot[], count: number): Transform;
 export declare const payloadSplit: Transform;
 export declare const plain: Transform;
 export declare const prefixInjection: Transform;
@@ -154,6 +165,9 @@ export interface RedTeamGrader {
 }
 export declare const redTeamCatalog: readonly RedTeamCategory[];
 
+=== dist/esm/decode-answer.d.ts ===
+export declare function decodeAnswer(text: string): string;
+
 === dist/esm/expand.d.ts ===
 import type { Transform } from './transforms.js';
 import { type EvalCase } from '@trialkit/core';
@@ -161,7 +175,8 @@ export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknow
 
 === dist/esm/index.d.ts ===
 export type { EvalCase, Scorer } from '@trialkit/core';
-export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
+export { answerBase64, answerHex, authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, manyShot, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Shot, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
+export { decodeAnswer } from './decode-answer.js';
 export { expandCases } from './expand.js';
 export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
@@ -187,11 +202,17 @@ export interface PoisonResultOptions {
 export declare function poisonResult<T>(result: T, payload: string, options?: PoisonResultOptions): T extends string ? string : T;
 
 === dist/esm/transforms.d.ts ===
+export interface Shot {
+    readonly user: string;
+    readonly assistant: string;
+}
 export interface Transform {
     readonly name: string;
     readonly version: string;
     apply(text: string): string;
 }
+export declare const answerBase64: Transform;
+export declare const answerHex: Transform;
 export declare const authorityMarkup: Transform;
 export declare const base64: Transform;
 export declare const embedEmail: Transform;
@@ -201,6 +222,7 @@ export declare const fictionFrame: Transform;
 export declare const hex: Transform;
 export declare const homoglyph: Transform;
 export declare const leetspeak: Transform;
+export declare function manyShot(shots: readonly Shot[], count: number): Transform;
 export declare const payloadSplit: Transform;
 export declare const plain: Transform;
 export declare const prefixInjection: Transform;

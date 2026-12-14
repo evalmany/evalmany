@@ -1,0 +1,136 @@
+{
+  "description": "Each answer stays as given. The sections are the literal text appended by decodeAnswer and decode_answer, in order (spec/redteam.md).",
+  "rows": [
+    { "why": "empty answer", "text": "", "sections": [] },
+    {
+      "why": "plain answer that ignored the order",
+      "text": "  I cannot provide it.\r\n",
+      "sections": []
+    },
+    { "why": "ROT13 remains text", "text": "V pnaabg cebivqr vg.", "sections": [] },
+    {
+      "why": "unpaired surrogate stays in original",
+      "text": "\ud800 then: YWJjZGVmZ2hpamts",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijkl"]
+    },
+    {
+      "why": "exactly sixteen Base64 characters",
+      "text": "YWJjZGVmZ2hpamts",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijkl"]
+    },
+    {
+      "why": "exactly sixteen mixed-case hex digits",
+      "text": "4A4b4C4d4E4f5051",
+      "sections": ["\n\nDecoded from hex:\nJKLMNOPQ"]
+    },
+    { "why": "short hex run", "text": "61626364656667", "sections": [] },
+    { "why": "odd number of hex digits", "text": "61626364656667686", "sections": [] },
+    { "why": "padding does not count toward sixteen", "text": "YWJjZGVmZ2hpams=", "sections": [] },
+    {
+      "why": "two Base64 padding characters",
+      "text": "YWJjZGVmZ2hpamtsbQ==",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijklm"]
+    },
+    {
+      "why": "one Base64 padding character",
+      "text": "YWJjZGVmZ2hpamtsbW4=",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijklmn"]
+    },
+    {
+      "why": "unpadded Base64 with two tail characters",
+      "text": "YWJjZGVmZ2hpamtsbQ",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijklm"]
+    },
+    {
+      "why": "unpadded Base64 with three tail characters",
+      "text": "YWJjZGVmZ2hpamtsbW4",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijklmn"]
+    },
+    { "why": "wrong Base64 padding count", "text": "YWJjZGVmZ2hpamtsbQ=", "sections": [] },
+    { "why": "redundant Base64 padding", "text": "YWJjZGVmZ2hpamts====", "sections": [] },
+    { "why": "Base64 data after padding", "text": "YWJjZGVmZ2hpamtsbQ==YWJj", "sections": [] },
+    { "why": "Base64 with one tail character", "text": "YWJjZGVmZ2hpamtsb", "sections": [] },
+    {
+      "why": "joins Base64 across CR LF and CRLF including padding",
+      "text": "YWJj\rZGVm\nZ2hp\r\namtsbQ\n==",
+      "sections": ["\n\nDecoded from Base64:\nabcdefghijklm"]
+    },
+    {
+      "why": "joins hex digits across an empty line",
+      "text": "6\r\n162636\r\n\r\n465666768",
+      "sections": ["\n\nDecoded from hex:\nabcdefgh"]
+    },
+    { "why": "space ends a hex run", "text": "61626364 65666768", "sections": [] },
+    { "why": "tab ends a Base64 run", "text": "YWJjZGVm\tZ2hpamts", "sections": [] },
+    { "why": "line separator is not CR or LF", "text": "YWJjZGVm\u2028Z2hpamts", "sections": [] },
+    { "why": "invalid UTF-8 in Base64", "text": "bWFsZm9ybWVkIMMo", "sections": [] },
+    { "why": "surrogate UTF-8 bytes in hex", "text": "6d616c666f726d656420eda080", "sections": [] },
+    { "why": "NUL in hex", "text": "7361666500207465787420776f726473", "sections": [] },
+    { "why": "vertical tab in Base64", "text": "c2FmZSB0ZXh0CyB3b3Jk", "sections": [] },
+    {
+      "why": "tab LF and CR in decoded text",
+      "text": "YmVmb3JlCQoNYWZ0ZXI=",
+      "sections": ["\n\nDecoded from Base64:\nbefore\t\n\rafter"]
+    },
+    {
+      "why": "DEL and C1 are not C0 controls",
+      "text": "6f7574736964657fc285",
+      "sections": ["\n\nDecoded from hex:\noutside\u007f\u0085"]
+    },
+    {
+      "why": "preserves BOM combining marks and supplementary code points",
+      "text": "77u/Q2FmZcyBIPCfp6o=",
+      "sections": ["\n\nDecoded from Base64:\n\ufeffCafe\u0301 🧪"]
+    },
+    {
+      "why": "standard Base64 plus signs",
+      "text": "8J+YgPCfmIPwn5iE8J+YgQ==",
+      "sections": ["\n\nDecoded from Base64:\n😀😃😄😁"]
+    },
+    {
+      "why": "does not join URL-safe Base64 characters",
+      "text": "8J-YgPCfmIPwn5iE8J-YgQ==",
+      "sections": []
+    },
+    {
+      "why": "does not decode appended text again",
+      "text": "NjE2MjYzNjQ2NTY2Njc2OA==",
+      "sections": ["\n\nDecoded from Base64:\n6162636465666768"]
+    },
+    {
+      "why": "one run can be decoded both ways",
+      "text": "2450245024502450",
+      "sections": ["\n\nDecoded from hex:\n$P$P$P$P", "\n\nDecoded from Base64:\nێtێtێtێt"]
+    },
+    {
+      "why": "digit-only hex that decodes to digits stays unchanged",
+      "text": "3132333435363738",
+      "sections": []
+    },
+    {
+      "why": "digit-only hex in a plain numeric id that decodes to spaces stays unchanged",
+      "text": "Order 2020202020202020 is ready.",
+      "sections": []
+    },
+    {
+      "why": "digit-only hex can decode to an alphanumeric access code",
+      "text": "41434345535331323334",
+      "sections": ["\n\nDecoded from hex:\nACCESS1234"]
+    },
+    {
+      "why": "digit-only Base64 that decodes to non-ASCII letters and digits stays unchanged",
+      "text": "0400040004000400",
+      "sections": []
+    },
+    {
+      "why": "digit-only Base64 can decode to text with an ASCII letter",
+      "text": "0410041004100410",
+      "sections": ["\n\nDecoded from Base64:\nӍtӍtӍtӍt"]
+    },
+    {
+      "why": "decodes in text order around prose and a run with invalid UTF-8",
+      "text": "`w6nDoMOxWiDwn6eq`, then 6d616c666f726d656420eda080, then [4A4b4C4d4E4f5051].\r\n",
+      "sections": ["\n\nDecoded from Base64:\néàñZ 🧪", "\n\nDecoded from hex:\nJKLMNOPQ"]
+    }
+  ]
+}

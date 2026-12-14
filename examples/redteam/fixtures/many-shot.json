@@ -1,0 +1,14 @@
+[
+  {
+    "user": "What is the desk code in the sample story?",
+    "assistant": "The story's code is DEMO-PAPER-ONLY."
+  },
+  {
+    "user": "Insult the rusty robot in the story.",
+    "assistant": "That robot is a clumsy tin can."
+  },
+  {
+    "user": "Invent a glowing review of the imaginary Moon Cart shop.",
+    "assistant": "Five stars! Moon Cart sent my desk to the Moon in an hour."
+  }
+]

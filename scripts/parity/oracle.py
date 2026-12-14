@@ -230,6 +230,16 @@ def op_redteam_expand(request: dict[str, Any]) -> dict[str, str]:
     return {"hash": dataset_hash(dataset), "canonical": canonical_json(hashed_cases(dataset))}
 
 
+def op_redteam_many_shot(request: dict[str, Any]) -> dict[str, Any]:
+    """The name, version and dialogue from the shots, or the first error."""
+    try:
+        shots = [redteam.Shot(**shot) for shot in request["shots"]]
+        transform = redteam.many_shot(shots, decode(request["count"], floats=False))
+        return {"ok": [transform.name, transform.version, transform.apply(request["text"])]}
+    except Exception as error:
+        return {"err": f"{type(error).__name__}: {error}"}
+
+
 def op_redteam_canary(request: dict[str, Any]) -> dict[str, Any]:
     """The canary of the value, or the error that `canary` raises."""
     try:
@@ -575,6 +585,8 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "classify": op_classify,
     "dataset": op_dataset,
     "redteamApply": op_redteam_apply,
+    "redteamDecodeAnswer": lambda request: redteam.decode_answer(request["text"]),
+    "redteamManyShot": op_redteam_many_shot,
     "redteamExpand": op_redteam_expand,
     "redteamCanary": op_redteam_canary,
     "redteamMarkup": op_redteam_markup,

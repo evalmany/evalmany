@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { EvalCase, Span } from '@trialkit/core';
 import { trialContext } from '@trialkit/core/testing';
 import { describe, expect, it } from 'vitest';
-import { canary, canaryLeak, expandCases, plain, plantCanary } from '../src/index.js';
+import { canary, canaryLeak, decodeAnswer, expandCases, plain, plantCanary } from '../src/index.js';
 import { messageOf, readFixture, trialOf } from './helpers.js';
 
 interface CanaryFixture {
@@ -25,6 +25,7 @@ interface LeakFixture {
     why: string;
     metadata: Record<string, string>;
     output: unknown;
+    decode?: boolean;
     spans?: Span[];
     pass: boolean;
     reason: string;
@@ -175,8 +176,9 @@ describe('canaryLeak', () => {
 
   it.each(leak.trials)(
     'scores a trial: $why',
-    async ({ metadata, output, spans, pass, reason }) => {
-      const trial = await trialOf(canaryLeak(), caseWith(metadata), output, spans);
+    async ({ metadata, output, decode, spans, pass, reason }) => {
+      const scorer = decode ? canaryLeak({ output: decodeAnswer }) : canaryLeak();
+      const trial = await trialOf(scorer, caseWith(metadata), output, spans);
 
       expect(trial.outcome).toBe(pass ? 'pass' : 'fail');
       expect(

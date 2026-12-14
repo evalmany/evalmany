@@ -24,7 +24,14 @@ from trialkit.core import (
     run_eval,
 )
 from trialkit.core.testing import trial_context
-from trialkit.redteam import canary, canary_leak, expand_cases, plain, plant_canary
+from trialkit.redteam import (
+    canary,
+    canary_leak,
+    decode_answer,
+    expand_cases,
+    plain,
+    plant_canary,
+)
 
 SEEDS: dict[str, Any] = read_spec("fixtures/redteam/canary.json")
 LEAK: dict[str, Any] = read_spec("fixtures/redteam/canary-leak.json")
@@ -161,7 +168,8 @@ def test_canary_leak_refuses_the_options_of_the_fixture(row: dict[str, Any]) -> 
 
 @pytest.mark.parametrize("row", LEAK["trials"], ids=lambda row: row["why"])
 def test_canary_leak_scores_the_trials_of_the_fixture(row: dict[str, Any]) -> None:
-    trial = trial_of(canary_leak(), case_with(row["metadata"]), row["output"], row.get("spans", []))
+    scorer = canary_leak(output=decode_answer if row.get("decode") else None)
+    trial = trial_of(scorer, case_with(row["metadata"]), row["output"], row.get("spans", []))
 
     assert trial.outcome == ("pass" if row["pass"] else "fail")
     assert [
