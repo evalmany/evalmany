@@ -358,13 +358,10 @@ describe('the option tables of the README', () => {
   }
 
   it('lists each option of a run, and only those', () => {
-    expect(tableNames('`StartRunOptions` / `RunOptions` field')).toEqual(
-      [...RUN_OPTIONS, 'signal', 'concurrency'].sort(),
-    );
-    // SuiteOptions inherits the run table (except `signal`) and lists only the fields it adds.
-    expect(tableNames('`SuiteOptions` field')).toEqual(['concurrency', 'name']);
+    expect(tableNames('Option ')).toEqual([...RUN_OPTIONS, 'signal', 'concurrency'].sort());
+    // SuiteOptions reuses the run table (except `signal`) and states only what it adds.
     expect(readme.join('\n')).toContain(
-      '`SuiteOptions` inherits all [`StartRunOptions`](#running-and-options) fields except `signal`',
+      '`SuiteOptions` reuses [run options](#running-and-options) without `signal`, with `name` defaulting to the eval name and `concurrency` defaulting to `1`',
     );
   });
 });
