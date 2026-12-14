@@ -265,30 +265,33 @@ describe('the guide HTTP task', () => {
   const source = stripTypeScriptTypes(code.replace(/^import .*;\r?\n/gm, ''));
 
   test.each([
-    ['request rejection', () => Promise.reject(new Error('PRIVATE_REQUEST')), 'error'],
+    ['request rejection', () => Promise.reject(new Error('PRIVATE_REQUEST')), 'error', undefined],
     [
       'body read rejection',
       () => {
-        const response = new Response();
+        const response = new Response(null, { status: 201 });
         vi.spyOn(response, 'text').mockRejectedValue(new Error('PRIVATE_READ'));
         return response;
       },
       'error',
+      201,
     ],
-    ['HTTP 502', () => new Response('PRIVATE_REPLY', { status: 502 }), 'error'],
-    ['invalid JSON', () => new Response('{"error":PRIVATE_REPLY}'), 'error'],
-    ['invalid shape', () => Response.json({ error: 'PRIVATE_REPLY' }), 'error'],
+    ['HTTP 502', () => new Response('PRIVATE_REPLY', { status: 502 }), 'error', 502],
+    ['invalid JSON', () => new Response('{"error":PRIVATE_REPLY}'), 'error', 200],
+    ['invalid shape', () => Response.json({ error: 'PRIVATE_REPLY' }), 'error', 200],
     [
       'wrong category',
       () => Response.json({ category: 'wrong', priority: 2, summary: 'PRIVATE_REPLY' }),
       'fail',
+      200,
     ],
     [
       'correct category',
       () => Response.json({ category: 'billing', priority: 2, summary: 'PRIVATE_REPLY' }),
       'pass',
+      200,
     ],
-  ] as const)('classifies %s before scoring', async (_, reply, outcome) => {
+  ] as const)('classifies %s before scoring', async (_, reply, outcome, status) => {
     const url = 'https://service.test/triage?token=PRIVATE_TOKEN';
     const ticket = 'PRIVATE_TICKET';
     const fetch = vi.fn(async (_url: string, _options: RequestInit) => reply());
@@ -323,6 +326,12 @@ describe('the guide HTTP task', () => {
       name: 'request',
       value: { method: 'POST', path: '/triage' },
     });
+    expect(diagnostics?.find(({ name }) => name === 'response')?.value).toEqual(
+      status === undefined ? undefined : { status },
+    );
+    if (outcome === 'error' && status !== undefined) {
+      expect(trial?.error?.message).toContain(`HTTP ${status}`);
+    }
     expect(JSON.stringify({ diagnostics, error: trial?.error })).not.toContain('PRIVATE_');
     expect(fetch).toHaveBeenCalledOnce();
     const [requested, options] = fetch.mock.calls[0] ?? [];
