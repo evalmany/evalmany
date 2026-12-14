@@ -17,8 +17,9 @@ def test_readme_examples_run_offline(tmp_path: Path, monkeypatch: pytest.MonkeyP
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text("utf-8")
     blocks = re.findall(r"```python\n(.*?)```", readme, re.DOTALL)
     assert len(blocks) == 3
+    classic, sdk, stdlib = blocks
     namespace: dict[str, object] = {"__name__": "replay_readme"}
-    exec(compile(blocks[0], "replay-README", "exec"), namespace)
+    exec(compile(sdk, "replay-README", "exec"), namespace)
     run = namespace["test_reply"]
     assert callable(run)
     monkeypatch.chdir(tmp_path)
@@ -49,5 +50,5 @@ def test_readme_examples_run_offline(tmp_path: Path, monkeypatch: pytest.MonkeyP
     run()
     assert read_cassette(path) == expected
     monkeypatch.delenv("RECORD_MODELS")
-    for block in blocks[1:]:
+    for block in (classic, stdlib):
         exec(compile(block, "replay-README", "exec"), {"__name__": "replay_readme"})

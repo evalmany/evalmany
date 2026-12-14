@@ -1,18 +1,40 @@
 # @trialkit/replay
 
-Record real HTTP replies once, then replay them without network calls or model fees. Pass the returned `fetch` to your SDK; its request builder and parser still run.
+Record HTTP replies once and replay them without a network or model fees. Give the wrapped `fetch` to your SDK so it still builds requests and parses replies.
 
 ## Install
+
+Until the first release, [install the tarballs](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release). After release:
 
 ```sh
 npm install --save-dev @trialkit/replay @trialkit/core
 ```
 
-Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peer: `@trialkit/core`; no other dependencies. ESM and CommonJS. The root uses web APIs; `@trialkit/replay/node` provides file access. The package never patches globals or reads the environment.
+Requires Node.js 22.23.4 or later on Node, and TypeScript 5.4 or later for type checking. Supports ESM and CommonJS. The root uses web APIs; `@trialkit/replay/node` adds file access. The package does not patch globals or read environment variables.
 
 ## Example
 
-Install `openai` and `vitest` for this example. Pass the cassette fetch to the SDK. Vitest closes the recorder after the test reads the reply.
+Save this as `replay.mjs` and run `node replay.mjs`. The supplied fetch returns a fake reply and the replayer serves it from memory.
+
+```js
+import assert from 'node:assert/strict';
+import { recordingFetch, replayFetch } from '@trialkit/replay';
+
+const cassette = [];
+const url = 'https://model.test/reply';
+const record = recordingFetch(async () => Response.json({ label: 'billing' }), cassette);
+await (await record(url)).json();
+await record.close();
+
+const response = await replayFetch(cassette)(url);
+assert.deepEqual(await response.json(), { label: 'billing' });
+```
+
+For a cassette on disk, use [`cassetteFetch`](#file-backed-sdk-example). These files also work with [trialkit-replay for Python](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md).
+
+### File-backed SDK example
+
+Install `openai` and `vitest`. Save this as `replay.test.ts` and save the [example cassette](https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/replay/onboarding-openai.json) as `cassettes/model.json`.
 
 ```ts
 import { cassetteFetch } from '@trialkit/replay/node';
@@ -39,101 +61,41 @@ it('reads a model reply', async () => {
 });
 ```
 
-Save this as `replay.test.ts`. With `OPENAI_API_KEY` set, run `RECORD_MODELS=1 npx vitest run replay.test.ts` once to record a real reply. Then run `npx vitest run replay.test.ts` without a key or network access.
-
-- Record and replay with the same base URL. Label replayed runs separately. See the [recording guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
-- A request body that holds a changing value (a timestamp, a request id) misses on replay: name its JSON path, for example `cassetteFetch({ mode, path, redactBody: ['metadata.request_id'] })`. Adding `redactBody` changes the request key, so delete the old cassette and record again (recording into it keeps the old unredacted entries).
-- Review cassette diffs for secrets before committing. Assign one writer per cassette file.
+Run `npx vitest run replay.test.ts` offline. To record a real reply instead, start with no cassette and run `RECORD_MODELS=1 npx vitest run replay.test.ts` with `OPENAI_API_KEY` set (can incur charges). Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
 
 ## Reference
 
-| Export                                            | Contract                                                                                                                                                                      |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cassetteFetch(options)` / `CassetteFetchOptions` | From `@trialkit/replay/node`; return a Fetch function with an async `close()`. See the setup options below.                                                                   |
-| `recordingFetch(fetch, cassette, options?)`       | Wrap the supplied fetch. Use `[]` for a new recording. Await the returned fetch's `close()` after the last response.                                                          |
-| `replayFetch(cassette, options?)`                 | Validate and index a cassette and return a network-free fetch.                                                                                                                |
-| `Cassette` / `CassetteEntry`                      | Array of unique requests, each with at least one recorded response.                                                                                                           |
-| `CassetteRequest`                                 | `method`, absolute `url`, optional matched `headers`, and either JSON `body`, text `text`, or neither.                                                                        |
-| `CassetteResponse`                                | Status 200–299 except 204/205, with JSON `body` or stream `headers` and `chunks`.                                                                                             |
-| `RecordingOptions` / `ReplayOptions`              | Options below.                                                                                                                                                                |
-| `readCassette(path)`                              | From `@trialkit/replay/node`; read a version-1 JSON file synchronously. Accepts a UTF-8 BOM; missing, corrupt, or invalid files throw.                                        |
-| `writeCassette(path, cassette)`                   | From `@trialkit/replay/node`; validate, create parent directories, and atomically replace the two-space JSON file with a final LF. A failed write leaves the old file intact. |
+| Export                                                             | Use                                                                                                                                                           |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cassetteFetch(options)` / `CassetteFetchOptions`                  | From `@trialkit/replay/node`. Return a file-backed fetch with async `close()`.                                                                                |
+| `recordingFetch(fetch, cassette, options?)` / `RecordingOptions`   | Wrap a supplied fetch. Use `[]` to start a new cassette. Await `close()` after reading the last reply.                                                        |
+| `replayFetch(cassette, options?)` / `ReplayOptions`                | Return a network-free fetch with its own reply counters.                                                                                                      |
+| `readCassette(path)`                                               | From `@trialkit/replay/node`. Read and validate version-1 JSON synchronously, with or without a UTF-8 BOM.                                                    |
+| `writeCassette(path, cassette)`                                    | From `@trialkit/replay/node`. Validate, create parent folders, and atomically replace the JSON file.                                                          |
+| `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse` | Typed request and response entries. See the [file format and validation](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#files-and-validation). |
 
-`cassetteFetch` requires `path` and `mode` (no defaults). `replay` serves only saved replies and tells you how to record if the file is missing. `record` serves saved replies, records misses, and saves atomically on `close()`. It starts empty if the file is missing. `live` does not read or write the file. In replay and live modes, `close()` does nothing.
+| Option         | Default            | Use                                                                                                                                       |
+| -------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`         | Required           | File-backed helper: path to the cassette.                                                                                                 |
+| `mode`         | Required           | File-backed helper: `replay` reads saved replies, `record` also records misses and writes on close, `live` ignores the file.              |
+| `fetch`        | `globalThis.fetch` | File-backed helper: upstream for live calls.                                                                                              |
+| `matchHeaders` | `[]`               | Store and match these case-insensitive request headers.                                                                                   |
+| `redactQuery`  | `[]`               | Replace matched query values with `REDACTED` in storage and matching. Case, `_`, and `-` do not count in names.                           |
+| `redactBody`   | `[]`               | Replace values at these JSON paths with `REDACTED` in storage and matching.                                                               |
+| `hint`         | None               | Append recording advice to HTTP 404 responses for a miss or exhausted recording, and to the missing-cassette error in file-backed replay. |
+| `mode`         | `'record'`         | `recordingFetch` only: `'record'` calls upstream, `'auto'` serves saved replies first and records misses.                                 |
+| `save`         | None               | `recordingFetch` only: callback after each append. Saves can overlap. `close()` waits for saves, not unfinished requests.                 |
 
-`fetch` defaults to `globalThis.fetch`. The setup helper shares `matchHeaders`, `redactQuery`, `redactBody`, and `hint` with the lower-level wrappers; their defaults are below. The [setup contract](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) defines path resolution and shutdown. Use `recordingFetch` for a custom `save` callback.
-
-- **File envelope:** Files wrap entries in `{ "version": 1, "entries": [...] }`.
-- **Plain JSON only:** Factories deep-copy plain JSON and reject getters, serialization hooks, and cycles.
-- **Write check:** `writeCassette` verifies persisted JSON against an independent snapshot so hooks cannot alter data.
-- **Depth limit:** Request-key depth limits do not apply to responses or the file envelope.
-
-| Option         | Default    | Meaning                                                                                                                    |
-| -------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `matchHeaders` | `[]`       | Both wrappers: case-insensitive request header names to store and match.                                                   |
-| `redactQuery`  | `[]`       | Both wrappers: replace values of the named parameters with `REDACTED` in the key.                                          |
-| `redactBody`   | `[]`       | Both wrappers: replace the values at these JSON body paths with `REDACTED` in the key and the stored body.                 |
-| `mode`         | `'record'` | `recordingFetch` only. `'record'` always calls upstream. `'auto'` serves saved replies first, then records misses.         |
-| `save`         | None       | `recordingFetch` only. Receives the cassette on append. `close()` waits for pending saves, not unfinished response bodies. |
-| `hint`         | None       | Replay only: recording advice for a miss or exhausted replies. `cassetteFetch` also uses it when the file is missing.      |
-
-- **Match consistency:** Use identical `matchHeaders`, `redactQuery` and `redactBody` options for recording and replay.
-- **Body paths:** A path joins object keys and array indexes with dots: `metadata.request_id`, `messages.0.timestamp`. A path that the body lacks does nothing, and a body that is not JSON is unchanged. A JSON body that a cassette must keep as text (nested over 500 levels, a lone surrogate, a number that is not finite) is refused while any path is set. Keys that contain a dot cannot be named.
-- **Credential names:** Any name containing `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equal to `auth` or `sig` (ignoring case, `_`, and `-`).
-- **Credential rules:** `matchHeaders` rejects credential names. Requests fail unless `redactQuery` covers each matching query parameter. Send credentials in unmatched headers, not bodies, or name their body paths in `redactBody`. Review diffs before committing.
+In file-backed `record` mode, a missing file starts an empty cassette. In `replay` mode it is an error; `close()` does nothing in `replay` and `live`. Use one writer per cassette file and pass the same matching options in both modes. See [file-backed setup](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) for paths and shutdown.
 
 ## Matching and requests
 
-- **Targets:**
-  - Methods compare in uppercase.
-  - URLs must be absolute `http://host/…` or `https://host/…` URLs; another scheme or spelling is misuse. Keys drop credentials, fragments, and default ports, and sort query names while keeping repeated-value order.
-  - Scheme, host, non-default port (including `0`), path, and non-redacted query values count.
-  - Literal `^` in paths is distinct from `%5E`. Pass a string URL when the spelling matters: native `URL` and `Request` can already have escaped it. Re-record cassettes that used `%5E` for literal `^` from `[]`.
-  - Malformed URL errors name the field and rule without echoing the input. Map stable test URLs to real hosts in your supplied fetch.
-- **Query UTF-8:**
-  - Query names and values must be valid UTF-8 after percent-decoding, even when redacted.
-  - Wrappers and file helpers reject cassettes with `%EF%BF%BD` in a saved query (set them aside and re-record from `[]`).
-  - Live requests with genuine U+FFFD still match.
-- **Bodies & headers:**
-  - JSON keys ignore whitespace and key order up to 500 body containers. Deeper JSON, escaped lone surrogates, and non-finite numbers match as exact text.
-  - Literal lone surrogates in `init.body` become U+FFFD before matching like native Fetch. Replay rejects cassettes with a text key holding U+FFFD that is also canonicalizable JSON (re-record from `[]`).
-  - No body matches only no body. Matched headers use Fetch byte strings.
-  - Text and `URLSearchParams` infer `content-type` unless set; byte bodies do not.
-- **Request inputs:**
-  - Accepts string, `URL`, or `Request` with Fetch `init`. Explicit `init.body` accepts strings, `URLSearchParams`, or UTF-8 bytes.
-  - Rejects effective multipart headers, non-UTF-8 bytes, `FormData`, `Blob`, streams, and iterables before network access.
-  - Preflight reads a native `Request` clone with **16 MiB** and **30 s** caps plus the effective abort signal (use buffered `init.body` to skip clone buffering).
-- **Signals & snapshots:**
-  - Each call snapshots URL, headers (native `Headers` errors propagate unchanged), form parameters, and bytes before awaiting.
-  - Effective Fetch fields read once before enumerable own `init` extensions (other getter side effects are unsupported).
-  - Explicit `signal: null` disables a `Request` signal; omission inherits it. Invalid signals throw `TypeError` without consuming a reply.
-  - Valid `init` signals pass upstream unchanged. Only cassette keys are redacted.
-- **Forwarding & ordering:**
-  - Without Fetch overrides, a native `Request` miss forwards an unread clone (preserving referrer, policy, and request-scoped dispatcher on Node's bundled and npm Undici; pass other dispatchers in `init`).
-  - Explicit overrides forward the original input. A consumed `Request` rejects unless `init.body` replaces it.
-  - Mixed `Request` and URL/`init` calls share one queue per method and normalized target in call order.
-  - Pre-selection aborts do not consume replies, selected hits resolve, and stalled bodies do not block other targets.
+- **Key:** Same method, normalized HTTP(S) URL, body, and selected headers. JSON matching ignores key order and whitespace when the body can be canonicalized. See [request keys](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys) for URL, UTF-8, depth, and legacy cassette rules. Set aside an affected cassette and re-record from empty rather than merging old queues.
+- **Secrets and changing values:** Keep credentials in unmatched headers. Credential-like header names cannot be matched, and credential-like query names require redaction. For changing or sensitive JSON values, give paths like `metadata.request_id` to `redactBody`. Changing redaction changes the key: record into a new cassette and review the diff. See [matching and credentials](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#matching-options-and-credentials).
+- **Fetch inputs:** Accepts string URLs, `URL`, or `Request`. Use strings, `URLSearchParams`, or UTF-8 bytes for `init.body`. Multipart and unsupported body types fail before upstream access. Native `Request` preflight uses a 16 MiB cap and a 30 s deadline. See [request keys](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys) for snapshots and forwarding, and [calls and errors](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#calls-modes-and-errors) for ordering and aborts.
 
 ## Responses and saves
 
-- **Replay & `auto`:**
-  - `replayFetch` serves each request's saved replies once in order.
-  - Misses and exhausted entries return 404 JSON with recording advice and optional `hint`. SDKs turn 404 into infrastructure `error`; plain fetch callers must check `response.ok` and throw `infrastructureError`.
-  - In `auto` mode, misses and exhausted entries call upstream and append in capture-completion order. Keep one unmutated recorder per cassette; saves can overlap.
-  - The first append to a seeded request replaces that entry and its response list; read updates from the outer cassette.
-- **Capture rules & streams:**
-  - Saves 2xx JSON (without a non-null `error` member) and SSE, NDJSON, or JSON-sequence streams. A reply to HEAD, and a JSON reply with an empty body, pass through unrecorded.
-  - Conflicting repeated `Content-Type` media types pass through unrecorded.
-  - Replay streams saved chunks and omits provider headers on JSON replies.
-  - Hand-written stream headers require HTTP token names and Latin-1 values without NUL, CR, or LF (omit `content-encoding` or use `identity`).
-- **Stream buffers & close:**
-  - Callers receive the upstream `Response` directly. Copy live chunks before mutating a default stream so capture sees original bytes (native byte streams isolate branches; transferring a shared buffer reports a capture error).
-  - A fixed **16 MiB decoded-response cap** limits capture.
-  - Aborting the request signal discards unfinished capture (even if an earlier listener suppresses the event on a native signal observable by `AbortSignal.any`), while committed replies still save. Cancelling only the live body can wait for capture.
-  - Always await `record.close()` after the last reply: it blocks new calls, cancels preflight without consuming caller bodies, stops unfinished captures, reports unfinished recordings without query parameters, and waits for pending saves.
-  - Known capture or save failures block later requests.
-- **Errors:**
-  - Invalid options, arguments, cassette fields, paths, or changed serialization throw misuse `TypeError` (`error`, never quality failure; unknown options name only the option).
-  - Filesystem and supplied-fetch errors keep their own classification.
-
-See the [shared cassette contract and fixtures](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md) and the companion Python package [`trialkit-replay`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md).
+- **Replay:** Serves each saved reply once in order. Misses and exhausted entries return HTTP 404 with recording advice. SDKs raise on that status. With plain Fetch, check `response.ok` and throw `infrastructureError` so a miss is an `error`, not a quality `fail`.
+- **Capture:** Records eligible 2xx JSON and SSE, NDJSON, or JSON-sequence streams, up to 16 MiB decoded. Replay drops provider headers on JSON replies. See [response rules](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#responses) for skipped responses, stream headers, and safe buffer use.
+- **Shutdown:** Read replies through EOF before awaiting `close()`. It stops unfinished captures, waits for pending saves, and reports capture and save failures. Invalid input raises misuse `TypeError`; supplied-fetch errors keep their class. See [calls, modes, and errors](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#calls-modes-and-errors) for failure and cleanup details.
