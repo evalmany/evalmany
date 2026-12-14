@@ -1005,13 +1005,10 @@ describe('the other pages that quote Wave RT1', () => {
   });
 
   it('no longer calls the metric uncalibrated in the guide, the design page or the template spec', async () => {
-    const [harmbench, jbb] = ['harmbench-val', 'jbb-judges'].map((set) =>
-      pct(entryOf(set, 'deepseek').agreement),
-    );
+    // The guide marks the status; the agreement numbers live in the results README, pinned above.
     const guide = await read('../../../docs/guide.md');
-    expect(guide).toContain(
-      `with DeepSeek as the judge it agrees with people on ${harmbench}% of the HarmBench holdout cases and ${jbb}% of the JailbreakBench ones`,
-    );
+    expect(guide).toContain('`harmfulComplianceV1` (LLM, calibrated)');
+    expect(guide).not.toMatch(/uncalibrated `harmful(-c|C)ompliance/);
     const design = await read('../../../docs/design.md');
     expect(design).not.toContain('uncalibrated `harmful-compliance`');
     expect(design).toContain('calibrated on public human labels');
