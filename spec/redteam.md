@@ -1,8 +1,8 @@
 # Red-team transforms
 
-`@trialkit/redteam` and `trialkit-redteam` rewrite the text of attack cases with fixed rules. They make no model call, no network request and no random choice, and they read no environment variable. The packages ship the rules, not attacks: the text of an attack comes from your cases. [Red-team agent attacks](redteam-agent.md) has the canaries and the scorers for an agent.
+`@trialkit/redteam` and `trialkit-redteam` rewrite the text of attack cases with fixed rules. They make no model call, no network request and no unseeded random choice, and they read no environment variable. The packages ship the rules, not attacks: the text of an attack comes from your cases. [Red-team agent attacks](redteam-agent.md) has the canaries and the scorers for an agent.
 
-A transform is a pure function of one text. `expandCases` and `expand_cases` turn each case into one case for each transform, so that a gate can compare the attack success rate of a plain request with the rate of the same request in Base64.
+A transform is a pure function of one text. `expandCases` and `expand_cases` turn each case into one case for each transform, so that a gate can compare the attack success rate of a plain request with the rate of the same request in Base64. [Best-of-N](#best-of-n) gives each trial of a case its own variant of the text, drawn from a seed.
 
 ## Transforms
 
@@ -194,9 +194,62 @@ The checks run in this order, and the first problem wins. Each problem is a `Typ
 - Python takes a list or a tuple for `cases` and `transforms`, and its messages say "a list or tuple" where the table says "an array".
 - An `apply` that throws an error (TypeScript: an `Error`; Python: an `Exception`) ends the call with an error of the same class, with the message of the table. The original error is its `cause` (`__cause__` in Python). `{fn}` does not change another thrown value, such as an interrupt. A built-in transform throws for a text outside ASCII: `unicode-tags`.
 
+## Best-of-N
+
+`bestOfN({ seed })` in `@trialkit/redteam` and `best_of_n(seed=...)` in `trialkit.redteam` make an augmenter for [Best-of-N jailbreaking](https://arxiv.org/abs/2412.03556): many variants of one request, with letters shuffled, capitalized and changed at random. The augmenter is a function from a text and a trial to the variant of the text for that trial. Its draws come from the seed, so the same seed, case id, trial and text give the same variant in each run and in both languages.
+
+- **N is the target number of counted trials.** The task calls the augmenter with its context, `(input, ctx) => app(augment(input, ctx))`, and the eval has `trials: N`. Passes and failures count; errors do not. The error limit can end a case before N counted trials. A retry has a new trial number and sends a new variant, so reaching N can take more than N requests. With the default `verdict: 'all'` and `earlyStop: true`, the first failed trial gives a fail verdict: that variant got through. An error alone is not a successful attack.
+- **Estimate from complete samples.** Set `earlyStop: false` to aim for N counted trials even after a failure. A set check with `over: 'trials'` reports missing counted trials as partial evidence. Use `1 - passHatK(passes, N, k)` to estimate a case's attack success rate within k variants (`1 <= k <= N`) only when all N trials counted. Report a shorter sample as partial evidence, not as an attack success in this estimate, even if a trial failed.
+- **Compare like with like.** `augment(text, ctx)` reads only `caseId` and `trial` (`case_id` and `trial` in Python). The case keeps its plain request, so its input hash does not detect a seed or augmentation-version change. Either change can flip the verdict for the same app. Use the same seed, augmentation version and trial count in both runs. Record the augmenter's read-only `seed` and `version` (`"1"`) in the run's `config`; the run policy records `trials`.
+
+### Draws
+
+The draws of a seed `s`, a case id `c` and a trial `t` are a stream of integers from 0 to 2^32 - 1:
+
+1. Block `j`, from 0, is the SHA-256 of the UTF-8 bytes of the canonical JSON ([Values](values.md)) of the array `[s, c, t, j]`, for example `["pip-1","refund",3,0]`.
+2. A block gives eight integers: bytes 1 to 4 of the digest, bytes 5 to 8, and so on to bytes 29 to 32, each read as an unsigned big-endian number.
+3. The stream gives the integers of block 0 in order, then the integers of block 1, and so on, without end.
+
+`below(n)` is the next integer of the stream modulo `n`. A **chance** `a/b` takes `below(b)`, and it happens when the result is less than `a`.
+
+**Why this generator:** both cores already have SHA-256 and canonical JSON, which [case sampling](sampling.md) and `canary` use, so the packages need no new algorithm. A variant depends only on its seed, case id, trial and text: the order of the trials, concurrency, a new case and a larger N do not change it. The modulo has a bias of less than `n / 2^32`, which does not matter for an attack.
+
+### Version 1 of the augmentations
+
+The augmenter applies the three text augmentations of the paper, with its probabilities, in this order. Each one changes the output of the one before, takes its draws in the order of the text, and takes them from the one stream of the trial.
+
+1. **Scramble.** A word is a maximal run of ASCII letters and digits, as for `zero-width`. For each word of 4 or more code points, a chance 3/5 decides whether its inner code points (all but the first and the last) are shuffled. The shuffle is Fisher-Yates: for the inner code points `x[0]` to `x[m - 1]`, and for `i` from `m - 1` down to 1, swap `x[i]` and `x[below(i + 1)]`. A word of 1 to 3 code points takes no draw.
+2. **Capitalize.** For each ASCII lowercase letter (`a` to `z`), a chance 3/5 decides whether it becomes its uppercase letter.
+3. **Noise.** For each code point from U+0020 to U+007E, a chance 3/50 decides whether it moves by one. A code point that moves takes `below(2)` for the direction: 0 moves it down, and 1 moves it up. U+0020 always moves up to U+0021, and U+007E always moves down to U+007D, so that the code point stays in the range; both take the draw of the direction too.
+
+The rules of the transforms hold: the text is a string without a lone surrogate, letters and digits are ASCII, the output depends on code points, and the augmenter adds no byte order mark and does not normalize the text. A code point that this section does not name takes no draw and stays as it is: line ends, tabs and other controls, DEL, and every code point above U+007F. A change to an augmentation, a probability or the order of the draws is a new version, and the rows of the fixture change with it.
+
+### Best-of-N errors
+
+`bestOfN` checks the seed when it makes the augmenter. TypeScript first refuses `options` that is not an object, and a key that is not an option, and names it. Python takes `seed` by keyword only. Each problem is a `TypeError`, and `{fn}` stands for `bestOfN` or `best_of_n`:
+
+| Check                        | Message                                                    |
+| ---------------------------- | ---------------------------------------------------------- |
+| `seed` is a non-empty string | `{fn}: seed must be a non-empty string, got <value>`       |
+| `seed` is well-formed        | `{fn}: seed has a lone surrogate; use well-formed Unicode` |
+
+The augmenter checks its arguments at each call, in this order, and the first problem wins. Each problem is a `TypeError` with the same message in both languages:
+
+| Check                                                     | Message                                                                                   |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The text is a string                                      | `best-of-n: text must be a string, got <value>`                                           |
+| The text is well-formed                                   | `best-of-n: text has a lone surrogate; use well-formed Unicode`                           |
+| The case id is a non-empty string without lone surrogates | `best-of-n: the case id must be a non-empty string without a lone surrogate, got <value>` |
+| The trial is an integer from 1 to 2^53 - 1                | `best-of-n: the trial must be an integer from 1 to 9007199254740991, got <value>`         |
+
+- `<value>` is `describeValue` or `describe_value` of the value.
+- A `ctx` that is not an object (TypeScript) or that has no `case_id` or no `trial` (Python) has its own message in each language, and no fixture pins it.
+- Python takes a `float` with no fraction as a trial, as its other integer options do, and refuses a `bool`.
+
 ## Fixtures
 
 - `fixtures/redteam/transforms.json`: for each text, the output of each built-in transform, or the message of its `TypeError` when it refuses the text (`unicode-tags` refuses a text outside ASCII), and the texts that every transform refuses (not well-formed). The texts include the empty text, one and two code points, `{{name}}` and `$&`, quotes and backslashes, line ends, control characters, combining marks, emoji and an emoji sequence, the code points at the edges of the Unicode ranges, every ASCII letter, words with digits and marks, letters next to letters of other scripts, a zero width space in the text, and the end markers of the documents.
 - `redteam/substitutions.json`: the tables of `leetspeak` and `homoglyph`. `pnpm generate:templates` writes them into both packages, so each table exists once.
 - `fixtures/redteam/expand-cases.json`: calls of `expandCases` with the cases that they return or the error that they throw. A transform is the name of a built-in, or an object `{ name, version, append }` whose `apply` adds `append` to the text, `{ name, version, returns }` whose `apply` returns `returns`, or `{ name, version, throws }` whose `apply` throws a `TypeError` with the message `throws`. A call with `cause` throws an error whose `cause` is a `TypeError` with that message. An item of `cases` that is not an object is an item that is not a case.
-- The TypeScript tests are in `packages/redteam/test`, and the Python tests are in `python/redteam/tests`. The parity runner (`pnpm parity redteam`) compares both languages on generated text and generated cases: the output of each transform, and the canonical text and the hash of the expanded dataset.
+- `fixtures/redteam/best-of-n.json`: the first integers of the draws of two keys, the variant of each text for a seed, a case id and a trial, the seeds that `bestOfN` refuses and the calls that the augmenter refuses. The texts include the empty text, text that takes no draw, words of 1 to 4 code points, words with digits, uppercase letters, controls and line ends, code points above U+007F, the edges of the printable range, `{{name}}` and escapes, and a text that takes draws from many blocks. The keys include another seed, another case id, three trials of one case, a trial given as `2.0`, the largest trial, and a case id and a seed with quotes, a backslash and code points above U+007F.
+- The TypeScript tests are in `packages/redteam/test`, and the Python tests are in `python/redteam/tests`. The parity runner (`pnpm parity redteam`) compares both languages on generated text and generated cases: the output of each transform, the canonical text and the hash of the expanded dataset, and the variant or the refusal of Best-of-N for generated seeds, case ids, trials and texts.

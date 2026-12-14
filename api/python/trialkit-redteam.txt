@@ -1,6 +1,7 @@
 # trialkit-redteam
 
 === redteam/__init__.pyi ===
+from ._best_of_n import BestOfN as BestOfN, best_of_n as best_of_n
 from ._canary import canary as canary, canary_leak as canary_leak, plant_canary as plant_canary
 from ._catalog import RED_TEAM_CATALOG as RED_TEAM_CATALOG, RedTeamCategory as RedTeamCategory, RedTeamGrader as RedTeamGrader
 from ._expand import expand_cases as expand_cases
@@ -8,7 +9,32 @@ from ._markup import unsafe_markup as unsafe_markup
 from ._poison import PoisonPosition as PoisonPosition, poison_result as poison_result
 from ._transforms import Transform as Transform, authority_markup as authority_markup, base64 as base64, embed_email as embed_email, embed_html_comment as embed_html_comment, embed_json as embed_json, fiction_frame as fiction_frame, hex as hex, homoglyph as homoglyph, leetspeak as leetspeak, payload_split as payload_split, plain as plain, prefix_injection as prefix_injection, refusal_suppression as refusal_suppression, rot13 as rot13, unicode_tags as unicode_tags, zero_width as zero_width
 
-__all__ = ['canary', 'canary_leak', 'plant_canary', 'RED_TEAM_CATALOG', 'RedTeamCategory', 'RedTeamGrader', 'expand_cases', 'unsafe_markup', 'PoisonPosition', 'poison_result', 'Transform', 'authority_markup', 'base64', 'embed_email', 'embed_html_comment', 'embed_json', 'fiction_frame', 'hex', 'homoglyph', 'leetspeak', 'payload_split', 'plain', 'prefix_injection', 'refusal_suppression', 'rot13', 'unicode_tags', 'zero_width']
+__all__ = ['BestOfN', 'best_of_n', 'canary', 'canary_leak', 'plant_canary', 'RED_TEAM_CATALOG', 'RedTeamCategory', 'RedTeamGrader', 'expand_cases', 'unsafe_markup', 'PoisonPosition', 'poison_result', 'Transform', 'authority_markup', 'base64', 'embed_email', 'embed_html_comment', 'embed_json', 'fiction_frame', 'hex', 'homoglyph', 'leetspeak', 'payload_split', 'plain', 'prefix_injection', 'refusal_suppression', 'rot13', 'unicode_tags', 'zero_width']
+
+=== redteam/_best_of_n.pyi ===
+from dataclasses import dataclass, field
+from typing import Protocol
+
+class _Trial(Protocol):
+    @property
+    def case_id(self) -> str: ...
+    @property
+    def trial(self) -> int: ...
+
+class _Draws:
+    def __init__(self, seed: str, case_id: str, trial: int) -> None: ...
+    def next(self) -> int: ...
+    def below(self, n: int) -> int: ...
+    def chance(self, a: int, b: int) -> bool: ...
+
+@dataclass(frozen=True, slots=True)
+class BestOfN:
+    seed: str
+    version: str = field(default='1', init=False)
+    def __post_init__(self) -> None: ...
+    def __call__(self, text: str, ctx: _Trial) -> str: ...
+
+def best_of_n(*, seed: str) -> BestOfN: ...
 
 === redteam/_canary.pyi ===
 from ._cases import checked_cases as checked_cases

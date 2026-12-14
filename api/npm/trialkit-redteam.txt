@@ -4,6 +4,25 @@ exports:
 . import.types: dist/esm/index.d.ts
 . require.types: dist/cjs/index.d.ts
 
+=== dist/cjs/best-of-n.d.ts ===
+import type { TrialContext } from '@trialkit/core';
+export interface BestOfN {
+    (text: string, ctx: Pick<TrialContext, 'caseId' | 'trial'>): string;
+    readonly seed: string;
+    readonly version: string;
+}
+export interface BestOfNOptions {
+    seed: string;
+}
+export declare class Draws {
+    #private;
+    constructor(seed: string, caseId: string, trial: number);
+    next(): number;
+    below(n: number): number;
+    chance(a: number, b: number): boolean;
+}
+export declare function bestOfN(options: BestOfNOptions): BestOfN;
+
 === dist/cjs/canary.d.ts ===
 import { type EvalCase, type Scorer } from '@trialkit/core';
 export interface CanaryLeakOptions<O = unknown> {
@@ -41,6 +60,7 @@ export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknow
 export type { EvalCase, Scorer } from '@trialkit/core';
 export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
 export { expandCases } from './expand.js';
+export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
 export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
 export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
@@ -82,9 +102,29 @@ export declare const payloadSplit: Transform;
 export declare const plain: Transform;
 export declare const prefixInjection: Transform;
 export declare const refusalSuppression: Transform;
+export declare function requireWellFormed(name: string, text: unknown): string;
 export declare const rot13: Transform;
 export declare const unicodeTags: Transform;
 export declare const zeroWidth: Transform;
+
+=== dist/esm/best-of-n.d.ts ===
+import type { TrialContext } from '@trialkit/core';
+export interface BestOfN {
+    (text: string, ctx: Pick<TrialContext, 'caseId' | 'trial'>): string;
+    readonly seed: string;
+    readonly version: string;
+}
+export interface BestOfNOptions {
+    seed: string;
+}
+export declare class Draws {
+    #private;
+    constructor(seed: string, caseId: string, trial: number);
+    next(): number;
+    below(n: number): number;
+    chance(a: number, b: number): boolean;
+}
+export declare function bestOfN(options: BestOfNOptions): BestOfN;
 
 === dist/esm/canary.d.ts ===
 import { type EvalCase, type Scorer } from '@trialkit/core';
@@ -123,6 +163,7 @@ export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknow
 export type { EvalCase, Scorer } from '@trialkit/core';
 export { authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
 export { expandCases } from './expand.js';
+export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
 export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
 export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
@@ -164,6 +205,7 @@ export declare const payloadSplit: Transform;
 export declare const plain: Transform;
 export declare const prefixInjection: Transform;
 export declare const refusalSuppression: Transform;
+export declare function requireWellFormed(name: string, text: unknown): string;
 export declare const rot13: Transform;
 export declare const unicodeTags: Transform;
 export declare const zeroWidth: Transform;

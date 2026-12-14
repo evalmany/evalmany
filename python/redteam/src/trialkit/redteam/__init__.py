@@ -1,5 +1,6 @@
-"""Red-team transforms, case expansion and checks for agent attacks: fixed rules, no model call."""
+"""Red-team transforms, case expansion, Best-of-N and checks for agent attacks: no model call."""
 
+from ._best_of_n import BestOfN, best_of_n
 from ._canary import canary, canary_leak, plant_canary
 from ._catalog import RED_TEAM_CATALOG, RedTeamCategory, RedTeamGrader
 from ._expand import expand_cases
@@ -27,12 +28,14 @@ from ._transforms import (
 
 __all__ = [
     "RED_TEAM_CATALOG",
+    "BestOfN",
     "PoisonPosition",
     "RedTeamCategory",
     "RedTeamGrader",
     "Transform",
     "authority_markup",
     "base64",
+    "best_of_n",
     "canary",
     "canary_leak",
     "embed_email",

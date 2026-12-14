@@ -262,6 +262,19 @@ def op_redteam_poison(request: dict[str, Any]) -> dict[str, Any]:
         return {"err": f"{type(error).__name__}: {error}"}
 
 
+def op_redteam_best_of_n(request: dict[str, Any]) -> dict[str, Any]:
+    """The variant that `best_of_n` gives for the call, or the error that it raises."""
+    try:
+        augment = redteam.best_of_n(seed=decode(request["seed"], floats=False))
+        ctx = SimpleNamespace(
+            case_id=decode(request["caseId"], floats=False),
+            trial=decode(request["trial"], floats=False),
+        )
+        return {"ok": augment(decode(request["text"], floats=False), ctx)}
+    except Exception as error:
+        return {"err": f"{type(error).__name__}: {error}"}
+
+
 # --- reading -----------------------------------------------------------------------------------
 
 
@@ -566,6 +579,7 @@ OPS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "redteamCanary": op_redteam_canary,
     "redteamMarkup": op_redteam_markup,
     "redteamPoison": op_redteam_poison,
+    "redteamBestOfN": op_redteam_best_of_n,
     "cases": op_cases,
     "read": op_read,
     "caseFile": op_case_file,

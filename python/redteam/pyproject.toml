@@ -1,7 +1,7 @@
 [project]
 name = "trialkit-redteam"
 version = "0.1.0"
-description = "Rewrite red-team attack cases with fixed rules (encodings, look-alike and invisible characters, rules, stories, fake documents) and expand them into one case per transform. No model calls."
+description = "Rewrite red-team attack cases with fixed rules (encodings, look-alike and invisible characters, rules, stories, fake documents) and expand them into one case per transform, or give each trial its own seeded Best-of-N variant. No model calls."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

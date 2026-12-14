@@ -15,7 +15,7 @@ export interface Transform {
 }
 
 /** Returns the text, or throws a `TypeError` for a value that is not a well-formed string. */
-function requireWellFormed(name: string, text: unknown): string {
+export function requireWellFormed(name: string, text: unknown): string {
   if (typeof text !== 'string') {
     throw new TypeError(`${name}: text must be a string, got ${describeValue(text)}`);
   }

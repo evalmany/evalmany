@@ -2,6 +2,7 @@
 // declarations for them when it does not list core: pnpm links a peer only into the package that
 // lists it.
 export type { EvalCase, Scorer } from '@trialkit/core';
+export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
 export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
 export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
 export { expandCases } from './expand.js';

@@ -32,15 +32,15 @@ Language-neutral contracts for the packages. Each implementation tests the contr
 
 ## Cases and traces
 
-| Contract                                     | What it fixes                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [cases.md](cases.md)                         | Case files (JSON Lines, CSV, YAML, TOML) and case rows                                           |
-| [generated-cases.md](generated-cases.md)     | `generateCases` and `writeCases`: options, errors, rows and files                                |
-| [generated-attacks.md](generated-attacks.md) | `generateAttacks`: the options, the two templates, the rows, the refusals and the content policy |
-| [redteam.md](redteam.md)                     | Red-team transforms and `expandCases`: wrappers, ids, tags, metadata and errors                  |
-| [redteam-agent.md](redteam-agent.md)         | Red-team agent attacks: canaries, `canaryLeak`, `unsafeMarkup`, `poisonResult`                   |
-| [redteam-catalog.md](redteam-catalog.md)     | Red-team categories: tags, framework ids, graders and their calibration status                   |
-| [traces.md](traces.md)                       | Trace export imports, case selection, redaction and evidence                                     |
+| Contract                                     | What it fixes                                                                                            |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [cases.md](cases.md)                         | Case files (JSON Lines, CSV, YAML, TOML) and case rows                                                   |
+| [generated-cases.md](generated-cases.md)     | `generateCases` and `writeCases`: options, errors, rows and files                                        |
+| [generated-attacks.md](generated-attacks.md) | `generateAttacks`: the options, the two templates, the rows, the refusals and the content policy         |
+| [redteam.md](redteam.md)                     | Red-team transforms, `expandCases` and Best-of-N: wrappers, ids, tags, metadata, seeded draws and errors |
+| [redteam-agent.md](redteam-agent.md)         | Red-team agent attacks: canaries, `canaryLeak`, `unsafeMarkup`, `poisonResult`                           |
+| [redteam-catalog.md](redteam-catalog.md)     | Red-team categories: tags, framework ids, graders and their calibration status                           |
+| [traces.md](traces.md)                       | Trace export imports, case selection, redaction and evidence                                             |
 
 ## Scorers, judges and models
 

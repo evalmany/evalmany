@@ -1,6 +1,6 @@
 // Properties: the built-in transforms of @trialkit/redteam and trialkit-redteam give the same text, or
 // the same refusal, for any value. An expansion of cases has one canonical text and one dataset hash
-// in both languages, or the same error.
+// in both languages, or the same error. Best-of-N gives the same variant of a text, or the same error.
 import fc from 'fast-check';
 import { canonicalCases, datasetHash } from '../../packages/core/dist/esm/hash.js';
 import * as redteam from '../../packages/redteam/dist/esm/index.js';
@@ -124,13 +124,16 @@ const fromWireCases = (wire) =>
 
 /**
  * An answer with the two words that the languages spell differently: the function and the list. The
- * messages of `expand_cases` and `poison_result` have no other difference.
+ * messages of `expand_cases`, `poison_result` and `best_of_n` have no other difference.
  */
 const likeTheOther = (answer) =>
   'err' in answer
     ? {
         err: answer.err
-          .replaceAll(/expand_cases|expandCases|poison_result|poisonResult/g, '{fn}')
+          .replaceAll(
+            /expand_cases|expandCases|poison_result|poisonResult|best_of_n|bestOfN/g,
+            '{fn}',
+          )
           .replace('a non-empty list or tuple of', 'a non-empty array of')
           .replace('a list or tuple of keys', 'an array of keys'),
       }
@@ -270,6 +273,33 @@ function poisonOptions({ path, plain, position }) {
   return options;
 }
 
+/** A trial number: mostly a valid one, now and then a number or a value that the call refuses. */
+const trialNumber = fc.oneof(
+  { weight: 8, arbitrary: fc.integer({ min: 1, max: 1000 }) },
+  { weight: 1, arbitrary: fc.constantFrom(1, Number.MAX_SAFE_INTEGER, 0, -1, 1.5) },
+  { weight: 1, arbitrary: anyNumber },
+  { weight: 1, arbitrary: notText },
+);
+
+/** A text for Best-of-N: words and marks, long enough now and then to take many blocks of draws. */
+const bestOfNText = fc.oneof(
+  { weight: 4, arbitrary: goodText },
+  {
+    weight: 4,
+    arbitrary: fc.array(sentence, { minLength: 2, maxLength: 8 }).map((parts) => parts.join(' ')),
+  },
+  { weight: 1, arbitrary: illFormedText },
+  { weight: 1, arbitrary: notText },
+);
+
+/** A seed or a case id: mostly a good one, now and then one that the call refuses. */
+const keyText = fc.oneof(
+  { weight: 8, arbitrary: notEmpty },
+  { weight: 1, arbitrary: fc.constantFrom('', 'pip-1') },
+  { weight: 1, arbitrary: illFormedText },
+  { weight: 1, arbitrary: notText },
+);
+
 export function redteamProperties(oracle) {
   return [
     {
@@ -343,6 +373,29 @@ export function redteamProperties(oracle) {
           okOf(await oracle.ask({ op: 'redteamPoison', result, payload, options })),
         );
         expectSame(ts, py, JSON.stringify({ result, payload, options }));
+      },
+    },
+    {
+      name: 'redteam: Best-of-N gives the same variant or the same refusal',
+      runs: 400,
+      seed: 96,
+      arbitrary: fc.record({
+        seed: keyText,
+        caseId: keyText,
+        trial: trialNumber,
+        text: bestOfNText,
+      }),
+      async predicate(call) {
+        const ts = likeTheOther(
+          attempt(() =>
+            redteam.bestOfN({ seed: fromWire(call.seed) })(fromWire(call.text), {
+              caseId: fromWire(call.caseId),
+              trial: fromWire(call.trial),
+            }),
+          ),
+        );
+        const py = likeTheOther(okOf(await oracle.ask({ op: 'redteamBestOfN', ...call })));
+        expectSame(ts, py, JSON.stringify(call));
       },
     },
     {
