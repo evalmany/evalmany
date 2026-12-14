@@ -141,6 +141,15 @@ def test_marker_like_attribute_key_stays_quoted_in_the_error() -> None:
     assert str(raised.value) == 'ctx.span: attributes["\\u0000NaN"] must be a JSON value, got NaN'
 
 
+def test_span_keeps_explicit_surrogate_pairs_in_attribute_keys() -> None:
+    key = "\ud83d\ude00"
+    ctx = TrialContext("only", 1, _discard_attachment)
+    ctx.span(_span("one", attributes={"nested": {key: 1}}))
+
+    (recorded,) = ctx.spans
+    assert recorded["attributes"] == {"nested": {key: 1}}
+
+
 def test_projections_keep_absent_or_malformed_semantic_attributes_as_null() -> None:
     spans = validate_spans(
         [

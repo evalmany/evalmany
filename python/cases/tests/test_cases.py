@@ -52,6 +52,24 @@ def test_yaml_mapping_is_plain_data_with_block_scalars_lists_and_nested_mappings
 
 
 @pytest.mark.parametrize(
+    ("second_key", "problem"),
+    [
+        (r"😀\uD800", "2: YAML mapping keys must be unique"),
+        (r"😀\uD801", "1: a string has a lone surrogate"),
+    ],
+)
+def test_yaml_compares_keys_with_unpaired_surrogates_before_rejecting_them(
+    tmp_path: Path, second_key: str, problem: str
+) -> None:
+    file = tmp_path / "keys.yaml"
+    file.write_text(f'"\\uD83D\\uDE00\\uD800": 1\n"{second_key}": 2\n', encoding="utf-8")
+
+    with pytest.raises(TypeError) as caught:
+        read_yaml_mapping(file)
+    assert str(caught.value) == f"{file}:{problem}"
+
+
+@pytest.mark.parametrize(
     "text",
     ["- a\n- b\n", "text\n", "", "# nothing here\n"],
     ids=["a sequence", "a scalar", "an empty file", "a file of comments"],

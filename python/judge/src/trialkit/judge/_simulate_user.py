@@ -7,7 +7,7 @@ from functools import partial
 from typing import Any
 
 from trialkit.core import ModelClient, TrialContext
-from trialkit.core.internal import check_trial_dispatch
+from trialkit.core.internal import check_trial_dispatch, is_well_formed
 from trialkit.core.util import trim_text
 
 from ._conversation import Conversation, ConversationTurn
@@ -16,7 +16,6 @@ from ._simulation import Answer as _Answer
 from ._simulation import Input as _Input
 from ._simulation import ask_for_message, check_simulation, converse, dialogue_of, text_picker
 from ._templates import simulate_user_v1
-from ._text import is_well_formed
 
 _WHO = "simulate_user"
 

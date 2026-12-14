@@ -36,6 +36,7 @@ from trialkit.core._jsontext import (
     CONFIG_LEVELS,
     describe_value,
     exceeds_doubles,
+    join_surrogate_pairs,
     json_kind,
     json_text,
     snapshot_json,
@@ -545,22 +546,13 @@ def snapshot_sample(value: object) -> SampleOptions | None:
             f"sample.cases must be an integer from 1 to {MAX_SAMPLE_CASES}, got {_shown(given)}"
         )
     given = value.get("seed", _MISSING)
-    seed = _paired_text(given) if type(given) is str else None
+    seed = join_surrogate_pairs(given) if type(given) is str else None
     if not seed:
         raise TypeError(
             "sample.seed must be a non-empty string without unpaired surrogates, "
             f"got {_shown(given)}"
         )
     return {"cases": cases, "seed": seed}
-
-
-def _paired_text(text: str) -> str | None:
-    """The text with each surrogate pair joined as JavaScript reads it, or `None` when it has an
-    unpaired surrogate, which has no UTF-8 bytes."""
-    try:
-        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
-    except UnicodeDecodeError:
-        return None
 
 
 def _redact(value: object) -> Redact | None:

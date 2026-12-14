@@ -18,14 +18,13 @@ from trialkit.cases._common import (
     read_text,
 )
 from trialkit.core import EvalCase
-from trialkit.core.internal import MAX_CASE_FILE_DEPTH
+from trialkit.core.internal import MAX_CASE_FILE_DEPTH, join_surrogate_pairs
 from trialkit.core.util import describe_value
 
 _TAG = "tag:yaml.org,2002:"
 _INTEGER = re.compile(r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$")
 _TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t])")
 _RAW_CHARACTER = re.compile(r"[\r\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
-_SURROGATE_PAIR = re.compile(r"[\ud800-\udbff][\udc00-\udfff]")
 _FLOAT = re.compile(
     r"^(?:[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)"
     r"|[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+"
@@ -327,10 +326,11 @@ def _check_nodes(root: Any, file: str) -> None:
     while pending:
         node, is_key = pending.pop()
         if isinstance(node, ScalarNode) and node.tag == _TAG + "str":
-            node.value = _SURROGATE_PAIR.sub(_join_surrogates, node.value)
-            if re.search(r"[\ud800-\udfff]", node.value):
+            text = join_surrogate_pairs(node.value)
+            if text is None:
                 raise _node_error(file, node, "a string has a lone surrogate")
-            if node.style is None and _TIMESTAMP.match(node.value):
+            node.value = text
+            if node.style is None and _TIMESTAMP.match(text):
                 raise _node_error(file, node, "YAML timestamps are not supported")
         if is_key and (not isinstance(node, ScalarNode) or node.tag != _TAG + "str"):
             raise _node_error(file, node, "YAML mapping keys must be strings")
@@ -360,11 +360,6 @@ def _check_scalar(node: Any, file: str) -> None:
         value = node.value.lower()
         if value.endswith(".inf") or value == ".nan" or not math.isfinite(float(value)):
             raise _node_error(file, node, "YAML non-finite numbers are not supported")
-
-
-def _join_surrogates(match: re.Match[str]) -> str:
-    high, low = map(ord, match.group())
-    return chr(0x10000 + ((high - 0xD800) << 10) + low - 0xDC00)
 
 
 def _check_unique_keys(root: Any, file: str) -> None:
@@ -413,7 +408,8 @@ def _key_identity(key: Any) -> tuple[str, Any] | None:
     """
     tag, text = key.tag, key.value
     if tag == _TAG + "str":
-        return "str", _SURROGATE_PAIR.sub(_join_surrogates, text)
+        # Duplicate-key errors come before errors for unpaired surrogates.
+        return "str", join_surrogate_pairs(text, keep_unpaired=True)
     if tag == _TAG + "bool":
         return "bool", text.lower() == "true"
     if tag == _TAG + "null":

@@ -3,14 +3,11 @@
 import re
 
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import is_well_formed
 from trialkit.core.util import describe_value, trim_text
 
 # Python represents a valid pair as one code point. Every surrogate here is lone.
 _SURROGATE = re.compile(r"[\ud800-\udfff]")
-
-
-def is_well_formed(text: str) -> bool:
-    return _SURROGATE.search(text) is None
 
 
 def check_well_formed(option: str, text: str) -> None:

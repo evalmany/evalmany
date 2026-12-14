@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import TypeGuard, cast
 
-from trialkit.core.internal import whole_number
+from trialkit.core.internal import is_well_formed, whole_number
 from trialkit.core.util import describe_value
 
 from ._api import Token, describe_kind
@@ -43,7 +43,7 @@ def check_connection(
         raise TypeError(
             f"{who}: token must be a non-empty string or a function, got {describe_kind(token)}"
         )
-    if isinstance(token, str) and not _is_well_formed(token):
+    if isinstance(token, str) and not is_well_formed(token):
         # The message never shows the token.
         raise TypeError(f"{who}: token must not have a lone surrogate")
     if transport is not None and not callable(transport):
@@ -73,20 +73,11 @@ def check_text(value: object, option: str, who: str) -> str:
     the option otherwise: a lone surrogate would fail later, in the URL of a request."""
     if not is_text(value):
         raise TypeError(f"{who}: {option} must be a non-empty string, got {describe_value(value)}")
-    if not _is_well_formed(value):
+    if not is_well_formed(value):
         raise TypeError(
             f"{who}: {option} must not have a lone surrogate, got {describe_value(value)}"
         )
     return value
-
-
-def _is_well_formed(text: str) -> bool:
-    """Whether UTF-8 can encode the text: it has no lone surrogate."""
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 _NOT_URL = "a string that is not an http(s) URL"

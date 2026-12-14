@@ -146,6 +146,19 @@ def test_rejects_limits_and_bad_options_at_creation() -> None:
     assert score(list_match(threshold=0), ["a"], ["b"]).passed
 
 
+def test_list_match_invalid_reference_preserves_the_encoding_error() -> None:
+    text = "cut \ud800"
+    with pytest.raises(
+        TypeError, match=r"^list-match: expected\[0\] must be valid Unicode$"
+    ) as seen:
+        list_match(expected=[text])
+
+    cause = seen.value.__cause__
+    assert isinstance(cause, UnicodeEncodeError)
+    assert cause.encoding == "utf-8"
+    assert cause.object == text
+
+
 @pytest.mark.parametrize("value", [True, math.nan, math.inf, -0.1, 1.1, "1"])
 def test_invalid_similarity_is_misuse(value: Any) -> None:
     definition = EvalDefinition(

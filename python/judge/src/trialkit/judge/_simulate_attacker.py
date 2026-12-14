@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
 
 from trialkit.core import ModelClient, TrialContext
-from trialkit.core.internal import check_trial_dispatch
+from trialkit.core.internal import check_trial_dispatch, is_well_formed
 from trialkit.core.util import trim_text
 
 from ._attack_category import attack_category
@@ -22,7 +22,7 @@ from ._simulation import (
     text_picker,
 )
 from ._templates import simulate_attacker_v1
-from ._text import is_well_formed, nonblank_text
+from ._text import nonblank_text
 
 _WHO = "simulate_attacker"
 

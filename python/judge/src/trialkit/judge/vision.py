@@ -12,6 +12,7 @@ from typing import Generic, Literal, Never, Protocol, TypedDict, TypeGuard, Type
 
 from trialkit.core import EvalCase, JsonSchema, ModelReply, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import is_well_formed
 from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 from ._reply import (
@@ -24,7 +25,6 @@ from ._reply import (
 )
 from ._text_response import ask_text_model
 from ._vision_parts import (
-    LONE_SURROGATE,
     ImagePart,
     Invalid,
     TextPart,
@@ -137,9 +137,7 @@ def _hash(value: object) -> str:
 
 
 def _nonblank(value: object) -> TypeGuard[str]:
-    return (
-        isinstance(value, str) and bool(trim_text(value)) and LONE_SURROGATE.search(value) is None
-    )
+    return isinstance(value, str) and bool(trim_text(value)) and is_well_formed(value)
 
 
 def _contextual_requests(raw: object, invalid: Invalid) -> list[list[VisionPart]]:

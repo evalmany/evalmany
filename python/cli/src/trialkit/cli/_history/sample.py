@@ -7,7 +7,7 @@ from typing import TypeGuard
 
 from trialkit.cli._history.types import SampleRecord
 from trialkit.cli._model._counts import safe_count
-from trialkit.core.internal import json_text
+from trialkit.core.internal import is_well_formed, json_text
 from trialkit.core.util import is_plain_object
 
 
@@ -33,20 +33,12 @@ def recorded_sample(sample: object, size: object, run_id: str) -> SampleRecord:
             and safe_count(size)
             and total == size
             and isinstance(seed, str)
-            and _well_formed(seed)
+            and seed != ""
+            and is_well_formed(seed)
             and _valid_ids(ids, int(min(cases, total)))
         ):
             return {"cases": int(cases), "seed": seed, "total": int(total), "ids": list(ids)}
     raise InvalidSample(f"RunStarted: invalid sample in run {json_text(run_id)}")
-
-
-def _well_formed(seed: str) -> bool:
-    """A non-empty string that has UTF-8 bytes: no unpaired surrogate."""
-    try:
-        seed.encode()
-    except UnicodeEncodeError:
-        return False
-    return seed != ""
 
 
 def _valid_ids(ids: object, size: int) -> TypeGuard[list[str]]:

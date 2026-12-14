@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NamedTuple, cast
 
 from trialkit.core import EvalCase, Span
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import is_well_formed
 from trialkit.core.util import canonical_json, describe_value, is_plain_object, trim_text
 
 from ._conversation import (
@@ -28,9 +28,6 @@ _JUDGE = "metric_judge"
 # What a mapping gives for a field that is not there; a message shows it as `undefined`, as in
 # TypeScript.
 _MISSING: Any = object()
-# Canonical JSON cannot write a lone surrogate. Python holds a valid pair as one code point, so a
-# surrogate in a `str` is always a lone one.
-_LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 _Refuse = Callable[[str, str, object], TypeError]
 
@@ -65,7 +62,7 @@ def _string(place: str, value: object, refuse: _Refuse) -> str:
 
 def _check_well_formed(place: str, text: str, refuse: _Refuse) -> None:
     """Refuse a text that canonical JSON cannot write."""
-    if _LONE_SURROGATE.search(text):
+    if not is_well_formed(text):
         raise refuse(place, "a string without a lone surrogate", text)
 
 

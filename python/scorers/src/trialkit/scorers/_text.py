@@ -16,7 +16,7 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import js_number, json_problem, utf16_order
+from trialkit.core.internal import is_well_formed, js_number, utf16_order
 from trialkit.core.util import describe_value, error_message, to_fixed, trim_text
 
 from ._common import UNSET, check_name, expected_from, finite, pick, string, unit
@@ -34,7 +34,7 @@ class _Cursor:
 
 
 def _check_reference_text(value: str, name: str) -> None:
-    if json_problem(value, canonical=True) is not None:
+    if not is_well_formed(value):
         raise TypeError(f"{name}: expected contains a lone surrogate; use valid Unicode")
 
 
@@ -298,10 +298,12 @@ def edit_text(name: str, label: str, value: Any) -> str:
         raise TypeError(f"{name}: {label} must be a string, got {describe_value(value)}")
     if len(value) > 10_000:
         raise ValueError(f"{name}: {label} must have at most 10000 code points")
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError as error:
-        raise TypeError(f"{name}: {label} must be valid Unicode") from error
+    if not is_well_formed(value):
+        # Keep the encoder error as the cause.
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise TypeError(f"{name}: {label} must be valid Unicode") from error
     return value
 
 

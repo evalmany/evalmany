@@ -21,6 +21,7 @@ from trialkit.core._jsontext import (
     MAX_DEPTH,
     describe_value,
     exceeds_doubles,
+    join_surrogate_pairs,
     json_text,
     utf16_order,
 )
@@ -274,7 +275,7 @@ def _snapshot_attributes(attributes: dict[Any, Any], label: str) -> SpanAttribut
         if isinstance(item, _Leave):
             active.remove(id(item.source))
             continue
-        if _has_lone_surrogate(item.key):
+        if join_surrogate_pairs(item.key) is None:
             _invalid(label, "attributes key must not contain a lone surrogate", item.key)
         source = item.source
         if source is None or isinstance(source, str | bool) or _is_json_number(source):
@@ -351,21 +352,6 @@ def _is_plain_object(value: object) -> TypeGuard[dict[Any, Any]]:
 
 def _is_array(value: object) -> TypeGuard[list[Any] | tuple[Any, ...]]:
     return type(value) is list or type(value) is tuple
-
-
-def _has_lone_surrogate(text: str) -> bool:
-    index = 0
-    while index < len(text):
-        point = ord(text[index])
-        if 0xD800 <= point <= 0xDBFF:
-            if index + 1 < len(text) and 0xDC00 <= ord(text[index + 1]) <= 0xDFFF:
-                index += 2
-                continue
-            return True
-        if 0xDC00 <= point <= 0xDFFF:
-            return True
-        index += 1
-    return False
 
 
 def _span_bytes(value: object) -> int:

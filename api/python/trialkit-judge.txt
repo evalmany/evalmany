@@ -896,7 +896,7 @@ from ._conversation import Conversation as Conversation, ConversationTurn as Con
 from ._reply import fields_problem as fields_problem, reply_unreadable as reply_unreadable
 from ._simulation import Answer as _Answer, Input as _Input, ask_for_message as ask_for_message, check_simulation as check_simulation, converse as converse, dialogue_of as dialogue_of, text_picker as text_picker
 from ._templates import simulate_attacker_v1 as simulate_attacker_v1
-from ._text import is_well_formed as is_well_formed, nonblank_text as nonblank_text
+from ._text import nonblank_text as nonblank_text
 from collections.abc import Awaitable, Callable as Callable, Coroutine
 from trialkit.core import ModelClient as ModelClient, TrialContext as TrialContext
 from typing import Any
@@ -908,7 +908,6 @@ from ._conversation import Conversation as Conversation, ConversationTurn as Con
 from ._reply import fields_problem as fields_problem, reply_unreadable as reply_unreadable
 from ._simulation import Answer as _Answer, Input as _Input, ask_for_message as ask_for_message, check_simulation as check_simulation, converse as converse, dialogue_of as dialogue_of, text_picker as text_picker
 from ._templates import simulate_user_v1 as simulate_user_v1
-from ._text import is_well_formed as is_well_formed
 from collections.abc import Awaitable, Callable as Callable, Coroutine
 from trialkit.core import ModelClient as ModelClient, TrialContext as TrialContext
 from typing import Any
@@ -1117,7 +1116,6 @@ class Tool(TypedDict):
     inputSchema: Mapping[str, Any]
 
 === judge/_text.pyi ===
-def is_well_formed(text: str) -> bool: ...
 def check_well_formed(option: str, text: str) -> None: ...
 def nonblank_text(who: str, option: str, value: object) -> str: ...
 def escape_surrogates(text: str) -> str: ...
@@ -1142,11 +1140,9 @@ from trialkit.core import Span as Span
 def trajectory_text(name: str, spans: Sequence[Span]) -> str: ...
 
 === judge/_vision_parts.pyi ===
-from _typeshed import Incomplete
 from collections.abc import Callable
 from typing import Literal, Never, TypedDict
 
-LONE_SURROGATE: Incomplete
 Invalid = Callable[[str, str], Never]
 
 class TextPart(TypedDict):

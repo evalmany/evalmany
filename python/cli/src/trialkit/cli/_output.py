@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import errno
 import os
-import re
 import stat
 import sys
 from collections.abc import Sequence
@@ -12,11 +11,12 @@ from pathlib import Path
 from typing import TextIO
 
 from trialkit.cli._args import UsageError
+from trialkit.core.internal import is_well_formed
 
 
 def _utf8_text(text: str) -> str:
     """Replace lone surrogates as Node's UTF-8 output does, retaining valid pairs."""
-    if re.search(r"[\ud800-\udfff]", text):
+    if not is_well_formed(text):
         return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
     return text
 

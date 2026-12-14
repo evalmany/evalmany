@@ -16,6 +16,7 @@ from trialkit.core._jsonl import parse_json_line, read_json_int
 from trialkit.core._jsontext import (
     is_well_formed,
     javascript_items,
+    join_surrogate_pairs,
     js_number,
     json_problem,
     json_text,
@@ -60,6 +61,7 @@ __all__ = [
     "discover_jsonl_files",
     "is_well_formed",
     "javascript_items",
+    "join_surrogate_pairs",
     "js_number",
     "json_problem",
     "json_text",

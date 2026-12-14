@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Sequence
 from typing import Literal, Never, TypedDict
 
-# A lone surrogate cannot be written as UTF-8.
-LONE_SURROGATE = re.compile(r"[\ud800-\udfff]")
+from trialkit.core.internal import is_well_formed
+
 Invalid = Callable[[str, str], Never]
 
 
@@ -87,11 +86,7 @@ def _vision_part(raw: object, place: str, invalid: Invalid) -> VisionPart:
     """The text or image part that `raw` is, or `invalid(place, rule)` when it is neither."""
     if isinstance(raw, dict) and raw.get("type") == "text":
         text = raw.get("text")
-        if (
-            not isinstance(text, str)
-            or LONE_SURROGATE.search(text)
-            or raw.keys() != {"type", "text"}
-        ):
+        if not isinstance(text, str) or not is_well_formed(text) or raw.keys() != {"type", "text"}:
             invalid(place, "a text part with type and Unicode text")
         return {"type": "text", "text": text}
     return image_part(raw, place, invalid)

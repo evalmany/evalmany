@@ -259,9 +259,11 @@ def json_problem(value: object, inside: int = 0, *, canonical: bool = False) -> 
     active: set[int] = set()
     while holders:
         for item in holders[-1][0]:
-            if isinstance(item, str) and canonical and _LONE_SURROGATE.search(item):
-                return "a string has a lone surrogate"
-            if item is None or isinstance(item, str):
+            if isinstance(item, str):
+                if canonical and not is_well_formed(item):
+                    return "a string has a lone surrogate"
+                continue
+            if item is None:
                 continue
             if isinstance(item, int | float):  # a `bool` is an `int`
                 problem = _number_problem(item)
@@ -457,7 +459,19 @@ def is_well_formed(text: str) -> bool:
     Python holds each surrogate as a character of its own, so every one in a `str` is lone: the
     two escapes that make one emoji in JavaScript are two lone surrogates here.
     """
-    return text.isascii() or _LONE_SURROGATE.search(text) is None
+    return str.isascii(text) or _LONE_SURROGATE.search(text) is None
+
+
+def join_surrogate_pairs(text: str, *, keep_unpaired: bool = False) -> str | None:
+    """Join explicit UTF-16 pairs. Return `None` for unpaired surrogates unless kept."""
+    if is_well_formed(text):
+        return text
+    try:
+        return text.encode("utf-16-le", "surrogatepass").decode(
+            "utf-16-le", "surrogatepass" if keep_unpaired else "strict"
+        )
+    except UnicodeDecodeError:
+        return None
 
 
 def escape_lone_surrogates(text: str) -> str:

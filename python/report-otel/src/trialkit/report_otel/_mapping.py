@@ -6,28 +6,26 @@ in `spec/fixtures/otel-export` pin what both write.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Any, TypeGuard
 
 from opentelemetry.util.types import AttributeValue
 
 from trialkit.core import CheckCompleted, RunStarted, SpanAttributes, TrialCompleted
-from trialkit.core.internal import json_text
+from trialkit.core.internal import is_well_formed, json_text
 from trialkit.core.util import describe_value
 
 OPERATION = "gen_ai.operation.name"
 _METADATA = "_dd.ml_obs.metadata"
 # A whole number that a double holds exactly is at most this large.
 _EXACT_INTS = 2**53
-_SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 Primitive = str | bool | int | float
 
 
 def wire_text(value: str, *, errors: str = "replace") -> str:
     """Match JavaScript's UTF-8 encoder without changing valid supplementary characters."""
-    if _SURROGATE.search(value) is None:
+    if is_well_formed(value):
         return value
     return value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", errors)
 

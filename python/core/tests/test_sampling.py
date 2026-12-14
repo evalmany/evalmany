@@ -102,6 +102,16 @@ async def test_a_run_selects_the_cases_of_the_shared_fixture_in_dataset_order(
 
 
 @asynctest
+async def test_explicit_surrogate_pairs_in_a_seed_select_and_record_as_scalar_text() -> None:
+    scalar = MemoryReporter()
+    paired = MemoryReporter()
+    await run_eval(DEFINITION, sample={"cases": 8, "seed": "grün🌱"}, reporters=[scalar])
+    await run_eval(DEFINITION, sample={"cases": 8, "seed": "grün\ud83c\udf31"}, reporters=[paired])
+
+    assert paired.events[0]["sample"] == scalar.events[0]["sample"]
+
+
+@asynctest
 async def test_a_sample_keeps_the_identity_of_the_full_dataset_and_a_full_run_records_no_sample() -> (  # noqa: E501
     None
 ):
