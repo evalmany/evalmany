@@ -266,6 +266,13 @@ it.each(['node-test', 'vitest', 'jest'] as const)(
     await withTempDir('trialkit-rerun-', async (folder) => {
       const file = runner === 'jest' ? 'evals.test.cjs' : 'evals.test.mjs';
       const { imports, args, patternFrom } = runnerFixture(runner, file);
+      if (runner === 'vitest') {
+        // The fixture must run even when the persistent module cache is unavailable.
+        await writeFile(
+          join(folder, 'vitest.config.mjs'),
+          `export default { test: { fsModuleCachePath: './${file}/module-cache' } };`,
+        );
+      }
       await writeFile(
         join(folder, file),
         `
@@ -279,14 +286,16 @@ describe('outer', () => {
 describe('other', () => test('bad[1]$', () => appendFileSync('calls', 'other\\n')));
 `,
       );
+      const calls = join(folder, 'calls');
+      await writeFile(calls, '');
       const first = spawnSync(process.execPath, args(), {
         cwd: folder,
         encoding: 'utf8',
         timeout: CHILD_TIMEOUT_MS,
       });
       expect(first.status, first.stdout + first.stderr).toBe(1);
-      expect(readFileSync(join(folder, 'calls'), 'utf8')).toContain('other\n');
-      await writeFile(join(folder, 'calls'), '');
+      expect(readFileSync(calls, 'utf8'), first.stdout + first.stderr).toContain('other\n');
+      await writeFile(calls, '');
       const result = await cli('why', 'bad[1]$', join(folder, 'eval-results'));
       const command = result.stdout.trimEnd().split('\n').at(-1);
       const pattern = patternFrom.exec(command ?? '')?.[1];
@@ -297,7 +306,7 @@ describe('other', () => test('bad[1]$', () => appendFileSync('calls', 'other\\n'
         timeout: CHILD_TIMEOUT_MS,
       });
       expect(rerun.status, rerun.stdout + rerun.stderr).toBe(1);
-      expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('bad\n');
+      expect(readFileSync(calls, 'utf8'), rerun.stdout + rerun.stderr).toBe('bad\n');
     });
   },
 );
@@ -441,14 +450,12 @@ for (const model of ['A', 'B', 'C']) describeEval('triage', { task: (input) => i
         timeout: CHILD_TIMEOUT_MS,
       });
       expect(rerun.status, rerun.stdout + rerun.stderr).toBe(1);
-      expect(readFileSync(join(folder, 'calls'), 'utf8').trim().split('\n').sort()).toEqual([
-        'A',
-        'B',
-        'C',
-      ]);
+      expect(
+        readFileSync(join(folder, 'calls'), 'utf8').trim().split('\n').sort(),
+        rerun.stdout + rerun.stderr,
+      ).toEqual(['A', 'B', 'C']);
     });
   },
-  40_000,
 );
 
 function runnerFixture(runner: 'node-test' | 'vitest' | 'jest', file: string) {
@@ -484,6 +491,8 @@ function runnerFixture(runner: 'node-test' | 'vitest' | 'jest', file: string) {
         'run',
         pattern ? `./${file}` : file,
         '--maxWorkers=1',
+        // Do not depend on the persistent module cache of an enclosing workspace.
+        '--no-fsModuleCache',
         ...(pattern ? ['-t', pattern] : []),
       ],
       patternFrom: /^npx vitest run '\.\/evals\.test\.mjs' -t '(.+)'$/,
