@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any, Literal
 
 from trialkit.core import (
@@ -24,47 +24,50 @@ _SPAN_ERROR = object()
 # for credit. `any` searches for a maximum assignment and has a lower limit.
 _MAX_CALLS = 2_000
 _MAX_ANY_CALLS = 256
+_CallSource = Literal["expected", "output", "conversation"]
 
 
-def _calls(
-    name: str, label: str, value: Any, modes: tuple[str, str], limit: tuple[int, str]
-) -> list[dict[str, Any]]:
+def _call_entries(
+    label: str, value: Any, limit: tuple[int, str]
+) -> Iterator[tuple[str, Mapping[Any, Any]]]:
     if not isinstance(value, list | tuple):
-        raise TypeError(
-            f"{name}: {label} must be an array of tool calls, got {describe_value(value)}"
-        )
+        raise TypeError(f"{label} must be an array of tool calls, got {describe_value(value)}")
     maximum, note = limit
     count = len(value)
     if count > maximum:
-        raise ValueError(f"{name}: {label} must have at most {maximum} calls{note}, got {count}")
-    calls = []
+        raise ValueError(f"{label} must have at most {maximum} calls{note}, got {count}")
     for index, call in enumerate(value, 1):
         if index > maximum:
             raise ValueError(
-                f"{name}: {label} must have at most {maximum} calls{note}, got at least {index}"
+                f"{label} must have at most {maximum} calls{note}, got at least {index}"
             )
-        where = f"{name}: {label} call {index}"
+        where = f"{label} call {index}"
         if not isinstance(call, Mapping):
             raise TypeError(f"{where} must be an object with a name, got {describe_value(call)}")
-        tool_name = call.get("name")
-        if not isinstance(tool_name, str) or not tool_name:
-            raise TypeError(
-                f"{where} must have a name that is not empty, got {describe_value(tool_name)}"
-            )
-        place = f"{where} ({tool_name})"
-        calls.append(
-            {
-                "name": tool_name,
-                "args": {} if modes[0] == "ignore" else _args(place, call.get("args", {})),
-                "result": (
-                    UNSET
-                    if modes[1] == "ignore"
-                    else _result(place, call, required=label == "expected")
-                ),
-                "error": call.get(_SPAN_ERROR) is True,
-            }
+        yield where, call
+
+
+def _call(
+    where: str, call: Mapping[Any, Any], modes: tuple[str, str], source: _CallSource
+) -> dict[str, Any]:
+    tool_name = call.get("name")
+    if not isinstance(tool_name, str) or not tool_name:
+        raise TypeError(
+            f"{where} must have a name that is not empty, got {describe_value(tool_name)}"
         )
-    return calls
+    conversation = source == "conversation"
+    place = f"{where} ({tool_name})"
+    args_key = "arguments" if conversation else "args"
+    return {
+        "name": tool_name,
+        "args": {} if modes[0] == "ignore" else _args(place, call.get(args_key, {})),
+        "result": (
+            UNSET
+            if modes[1] == "ignore" or conversation
+            else _result(place, call, required=source == "expected")
+        ),
+        "error": call.get(_SPAN_ERROR) is True,
+    }
 
 
 def _args(where: str, raw: Any) -> dict[str, Any]:
@@ -144,7 +147,9 @@ def _show(call: dict[str, Any], modes: tuple[str, str]) -> str:
     if results == "ignore":
         return text
     value = "no recorded result" if call["result"] is UNSET else describe_value(call["result"])
-    error = " (span status is error)" if call["error"] else ""
+    failure = call["error"]
+    status = "span status is error" if failure is True else failure
+    error = f" ({status})" if status else ""
     return f"{text} -> {value}{error}"
 
 
@@ -281,6 +286,53 @@ def _check_match(name: str, option: str, value: object) -> None:
         )
 
 
+class _CallMatching:
+    """The shared reader and comparator; the scorer chooses which calls to compare."""
+
+    def __init__(self, name: str, order: str, args_match: str, results_match: str) -> None:
+        if order not in ("exact", "in_order", "any"):
+            raise TypeError(
+                f'{name}: order must be "exact", "in_order" or "any", got {describe_value(order)}'
+            )
+        _check_match(name, "args_match", args_match)
+        _check_match(name, "results_match", results_match)
+        self.name = name
+        self.order = order
+        self.modes = (args_match, results_match)
+        self.compare_results = results_match != "ignore"
+        self.limit = (
+            (_MAX_ANY_CALLS, ' for the order "any"') if order == "any" else (_MAX_CALLS, "")
+        )
+
+    def entries(self, label: str, value: Any) -> Iterator[tuple[str, Mapping[Any, Any]]]:
+        return _call_entries(label, value, self.limit)
+
+    def parse(self, where: str, raw: Mapping[Any, Any], source: _CallSource) -> dict[str, Any]:
+        return _call(where, raw, self.modes, source)
+
+    def read(self, source: Literal["expected", "output"], value: Any) -> list[dict[str, Any]]:
+        entries = self.entries(f"{self.name}: {source}", value)
+        return [self.parse(where, raw, source) for where, raw in entries]
+
+    def compare(self, want: list[dict[str, Any]], actual: list[dict[str, Any]]) -> ScoreValue:
+        order, modes = self.order, self.modes
+        if order == "any":
+            found = _assignment(want, actual, modes)
+            mismatch = _any_mismatch(want, actual, modes, found)
+            hits = len(found)
+        else:
+            ordered_mismatch = _exact_mismatch if order == "exact" else _ordered_mismatch
+            mismatch = ordered_mismatch(want, actual, modes)
+            hits = len(want) if mismatch is None else _lcs(want, actual, modes)
+        total = max(len(want), len(actual)) if order == "exact" else len(want)
+        tally = f"matched {hits} of {total} calls"
+        return ScoreValue(
+            hits / total if total else 1,
+            mismatch is None,
+            f"{mismatch}; {tally}" if mismatch else tally,
+        )
+
+
 def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option.
     *,
     name: str = "tool-calls",
@@ -292,23 +344,15 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
 ) -> Scorer[Any, Any, Any]:
     """Compare call names, JSON arguments and optional JSON results without parsing strings."""
     check_name("tool_calls", name)
-    if order not in ("exact", "in_order", "any"):
-        raise TypeError(
-            f'{name}: order must be "exact", "in_order" or "any", got {describe_value(order)}'
-        )
-    _check_match(name, "args_match", args_match)
-    _check_match(name, "results_match", results_match)
-    modes = (args_match, results_match)
-    limit = (_MAX_ANY_CALLS, ' for the order "any"') if order == "any" else (_MAX_CALLS, "")
+    matching = _CallMatching(name, order, args_match, results_match)
 
     def check(value: Any) -> list[dict[str, Any]]:
-        calls = _calls(name, "expected", value, modes, limit)
+        calls = matching.read("expected", value)
         if not calls and order != "exact":
             raise TypeError(f'{name}: expected needs at least one call for the order "{order}"')
         return calls
 
     wanted = expected_from(name, expected, check)
-    ordered_mismatch = _exact_mismatch if order == "exact" else _ordered_mismatch
 
     @scorer(name=name, version="1")
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
@@ -318,20 +362,6 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
             values = [_recorded_call(call) for call in recorded_calls(name, spans)]
         else:
             values = pick(raw, output)
-        actual = _calls(name, "output", values, modes, limit)
-        if order == "any":
-            found = _assignment(want, actual, modes)
-            mismatch = _any_mismatch(want, actual, modes, found)
-            hits = len(found)
-        else:
-            mismatch = ordered_mismatch(want, actual, modes)
-            hits = len(want) if mismatch is None else _lcs(want, actual, modes)
-        total = max(len(want), len(actual)) if order == "exact" else len(want)
-        tally = f"matched {hits} of {total} calls"
-        return ScoreValue(
-            hits / total if total else 1,
-            mismatch is None,
-            f"{mismatch}; {tally}" if mismatch else tally,
-        )
+        return matching.compare(want, matching.read("output", values))
 
     return compare

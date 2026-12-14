@@ -1,0 +1,626 @@
+{
+  "version": "1",
+  "pickerSkipReason": "Backend does not record transcripts",
+  "conversations": {
+    "booking": {
+      "turns": [
+        { "id": "u1", "role": "user", "content": "Find a flight to Tokyo." },
+        {
+          "id": "a1",
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "search",
+              "name": "search_flights",
+              "arguments": { "filter": { "to": "Tokyo", "nonstop": true } }
+            },
+            { "id": "log", "name": "log_search", "arguments": {} }
+          ]
+        },
+        {
+          "id": "t1",
+          "role": "tool",
+          "callId": "search",
+          "status": "ok",
+          "content": "{\"flight\":\"F1\"}"
+        },
+        { "id": "u2", "role": "user", "content": "Book the first one." },
+        {
+          "id": "a2",
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            { "id": "book", "name": "book_flight", "arguments": { "flight": "F1" } },
+            { "id": "check", "name": "check_booking", "arguments": {} }
+          ]
+        },
+        { "id": "t2", "role": "tool", "callId": "book", "status": "error", "content": "pending" },
+        { "id": "t3", "role": "tool", "callId": "book", "status": "ok", "content": "confirmed" },
+        { "id": "a3", "role": "assistant", "content": "Booked." }
+      ]
+    },
+    "retry": {
+      "turns": [
+        { "id": "u1", "role": "user", "content": "Confirm the booking." },
+        {
+          "id": "a1",
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [{ "id": "b", "name": "book_flight", "arguments": {} }]
+        },
+        { "id": "t1", "role": "tool", "callId": "b", "status": "ok", "content": "confirmed" },
+        { "id": "t2", "role": "tool", "callId": "b", "status": "error", "content": "confirmed" }
+      ]
+    },
+    "repeated": {
+      "turns": [
+        { "id": "u1", "role": "user", "content": "Show both flights." },
+        {
+          "id": "a1",
+          "role": "assistant",
+          "content": "",
+          "toolCalls": [
+            {
+              "id": "c1",
+              "name": "lookup_flight",
+              "arguments": { "to": "Tokyo", "nonstop": true }
+            },
+            {
+              "id": "c2",
+              "name": "lookup_flight",
+              "arguments": { "to": "Tokyo", "nonstop": false }
+            }
+          ]
+        }
+      ]
+    },
+    "noCalls": { "turns": [{ "role": "user" }, { "role": "assistant" }] },
+    "halfCredit": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "name": "lookup" }] },
+        { "role": "assistant", "toolCalls": [{ "name": "lookup" }, { "name": "lookup" }] },
+        { "role": "assistant", "toolCalls": [{ "name": "lookup" }] }
+      ]
+    },
+    "empty": { "turns": [] },
+    "noAssistant": { "turns": [{ "role": "user" }] },
+    "badRole": { "turns": [{ "role": "user" }, { "role": "agent" }] },
+    "assistantFirst": {
+      "turns": [
+        { "role": "assistant", "toolCalls": [{ "name": "book_flight" }] },
+        { "role": "user" }
+      ]
+    },
+    "userCalls": {
+      "turns": [
+        { "role": "user", "toolCalls": [] },
+        { "role": "assistant", "toolCalls": [{ "name": "book_flight" }] }
+      ]
+    },
+    "toolCallsOnTool": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "id": "b", "name": "book_flight" }] },
+        { "role": "tool", "callId": "b", "status": "ok", "content": "confirmed", "toolCalls": [] }
+      ]
+    },
+    "badCallList": { "turns": [{ "role": "user" }, { "role": "assistant", "toolCalls": null }] },
+    "unnamedCall": {
+      "turns": [{ "role": "user" }, { "role": "assistant", "toolCalls": [{ "arguments": {} }] }]
+    },
+    "whitespaceCall": {
+      "turns": [
+        { "role": "user" },
+        {
+          "role": "assistant",
+          "toolCalls": [{ "name": "book_flight" }, { "name": " \ufeff" }]
+        }
+      ]
+    },
+    "emptyCallName": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "name": "book_flight" }, { "name": "" }] }
+      ]
+    },
+    "nonStringCallName": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "name": "book_flight" }, { "name": 7 }] }
+      ]
+    },
+    "badArguments": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "name": "book_flight", "arguments": null }] }
+      ]
+    },
+    "orphanResult": {
+      "turns": [
+        { "role": "user" },
+        { "role": "tool", "callId": "orphan", "status": "ok", "content": "confirmed" },
+        { "role": "assistant", "toolCalls": [{ "id": "orphan", "name": "book_flight" }] }
+      ]
+    },
+    "ambiguousResult": {
+      "turns": [
+        { "role": "user" },
+        {
+          "role": "assistant",
+          "toolCalls": [
+            { "id": "same", "name": "search_flights" },
+            { "id": "same", "name": "book_flight" }
+          ]
+        },
+        { "role": "tool", "callId": "same", "status": "ok", "content": "confirmed" }
+      ]
+    },
+    "badStatus": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "id": "b", "name": "book_flight" }] },
+        { "role": "tool", "callId": "b", "status": "pending", "content": "confirmed" }
+      ]
+    },
+    "badResultText": {
+      "turns": [
+        { "role": "user" },
+        { "role": "assistant", "toolCalls": [{ "id": "b", "name": "book_flight" }] },
+        { "role": "tool", "callId": "b", "status": "ok", "content": { "booking": "B1" } }
+      ]
+    },
+    "missingWrapper": {},
+    "missing": null
+  },
+  "scores": [
+    {
+      "why": "pins use the full zero-based index and default matching allows extras and ignores arguments",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "turn": 1 }, { "name": "book_flight", "turn": 4.0 }],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "an unpinned expectation uses the other assistant turns",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights" }, { "name": "book_flight", "turn": 4 }],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "a whitespace-only name matches itself",
+      "conversation": "whitespaceCall",
+      "expected": [{ "name": " \ufeff", "turn": 1 }],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "different whitespace names do not match",
+      "conversation": "whitespaceCall",
+      "expected": [{ "name": " ", "turn": 1 }],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "a correct name on a different turn does not satisfy a pin",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight", "turn": 1 }, { "name": "search_flights" }],
+      "value": 0,
+      "pass": false,
+      "reasonIncludes": ["turn 1", "book_flight"]
+    },
+    {
+      "why": "a missing pinned call and a matching unpinned call meet the default threshold exactly",
+      "conversation": "booking",
+      "expected": [{ "name": "cancel_flight", "turn": 4 }, { "name": "search_flights" }],
+      "value": 0.5,
+      "pass": true,
+      "reasonIncludes": ["turn 4", "cancel_flight"]
+    },
+    {
+      "why": "half credit rounds below the threshold without failing",
+      "conversation": "halfCredit",
+      "expected": [
+        { "name": "lookup", "turn": 1 },
+        { "name": "lookup", "turn": 1 },
+        { "name": "lookup", "turn": 2 },
+        { "name": "lookup", "turn": 2 },
+        { "name": "lookup", "turn": 2 },
+        { "name": "lookup", "turn": 3 },
+        { "name": "lookup", "turn": 3 },
+        { "name": "lookup", "turn": 3 }
+      ],
+      "value": 0.49999999999999994,
+      "pass": true
+    },
+    {
+      "why": "reversing half-credit checks keeps the verdict",
+      "conversation": "halfCredit",
+      "expected": [
+        { "name": "lookup", "turn": 1 },
+        { "name": "lookup", "turn": 1 },
+        { "name": "lookup", "turn": 1 },
+        { "name": "lookup", "turn": 2 },
+        { "name": "lookup", "turn": 2 },
+        { "name": "lookup", "turn": 2 },
+        { "name": "lookup", "turn": 3 },
+        { "name": "lookup", "turn": 3 }
+      ],
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "why": "half credit passes within the rounding allowance",
+      "conversation": "booking",
+      "expected": [{ "name": "cancel_flight", "turn": 4 }, { "name": "search_flights" }],
+      "options": { "threshold": 0.500000000001 },
+      "value": 0.5,
+      "pass": true
+    },
+    {
+      "why": "half credit fails outside the rounding allowance",
+      "conversation": "booking",
+      "expected": [{ "name": "cancel_flight", "turn": 4 }, { "name": "search_flights" }],
+      "options": { "threshold": 0.500000000002 },
+      "value": 0.5,
+      "pass": false
+    },
+    {
+      "why": "threshold one fails the same half-credit score",
+      "conversation": "booking",
+      "expected": [{ "name": "cancel_flight", "turn": 4 }, { "name": "search_flights" }],
+      "options": { "threshold": 1 },
+      "value": 0.5,
+      "pass": false
+    },
+    {
+      "why": "an unmatched extra on a pinned turn does not enter the pool",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight", "turn": 4 }, { "name": "check_booking" }],
+      "options": { "threshold": 1 },
+      "value": 0.5,
+      "pass": false,
+      "reasonIncludes": ["unpinned calls", "check_booking"]
+    },
+    {
+      "why": "two unequal pinned groups have equal weight and report the first imperfect turn in transcript order",
+      "conversation": "booking",
+      "expected": [
+        { "name": "cancel_flight", "turn": 4 },
+        { "name": "search_flights", "turn": 1 },
+        { "name": "log_search", "turn": 1 },
+        { "name": "find_hotel", "turn": 1 }
+      ],
+      "value": 0.3333333333333333,
+      "pass": false,
+      "reasonIncludes": ["turn 1", "find_hotel"]
+    },
+    {
+      "why": "the default allows a different order and the pool keeps distinct calls",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight" }, { "name": "search_flights" }],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "a pooled subsequence keeps transcript order",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights" }, { "name": "book_flight" }],
+      "options": { "order": "inOrder", "threshold": 1 },
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "a reversed pooled subsequence gives partial credit",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight" }, { "name": "search_flights" }],
+      "options": { "order": "inOrder", "threshold": 1 },
+      "value": 0.5,
+      "pass": false
+    },
+    {
+      "why": "exact order penalizes an extra call on the pinned turn",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "turn": 1 }],
+      "options": { "order": "exact", "threshold": 1 },
+      "value": 0.5,
+      "pass": false
+    },
+    {
+      "why": "exact order adds no pool check without unpinned expectations",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "turn": 1 }, { "name": "log_search", "turn": 1 }],
+      "options": { "order": "exact", "threshold": 1 },
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "subset allows extra nested arguments",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "args": { "filter": { "to": "Tokyo" } } }],
+      "options": { "argsMatch": "subset" },
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "equal arguments do not allow the same extra nested arguments",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "args": { "filter": { "to": "Tokyo" } } }],
+      "options": { "argsMatch": "equal" },
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "subset pairs repeated calls optimally",
+      "conversation": "repeated",
+      "expected": [
+        { "name": "lookup_flight", "turn": 1, "args": { "to": "Tokyo" } },
+        { "name": "lookup_flight", "turn": 1, "args": { "to": "Tokyo", "nonstop": true } }
+      ],
+      "options": { "argsMatch": "subset", "threshold": 1 },
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "one actual call cannot match two expected copies",
+      "conversation": "repeated",
+      "expected": [
+        { "name": "lookup_flight", "turn": 1, "args": { "nonstop": true } },
+        { "name": "lookup_flight", "turn": 1, "args": { "nonstop": true } }
+      ],
+      "options": { "argsMatch": "subset", "threshold": 1 },
+      "value": 0.5,
+      "pass": false
+    },
+    {
+      "why": "results use the last tool turn linked to the call ID",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight", "turn": 4, "result": "confirmed" }],
+      "options": { "resultsMatch": "equal" },
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "result text that looks like JSON is not parsed",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "result": { "flight": "F1" } }],
+      "options": { "resultsMatch": "equal" },
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "subset result matching also accepts identical text",
+      "conversation": "booking",
+      "expected": [{ "name": "search_flights", "result": "{\"flight\":\"F1\"}" }],
+      "options": { "resultsMatch": "subset" },
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "an absent result does not match null",
+      "conversation": "booking",
+      "expected": [{ "name": "check_booking", "result": null }],
+      "options": { "resultsMatch": "equal" },
+      "value": 0,
+      "pass": false
+    },
+    {
+      "why": "an error result does not match its text",
+      "conversation": "retry",
+      "expected": [{ "name": "book_flight", "result": "confirmed" }],
+      "options": { "resultsMatch": "equal" },
+      "value": 0,
+      "pass": false,
+      "reasonIncludes": ["tool turn 3 result is an error"]
+    },
+    {
+      "why": "a failed tool call still matches by name when results are ignored",
+      "conversation": "retry",
+      "expected": [{ "name": "book_flight" }],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "results are not read when ignored",
+      "conversation": "badResultText",
+      "expected": [{ "name": "book_flight", "turn": 1 }],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "why": "a legitimate turn with no calls fails even if spans record the requested tool",
+      "conversation": "noCalls",
+      "expected": [{ "name": "book_flight", "turn": 1 }],
+      "span": "book_flight",
+      "value": 0,
+      "pass": false
+    }
+  ],
+  "invalidExpected": [
+    { "why": "empty expectations", "expected": [], "error": "expected needs at least one call" },
+    {
+      "why": "empty exact expectations",
+      "expected": [],
+      "options": { "order": "exact" },
+      "error": "expected needs at least one call"
+    },
+    {
+      "why": "an empty expected call name",
+      "expected": [{ "name": "book_flight" }, { "name": "" }],
+      "error": "expected call 2 must have a name that is not empty"
+    },
+    {
+      "why": "a non-string expected call name",
+      "expected": [{ "name": "book_flight" }, { "name": 7 }],
+      "error": "expected call 2 must have a name that is not empty"
+    },
+    {
+      "why": "negative pin",
+      "expected": [{ "name": "book_flight", "turn": -1 }],
+      "error": "turn must be a non-negative safe integer, got -1"
+    },
+    {
+      "why": "fractional pin",
+      "expected": [{ "name": "book_flight", "turn": 1.5 }],
+      "error": "turn must be a non-negative safe integer, got 1.5"
+    },
+    {
+      "why": "boolean pin",
+      "expected": [{ "name": "book_flight", "turn": true }],
+      "error": "turn must be a non-negative safe integer, got true"
+    },
+    {
+      "why": "null pin",
+      "expected": [{ "name": "book_flight", "turn": null }],
+      "error": "turn must be a non-negative safe integer, got null"
+    },
+    {
+      "why": "unsafe pin",
+      "expected": [{ "name": "book_flight", "turn": 9007199254740992 }],
+      "error": "turn must be a non-negative safe integer, got 9007199254740992"
+    },
+    {
+      "why": "result mode requires an expected result",
+      "expected": [{ "name": "book_flight" }],
+      "options": { "resultsMatch": "equal" },
+      "error": "result is required when results are compared"
+    }
+  ],
+  "invalidEvidence": [
+    {
+      "why": "pin is past the end",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight", "turn": 8 }],
+      "error": "turn 8 is out of range"
+    },
+    {
+      "why": "pin addresses a user turn",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight", "turn": 3 }],
+      "error": "turn 3 must be an assistant turn"
+    },
+    {
+      "why": "pin addresses a tool result",
+      "conversation": "booking",
+      "expected": [{ "name": "book_flight", "turn": 2 }],
+      "error": "turn 2 must be an assistant turn"
+    },
+    {
+      "why": "missing transcript",
+      "conversation": "missing",
+      "expected": [{ "name": "book_flight" }],
+      "error": "turns must be a nonempty array"
+    },
+    {
+      "why": "optional picker finds no wrapped transcript",
+      "conversation": "missingWrapper",
+      "picker": "optional",
+      "expected": [{ "name": "book_flight" }],
+      "error": "turns must be a nonempty array"
+    },
+    {
+      "why": "required picker throws for a missing wrapper",
+      "conversation": "missingWrapper",
+      "picker": "required",
+      "expected": [{ "name": "book_flight" }]
+    },
+    {
+      "why": "empty transcript",
+      "conversation": "empty",
+      "expected": [{ "name": "book_flight" }],
+      "error": "turns must be a nonempty array"
+    },
+    {
+      "why": "no assistant turn",
+      "conversation": "noAssistant",
+      "expected": [{ "name": "book_flight" }],
+      "error": "at least one assistant turn"
+    },
+    {
+      "why": "invalid turn role",
+      "conversation": "badRole",
+      "expected": [{ "name": "book_flight" }],
+      "error": "turn 1 role"
+    },
+    {
+      "why": "assistant decision precedes user context",
+      "conversation": "assistantFirst",
+      "expected": [{ "name": "book_flight" }],
+      "error": "assistant turn 0 needs a preceding user turn"
+    },
+    {
+      "why": "tool call list belongs to a user turn",
+      "conversation": "userCalls",
+      "expected": [{ "name": "book_flight" }],
+      "error": "turn 0 toolCalls belong to assistant turns"
+    },
+    {
+      "why": "tool call list belongs to a tool turn",
+      "conversation": "toolCallsOnTool",
+      "expected": [{ "name": "book_flight" }],
+      "error": "turn 2 toolCalls belong to assistant turns"
+    },
+    {
+      "why": "malformed call list",
+      "conversation": "badCallList",
+      "expected": [{ "name": "book_flight" }],
+      "error": "output turn 1 must be an array of tool calls"
+    },
+    {
+      "why": "unnamed call",
+      "conversation": "unnamedCall",
+      "expected": [{ "name": "book_flight" }],
+      "error": "output turn 1 call 1 must have a name that is not empty"
+    },
+    {
+      "why": "empty call name beside a matching call",
+      "conversation": "emptyCallName",
+      "expected": [{ "name": "book_flight" }],
+      "error": "output turn 1 call 2 must have a name that is not empty"
+    },
+    {
+      "why": "non-string call name beside a matching call",
+      "conversation": "nonStringCallName",
+      "expected": [{ "name": "book_flight" }],
+      "error": "output turn 1 call 2 must have a name that is not empty"
+    },
+    {
+      "why": "compared arguments must be objects",
+      "conversation": "badArguments",
+      "expected": [{ "name": "book_flight" }],
+      "options": { "argsMatch": "equal" },
+      "error": "output turn 1 call 1 (book_flight): args must be an object"
+    },
+    {
+      "why": "result refers to a later call",
+      "conversation": "orphanResult",
+      "expected": [{ "name": "book_flight", "result": "confirmed" }],
+      "options": { "resultsMatch": "equal" },
+      "error": "turn 1 callId must name an earlier call"
+    },
+    {
+      "why": "two calls claim the same result ID",
+      "conversation": "ambiguousResult",
+      "expected": [{ "name": "book_flight", "result": "confirmed" }],
+      "options": { "resultsMatch": "equal" },
+      "error": "output turn 1 call 2: id must be unique"
+    },
+    {
+      "why": "invalid tool status",
+      "conversation": "badStatus",
+      "expected": [{ "name": "book_flight", "result": "confirmed" }],
+      "options": { "resultsMatch": "equal" },
+      "error": "turn 2 status must be"
+    },
+    {
+      "why": "invalid tool result text",
+      "conversation": "badResultText",
+      "expected": [{ "name": "book_flight", "result": "confirmed" }],
+      "options": { "resultsMatch": "equal" },
+      "error": "turn 2 content must be a string"
+    }
+  ],
+  "limits": [{ "order": "any", "maximum": 256 }, { "order": "exact", "maximum": 2000 }]
+}

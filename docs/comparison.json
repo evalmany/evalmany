@@ -2081,8 +2081,7 @@
       "conversationToolCorrectness": {
         "feature": "Conversation tool correctness (expected tools per turn)",
         "group": "Conversations",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/303",
+        "status": "parity",
         "tool": {
           "value": "Covers 1 DeepEval metric. Python: the deterministic multi-turn form of tool correctness, with no LLM call. `expected_tools` holds the tools that the assistant should call anywhere in the conversation, and a tool can be pinned to an assistant turn with `turn`. Each pinned turn is one check, the unpinned tools are checked against the tool calls of the other assistant turns, and the score is the average of the checks. It takes the tool correctness options for order, exact match, input parameters and output. The page shows TypeScript code, but the published TypeScript 0.9.26 exports no such metric",
           "source": "https://deepeval.com/docs/metrics-conversation-tool-correctness",
@@ -2096,14 +2095,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No deterministic per-turn expected-tool check. `toolCalls` (`tool_calls`) compares expected calls with the recorded spans of one trial and cannot pin a call to an assistant turn. `toolDecisions` (`tool_decisions`) groups the spans of each assistant decision, but only to make evidence for a judge, and `toolAppropriatenessV1` judges tool choice without expected tools",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#reference",
+          "value": "`conversationToolCalls` (`conversation_tool_calls`) is deterministic in TypeScript and Python. Checks calls against zero-based assistant turn pins and pools calls from unpinned turns. Averages the check scores and passes at 0.5 by default. Supports exact, in-order and any-order matching, optional JSON argument and tool result text matching, and a configurable threshold.",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#conversation-tool-calls",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#projection-helpers",
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#projection-helpers"
+            "https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md#conversation-tool-calls",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#conversation-tool-calls",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/conversation-tool-calls.json"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Read the cited sections of packages/scorers/README.md and the judge projection helpers; documented behavior, not a live run",
+          "retrieved": "2026-12-14",
+          "method": "Read the cited scorer references and shared contract; ran the shared TypeScript and Python fixtures without model calls",
           "verified": true
         }
       },

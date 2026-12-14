@@ -66,6 +66,37 @@ export declare const heldTone: <O = unknown>(options?: VoiceScorerOptions<O>) =>
 export declare function responseLatency<O = unknown>(options?: ResponseLatencyOptions<O>): Scorer<unknown, O>;
 export declare const voiceReliability: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 
+=== dist/cjs/conversation-tool-calls.d.ts ===
+export {};
+import { type Scorer } from '@trialkit/core';
+import { type ToolCallMatch, type ToolCallOrder, type ToolCallSpec } from './tool-calls.js';
+interface ConversationEvidence {
+    readonly turns: readonly {
+        readonly role: 'user' | 'assistant' | 'tool';
+        readonly toolCalls?: readonly {
+            name: string;
+            arguments?: unknown;
+            id?: string;
+        }[] | undefined;
+        readonly callId?: string | undefined;
+        readonly status?: 'ok' | 'error' | undefined;
+        readonly content?: string | undefined;
+    }[];
+}
+export interface ConversationToolCallSpec extends ToolCallSpec {
+    turn?: number | undefined;
+}
+export interface ConversationToolCallsOptions<O = unknown, E = unknown> {
+    name?: string | undefined;
+    order?: ToolCallOrder | undefined;
+    argsMatch?: ToolCallMatch | undefined;
+    resultsMatch?: ToolCallMatch | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => ConversationEvidence | undefined) | undefined;
+    expected?: readonly ConversationToolCallSpec[] | ((expected: E) => readonly ConversationToolCallSpec[] | undefined) | undefined;
+}
+export declare function conversationToolCalls<O = unknown, E = unknown>(options?: ConversationToolCallsOptions<O, E>): Scorer<unknown, O, E>;
+
 === dist/cjs/edit-distance.d.ts ===
 import type { Scorer } from '@trialkit/core';
 export interface EditDistanceOptions<O, E> {
@@ -108,6 +139,7 @@ export declare function includes<O = unknown, E = unknown>(options?: IncludesOpt
 === dist/cjs/index.d.ts ===
 export type { Scorer } from '@trialkit/core';
 export { type BleuOptions, bleu, type MembershipOptions, membership, type RougeOptions, type RougeVariant, rouge, } from './lexical.js';
+export { type ConversationToolCallSpec, type ConversationToolCallsOptions, conversationToolCalls, } from './conversation-tool-calls.js';
 export { type EditDistanceOptions, editDistance } from './edit-distance.js';
 export { type ExactOptions, exact } from './exact.js';
 export { type IncludesOptions, includes } from './includes.js';
@@ -276,12 +308,30 @@ export declare function setMatch<O = unknown, E = unknown>(options?: SetMatchOpt
 export {};
 import { type Scorer } from '@trialkit/core';
 export declare const COMPARE: Record<ToolCallOrder, Compare>;
-interface Call {
+export interface Call {
     name: string;
     args: Record<string, unknown>;
     result: unknown;
-    error: boolean;
+    error: boolean | string;
 }
+type CallFields = Record<PropertyKey, unknown>;
+interface CallLimit {
+    max: number;
+    note: string;
+}
+export interface CallMatching {
+    readonly limit: CallLimit;
+    readonly compareResults: boolean;
+    visit(label: string, value: unknown, see: (where: string, raw: CallFields) => void): void;
+    parse(where: string, raw: CallFields, source: CallSource): Call;
+    read(source: 'expected' | 'output', value: unknown): Call[];
+    compare(wanted: Call[], actual: Call[]): {
+        value: number;
+        pass: boolean;
+        reason: string;
+    };
+}
+type CallSource = 'expected' | 'output' | 'conversation';
 type Compare = (wanted: Call[], actual: Call[], matcher: Matcher) => Comparison;
 interface Comparison {
     hits: number;
@@ -308,6 +358,7 @@ export interface ToolCallsOptions<O, E> {
     output?: ((output: O) => readonly ToolCallSpec[] | undefined) | undefined;
     expected?: readonly ToolCallSpec[] | ((expected: E) => readonly ToolCallSpec[] | undefined) | undefined;
 }
+export declare function toolCallMatching(name: string, order: ToolCallOrder, args: ToolCallMatch, results: ToolCallMatch): CallMatching;
 export declare function toolCalls<O = unknown, E = unknown>(options?: ToolCallsOptions<O, E>): Scorer<unknown, O, E>;
 
 === dist/cjs/tool-policy.d.ts ===
@@ -423,6 +474,37 @@ export declare const heldTone: <O = unknown>(options?: VoiceScorerOptions<O>) =>
 export declare function responseLatency<O = unknown>(options?: ResponseLatencyOptions<O>): Scorer<unknown, O>;
 export declare const voiceReliability: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 
+=== dist/esm/conversation-tool-calls.d.ts ===
+export {};
+import { type Scorer } from '@trialkit/core';
+import { type ToolCallMatch, type ToolCallOrder, type ToolCallSpec } from './tool-calls.js';
+interface ConversationEvidence {
+    readonly turns: readonly {
+        readonly role: 'user' | 'assistant' | 'tool';
+        readonly toolCalls?: readonly {
+            name: string;
+            arguments?: unknown;
+            id?: string;
+        }[] | undefined;
+        readonly callId?: string | undefined;
+        readonly status?: 'ok' | 'error' | undefined;
+        readonly content?: string | undefined;
+    }[];
+}
+export interface ConversationToolCallSpec extends ToolCallSpec {
+    turn?: number | undefined;
+}
+export interface ConversationToolCallsOptions<O = unknown, E = unknown> {
+    name?: string | undefined;
+    order?: ToolCallOrder | undefined;
+    argsMatch?: ToolCallMatch | undefined;
+    resultsMatch?: ToolCallMatch | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => ConversationEvidence | undefined) | undefined;
+    expected?: readonly ConversationToolCallSpec[] | ((expected: E) => readonly ConversationToolCallSpec[] | undefined) | undefined;
+}
+export declare function conversationToolCalls<O = unknown, E = unknown>(options?: ConversationToolCallsOptions<O, E>): Scorer<unknown, O, E>;
+
 === dist/esm/edit-distance.d.ts ===
 import type { Scorer } from '@trialkit/core';
 export interface EditDistanceOptions<O, E> {
@@ -465,6 +547,7 @@ export declare function includes<O = unknown, E = unknown>(options?: IncludesOpt
 === dist/esm/index.d.ts ===
 export type { Scorer } from '@trialkit/core';
 export { type BleuOptions, bleu, type MembershipOptions, membership, type RougeOptions, type RougeVariant, rouge, } from './lexical.js';
+export { type ConversationToolCallSpec, type ConversationToolCallsOptions, conversationToolCalls, } from './conversation-tool-calls.js';
 export { type EditDistanceOptions, editDistance } from './edit-distance.js';
 export { type ExactOptions, exact } from './exact.js';
 export { type IncludesOptions, includes } from './includes.js';
@@ -633,12 +716,30 @@ export declare function setMatch<O = unknown, E = unknown>(options?: SetMatchOpt
 export {};
 import { type Scorer } from '@trialkit/core';
 export declare const COMPARE: Record<ToolCallOrder, Compare>;
-interface Call {
+export interface Call {
     name: string;
     args: Record<string, unknown>;
     result: unknown;
-    error: boolean;
+    error: boolean | string;
 }
+type CallFields = Record<PropertyKey, unknown>;
+interface CallLimit {
+    max: number;
+    note: string;
+}
+export interface CallMatching {
+    readonly limit: CallLimit;
+    readonly compareResults: boolean;
+    visit(label: string, value: unknown, see: (where: string, raw: CallFields) => void): void;
+    parse(where: string, raw: CallFields, source: CallSource): Call;
+    read(source: 'expected' | 'output', value: unknown): Call[];
+    compare(wanted: Call[], actual: Call[]): {
+        value: number;
+        pass: boolean;
+        reason: string;
+    };
+}
+type CallSource = 'expected' | 'output' | 'conversation';
 type Compare = (wanted: Call[], actual: Call[], matcher: Matcher) => Comparison;
 interface Comparison {
     hits: number;
@@ -665,6 +766,7 @@ export interface ToolCallsOptions<O, E> {
     output?: ((output: O) => readonly ToolCallSpec[] | undefined) | undefined;
     expected?: readonly ToolCallSpec[] | ((expected: E) => readonly ToolCallSpec[] | undefined) | undefined;
 }
+export declare function toolCallMatching(name: string, order: ToolCallOrder, args: ToolCallMatch, results: ToolCallMatch): CallMatching;
 export declare function toolCalls<O = unknown, E = unknown>(options?: ToolCallsOptions<O, E>): Scorer<unknown, O, E>;
 
 === dist/esm/tool-policy.d.ts ===

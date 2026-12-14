@@ -75,16 +75,30 @@ const OPTIONS = optionNames<ToolCallsOptions<unknown, unknown>>({
 });
 
 /** A checked call: JSON values, or defaults for fields that are ignored or absent. */
-interface Call {
+export interface Call {
   name: string;
   args: Record<string, unknown>;
   result: unknown;
-  error: boolean;
+  /** A failed span, or the diagnostic supplied by a failed tool turn. */
+  error: boolean | string;
 }
 
 interface CallModes {
   args: ToolCallMatch;
   results: ToolCallMatch;
+}
+
+type CallSource = 'expected' | 'output' | 'conversation';
+type CallFields = Record<PropertyKey, unknown>;
+
+/** The shared reader and comparator; the scorer chooses which calls to compare. */
+export interface CallMatching {
+  readonly limit: CallLimit;
+  readonly compareResults: boolean;
+  visit(label: string, value: unknown, see: (where: string, raw: CallFields) => void): void;
+  parse(where: string, raw: CallFields, source: CallSource): Call;
+  read(source: 'expected' | 'output', value: unknown): Call[];
+  compare(wanted: Call[], actual: Call[]): { value: number; pass: boolean; reason: string };
 }
 
 interface Matcher {
@@ -157,6 +171,31 @@ export function toolCalls<O = unknown, E = unknown>(
     expected,
   } = options;
   checkName('toolCalls', name);
+  const matching = toolCallMatching(name, order, args, results);
+  const wanted = expectedFrom(name, expected, (value) => {
+    const calls = matching.read('expected', value);
+    if (calls.length === 0 && order !== 'exact') {
+      throw new TypeError(`${name}: expected needs at least one call for the order "${order}"`);
+    }
+    return calls;
+  });
+  return {
+    name,
+    version: '1',
+    score({ evalCase, output: raw, spans }) {
+      const want = wanted(evalCase);
+      const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
+      return matching.compare(want, matching.read('output', calls));
+    },
+  };
+}
+
+export function toolCallMatching(
+  name: string,
+  order: ToolCallOrder,
+  args: ToolCallMatch,
+  results: ToolCallMatch,
+): CallMatching {
   if (!Object.hasOwn(COMPARE, order)) {
     throw new TypeError(
       `${name}: order must be "exact", "inOrder" or "any", got ${describeValue(order)}`,
@@ -178,20 +217,19 @@ export function toolCalls<O = unknown, E = unknown>(
       ? { max: MAX_ANY_CALLS, note: ' for the order "any"' }
       : { max: MAX_CALLS, note: '' };
   const matcher = matcherFor(modes);
-  const wanted = expectedFrom(name, expected, (value) => {
-    const calls = toCalls(name, 'expected', value, modes, limit);
-    if (calls.length === 0 && order !== 'exact') {
-      throw new TypeError(`${name}: expected needs at least one call for the order "${order}"`);
-    }
-    return calls;
-  });
+  const visit: CallMatching['visit'] = (label, value, see) => visitCalls(label, value, limit, see);
+  const parse: CallMatching['parse'] = (where, raw, source) => toCall(where, raw, modes, source);
   return {
-    name,
-    version: '1',
-    score({ evalCase, output: raw, spans }) {
-      const want = wanted(evalCase);
-      const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
-      const actual = toCalls(name, 'output', calls, modes, limit);
+    limit,
+    compareResults: results !== 'ignore',
+    visit,
+    parse,
+    read(source, value) {
+      const calls: Call[] = [];
+      visit(`${name}: ${source}`, value, (where, raw) => calls.push(parse(where, raw, source)));
+      return calls;
+    },
+    compare(want, actual) {
       const { hits, total, mismatch } = COMPARE[order](want, actual, matcher);
       const tally = `matched ${hits} of ${total} calls`;
       return {
@@ -233,8 +271,9 @@ function showCall(call: Call, { args, results }: CallModes): string {
   const text = args === 'ignore' ? call.name : `${call.name}(${describeValue(call.args)})`;
   if (results === 'ignore') return text;
   const result = call.result === undefined ? 'no recorded result' : describeValue(call.result);
-  const error = call.error ? ' (span status is error)' : '';
-  return `${text} -> ${result}${error}`;
+  const { error } = call;
+  const status = error === true ? 'span status is error' : error;
+  return `${text} -> ${result}${status ? ` (${status})` : ''}`;
 }
 
 /**
@@ -251,57 +290,55 @@ function projectedCalls(name: string, spans: readonly Span[]): unknown[] {
   }));
 }
 
-function toCalls(
-  name: string,
+function visitCalls(
   label: string,
   value: unknown,
-  modes: CallModes,
   limit: CallLimit,
-): Call[] {
+  see: (where: string, raw: CallFields) => void,
+): void {
   if (!Array.isArray(value)) {
-    throw new TypeError(
-      `${name}: ${label} must be an array of tool calls, got ${describeValue(value)}`,
-    );
+    throw new TypeError(`${label} must be an array of tool calls, got ${describeValue(value)}`);
   }
   const count: unknown = value.length;
   if (!isArrayLength(count)) {
     const received = typeof count === 'number' ? describeValue(count) : typeof count;
     throw new TypeError(
-      `${name}: ${label} array length must be an unsigned 32-bit integer, got ${received}; use a call array`,
+      `${label} array length must be an unsigned 32-bit integer, got ${received}; use a call array`,
     );
   }
   if (count > limit.max) {
     throw new RangeError(
-      `${name}: ${label} must have at most ${limit.max} calls${limit.note}, got ${count}`,
+      `${label} must have at most ${limit.max} calls${limit.note}, got ${count}`,
     );
   }
-  const calls: Call[] = [];
   for (let index = 0; index < count; index++) {
-    const where = `${name}: ${label} call ${index + 1}`;
+    const where = `${label} call ${index + 1}`;
     if (!Object.hasOwn(value, index)) {
       throw new TypeError(`${where} is missing; supply an object with a name`);
     }
-    calls.push(toCall(where, value[index], modes, label === 'expected'));
+    const raw: unknown = value[index];
+    if (typeof raw !== 'object' || raw === null) {
+      throw new TypeError(`${where} must be an object with a name, got ${describeValue(raw)}`);
+    }
+    see(where, raw as CallFields);
   }
-  return calls;
 }
 
-function toCall(where: string, call: unknown, modes: CallModes, required: boolean): Call {
-  if (typeof call !== 'object' || call === null) {
-    throw new TypeError(`${where} must be an object with a name, got ${describeValue(call)}`);
-  }
-  const { name, [SPAN_ERROR]: error } = call as {
-    name?: unknown;
-    [SPAN_ERROR]?: boolean;
-  };
+function toCall(where: string, call: CallFields, modes: CallModes, source: CallSource): Call {
+  const { name, [SPAN_ERROR]: error } = call;
   if (typeof name !== 'string' || name === '') {
     throw new TypeError(`${where} must have a name that is not empty, got ${describeValue(name)}`);
   }
+  const conversation = source === 'conversation';
   const place = `${where} (${name})`;
+  const argsKey = conversation ? 'arguments' : 'args';
   return {
     name,
-    args: modes.args === 'ignore' ? {} : toArgs(place, 'args' in call ? call.args : undefined),
-    result: modes.results === 'ignore' ? undefined : toResult(place, call, required),
+    args: modes.args === 'ignore' ? {} : toArgs(place, argsKey in call ? call[argsKey] : undefined),
+    result:
+      modes.results === 'ignore' || conversation
+        ? undefined
+        : toResult(place, call, source === 'expected'),
     error: error === true,
   };
 }

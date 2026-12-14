@@ -2,6 +2,7 @@
 
 from trialkit.core import Scorer
 
+from ._conversation_tool_calls import conversation_tool_calls
 from ._json_similarity import json_similarity
 from ._lexical import bleu, membership, rouge
 from ._list_match import list_match
@@ -15,6 +16,7 @@ from ._tool_policy import tool_policy
 __all__ = [
     "Scorer",
     "bleu",
+    "conversation_tool_calls",
     "edit_distance",
     "exact",
     "includes",

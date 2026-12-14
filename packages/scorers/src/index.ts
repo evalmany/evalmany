@@ -1,6 +1,11 @@
 // A scorer's type names `Scorer` from core, which is a peer. The re-export lets an app that does
 // not list core still emit declarations for a scorer that it exports (otherwise TS2883).
 export type { Scorer } from '@trialkit/core';
+export {
+  type ConversationToolCallSpec,
+  type ConversationToolCallsOptions,
+  conversationToolCalls,
+} from './conversation-tool-calls.js';
 export { type EditDistanceOptions, editDistance } from './edit-distance.js';
 export { type ExactOptions, exact } from './exact.js';
 export { type IncludesOptions, includes } from './includes.js';

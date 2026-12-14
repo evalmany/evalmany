@@ -71,6 +71,23 @@ Use a non-negative finite tolerance if floating-point noise should pass. See the
 
 Ignored fields are not read. Strings are not parsed as JSON. Partial credit counts the longest matching subsequence or the best distinct matches, divided by the longer list in `exact` or the reference length otherwise. Two empty lists score 1 in `exact`. Each list can hold up to 2,000 calls, or 256 in `any`. A larger fixed reference throws `RangeError` at creation; a larger output list throws it when scored directly. See the [trajectory scorer rules](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#trajectory-scoring).
 
+### Conversation tool calls
+
+`conversationToolCalls` (`name: 'conversation-tool-calls'`) uses assistant `toolCalls` in a task's `{ turns }` output, not spans.
+
+```ts
+import { conversationToolCalls } from '@trialkit/scorers';
+
+const bookingCalls = conversationToolCalls({
+  expected: [{ name: 'search_flights' }, { name: 'book_flight', turn: 3 }],
+  threshold: 1,
+});
+```
+
+- `ConversationToolCallSpec` adds `turn` to `ToolCallSpec`. `turn: 3` means `turns[3]`, the fourth entry in the full list. It must be an assistant turn. Omit `turn` to match among assistant turns with no pinned expectations.
+- `order: 'any'` allows extra calls and ignores order. Use `'inOrder'` for a subsequence or `'exact'` for the same list on each check. `argsMatch: 'ignore'` and `resultsMatch: 'ignore'` compare names alone. Use `'equal'` or `'subset'` to compare argument objects or linked tool result text.
+- The score averages the checks and allows `1e-12` for rounding at the threshold. The default `threshold` is 0.5; `threshold: 1` requires every expected call to match. Empty expectations, invalid transcripts and pins that do not name an assistant turn are misuse. See the [conversation matching contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#conversation-tool-calls).
+
 ### Recorded tool policy
 
 `toolPolicy` (`name: 'tool-policy'`) scores 1 when all restrictions hold, or 0 otherwise. Set at least one restriction. Missing or empty spans are misuse. Failed tool calls count; model spans do not.
@@ -103,7 +120,7 @@ At creation, `toolPolicy` checks that both name lists contain non-empty strings 
 | `bleu`       | `bleu`       | `weights: [0.25, 0.25, 0.25, 0.25]`, `threshold: 0.5` | Sentence BLEU with clipped counts, a brevity penalty, and method 1 smoothing. No shared unigram scores 0.                                                                                                          |
 | `membership` | `membership` | None                                                  | Binary normalized whole-string match to any reference, not a substring check. Normalization folds ASCII case, drops ASCII punctuation and articles `a`, `an`, `the`, and collapses whitespace. Empty output fails. |
 
-The package exports each factory's options type (`ExactOptions`, `IncludesOptions`, `RegexOptions`, `EditDistanceOptions`, `NumericOptions`, `SetMatchOptions`, `SchemaOptions`, `ListMatchOptions`, `JsonSimilarityOptions`, `ToolCallsOptions`, `ToolPolicyOptions`, `LoopCheckOptions`, `RougeOptions`, `BleuOptions`, `MembershipOptions`). Loop finding types are `LoopFinding`, `StagnantFinding`, and `RecursionFinding`.
+The package exports each factory's options type (`ExactOptions`, `IncludesOptions`, `RegexOptions`, `EditDistanceOptions`, `NumericOptions`, `SetMatchOptions`, `SchemaOptions`, `ListMatchOptions`, `JsonSimilarityOptions`, `ToolCallsOptions`, `ConversationToolCallsOptions`, `ToolPolicyOptions`, `LoopCheckOptions`, `RougeOptions`, `BleuOptions`, `MembershipOptions`). Loop finding types are `LoopFinding`, `StagnantFinding`, and `RecursionFinding`.
 
 ### Whole-string and JSON checks
 

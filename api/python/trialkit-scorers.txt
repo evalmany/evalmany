@@ -1,6 +1,7 @@
 # trialkit-scorers
 
 === scorers/__init__.pyi ===
+from ._conversation_tool_calls import conversation_tool_calls as conversation_tool_calls
 from ._json_similarity import json_similarity as json_similarity
 from ._lexical import bleu as bleu, membership as membership, rouge as rouge
 from ._list_match import list_match as list_match
@@ -12,7 +13,7 @@ from ._tool_calls import tool_calls as tool_calls
 from ._tool_policy import tool_policy as tool_policy
 from trialkit.core import Scorer as Scorer
 
-__all__ = ['Scorer', 'json_similarity', 'bleu', 'membership', 'rouge', 'list_match', 'loop_check', 'numeric', 'set_match', 'schema', 'edit_distance', 'exact', 'includes', 'regex', 'tool_calls', 'tool_policy']
+__all__ = ['Scorer', 'conversation_tool_calls', 'json_similarity', 'bleu', 'membership', 'rouge', 'list_match', 'loop_check', 'numeric', 'set_match', 'schema', 'edit_distance', 'exact', 'includes', 'regex', 'tool_calls', 'tool_policy']
 
 === scorers/_audio_pcm.pyi ===
 from _typeshed import Incomplete
@@ -58,6 +59,19 @@ def check_integer(name: str, option: str, value: int | float | None, minimum: in
 def unit(name: str, option: str, value: Any) -> None: ...
 def sum_similarities(values: list[float], start: int = 0) -> float: ...
 def meets_similarity_threshold(value: float, threshold: float) -> bool: ...
+
+=== scorers/_conversation_tool_calls.pyi ===
+from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, pick as pick, unit as unit
+from collections.abc import Callable as Callable
+from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any, Literal, NamedTuple
+
+class _Check(NamedTuple):
+    turn: int | None
+    wanted: list[_Call]
+    actual: list[_Call]
+
+def conversation_tool_calls(*, name: str = 'conversation-tool-calls', order: Literal['exact', 'in_order', 'any'] = 'any', args_match: Literal['equal', 'subset', 'ignore'] = 'ignore', results_match: Literal['equal', 'subset', 'ignore'] = 'ignore', threshold: float = 0.5, output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_json_similarity.pyi ===
 from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, finite as finite, meets_similarity_threshold as meets_similarity_threshold, pick as pick, sum_similarities as sum_similarities, unit as unit
@@ -193,9 +207,22 @@ def edit_distance(*, name: str = 'edit-distance', threshold: float = 0.8, ignore
 
 === scorers/_tool_calls.pyi ===
 from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, pick as pick, recorded_calls as recorded_calls
-from collections.abc import Callable as Callable
-from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, ToolCall as ToolCall, TrialContext as TrialContext
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Iterator, Mapping
+from trialkit.core import EvalCase as EvalCase, ScoreValue, Scorer as Scorer, ToolCall as ToolCall, TrialContext as TrialContext
 from typing import Any, Literal
+
+class _CallMatching:
+    name: Incomplete
+    order: Incomplete
+    modes: Incomplete
+    compare_results: Incomplete
+    limit: Incomplete
+    def __init__(self, name: str, order: str, args_match: str, results_match: str) -> None: ...
+    def entries(self, label: str, value: Any) -> Iterator[tuple[str, Mapping[Any, Any]]]: ...
+    def parse(self, where: str, raw: Mapping[Any, Any], source: _CallSource) -> dict[str, Any]: ...
+    def read(self, source: Literal['expected', 'output'], value: Any) -> list[dict[str, Any]]: ...
+    def compare(self, want: list[dict[str, Any]], actual: list[dict[str, Any]]) -> ScoreValue: ...
 
 def tool_calls(*, name: str = 'tool-calls', order: Literal['exact', 'in_order', 'any'] = 'exact', args_match: Literal['equal', 'subset', 'ignore'] = 'equal', results_match: Literal['equal', 'subset', 'ignore'] = 'ignore', output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 

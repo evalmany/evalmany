@@ -219,7 +219,7 @@ For `exact`, the lists must match in place; for `inOrder` / `in_order`, the expe
 - `any` counts the best assignment of distinct actual calls to the expected calls.
 - The reason still names the first mismatch.
 
-Each list slot must hold a call.
+Each list slot must hold a call. `toolCalls` / `tool_calls` and `conversationToolCalls` / `conversation_tool_calls` require non-empty string names on both sides and compare them exactly. A whitespace-only name matches only the same string.
 
 - Compared arguments must be an object after JSON conversion, including any nested JSON hooks.
 - `inOrder` and `any` require a non-empty reference.
@@ -291,6 +291,23 @@ The transcript keeps only these span attributes:
 - `gen_ai.tool.call.id`
 - `gen_ai.tool.call.arguments`
 - `gen_ai.tool.call.result`
+
+## Conversation tool calls
+
+`conversationToolCalls` / `conversation_tool_calls` (name `conversation-tool-calls`, version `1`) checks expected calls against the `toolCalls` of assistant turns in the ordered [conversation](conversation.md). The `output` picker defaults to the task output. The scorer does not read spans, user or assistant text, tool menus or retrieval snapshots.
+
+- Each expected call has `name`, optional `args`, optional `result` and an optional `turn`. `turn` is a non-negative safe integer: a zero-based index in the full `turns` list, including user and tool turns. Python accepts integral floats. Omitting `turn` leaves the call unpinned.
+- The scorer makes one check for each pinned turn, in transcript order. It makes one more check if there are unpinned expectations. That check pools the calls of all unpinned assistant turns, in transcript order. A pinned turn does not supply calls to the pool, even ones its check did not match. This follows [DeepEval's documentation](https://deepeval.com/docs/metrics-conversation-tool-correctness), not the [implementation that reuses unmatched calls from pinned turns](https://github.com/confident-ai/deepeval/blob/main/deepeval/metrics/conversation_tool_correctness/conversation_tool_correctness.py).
+- Each check uses the `toolCalls` matcher: `order` is `any` (default), `inOrder` / `in_order`, or `exact`. The first two divide the number of matched calls by the expected count and allow extra calls. `exact` divides ordered credit by the longer list. Calls match at most once in a check. The reference and the transcript can each hold up to 256 calls for `any` or 2,000 for the other orders, across all turns.
+- `argsMatch` / `args_match` uses `ignore` (default), `equal`, or `subset`. Compare expected `args` with recorded `arguments` as JSON objects. Omitted arguments are equivalent to an empty object. `subset` allows extra object keys at any depth.
+- `resultsMatch` / `results_match` defaults to `ignore`. With `equal` or `subset`, each expectation needs a `result`, and the last tool turn with the call's ID supplies its `content` string. Do not parse that string as JSON. A missing result or last status of `error` cannot match. When the reason shows a failed result, it says `tool turn N result is an error`, with the zero-based index of the result. Call IDs and tool result fields are read only when comparing results; in that mode call IDs must be unique and each tool turn must refer to an earlier call.
+- Add the check values left to right in check order and divide by the number of checks. Keep the unrounded binary64 mean as the value. Pass when it is at least `threshold - 1e-12`, as for the [mean score check](usage-and-rates.md#mean-score-check). `threshold` is finite, from 0 to 1, and defaults to 0.5. The reason names the first imperfect check and the matcher's first difference.
+
+The scorer checks expectations first. Empty expectations and invalid `turn` values are refused at creation for fixed expectations, or as misuse for case and picked expectations. An out-of-range pin or a pin on a non-assistant turn is misuse.
+
+Select and validate the transcript before matching. A transcript needs a non-empty `turns` list, recognized roles and at least one assistant turn. Each assistant turn needs a preceding user turn. Only assistant turns may supply `toolCalls`. Missing or malformed selected evidence and ordinary errors in the `output` picker are misuse. The error names the case and, for a malformed turn or call, its turn index. An unmatched call on valid evidence gets no credit. A skip from the picker keeps its reason. Infrastructure errors keep their class.
+
+`fixtures/conversation-tool-calls.json` pins both languages' checks, thresholds, selection and refusals.
 
 ## Fixtures
 

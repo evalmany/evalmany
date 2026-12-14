@@ -77,6 +77,23 @@ Use a non-negative finite tolerance if floating-point noise should pass. See the
 
 Ignored fields are not read. Strings are not parsed as JSON. Partial credit counts the longest matching subsequence or the best distinct matches, divided by the longer list in `exact` or the reference length otherwise. Two empty lists score 1 in `exact`. Each list can hold up to 2,000 calls, or 256 in `any`. A larger fixed reference raises `ValueError` at creation; a larger output list raises it when scored directly. See the [trajectory scorer rules](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#trajectory-scoring).
 
+### Conversation tool calls
+
+`conversation_tool_calls` (`name="conversation-tool-calls"`) uses assistant `toolCalls` in a task's `{"turns": ...}` output, not spans.
+
+```python
+from trialkit.scorers import conversation_tool_calls
+
+booking_calls = conversation_tool_calls(
+    expected=[{"name": "search_flights"}, {"name": "book_flight", "turn": 3}],
+    threshold=1,
+)
+```
+
+- `"turn": 3` in an expected call means `turns[3]`, the fourth entry in the full list. It must be an assistant turn. Omit `turn` to match among assistant turns with no pinned expectations.
+- `order="any"` allows extra calls and ignores order. Use `"in_order"` for a subsequence or `"exact"` for the same list on each check. `args_match="ignore"` and `results_match="ignore"` compare names alone. Use `"equal"` or `"subset"` to compare argument objects or linked tool result text.
+- The score averages the checks and allows `1e-12` for rounding at the threshold. The default `threshold` is 0.5; `threshold=1` requires every expected call to match. Empty expectations, invalid transcripts and pins that do not name an assistant turn are misuse. See the [conversation matching contract](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#conversation-tool-calls).
+
 ### Recorded tool policy
 
 `tool_policy` (`name="tool-policy"`) scores 1 when all restrictions hold, or 0 otherwise. Set at least one restriction. Missing or empty spans are misuse. Failed tool calls count; model spans do not.
