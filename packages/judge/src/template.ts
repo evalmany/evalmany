@@ -1,8 +1,8 @@
 import { canonicalJson, describeValue, isPlainObject, trimText } from '@trialkit/core/util';
 import { checkWellFormed } from './options.js';
 
-/** What the model replies: a verdict, a choice label, or an integer grade from 1 through 10. */
-export type TemplateOutput = 'verdict' | 'choice' | 'grade';
+/** What the model replies: a verdict, a choice label, cited matches or a grade from 1 through 10. */
+export type TemplateOutput = 'verdict' | 'choice' | 'matches' | 'grade';
 
 /**
  * A judge prompt as data. The files in `spec/judge-templates` have this shape, and the Python
@@ -123,6 +123,7 @@ const COMMON_NAMES = ['input', 'output', 'expected', 'rubric', 'context'];
 const KNOWN_NAMES: Record<TemplateOutput, readonly string[]> = {
   verdict: COMMON_NAMES,
   choice: [...COMMON_NAMES, 'choices'],
+  matches: [...COMMON_NAMES, 'choices'],
   grade: COMMON_NAMES,
 };
 
@@ -148,7 +149,7 @@ const TEMPLATE_KEYS = [
  * when a field is missing or has the wrong type, when a key is no field of a template (a misspelled
  * `labels` is an error, not a template without labels), or when `system` or `user` has a placeholder
  * that the template kind does not know. Placeholders are `{{input}}`, `{{output}}`,
- * `{{expected}}`, `{{rubric}}` and `{{context}}`, and `{{choices}}` in a `choice` template. A
+ * `{{expected}}`, `{{rubric}}` and `{{context}}`, and `{{choices}}` in a `choice` or `matches` template. A
  * metric template (one with `evidence`) has exactly its declared placeholders instead.
  */
 export function loadTemplate(data: unknown): JudgeTemplate {
@@ -157,9 +158,9 @@ export function loadTemplate(data: unknown): JudgeTemplate {
   }
   checkKeys(data);
   const { output, schema, requires = [], labels = [], evidence: declared } = data;
-  if (output !== 'verdict' && output !== 'choice' && output !== 'grade') {
+  if (output !== 'verdict' && output !== 'choice' && output !== 'matches' && output !== 'grade') {
     throw new TypeError(
-      `judge template "output" must be "verdict", "choice" or "grade", got ${describeValue(output)}`,
+      `judge template "output" must be "verdict", "choice", "matches" or "grade", got ${describeValue(output)}`,
     );
   }
   if (!isPlainObject(schema)) {
@@ -181,6 +182,11 @@ export function loadTemplate(data: unknown): JudgeTemplate {
     schema: schemaSnapshot,
   };
   const evidence = declared === undefined ? undefined : checkEvidence(declared);
+  if (output === 'matches' && evidence !== undefined) {
+    throw new TypeError(
+      'judge template "matches" is for classifierJudge, not a metric with "evidence"',
+    );
+  }
   for (const part of ['system', 'user'] as const) checkPlaceholders(fields, part, evidence);
   const checkedRequires = checkRequires(fields, requires);
   const checkedLabels = checkLabels(fields, labels);
@@ -509,7 +515,21 @@ function freezeJson(value: unknown): void {
 }
 
 function checkReplySchema(output: TemplateOutput, schema: Record<string, unknown>): void {
-  const names = ['reason', { verdict: 'pass', choice: 'label', grade: 'grade' }[output]];
+  const verdict = { verdict: 'pass', choice: 'label', matches: 'matches', grade: 'grade' }[output];
+  if (!closedSchema(schema, ['reason', verdict])) {
+    const type = {
+      verdict: 'pass: boolean',
+      choice: 'label: string',
+      matches: 'matches: { label: string, field: string, quote: string }[]',
+      grade: 'grade: integer 1..10',
+    }[output];
+    throw new TypeError(
+      `judge template "schema" must describe exactly { reason: string, ${type} }`,
+    );
+  }
+}
+
+function closedSchema(schema: Record<string, unknown>, names: readonly string[]): boolean {
   const { properties, required, type: rootType, additionalProperties } = schema;
   const rootKeys = ['type', 'properties', 'required', 'additionalProperties'];
   const metadata = ['description', 'title', '$comment', '$schema', '$id'];
@@ -518,7 +538,7 @@ function checkReplySchema(output: TemplateOutput, schema: Record<string, unknown
       ([key, value]) =>
         structural.includes(key) || (metadata.includes(key) && typeof value === 'string'),
     );
-  const matches =
+  return (
     rootType === 'object' &&
     additionalProperties === false &&
     isPlainObject(properties) &&
@@ -531,6 +551,15 @@ function checkReplySchema(output: TemplateOutput, schema: Record<string, unknown
       const property = properties[name];
       if (!isPlainObject(property)) return false;
       const { type: propertyType } = property;
+      if (name === 'matches') {
+        const items = property['items'];
+        return (
+          propertyType === 'array' &&
+          validMetadata(property, ['type', 'items']) &&
+          isPlainObject(items) &&
+          closedSchema(items, ['label', 'field', 'quote'])
+        );
+      }
       if (name === 'grade') {
         return (
           propertyType === 'integer' &&
@@ -543,15 +572,6 @@ function checkReplySchema(output: TemplateOutput, schema: Record<string, unknown
         propertyType === (name === 'pass' ? 'boolean' : 'string') &&
         validMetadata(property, ['type'])
       );
-    });
-  if (!matches) {
-    const verdict = {
-      verdict: 'pass: boolean',
-      choice: 'label: string',
-      grade: 'grade: integer 1..10',
-    }[output];
-    throw new TypeError(
-      `judge template "schema" must describe exactly { reason: string, ${verdict} }`,
-    );
-  }
+    })
+  );
 }

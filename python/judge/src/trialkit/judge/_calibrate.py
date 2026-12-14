@@ -159,6 +159,7 @@ class _Scored:
     calls: tuple[_Verdict, ...]
     missing: StabilityError | None
     flipped: bool
+    unfound_quotes: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +182,8 @@ class CalibrationReport:
     `data["orderConsistent"]` `False`: the two orders of a pairwise judge disagreed, so its `tie`
     records a disagreement, not equal responses. Position bias or a judge whose replies vary can
     cause it. It is empty for a judge that records no `orderConsistent`.
+    `unfound_quotes` counts cited passages not found in their field on those first scores.
+    It is `None` unless a match classifier gave a verdict.
     """
 
     judge: JudgeIdentity | None
@@ -196,6 +199,7 @@ class CalibrationReport:
     errors: list[CalibrationError]
     usage: TokenUsage
     stability: Stability | None = None
+    unfound_quotes: int | None = None
 
 
 def _key(label: Label, *, mixed: bool = False) -> str:
@@ -299,6 +303,7 @@ async def calibrate(
     results = {result.case_id: result for result in run.cases}
     scored: list[_Scored] = []
     errors: list[CalibrationError] = []
+    unfound_quotes: int | None = None
     for item in labeled:
         case_id = item.eval_case.id
         compared = _compare(item, results.get(case_id), threw_at.get(case_id), count)
@@ -306,6 +311,8 @@ async def calibrate(
             errors.append(compared)
         else:
             scored.append(compared)
+            if compared.unfound_quotes is not None:
+                unfound_quotes = (unfound_quotes or 0) + compared.unfound_quotes
     pairs = [entry.pair for entry in scored]
     n, agreement, interval, kappa, kappa_interval, confusion = _agreement_stats(pairs)
     return CalibrationReport(
@@ -319,6 +326,7 @@ async def calibrate(
         results=[CalibrationResult(pair.case_id, pair.human, pair.judge_label) for pair in pairs],
         disagreements=[pair for pair in pairs if pair.human != pair.judge_label],
         order_flips=tuple(entry.pair.case_id for entry in scored if entry.flipped),
+        unfound_quotes=unfound_quotes,
         errors=errors,
         usage=run.summary.usage,
         stability=_stability(scored, count) if count > 1 else None,
@@ -348,7 +356,22 @@ def _compare(
             break
         calls.append(_Verdict(later[1], _recorded_judge(later[0])))
     pair = Disagreement(case_id, item.label, label, score.reason)
-    return _Scored(pair, tuple(calls), missing, _order_flipped(score))
+    return _Scored(
+        pair,
+        tuple(calls),
+        missing,
+        _order_flipped(score),
+        _unfound_quotes(score, calls[0].identity),
+    )
+
+
+def _unfound_quotes(score: Score, judge: JudgeIdentity | None) -> int | None:
+    if judge is None or judge.template not in ("classifier-match@1", "classifier-matches@1"):
+        return None
+    matches = score.data.get("matches") if isinstance(score.data, dict) else None
+    if not isinstance(matches, list):
+        return None
+    return sum(isinstance(match, dict) and match.get("found") is False for match in matches)
 
 
 def _order_flipped(score: Score) -> bool:

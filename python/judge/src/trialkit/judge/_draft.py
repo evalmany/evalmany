@@ -138,6 +138,7 @@ class _Settings:
 @dataclass(frozen=True, slots=True)
 class _Prompt:
     request: ModelRequest
+    template: str
     source_hash: str
     prompt_hash: str
 
@@ -156,7 +157,9 @@ async def draft_rows(
     """
     settings = _check(kind, options, read)
     prompt = _render(settings)
-    reply = await _ask(kind.subject, settings.model, prompt.request, settings.request_timeout_ms)
+    reply = await ask_draft(
+        kind.subject, settings.model, prompt.request, settings.request_timeout_ms
+    )
     return _read_reply(reply, settings, prompt)
 
 
@@ -256,27 +259,50 @@ def _render(settings: _Settings) -> _Prompt:
     who = settings.kind.who
     template = settings.template
     source = _source_text(who, settings.source)
-    system, user = render(
+    messages = draft_messages(
+        who,
         template,
         {"count": str(settings.count), "seed": str(settings.seed), "source": source},
+        settings.shorter,
     )
-    size = len(system.encode("utf-8")) + len(user.encode("utf-8"))
-    if size > _MAX_BYTES:
-        raise ValueError(
-            f"{who}: the rendered prompt has {size} bytes, and the limit is {_MAX_BYTES}. "
-            f"{settings.shorter}"
-        )
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    return draft_prompt(
+        template, source, messages, settings.max_output_tokens, settings.temperature
+    )
+
+
+def draft_prompt(
+    template: GenerationTemplate,
+    source: str,
+    messages: tuple[str, str],
+    max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+    temperature: float | None = None,
+) -> _Prompt:
+    system, user = messages
+    shown = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     return _Prompt(
         request=ModelRequest(
             messages=(ModelMessage("system", system), ModelMessage("user", user)),
             json_schema={"name": template.id, "schema": template.schema},
-            temperature=settings.temperature,
-            max_output_tokens=settings.max_output_tokens,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
         ),
+        template=f"{template.id}@{template.version}",
         source_hash="sha256:" + sha256_hex(source),
-        prompt_hash="sha256:" + sha256_hex(canonical_json(messages)),
+        prompt_hash="sha256:" + sha256_hex(canonical_json(shown)),
     )
+
+
+def draft_messages(
+    who: str, template: GenerationTemplate, values: Mapping[str, str], shorter: str
+) -> tuple[str, str]:
+    """The same UTF-8 limit applies to case, attack and label drafts."""
+    system, user = render(template, values)
+    size = len(system.encode("utf-8")) + len(user.encode("utf-8"))
+    if size > _MAX_BYTES:
+        raise ValueError(
+            f"{who}: the rendered prompt has {size} bytes, and the limit is {_MAX_BYTES}. {shorter}"
+        )
+    return system, user
 
 
 def _source_text(who: str, source: dict[str, Any]) -> str:
@@ -288,8 +314,8 @@ def _source_text(who: str, source: dict[str, Any]) -> str:
         raise TypeError(f"{who}: the source is not text that JSON can hold: {reason}") from error
 
 
-async def _ask(
-    subject: str, model: ModelClient, request: ModelRequest, timeout_ms: float
+async def ask_draft(
+    subject: str, model: ModelClient, request: ModelRequest, timeout_ms: float = DEFAULT_TIMEOUT_MS
 ) -> ModelReply:
     """Calls the model once, and waits at most `timeout_ms`.
 
@@ -349,7 +375,8 @@ def _read_reply(reply: ModelReply, settings: _Settings, prompt: _Prompt) -> Gene
     subject = settings.kind.subject
     text, model = read_text_envelope(reply, subject)
     candidates = _reply_candidates(reply, text, settings)
-    rows = _check_rows(candidates, _provenance(settings, prompt, model), settings)
+    metadata = provenance(settings.model, prompt, model, settings)
+    rows = _check_rows(candidates, metadata, settings)
     usage = read_port_usage(read_reply_field(reply, "usage", subject), subject)
     kept = _without_repeats(rows, settings)
     if not kept:
@@ -429,18 +456,19 @@ def _candidate(item: object, index: int, settings: _Settings) -> dict[str, Any]:
     return item
 
 
-def _provenance(settings: _Settings, prompt: _Prompt, reply_model: str) -> dict[str, Any]:
+def provenance(
+    model: ModelClient, prompt: _Prompt, reply_model: str, cases: _Settings | None = None
+) -> dict[str, Any]:
     """What every row records about the call that made it."""
-    template = settings.template
     return {
         "generated": True,
-        "generation.model": settings.model.id,
+        "generation.model": model.id,
         "generation.replyModel": reply_model,
-        "generation.template": f"{template.id}@{template.version}",
-        "generation.seed": settings.seed,
+        "generation.template": prompt.template,
+        **({"generation.seed": cases.seed} if cases else {}),
         "generation.sourceHash": prompt.source_hash,
         "generation.promptHash": prompt.prompt_hash,
-        **settings.metadata,
+        **(cases.metadata if cases else {}),
     }
 
 

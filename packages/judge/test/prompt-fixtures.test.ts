@@ -28,6 +28,7 @@ import {
 interface GenericRow {
   id?: string;
   kind: 'rubric' | 'classifier' | 'trajectory';
+  match?: 'one' | 'all';
   version: string;
   rubric: string;
   input: unknown;
@@ -243,6 +244,14 @@ async function expectPairwisePrompt(row: PairwiseRow) {
   }
 }
 
+function genericReply(row: GenericRow): string {
+  if (row.match) return JSON.stringify({ reason: 'r', matches: [] });
+  if (row.kind === 'classifier') {
+    return JSON.stringify({ reason: 'r', label: Object.keys(row.choices ?? {})[0] });
+  }
+  return JSON.stringify({ reason: 'r', pass: true });
+}
+
 describe('shared assembled prompts', () => {
   it.each(cases)('$id $kind version $version', async (row) => {
     if (row.kind === 'metric') {
@@ -253,11 +262,7 @@ describe('shared assembled prompts', () => {
       await expectPairwisePrompt(row);
       return;
     }
-    const reply =
-      row.kind === 'classifier'
-        ? JSON.stringify({ reason: 'r', label: Object.keys(row.choices ?? {})[0] })
-        : '{"reason":"r","pass":true}';
-    const model = fakeModel([reply]);
+    const model = fakeModel([genericReply(row)]);
     const template = shippedTemplates().find(
       (item) => item.id === (row.id ?? row.kind) && item.version === row.version,
     );
@@ -265,12 +270,12 @@ describe('shared assembled prompts', () => {
       model,
       rubric: row.rubric,
       ...(row.context !== null && { context: () => row.context as string }),
-      ...(template && { template }),
+      ...(template && !row.match && { template }),
     };
     const makeJudge = () => {
       if (row.kind === 'trajectory') return trajectoryJudge(common);
       if (row.kind === 'classifier')
-        return classifierJudge({ ...common, choices: row.choices ?? {} });
+        return classifierJudge({ ...common, choices: row.choices ?? {}, match: row.match });
       return rubricJudge(common);
     };
     const judge = makeJudge();

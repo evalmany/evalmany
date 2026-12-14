@@ -1,4 +1,4 @@
-"""Draft eval cases with one model call, for a person to review.
+"""Draft eval cases or classifier labels with one model call, for a person to review.
 
 `generate_cases` asks a model once for new cases and returns them as rows. `generate_attacks` does
 the same for attacks on your own app. `write_cases` in `trialkit.cases` writes the rows to a draft
@@ -26,11 +26,19 @@ from ._draft import (
     require_text,
     seed_cases,
 )
+from ._labels_generation import GeneratedLabels, LabelSuggestion, generate_labels
 from ._model import ModelClient
 from ._reply import fields_problem
 from ._templates import cases_v1
 
-__all__ = ["GeneratedCases", "generate_attacks", "generate_cases"]
+__all__ = [
+    "GeneratedCases",
+    "GeneratedLabels",
+    "LabelSuggestion",
+    "generate_attacks",
+    "generate_cases",
+    "generate_labels",
+]
 
 _WHO = "generate_cases"
 _KIND = DraftKind(who=_WHO, subject="case generation", text_inputs=False)

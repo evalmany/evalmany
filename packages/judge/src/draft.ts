@@ -33,7 +33,7 @@ import {
   readTextField,
   replyUnreadable,
 } from './reply.js';
-import { type GenerationTemplate, renderTemplate } from './template.js';
+import { type GenerationTemplate, renderTemplate, type TemplateVars } from './template.js';
 
 // The call that drafts cases for a person to review, shared by `generateCases` and
 // `generateAttacks`. A kind of draft says what is its own (its options, its template, its tags);
@@ -159,6 +159,7 @@ interface Settings {
 
 interface Prompt {
   request: ModelRequest;
+  template: string;
   sourceHash: string;
   promptHash: string;
 }
@@ -291,26 +292,30 @@ function timeoutOption(who: string, value: unknown): number {
  * Renders the prompts, and hashes what the model sees. `sourceHash` is the hash of the canonical
  * JSON of the source, and `promptHash` the hash of the canonical JSON of the two messages.
  */
-async function renderPrompt(settings: Settings): Promise<Prompt> {
+function renderPrompt(settings: Settings): Promise<Prompt> {
   const { who } = settings.kind;
   const { template } = settings;
   const source = sourceText(who, settings.source);
-  const { system, user } = renderTemplate(template, {
-    count: String(settings.count),
-    seed: String(settings.seed),
-    source,
-  });
-  const bytes = utf8Length(system) + utf8Length(user);
-  if (bytes > MAX_BYTES) {
-    throw new RangeError(
-      `${who}: the rendered prompt has ${bytes} bytes, and the limit is ${MAX_BYTES}. ${settings.shorter}`,
-    );
-  }
-  const messages = [
-    { role: 'system' as const, content: system },
-    { role: 'user' as const, content: user },
-  ];
-  const { maxOutputTokens, temperature } = settings;
+  const messages = draftMessages(
+    who,
+    template,
+    {
+      count: String(settings.count),
+      seed: String(settings.seed),
+      source,
+    },
+    settings.shorter,
+  );
+  return draftPrompt(template, source, messages, settings.maxOutputTokens, settings.temperature);
+}
+
+export async function draftPrompt(
+  template: GenerationTemplate,
+  source: string,
+  messages: ModelRequest['messages'],
+  maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS,
+  temperature?: number,
+): Promise<Prompt> {
   return {
     request: {
       messages,
@@ -318,9 +323,30 @@ async function renderPrompt(settings: Settings): Promise<Prompt> {
       maxOutputTokens,
       ...(temperature !== undefined && { temperature }),
     },
+    template: `${template.id}@${template.version}`,
     sourceHash: `sha256:${await sha256Hex(source)}`,
     promptHash: `sha256:${await sha256Hex(canonicalJson(messages))}`,
   };
+}
+
+/** The same UTF-8 limit applies to case, attack and label drafts. */
+export function draftMessages(
+  who: string,
+  template: GenerationTemplate,
+  values: TemplateVars,
+  shorter: string,
+): ModelRequest['messages'] {
+  const { system, user } = renderTemplate(template, values);
+  const bytes = utf8Length(system) + utf8Length(user);
+  if (bytes > MAX_BYTES) {
+    throw new RangeError(
+      `${who}: the rendered prompt has ${bytes} bytes, and the limit is ${MAX_BYTES}. ${shorter}`,
+    );
+  }
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user },
+  ];
 }
 
 /** The canonical JSON of the source. A text that has a lone surrogate has none. */
@@ -344,12 +370,12 @@ function utf8Length(text: string): number {
  * blocks the event loop, or aborts the caller as it answers, still ends the call. Whatever goes
  * wrong is wrapped, so that the caller sees an infrastructure error with the cause.
  */
-async function askModel(
+export async function askModel(
   subject: string,
   model: ModelClient,
   request: ModelRequest,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<ModelReply> {
   const controller = new AbortController();
   const { promise: deadline, reject } = Promise.withResolvers<never>();
@@ -390,7 +416,7 @@ async function readReply(
   const { subject } = settings.kind;
   const { text, model } = readTextEnvelope(reply, subject);
   const candidates = replyCandidates(reply, text, settings);
-  const rows = checkRows(candidates, provenance(settings, prompt, model), settings);
+  const rows = checkRows(candidates, provenance(settings.model, prompt, model, settings), settings);
   const usage = readPortUsage(reply, subject);
   const kept = await withoutRepeats(rows, settings.taken);
   if (kept.length === 0) {
@@ -477,17 +503,21 @@ function candidateAt(item: unknown, index: number, settings: Settings): Candidat
 }
 
 /** What every row records about the call that made it. */
-function provenance(settings: Settings, prompt: Prompt, replyModel: string): Metadata {
-  const { template } = settings;
+export function provenance(
+  model: ModelClient,
+  prompt: Prompt,
+  replyModel: string,
+  cases?: Pick<Settings, 'seed' | 'metadata'>,
+): Metadata {
   return {
     generated: true,
-    'generation.model': settings.model.id,
+    'generation.model': model.id,
     'generation.replyModel': replyModel,
-    'generation.template': `${template.id}@${template.version}`,
-    'generation.seed': settings.seed,
+    'generation.template': prompt.template,
+    ...(cases && { 'generation.seed': cases.seed }),
     'generation.sourceHash': prompt.sourceHash,
     'generation.promptHash': prompt.promptHash,
-    ...settings.metadata,
+    ...cases?.metadata,
   };
 }
 

@@ -12,7 +12,13 @@ import {
 } from '@trialkit/core/util';
 import { askTextModel } from './model-reply.js';
 import { checkWellFormed, isModelClient } from './options.js';
-import { parseChoice, parseVerdict } from './reply.js';
+import {
+  type LabelMatch,
+  type MatchSelection,
+  parseChoice,
+  parseMatches,
+  parseVerdict,
+} from './reply.js';
 import type { JudgeTemplate } from './template.js';
 
 const PASS_THRESHOLD = 0.5;
@@ -31,6 +37,7 @@ interface Reading {
   pass: boolean;
   reason: string;
   label?: string;
+  matches?: LabelMatch[];
 }
 
 /** The labels of a judge with their scores, and whether each label passes. */
@@ -46,6 +53,7 @@ export type ResolvedClassifier =
 export interface Prompt {
   system: string;
   user: string;
+  selection?: MatchSelection;
 }
 
 /** What a kind of judge gives the engine. Its options were checked before. */
@@ -106,16 +114,17 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
               classifier as ResolvedClassifier,
               expectedLabels.pick,
               evalCase,
+              template.output === 'matches',
             );
       const prompt = render(evalCase, output, spans);
       const reply = await askJudge(engine, prompt, ctx);
-      const { label, ...score } = readReply(reply, classifier);
+      const { label, matches, ...score } = readReply(reply, classifier, expected, prompt.selection);
       return {
         ...score,
-        ...(expected !== undefined && { pass: expected.includes(label as string) }),
         data: {
           judge: await recordOf(prompt.system, reply.model),
           ...(label !== undefined && { label }),
+          ...(matches !== undefined && { matches }),
           ...(expected !== undefined && { expectedLabels: expected }),
         },
       };
@@ -129,6 +138,7 @@ export function labelsForCase<E>(
   classifier: ResolvedClassifier,
   picker: (expected: E) => string | readonly string[] | undefined,
   evalCase: EvalCase<unknown, E>,
+  allowEmpty = false,
 ): string[] {
   if (evalCase.expected == null) {
     throw misuseError(
@@ -136,18 +146,19 @@ export function labelsForCase<E>(
     );
   }
   const result: unknown = picker(evalCase.expected);
-  let labels: unknown[] = [];
+  let labels: unknown[] | undefined;
   if (typeof result === 'string') labels = [result];
   else if (Array.isArray(result)) labels = Array.from(result);
   if (
-    labels.length === 0 ||
+    labels === undefined ||
+    (!allowEmpty && labels.length === 0) ||
     labels.some((label) => typeof label !== 'string' || !classifier.scores.has(label))
   ) {
     const allowed = Array.from(classifier.scores.keys(), (label) => describeValue(label)).join(
       ', ',
     );
     throw misuseError(
-      `${prefix}: expectedLabels must return a label of ${allowed} or a nonempty array of them for case ${evalCase.id}, got ${describeValue(result)}`,
+      `${prefix}: expectedLabels must return a label of ${allowed} or ${allowEmpty ? 'an array' : 'a nonempty array'} of them for case ${evalCase.id}, got ${describeValue(result)}`,
     );
   }
   const selected = new Set(labels);
@@ -257,18 +268,52 @@ async function recordSettings(
   return { settings: recorded, hash: `sha256:${await sha256Hex(canonicalJson(recorded))}` };
 }
 
-/**
- * A verdict from a `{ reason, pass }` reply, or, for a classifier, a label with its score from a
- * `{ reason, label }` reply. Throws when the reply is unreadable.
- */
-function readReply(reply: ModelReply, classifier: ResolvedClassifier | undefined): Reading {
+/** Expected labels override pass, not the numeric score. */
+function readReply(
+  reply: ModelReply,
+  classifier: ResolvedClassifier | undefined,
+  expected: readonly string[] | undefined,
+  selection: MatchSelection | undefined,
+): Reading {
   if (classifier === undefined) {
     const { reason, pass } = parseVerdict(reply);
     return { value: pass ? 1 : 0, pass, reason };
   }
+  if (selection) {
+    const { reason, matches } = parseMatches(reply, classifier.scores, selection);
+    const value = matches.reduce(
+      (min, item) => Math.min(min, classifier.scores.get(item.label) as number),
+      matches.length ? 1 : 0,
+    );
+    const pass = matchesPass(matches, selection.mode, classifier, expected);
+    const first = matches[0];
+    return {
+      value,
+      pass,
+      reason,
+      matches,
+      ...(selection.mode === 'one' && first && { label: first.label }),
+    };
+  }
   const { reason, label, value } = parseChoice(reply, classifier.scores);
-  const pass = classifier.expectedLabels ? false : (classifier.passByLabel[label] as boolean);
+  const pass = expected ? expected.includes(label) : classifier.passByLabel?.[label] === true;
   return { value, pass, reason, label };
+}
+
+function matchesPass(
+  matches: readonly LabelMatch[],
+  mode: MatchSelection['mode'],
+  classifier: ResolvedClassifier,
+  expected: readonly string[] | undefined,
+): boolean {
+  if (!matches.length) return expected?.length === 0;
+  if (!expected) return matches.every(({ label }) => classifier.passByLabel?.[label]);
+  if (mode === 'one') return matches.some(({ label }) => expected.includes(label));
+  // Both sets have already been put in choice order.
+  return (
+    matches.length === expected.length &&
+    matches.every(({ label }, index) => expected[index] === label)
+  );
 }
 
 /** Throws a TypeError when the option is set and is not a function. */

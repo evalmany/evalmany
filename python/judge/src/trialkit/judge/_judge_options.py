@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from trialkit.core import EvalCase
 from trialkit.core.adapter import misuse
@@ -43,6 +43,7 @@ class Options(Pickers):
     template: JudgeTemplate
     temperature: float | None = None
     choices: Mapping[str, float] | None = None
+    match: Literal["one", "all"] | None = None
 
 
 def check_rubric(judge: str, rubric: object) -> None:
@@ -109,6 +110,8 @@ def check_template_kind(options: Options, template: JudgeTemplate) -> None:
     if template.evidence is not None:
         raise TypeError(f"{name}: template {version} is a metric template, so use metric_judge")
     kind = "verdict" if options.choices is None else "choice"
+    if options.match is not None:
+        kind = "matches"
     if template.output != kind:
         raise TypeError(
             f'{name}: template {version} has output "{template.output}", but {name} needs "{kind}"'
@@ -131,7 +134,7 @@ def check_contract(options: Options, template: JudgeTemplate) -> None:
             "so the context option has no effect. Use a template with {{context}}, "
             "for example rubric_context_v1 or classifier_context_v1"
         )
-    if options.context is None and context:
+    if options.context is None and context and options.match is None:
         raise TypeError(
             f"{name}: template {version} has {{{{context}}}}, so set the context option"
         )

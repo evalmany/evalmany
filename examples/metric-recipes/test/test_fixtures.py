@@ -58,6 +58,8 @@ def test_the_table_has_a_recipe_of_its_own_for_each_metric_template_and_applies_
         "rubric-context",
         "classifier",
         "classifier-context",
+        "classifier-match",
+        "classifier-matches",
         "trajectory",
         "dag-choice",
         "dag-verdict",

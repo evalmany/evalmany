@@ -18,18 +18,26 @@ from calibrate import (
     snapshot_of,
     summary_lines,
 )
-from recipes import Run, calibrate_recipe, read_fixtures, recipe_of, request_json
+from recipes import Run, calibrate_recipe, read_fixtures, recipe_of, report_json, request_json
 from support import FakeModel, fake_model, read_spec, replies_for, reply_for
 
 from trialkit.core import (
     DecisionReply,
     DecisionRequest,
+    EvalCase,
     TokenUsage,
     from_decision_function,
     wilson,
 )
 from trialkit.core.util import canonical_json
-from trialkit.judge import ModelReply, ModelRequest, from_function
+from trialkit.judge import (
+    LabeledOutput,
+    ModelReply,
+    ModelRequest,
+    calibrate,
+    classifier_judge,
+    from_function,
+)
 
 SHARED = read_spec("metric-recipes/trials.json")
 LOADED = read_fixtures()
@@ -118,6 +126,7 @@ def test_the_shared_repeated_judge_scripts(row: dict[str, Any]) -> None:
         calibrate_recipe(fixture, model.model, {}, Run("development", trials=trials))
     )
     case_id = report["trialResults"][0]["caseId"]
+    assert "unfoundQuotes" not in report
     assert report["trials"] == trials
     assert report["trialResults"] == [
         {"caseId": case_id, "human": row["human"], "judgeLabels": row["labels"]}
@@ -187,6 +196,25 @@ def test_the_shared_repeated_judge_scripts(row: dict[str, Any]) -> None:
     requests = [canonical_json(request_json(request)) for request in model.requests]
     for index, request in enumerate(requests):
         assert request == requests[index % recipe.calls]
+
+
+def test_report_json_keeps_match_counts_even_for_a_clean_list() -> None:
+    shared = read_spec("classifier-matches.json")
+    for row in (shared["calibration"], shared["calibration"]["clean"]):
+        payload = {"reason": "Checked the interaction.", "matches": row["matches"]}
+
+        def reply(_request: ModelRequest, data: dict[str, Any] = payload) -> ModelReply:
+            return ModelReply(text="", model="fake", json=data)
+
+        model = fake_model(reply)
+        judge = classifier_judge(
+            model=model.model, choices=shared["choices"], rubric="Identify issues.", match="all"
+        )
+        labeled = [LabeledOutput(EvalCase("c", shared["input"]), shared["output"], label=False)]
+        assert (
+            report_json(asyncio.run(calibrate(judge, labeled)))["unfoundQuotes"]
+            == row["unfoundQuotes"]
+        )
 
 
 def test_unanimous_cases_count_once_and_errors_leave_both_denominators() -> None:

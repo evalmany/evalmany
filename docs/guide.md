@@ -322,6 +322,12 @@ export const summary = rubricJudge({
 - Add the judge to a definition's scorers, or call `run` before scoring in a runner test so the rubric can see the case input.
 - For a real model, use [your app's SDK client or an OpenAI-compatible endpoint](../packages/judge/README.md#model-clients). A provider failure or unreadable judge reply is an error. [Calibrate](#calibrate-before-you-trust-a-judge) before you gate on the rubric.
 
+### Classify an interaction
+
+Use `classifierJudge` or `classifier_judge` with `match` set to `one` for the main topic or the user's goal, or `all` for the issues the agent caused. Both modes allow no match and record a quote for each label. Review quotes with `found: false`; they do not change the verdict. Omit `match` to require one label without quotes.
+
+If you do not have labels yet, draft them from redacted examples and review them before you score. See the [TypeScript](../packages/judge/README.md#classify-topics-use-cases-and-issues) and [Python](../python/judge/README.md#classify-topics-use-cases-and-issues) recipes.
+
 ### Simulate a user
 
 Use `simulateUser` when the next user message depends on what the app just said. Give the simulator a persona, a goal and your app's reply function:

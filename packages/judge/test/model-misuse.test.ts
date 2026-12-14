@@ -51,6 +51,7 @@ const calls: Record<string, Call> = {
   decisionJudge,
   generateAttacks,
   generateCases: generateApi.generateCases,
+  generateLabels: generateApi.generateLabels,
   generateSteps,
   refineAttack: (options: never) =>
     refineAttack({

@@ -87,6 +87,7 @@ async function checkOutcome(
   fixture: RecipeFixture,
   caseId: string,
 ) {
+  expect(report).not.toHaveProperty('unfoundQuotes');
   if (row.verdict === null) {
     expect(report.results).toEqual([]);
     expect(report.disagreements).toEqual([]);

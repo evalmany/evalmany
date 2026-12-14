@@ -30,11 +30,14 @@ from ._judge_options import (
     read_choices,
     resolve_pass_by_label,
 )
+from ._matches import MatchPrompt, match_score
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
 from ._reply import fields_problem, read_object, reply_unreadable
 from ._templates import (
     JudgeTemplate,
     classifier_context_v1,
+    classifier_match_v1,
+    classifier_matches_v1,
     classifier_v1,
     load_template,
     render,
@@ -167,7 +170,11 @@ def evidence(
 ) -> dict[str, str]:
     """Select the same evidence for text and decision grading."""
     reference = _reference(options, template, case)
-    values = {"expected": reference if reference is not None else "(none)"}
+    values: dict[str, str] = {}
+    if reference is not None:
+        values["expected"] = reference
+    elif template.output != "matches":
+        values["expected"] = "(none)"
     for key, value, picker in (
         ("input", case.input, options.input),
         ("output", raw, options.output),
@@ -189,6 +196,24 @@ def _prompt(
     if options.choices is not None:
         values["choices"] = choices_text(options.choices)
     return render(template, values)
+
+
+def _judge_prompt(
+    options: Options, template: JudgeTemplate, case: EvalCase[Any, Any], raw: Any
+) -> tuple[str, str] | MatchPrompt:
+    if options.match is None:
+        return _prompt(options, template, case, raw)
+    assert options.choices is not None
+    # Only the selected fields, not the tags or absent-field markers, can support a quote.
+    fields = evidence(options, template, case, raw)
+    values = {
+        "rubric": options.rubric,
+        "choices": choices_text(options.choices),
+        "expected": "(none)",
+        "context": "(none)",
+        **fields,
+    }
+    return MatchPrompt(render(template, values), options.match, fields)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -287,6 +312,8 @@ def _expected_labels(
     choices: Mapping[str, float] | None,
     picker: Callable[[Any], str | Sequence[str]] | None,
     case: EvalCase[Any, Any],
+    *,
+    allow_empty: bool = False,
 ) -> list[str] | None:
     if picker is None:
         return None
@@ -300,24 +327,29 @@ def _expected_labels(
     result: object = picker(case.expected)
     if isinstance(result, str):
         labels: Sequence[object] = [result]
-    elif isinstance(result, Sequence):
+    elif isinstance(result, Sequence) and not isinstance(result, bytes | bytearray):
         labels = result
+        if not labels and allow_empty:
+            return []
     else:
         labels = []
     choices = choices or {}
     if not labels or any(not isinstance(label, str) or label not in choices for label in labels):
         allowed = ", ".join(describe_value(label) for label in choices)
+        array = "an array" if allow_empty else "a nonempty array"
         raise misuse(
             TypeError(
-                f"{prefix}: expected_labels must return a label of {allowed} or a nonempty array "
+                f"{prefix}: expected_labels must return a label of {allowed} or {array} "
                 f"of them for case {case.id}, got {describe_value(result)}"
             )
         )
-    return [label for label in choices if label in labels]
+    selected = set(labels)
+    return [label for label in choices if label in selected]
 
 
 def judge_scorer(
-    setup: Setup, render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str]]
+    setup: Setup,
+    render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str] | MatchPrompt],
 ) -> Scorer[Any, Any, Any]:
     """The scorer of every judge: make the prompt, ask the model, read the reply strictly.
 
@@ -329,10 +361,26 @@ def judge_scorer(
     @scorer(name=setup.name, version=f"{setup.template.id}@{setup.template.version}:reply")
     async def evaluate(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         expected_labels = _expected_labels(
-            setup.expected_labels_prefix, setup.choices, setup.expected_labels, case
+            setup.expected_labels_prefix,
+            setup.choices,
+            setup.expected_labels,
+            case,
+            allow_empty=setup.template.output == "matches",
         )
-        system, user = render(case, raw, ctx.spans)
+        prompt = render(case, raw, ctx.spans)
+        system, user = prompt.messages if isinstance(prompt, MatchPrompt) else prompt
         reply = await ask_judge(setup, system, user, ctx)
+        if isinstance(prompt, MatchPrompt):
+            assert setup.choices is not None
+            score = match_score(
+                _fields(reply, ("reason", "matches")),
+                prompt,
+                setup.choices,
+                setup.pass_by_label,
+                expected_labels,
+            )
+            score.data["judge"] = record(reply.model, system)
+            return score
         value, passed, reason, label = _read(reply, setup.choices, setup.pass_by_label)
         data: dict[str, Any] = {"judge": record(reply.model, system)}
         if label is not None:
@@ -367,7 +415,7 @@ def _make(options: Options) -> Scorer[Any, Any, Any]:
             expected_labels=options.expected_labels,
             expected_labels_prefix=f"{options.judge}: {template.id}@{template.version}",
         ),
-        lambda case, raw, _spans: _prompt(options, template, case, raw),
+        lambda case, raw, _spans: _judge_prompt(options, template, case, raw),
     )
 
 
@@ -445,6 +493,7 @@ def classifier_judge(  # noqa: PLR0913 - documented options
     model: ModelClient,
     rubric: str,
     choices: Mapping[str, float],
+    match: Literal["one", "all"] | None = None,
     name: str = "classifier",
     template: JudgeTemplate | None = None,
     input: Callable[[Any], str | None] | None = None,
@@ -455,12 +504,25 @@ def classifier_judge(  # noqa: PLR0913 - documented options
     pass_label: Callable[[str], bool] | None = None,
     expected_labels: Callable[[Any], str | Sequence[str]] | None = None,
 ) -> Scorer[Any, Any, Any]:
-    """Classify an output; `expected_labels` selects acceptable labels from the case's expected."""
-    selected = (
-        template
-        if template is not None
-        else (classifier_context_v1 if context is not None else classifier_v1)
-    )
+    """Pick one label by default. With `match`, cite at most one or all supported labels.
+
+    The lowest selected score wins, or zero for no match. `expected_labels` replaces the pass
+    rule, not the value. With `match="all"`, require the exact set; `[]` expects no match.
+    """
+    if match is not None:
+        if match not in ("one", "all"):
+            raise TypeError(
+                f'classifier_judge: match must be "one" or "all", got {describe_value(match)}'
+            )
+        if template is not None:
+            raise TypeError(
+                f'classifier_judge: match "{match}" selects its own prompt; omit template'
+            )
+        selected = classifier_match_v1 if match == "one" else classifier_matches_v1
+    elif template is not None:
+        selected = template
+    else:
+        selected = classifier_context_v1 if context is not None else classifier_v1
     return _make(
         Options(
             judge="classifier_judge",
@@ -474,6 +536,7 @@ def classifier_judge(  # noqa: PLR0913 - documented options
             expected=expected,
             temperature=temperature,
             choices=read_choices(choices),
+            match=match,
             pass_label=pass_label,
             expected_labels=expected_labels,
         )

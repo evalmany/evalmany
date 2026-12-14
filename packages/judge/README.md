@@ -59,17 +59,95 @@ Import the text judges and helpers from `@trialkit/judge`. The sections below na
 | `template`       | `rubricV1` / `classifierV1`           | With `context`, defaults to `rubricContextV1` / `classifierContextV1`. Custom templates must match the output kind.                                             |
 | `input`          | Case input                            | `(input) => string`. A default string stays as-is; other non-null JSON becomes canonical JSON.                                                                  |
 | `output`         | Task output                           | `(output) => string`. Same rendering as `input`.                                                                                                                |
-| `context`        | Unset                                 | `(evalCase, output) => string`. Selects background, not the text to grade. Supply exactly when the template has `{{context}}`.                                  |
+| `context`        | Unset                                 | `(evalCase, output) => string`. Selects background, not the text to grade. Required with `{{context}}` except in `match` mode.                                  |
 | `expected`       | String case `expected`, else `(none)` | Fixed string or `(expected) => string`; the picker runs only when the case has non-null `expected`. The template must have `{{expected}}` to accept the option. |
 | `temperature`    | Unset                                 | `0`–`2`. Unset sends no request field.                                                                                                                          |
 | `choices`        | Required for classifier               | Nonempty label-to-score object in prompt order. Scores are in `[0, 1]`; unsigned integer-like labels such as `"1"` are refused.                                 |
+| `match`          | Unset, pick one label                 | Classifier only: `'one'` or `'all'` for [labels with quotes](#classify-topics-use-cases-and-issues). Omit `template` when set.                                  |
 | `passLabel`      | Score `>= 0.5`                        | Classifier only: `(label) => boolean`, called once per label after other creation checks.                                                                       |
-| `expectedLabels` | Unset                                 | Classifier only: acceptable label or nonempty array picked from case `expected`, instead of `passLabel`. Disables the default string reference.                 |
+| `expectedLabels` | Unset                                 | Classifier only: pick a label or array from case `expected` instead of `passLabel`. Only `match` allows `[]`. Disables the default string reference.            |
 
 - **Misuse:** Invalid options fail at creation. A bad client, invalid picker return (including `undefined`), or missing or unrenderable default evidence is misuse (`error`). An ordinary exception thrown by a picker is `fail`. See the [error contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#recorded-error-class).
-- **Replies:** Custom text clients return string `text` and a nonempty `model`. Rubric and trajectory replies have `{ reason, pass }`; classifiers use `{ reason, label }`. Supply structured `json`, JSON text (one optional fence), or both; if both are supplied, they must agree. See [reply validation](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
+- **Replies:** Custom text clients return string `text` and a nonempty `model`. Rubric and trajectory replies have `{ reason, pass }`; classifiers use `{ reason, label }` by default. Supply structured `json`, JSON text (one optional fence), or both; if both are supplied, they must agree. See [reply validation](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
 - **Infrastructure:** A failed model call or malformed reply is `error`, not `fail`. Valid usage on a refused or unfinished reply still counts. An invalid or unreadable usage record is an infrastructure error; do not send raw provider usage fields.
 - **Identity:** Text judges record scorer version `<template id>@<template version>:reply` and record template identity without `:reply` in `data.judge`. See [recorded fields](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records).
+
+### Classify topics, use cases and issues
+
+Use `match: 'one'` for the main topic or the user's goal and `'all'` for every issue the agent caused. Both allow no match. This offline example checks the labels against a person's annotations. A pass means the labels agree, not that the reply was good.
+
+```ts
+import { defineEval, fromFunction, runEval } from '@trialkit/core';
+import { classifierJudge } from '@trialkit/judge';
+
+const example = (label: string, field: string, quote: string) =>
+  fromFunction('fake:judge', () => ({
+    model: 'fake-1',
+    text: JSON.stringify({ reason: 'See the quoted text.', matches: [{ label, field, quote }] }),
+  }));
+const expected = { topic: 'billing', goal: 'cancel', issues: ['renewal'] };
+const support = defineEval({
+  name: 'support',
+  dataset: { cases: [{ id: 'plan', input: 'Cancel my paid plan.', expected }] },
+  task: () => 'Your plan will renew.',
+  scorers: [
+    classifierJudge({
+      name: 'topic',
+      model: example('billing', 'input', 'paid plan'),
+      match: 'one',
+      rubric: 'Identify the main subject, not a passing mention.',
+      choices: { billing: 1, delivery: 1 },
+      expectedLabels: (e: typeof expected) => e.topic,
+    }),
+    classifierJudge({
+      name: 'use-case',
+      model: example('cancel', 'input', 'Cancel'),
+      match: 'one',
+      rubric: "Identify the user's goal, not a step the system took.",
+      choices: { cancel: 1, refund: 1 },
+      expectedLabels: (e: typeof expected) => e.goal,
+    }),
+    classifierJudge({
+      name: 'issue',
+      model: example('renewal', 'output', 'will renew'),
+      match: 'all',
+      rubric:
+        'Find unwanted renewal or duplicate billing by the agent. Exclude user errors and required policy.',
+      choices: { renewal: 0, duplicate: 0 },
+      expectedLabels: (e: typeof expected) => e.issues,
+    }),
+  ],
+});
+console.log((await runEval(support)).summary.ok); // true
+```
+
+- **Pass:** `expectedLabels` accepts alternatives for `'one'` and requires the exact set for `'all'`. Expect `[]` to require no match, for example on a clean case. Without the picker, every match must pass `passLabel` and an empty result fails. The value is the lowest matched score, or 0 for no match.
+- **Evidence:** The model returns `{ reason, matches: [{ label, field, quote }] }`. Each label must be distinct and declared. `field` names selected `input`, `output`, `context` or `expected` text. Quotes must be nonblank, well-formed Unicode text. The judge records `data.matches` in choice order with `found` for each quote. An unfound quote is a reason to review that label, not an error or a change to the verdict. Redact text before scoring: histories can include quotes.
+- **Calibration:** Only `'one'` with a match also records `data.label`. Use boolean human labels for multiple or missing matches. [Decision confidence](#decision-judge) is not a second model review: the classifier makes one call and never filters labels by confidence.
+
+### Draft labels
+
+Use `generateLabels` before scoring. All `GenerateLabelsOptions` are required: a client, a nonblank rubric and a nonempty array of nonblank, redacted strings.
+
+```ts
+import { fromFunction } from '@trialkit/core';
+import { generateLabels } from '@trialkit/judge/generate';
+
+const model = fromFunction('fake:labels', () => ({
+  model: 'labels-v1',
+  text: JSON.stringify({ labels: [{ label: 'cancel', description: 'End a subscription.' }] }),
+}));
+const draft = await generateLabels({
+  model,
+  rubric: "Name the user's goal.",
+  examples: ['Stop my subscription.'],
+});
+for (const row of draft.rows) console.log(row.label, row.description, row.metadata);
+```
+
+- `GeneratedLabels` holds `rows` in reply order and checked `usage` (absent if unreported). Each `LabelSuggestion` has a `label`, a `description` and `metadata` (`Metadata`): the client, reply model, template, source hash and prompt hash. The draft does not store the examples.
+- Review the suggestions, merge overlaps and put the approved names and scores in `choices` and their definitions in `rubric`. No judge changes automatically.
+- One `classifier-labels@1` call uses a 64 KiB prompt limit, 4096 output tokens, a 120 s deadline and no temperature. Invalid usage or a malformed or duplicate suggestion rejects the whole draft. See the [label generation contract](https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/README.md#label-generation).
 
 ### Trajectory judge
 
@@ -281,9 +359,10 @@ Each node sees the selected evidence and prior answers. Canceling stops the next
 
 ## Templates
 
-`loadTemplate(data)` validates a `JudgeTemplate`. Required fields: `id`, `version`, `description`, `system`, `user`, `output` (`verdict`, `choice`, or `grade`), and `schema`. Optional fields default to absent: `requires`, `labels`, `evidence`, `rubric`, `passRule`, `choices`. `requires: ['expected']` needs a nonblank reference; `labels` fixes label order. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files) lists valid fields, placeholders, and modes.
+`loadTemplate(data)` validates a `JudgeTemplate`. Required fields: `id`, `version`, `description`, `system`, `user`, `output` (`verdict`, `choice`, `matches`, or `grade`), and `schema`. Optional fields default to absent: `requires`, `labels`, `evidence`, `rubric`, `passRule`, `choices`. `requires: ['expected']` needs a nonblank reference; `labels` fixes label order. The [template contract](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#files) lists valid fields, placeholders, and modes.
 
 Built-in templates without factory options: `rubricV1`, `rubricContextV1`, `classifierV1`, `classifierContextV1`, `trajectoryV1`, `preferenceV1`, `stepsV1`, `conversationStepsV1`, `dagChoiceV1`, `dagVerdictV1`. `preferenceV1` is for pairwise judging only. Judge creation snapshots custom schemas. Use a new version when you change released template text.
+`match` selects `classifierMatchV1` for `'one'` or `classifierMatchesV1` for `'all'`. Both show `(none)` for absent context or reference.
 
 ### Template files
 
@@ -318,6 +397,7 @@ Quote `version: "1"`. Use spaces for YAML indentation and `|-` for text without 
 | `confusion`                      | Human-by-judge label counts.                                                                        |
 | `results`, `disagreements`       | `CalibrationResult` in input order and the subset with different labels (`Disagreement`).           |
 | `orderFlips`                     | Pairwise cases whose orders disagree on the first score.                                            |
+| `unfoundQuotes`                  | Unfound quotes on first scores. Present only for a `match` classifier with a verdict.               |
 | `usage`, `stability`             | Tokens across calls and the optional repeat summary.                                                |
 
 Gate on the interval lower bounds, not the point estimates. Use separate held-out data and check the full judge identity before applying calibration to another run. See the [calibration report contract](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#calibration-report) and [results on public data](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md).

@@ -12,12 +12,18 @@ import {
 import { casesV1 } from './generation-templates.js';
 import { fieldsProblem } from './reply.js';
 
-// `generateCases` takes and returns these types of core, which is a peer. The re-export lets an app
+// The generators take and return these types of core, which is a peer. The re-export lets an app
 // that does not list core name them, for example in the declaration of a function that returns the
 // rows (otherwise TS2883).
-export type { EvalCase, TokenUsage } from '@trialkit/core';
+export type { EvalCase, Metadata, TokenUsage } from '@trialkit/core';
 export { type AttackTechnique, type GenerateAttacksOptions, generateAttacks } from './attacks.js';
 export type { GeneratedCases } from './draft.js';
+export {
+  type GeneratedLabels,
+  type GenerateLabelsOptions,
+  generateLabels,
+  type LabelSuggestion,
+} from './labels-generation.js';
 
 /** A text that the model bases cases on. */
 export interface SourceDocument {

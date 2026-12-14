@@ -68,6 +68,68 @@ export function parseChoice(reply: ModelReply, scores: ReadonlyMap<string, numbe
   return { reason, label, value };
 }
 
+export interface MatchSelection {
+  mode: 'one' | 'all';
+  fields: Readonly<Record<string, string | undefined>>;
+}
+
+export interface LabelMatch {
+  label: string;
+  field: string;
+  quote: string;
+  found: boolean;
+}
+
+/** A quote can need review without making the whole classification unreadable. */
+export function parseMatches(
+  reply: ModelReply,
+  scores: ReadonlyMap<string, number>,
+  { mode, fields: sources }: MatchSelection,
+): { reason: string; matches: LabelMatch[] } {
+  const { reason, matches } = readFields(reply, ['reason', 'matches']);
+  if (typeof reason !== 'string')
+    throw unreadable(`"reason" must be a string, got ${describeValue(reason)}`);
+  if (!Array.isArray(matches)) throw unreadable('"matches" must be an array');
+  if (mode === 'one' && matches.length > 1)
+    throw unreadable('"matches" must contain at most one label');
+  const byLabel = new Map<string, LabelMatch>();
+  for (const [index, item] of matches.entries()) {
+    const match = readMatch(item, `matches[${index}]`, scores, sources);
+    if (byLabel.has(match.label)) {
+      throw unreadable(`matches[${index}] has duplicate label ${describeValue(match.label)}`);
+    }
+    byLabel.set(match.label, match);
+  }
+  const ordered: LabelMatch[] = [];
+  for (const label of scores.keys()) {
+    const match = byLabel.get(label);
+    if (match) ordered.push(match);
+  }
+  return { reason, matches: ordered };
+}
+
+function readMatch(
+  item: unknown,
+  where: string,
+  scores: ReadonlyMap<string, number>,
+  sources: MatchSelection['fields'],
+): LabelMatch {
+  if (!isPlainObject(item)) throw unreadable(`${where} must be an object`);
+  const problem = fieldsProblem(item, ['label', 'field', 'quote']);
+  if (problem) throw unreadable(`${where} ${problem}`);
+  const { label, field, quote } = item;
+  if (typeof label !== 'string' || !scores.has(label)) {
+    throw unreadable(`${where} has unknown label ${describeValue(label)}`);
+  }
+  if (typeof field !== 'string' || !Object.hasOwn(sources, field) || sources[field] === undefined) {
+    throw unreadable(`${where} must cite a selected field, got ${describeValue(field)}`);
+  }
+  if (typeof quote !== 'string' || !quote.isWellFormed() || !trimText(quote)) {
+    throw unreadable(`${where}.quote must be nonblank, well-formed text`);
+  }
+  return { label, field, quote, found: sources[field].includes(quote) };
+}
+
 /** Reads exactly `{ reason, grade }`, with an integer grade from 1 through 10. */
 export function parseGrade(reply: ModelReply): { reason: string; grade: number } {
   const { reason, grade } = readFields(reply, ['reason', 'grade']);

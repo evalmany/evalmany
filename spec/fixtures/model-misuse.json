@@ -249,6 +249,16 @@
       "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
     },
     {
+      "fn": "generateLabels",
+      "python": "generate_labels",
+      "option": "model",
+      "options": {
+        "rubric": "Name the user's goal.",
+        "examples": ["Cancel my plan."]
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
       "fn": "generateAttacks",
       "python": "generate_attacks",
       "option": "model",

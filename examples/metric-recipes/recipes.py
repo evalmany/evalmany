@@ -1088,6 +1088,7 @@ def report_json(report: CalibrationReport) -> dict[str, Any]:
             for item in report.disagreements
         ],
         "orderFlips": list(report.order_flips),
+        **({"unfoundQuotes": report.unfound_quotes} if report.unfound_quotes is not None else {}),
         "errors": [{"caseId": item.case_id, "message": item.message} for item in report.errors],
         "usage": _usage(report),
     }

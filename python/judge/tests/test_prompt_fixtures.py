@@ -223,6 +223,8 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
 
     def reply(request: ModelRequest) -> ModelReply:
         requests.append(request)
+        if "match" in row:
+            return ModelReply(text='{"reason":"r","matches":[]}', model="fake")
         text = (
             json.dumps({"reason": "r", "label": next(iter(row["choices"]))})
             if row["kind"] == "classifier"
@@ -231,11 +233,14 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
         return ModelReply(text=text, model="fake")
 
     options: dict[str, Any] = {"model": from_function("fake:judge", reply), "rubric": row["rubric"]}
-    options["template"] = next(
-        template
-        for template in TEMPLATES
-        if template.id == row.get("id", row["kind"]) and template.version == row["version"]
-    )
+    if "match" in row:
+        options["match"] = row["match"]
+    else:
+        options["template"] = next(
+            template
+            for template in TEMPLATES
+            if template.id == row.get("id", row["kind"]) and template.version == row["version"]
+        )
     if row["context"] is not None:
         options["context"] = lambda _case, _output: row["context"]
     judge: Any
@@ -288,17 +293,28 @@ METRICS = [template for template in TEMPLATES if template.evidence is not None]
 def test_a_template_keeps_the_rubric_in_system_and_asks_for_the_reason_before_the_verdict(
     template: JudgeTemplate,
 ) -> None:
-    labelled = template.output == "choice"
+    labelled = template.output in ("choice", "matches")
     assert set(_PLACEHOLDER.findall(template.system)) == (
         {"rubric", "choices"} if labelled else {"rubric"}
     )
     assert not {"rubric", "choices"} & set(_PLACEHOLDER.findall(template.user))
-    verdict = {"verdict": "pass", "choice": "label", "grade": "grade"}[template.output]
+    verdict = {"verdict": "pass", "choice": "label", "matches": "matches", "grade": "grade"}[
+        template.output
+    ]
     assert list(template.schema["properties"]) == ["reason", verdict]
     assert list(template.schema["required"]) == ["reason", verdict]
     assert template.schema["type"] == "object"
     assert template.schema["additionalProperties"] is False
     assert template.description.strip()
+
+
+def test_rejects_a_match_schema_that_permits_a_label_without_its_quote() -> None:
+    spec = json.loads(
+        (ROOT / "spec/judge-templates/classifier-match.v1.json").read_text(encoding="utf-8")
+    )
+    spec["schema"]["properties"]["matches"]["items"]["required"] = ["label", "field"]
+    with pytest.raises(TypeError, match=r"schema.*matches"):
+        trialkit_judge.load_template(spec)
 
 
 @pytest.mark.parametrize("template", METRICS, ids=lambda item: f"{item.id}@{item.version}")

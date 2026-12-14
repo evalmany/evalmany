@@ -3330,8 +3330,7 @@
       "classifierDiscovery": {
         "feature": "Topic, Use Case and Issue classifiers (label discovery, multi-label, evidence)",
         "group": "Classifiers",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/302",
+        "status": "parity",
         "covers": 3,
         "tool": {
           "value": "Covers 3 DeepEval metrics. Python: three built-in classifiers on the `Classifier` base, which also takes `multi_label` (every matching label, most certain first), `evidence_config` (each label cites passages that appear in the test case), `review_config` (a second call gives each label a confidence and drops low ones) and `label_discovery_config` (the judge proposes new labels, merged with near duplicates). Topic labels what an interaction is mainly about and Use Case what the user was trying to get done. Issue lists every failure on the side of the agent, each with its evidence, and can name issues that you did not list. TypeScript 0.9.26 has no classifiers",
@@ -3349,14 +3348,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`classifierJudge` picks exactly one label from choices that you write and returns a reason. It has no multi-label mode, no evidence quotes, no confidence review and no label discovery, and there is no built-in topic, use-case or issue classifier. The abstention and prompt-injection recipes add a `none` label for a reply that fits no label",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#judges",
+          "value": "TypeScript and Python: Topic, Use Case and Issue are recipes over `classifierJudge` / `classifier_judge`, not built-in classifiers. `match` selects one or all supported labels, or none. Each match records a quote and whether it occurs in the named field. Labels stay in choice order. `generateLabels` / `generate_labels` drafts labels for a person to review before scoring. No automatic merging, additions during scoring or second confidence review",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#classify-topics-use-cases-and-issues",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#judges",
-            "https://github.com/lzehrung/trialkit/blob/main/api/npm/trialkit-judge.txt"
+            "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#classify-topics-use-cases-and-issues",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#labels-with-quotes",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/README.md#label-generation"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Read the cited judge references and the API snapshot; documented behavior, not a live run",
+          "retrieved": "2026-12-14",
+          "method": "Read the recipes and shared contracts and ran both judges and label generators with scripted model replies; no live model",
           "verified": true
         }
       },

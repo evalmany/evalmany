@@ -56,7 +56,7 @@ class JudgeTemplate:
     description: str
     system: str
     user: str
-    output: Literal["verdict", "choice", "grade"]
+    output: Literal["verdict", "choice", "matches", "grade"]
     schema: Mapping[str, Any]
     requires: Sequence[str] = field(default_factory=list)
     labels: Sequence[str] = field(default_factory=list)
@@ -147,9 +147,10 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
         raise TypeError(f"judge template must be an object, got {describe_value(data)}")
     _check_keys(data)
     output = data.get("output", _MISSING)
-    if output not in ("verdict", "choice", "grade"):
+    if output not in ("verdict", "choice", "matches", "grade"):
         raise TypeError(
-            f'judge template "output" must be "verdict", "choice" or "grade", got {_shown(output)}'
+            'judge template "output" must be "verdict", "choice", "matches" or "grade", '
+            f"got {_shown(output)}"
         )
     schema = data.get("schema", _MISSING)
     if not isinstance(schema, Mapping):
@@ -169,6 +170,10 @@ def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate:
                 f"got {describe_value(fields[key])}"
             )
     evidence = _evidence(data) if "evidence" in data else None
+    if output == "matches" and evidence is not None:
+        raise TypeError(
+            'judge template "matches" is for classifier_judge, not a metric with "evidence"'
+        )
     for part in ("system", "user"):
         _check_placeholders(fields, output, part, evidence)
     requires, labels = _metadata(data, output, (fields["system"], fields["user"]))
@@ -277,7 +282,7 @@ def _known_placeholders(
     output: str, part: str, evidence: tuple[str, ...] | None
 ) -> tuple[str, ...]:
     if evidence is None:
-        return (*_COMMON_NAMES, "choices") if output == "choice" else _COMMON_NAMES
+        return (*_COMMON_NAMES, "choices") if output in ("choice", "matches") else _COMMON_NAMES
     if part == "user":
         return evidence
     return ("rubric", "choices") if output == "choice" else ("rubric",)
@@ -513,9 +518,23 @@ def _check_schema(schema: Mapping[str, Any], output: str) -> None:
         **{
             "verdict": {"pass": "boolean"},
             "choice": {"label": "string"},
+            "matches": {"matches": "array"},
             "grade": {"grade": "integer"},
         }[output],
     }
+    if not _closed_schema(schema, names):
+        verdict = {
+            "verdict": "pass: boolean",
+            "choice": "label: string",
+            "matches": "matches: { label: string, field: string, quote: string }[]",
+            "grade": "grade: integer 1..10",
+        }[output]
+        raise TypeError(
+            f'judge template "schema" must describe exactly {{ reason: string, {verdict} }}'
+        )
+
+
+def _closed_schema(schema: Mapping[str, Any], names: Mapping[str, str]) -> bool:
     properties = schema.get("properties")
     required = schema.get("required")
     valid = (
@@ -528,45 +547,41 @@ def _check_schema(schema: Mapping[str, Any], output: str) -> None:
         and all(name in required for name in names)
         and _schema_keys(schema, ("type", "properties", "required", "additionalProperties"))
     )
-    if valid:
-        assert isinstance(properties, Mapping)
-        for name, kind in names.items():
-            item = properties.get(name)
-            if (
-                not isinstance(item, Mapping)
-                or item.get("type") != kind
-                or not _schema_keys(
-                    item, ("type", "minimum", "maximum") if name == "grade" else ("type",)
-                )
-                or (
-                    name == "grade"
-                    and (
-                        isinstance(item.get("minimum"), bool)
-                        or isinstance(item.get("maximum"), bool)
-                        or not isinstance(item.get("minimum"), int | float)
-                        or not isinstance(item.get("maximum"), int | float)
-                        or item.get("minimum") != 1
-                        or item.get("maximum") != 10
-                    )
-                )
-            ):
-                valid = False
-                break
     if not valid:
-        verdict = {
-            "verdict": "pass: boolean",
-            "choice": "label: string",
-            "grade": "grade: integer 1..10",
-        }[output]
-        raise TypeError(
-            f'judge template "schema" must describe exactly {{ reason: string, {verdict} }}'
+        return False
+    assert isinstance(properties, Mapping)
+    return all(_schema_property(properties.get(name), kind) for name, kind in names.items())
+
+
+def _schema_property(item: object, kind: str) -> bool:
+    if not isinstance(item, Mapping) or item.get("type") != kind:
+        return False
+    if kind == "array":
+        items = item.get("items")
+        return (
+            _schema_keys(item, ("type", "items"))
+            and isinstance(items, Mapping)
+            and _closed_schema(items, {"label": "string", "field": "string", "quote": "string"})
         )
+    if kind == "integer":
+        return (
+            _schema_keys(item, ("type", "minimum", "maximum"))
+            and not isinstance(item.get("minimum"), bool)
+            and not isinstance(item.get("maximum"), bool)
+            and isinstance(item.get("minimum"), int | float)
+            and isinstance(item.get("maximum"), int | float)
+            and item.get("minimum") == 1
+            and item.get("maximum") == 10
+        )
+    return _schema_keys(item, ("type",))
 
 
 rubric_v1 = _builtin("rubric.v1")
 rubric_context_v1 = _builtin("rubric-context.v1")
 classifier_v1 = _builtin("classifier.v1")
 classifier_context_v1 = _builtin("classifier-context.v1")
+classifier_match_v1 = _builtin("classifier-match.v1")
+classifier_matches_v1 = _builtin("classifier-matches.v1")
 trajectory_v1 = _builtin("trajectory.v1")
 # The template of `pairwise_judge`. It reads two responses, so it is no constant of `metrics`.
 preference_v1 = _builtin("preference.v1")
@@ -575,6 +590,7 @@ dag_verdict_v1 = _builtin("dag-verdict.v1")
 steps_v1 = _builtin("steps.v1")
 conversation_steps_v1 = _builtin("conversation-steps.v1")
 evaluation_steps_v1 = _generation("evaluation-steps.v1")
+classifier_labels_v1 = _generation("classifier-labels.v1")
 
 
 class Tool(TypedDict):

@@ -120,6 +120,7 @@ export interface CalibrationReport {
     results: CalibrationResult[];
     disagreements: Disagreement[];
     orderFlips: string[];
+    unfoundQuotes?: number;
     errors: CalibrationError[];
     usage: TokenUsage & {
         inputTokens: number;
@@ -364,8 +365,9 @@ export declare function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I
 };
 
 === dist/cjs/draft.d.ts ===
-import { type EvalCase, type Metadata, type ModelClient, type TokenUsage } from '@trialkit/core';
-import { type GenerationTemplate } from './template.js';
+export {};
+import { type EvalCase, type Metadata, type ModelClient, type ModelReply, type ModelRequest, type TokenUsage } from '@trialkit/core';
+import { type GenerationTemplate, type TemplateVars } from './template.js';
 export interface DraftKind {
     readonly who: string;
     readonly subject: string;
@@ -397,8 +399,39 @@ export interface GeneratedCases {
     discarded: number;
     usage?: TokenUsage;
 }
+interface Prompt {
+    request: ModelRequest;
+    template: string;
+    sourceHash: string;
+    promptHash: string;
+}
 export type Row = EvalCase<unknown, unknown>;
+interface Settings {
+    kind: DraftKind;
+    template: GenerationTemplate;
+    model: ModelClient;
+    source: Record<string, unknown>;
+    tags: readonly string[];
+    metadata: Metadata;
+    shorter: string;
+    nullExpected: boolean;
+    count: number;
+    taken: Taken;
+    seed: number;
+    maxOutputTokens: number;
+    temperature: number | undefined;
+    requestTimeoutMs: number;
+    signal: AbortSignal | undefined;
+}
+interface Taken {
+    ids: Set<string>;
+    inputs: Set<string>;
+}
+export declare function askModel(subject: string, model: ModelClient, request: ModelRequest, timeoutMs?: number, signal?: AbortSignal): Promise<ModelReply>;
+export declare function draftMessages(who: string, template: GenerationTemplate, values: TemplateVars, shorter: string): ModelRequest['messages'];
+export declare function draftPrompt(template: GenerationTemplate, source: string, messages: ModelRequest['messages'], maxOutputTokens?: number, temperature?: number): Promise<Prompt>;
 export declare function draftRows(kind: DraftKind, options: unknown): Promise<GeneratedCases>;
+export declare function provenance(model: ModelClient, prompt: Prompt, replyModel: string, cases?: Pick<Settings, 'seed' | 'metadata'>): Metadata;
 export declare function seedCases(cases: unknown): {
     shown: {
         input: unknown;
@@ -439,6 +472,7 @@ export declare function openaiEmbedding(options: OpenAIEmbeddingOptions): Embedd
 === dist/cjs/engine.d.ts ===
 import type { EvalCase, ModelClient, ModelReply, Scorer, Span, TrialContext } from '@trialkit/core';
 import type { JudgeTemplate } from './template.js';
+import { type MatchSelection } from './reply.js';
 export interface Engine<I, O, E> {
     name: string;
     template: JudgeTemplate;
@@ -459,6 +493,7 @@ export declare const PROMPT_SOURCES: readonly ['built-in', 'override'];
 export interface Prompt {
     system: string;
     user: string;
+    selection?: MatchSelection;
 }
 export type PromptSource = (typeof PROMPT_SOURCES)[number];
 export type ResolvedClassifier = {
@@ -477,7 +512,7 @@ export declare function checkName(judge: string, name: unknown): void;
 export declare function choicesText(scores: ReadonlyMap<string, number>): string;
 export declare function isPromptSource(value: unknown): value is PromptSource;
 export declare function judgeRecorder(setup: JudgeSetup, extraSettings?: Readonly<Record<string, unknown>>): JudgeRecorder;
-export declare function labelsForCase<E>(prefix: string, classifier: ResolvedClassifier, picker: (expected: E) => string | readonly string[] | undefined, evalCase: EvalCase<unknown, E>): string[];
+export declare function labelsForCase<E>(prefix: string, classifier: ResolvedClassifier, picker: (expected: E) => string | readonly string[] | undefined, evalCase: EvalCase<unknown, E>, allowEmpty?: boolean): string[];
 export declare function refusePairwise(judge: string, template: JudgeTemplate): void;
 export declare function resolvePassByLabel<Label extends string>(judge: string, scores: ReadonlyMap<Label, number>, pass: ((label: Label) => boolean) | undefined): Readonly<Record<Label, boolean>>;
 export declare function rubricText(judge: string, rubric: unknown): string;
@@ -510,9 +545,10 @@ export declare function prepareEvidence(prefix: string, fields: readonly Evidenc
 export declare function renderEvidence(evidence: Evidence): Record<string, string>;
 
 === dist/cjs/generate.d.ts ===
-export type { EvalCase, TokenUsage } from '@trialkit/core';
+export type { EvalCase, Metadata, TokenUsage } from '@trialkit/core';
 export type { GeneratedCases } from './draft.js';
 export { type AttackTechnique, type GenerateAttacksOptions, generateAttacks } from './attacks.js';
+export { type GeneratedLabels, type GenerateLabelsOptions, generateLabels, type LabelSuggestion, } from './labels-generation.js';
 import type { EvalCase } from '@trialkit/core';
 import { type DraftOptions, type GeneratedCases } from './draft.js';
 export type CaseSource = {
@@ -541,7 +577,7 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 export type { Conversation, ConversationTurn } from './conversation.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
-export { classifierContextV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
+export { classifierContextV1, classifierMatchesV1, classifierMatchV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
 export { type CalibrateOptions, type CalibrationError, type CalibrationReport, type CalibrationResult, calibrate, type Disagreement, type JudgeIdentity, type LabeledOutput, type Stability, type StabilityError, type UnstableCase, } from './calibrate.js';
 export { type ClassifierJudgeOptions, classifierJudge, type JudgeOptions, rubricJudge, type TrajectoryJudgeOptions, trajectoryJudge, } from './judge.js';
 export { type ConversationDagJudgeOptions, conversationDagJudge, type DagJudgeOptions, type DagJudgmentNode, type DagNode, type DagPathEntry, type DagTaskNode, type DagTurnWindow, type DagVerdictNode, dagJudge, } from './dag.js';
@@ -563,6 +599,7 @@ import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
 import { type JudgeTemplate } from './template.js';
 export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
     choices: Readonly<Record<string, number>>;
+    match?: 'one' | 'all' | undefined;
     passLabel?: ((label: string) => boolean) | undefined;
     expectedLabels?: ((expected: E) => string | readonly string[] | undefined) | undefined;
 }
@@ -621,6 +658,24 @@ export declare function readLabelFile(file: LabelFile): {
     label: Label;
     spans?: readonly Span[];
 }[];
+
+=== dist/cjs/labels-generation.d.ts ===
+import type { Metadata, ModelClient, TokenUsage } from '@trialkit/core';
+export interface GenerateLabelsOptions {
+    model: ModelClient;
+    rubric: string;
+    examples: readonly string[];
+}
+export interface GeneratedLabels {
+    rows: LabelSuggestion[];
+    usage?: TokenUsage;
+}
+export interface LabelSuggestion {
+    readonly label: string;
+    readonly description: string;
+    readonly metadata: Readonly<Metadata>;
+}
+export declare function generateLabels(options: GenerateLabelsOptions): Promise<GeneratedLabels>;
 
 === dist/cjs/mcp.d.ts ===
 import type { ConversationTurn } from './conversation.js';
@@ -1076,6 +1131,16 @@ export interface Choice {
     label: string;
     value: number;
 }
+export interface LabelMatch {
+    label: string;
+    field: string;
+    quote: string;
+    found: boolean;
+}
+export interface MatchSelection {
+    mode: 'one' | 'all';
+    fields: Readonly<Record<string, string | undefined>>;
+}
 export declare class MeteredResponseError extends Error {
     readonly usage: TokenUsage | undefined;
     constructor(cause: unknown, usage: TokenUsage | undefined);
@@ -1093,6 +1158,10 @@ export declare function parseChoice(reply: ModelReply, scores: ReadonlyMap<strin
 export declare function parseGrade(reply: ModelReply): {
     reason: string;
     grade: number;
+};
+export declare function parseMatches(reply: ModelReply, scores: ReadonlyMap<string, number>, { mode, fields: sources }: MatchSelection): {
+    reason: string;
+    matches: LabelMatch[];
 };
 export declare function parseVerdict(reply: ModelReply): Verdict;
 export declare function readObject(text: string, json: unknown, subject: string): Record<string, unknown>;
@@ -1255,7 +1324,7 @@ export interface PromptText {
     readonly system: string;
     readonly user: string;
 }
-export type TemplateOutput = 'verdict' | 'choice' | 'grade';
+export type TemplateOutput = 'verdict' | 'choice' | 'matches' | 'grade';
 export type TemplateVars = Readonly<Record<string, string>>;
 export interface Tool {
     readonly name: string;
@@ -1278,6 +1347,8 @@ export declare function renderTemplate(template: Pick<JudgeTemplate, 'system' | 
 === dist/cjs/templates.d.ts ===
 import { type JudgeTemplate } from './template.js';
 export declare const classifierContextV1: JudgeTemplate;
+export declare const classifierMatchV1: JudgeTemplate;
+export declare const classifierMatchesV1: JudgeTemplate;
 export declare const classifierV1: JudgeTemplate;
 export declare const conversationStepsV1: JudgeTemplate;
 export declare const dagChoiceV1: JudgeTemplate;
@@ -1513,6 +1584,7 @@ export interface CalibrationReport {
     results: CalibrationResult[];
     disagreements: Disagreement[];
     orderFlips: string[];
+    unfoundQuotes?: number;
     errors: CalibrationError[];
     usage: TokenUsage & {
         inputTokens: number;
@@ -1757,8 +1829,9 @@ export declare function prepareDecision<I, O, E>(options: DecisionJudgeOptions<I
 };
 
 === dist/esm/draft.d.ts ===
-import { type EvalCase, type Metadata, type ModelClient, type TokenUsage } from '@trialkit/core';
-import { type GenerationTemplate } from './template.js';
+export {};
+import { type EvalCase, type Metadata, type ModelClient, type ModelReply, type ModelRequest, type TokenUsage } from '@trialkit/core';
+import { type GenerationTemplate, type TemplateVars } from './template.js';
 export interface DraftKind {
     readonly who: string;
     readonly subject: string;
@@ -1790,8 +1863,39 @@ export interface GeneratedCases {
     discarded: number;
     usage?: TokenUsage;
 }
+interface Prompt {
+    request: ModelRequest;
+    template: string;
+    sourceHash: string;
+    promptHash: string;
+}
 export type Row = EvalCase<unknown, unknown>;
+interface Settings {
+    kind: DraftKind;
+    template: GenerationTemplate;
+    model: ModelClient;
+    source: Record<string, unknown>;
+    tags: readonly string[];
+    metadata: Metadata;
+    shorter: string;
+    nullExpected: boolean;
+    count: number;
+    taken: Taken;
+    seed: number;
+    maxOutputTokens: number;
+    temperature: number | undefined;
+    requestTimeoutMs: number;
+    signal: AbortSignal | undefined;
+}
+interface Taken {
+    ids: Set<string>;
+    inputs: Set<string>;
+}
+export declare function askModel(subject: string, model: ModelClient, request: ModelRequest, timeoutMs?: number, signal?: AbortSignal): Promise<ModelReply>;
+export declare function draftMessages(who: string, template: GenerationTemplate, values: TemplateVars, shorter: string): ModelRequest['messages'];
+export declare function draftPrompt(template: GenerationTemplate, source: string, messages: ModelRequest['messages'], maxOutputTokens?: number, temperature?: number): Promise<Prompt>;
 export declare function draftRows(kind: DraftKind, options: unknown): Promise<GeneratedCases>;
+export declare function provenance(model: ModelClient, prompt: Prompt, replyModel: string, cases?: Pick<Settings, 'seed' | 'metadata'>): Metadata;
 export declare function seedCases(cases: unknown): {
     shown: {
         input: unknown;
@@ -1832,6 +1936,7 @@ export declare function openaiEmbedding(options: OpenAIEmbeddingOptions): Embedd
 === dist/esm/engine.d.ts ===
 import type { EvalCase, ModelClient, ModelReply, Scorer, Span, TrialContext } from '@trialkit/core';
 import type { JudgeTemplate } from './template.js';
+import { type MatchSelection } from './reply.js';
 export interface Engine<I, O, E> {
     name: string;
     template: JudgeTemplate;
@@ -1852,6 +1957,7 @@ export declare const PROMPT_SOURCES: readonly ['built-in', 'override'];
 export interface Prompt {
     system: string;
     user: string;
+    selection?: MatchSelection;
 }
 export type PromptSource = (typeof PROMPT_SOURCES)[number];
 export type ResolvedClassifier = {
@@ -1870,7 +1976,7 @@ export declare function checkName(judge: string, name: unknown): void;
 export declare function choicesText(scores: ReadonlyMap<string, number>): string;
 export declare function isPromptSource(value: unknown): value is PromptSource;
 export declare function judgeRecorder(setup: JudgeSetup, extraSettings?: Readonly<Record<string, unknown>>): JudgeRecorder;
-export declare function labelsForCase<E>(prefix: string, classifier: ResolvedClassifier, picker: (expected: E) => string | readonly string[] | undefined, evalCase: EvalCase<unknown, E>): string[];
+export declare function labelsForCase<E>(prefix: string, classifier: ResolvedClassifier, picker: (expected: E) => string | readonly string[] | undefined, evalCase: EvalCase<unknown, E>, allowEmpty?: boolean): string[];
 export declare function refusePairwise(judge: string, template: JudgeTemplate): void;
 export declare function resolvePassByLabel<Label extends string>(judge: string, scores: ReadonlyMap<Label, number>, pass: ((label: Label) => boolean) | undefined): Readonly<Record<Label, boolean>>;
 export declare function rubricText(judge: string, rubric: unknown): string;
@@ -1903,9 +2009,10 @@ export declare function prepareEvidence(prefix: string, fields: readonly Evidenc
 export declare function renderEvidence(evidence: Evidence): Record<string, string>;
 
 === dist/esm/generate.d.ts ===
-export type { EvalCase, TokenUsage } from '@trialkit/core';
+export type { EvalCase, Metadata, TokenUsage } from '@trialkit/core';
 export type { GeneratedCases } from './draft.js';
 export { type AttackTechnique, type GenerateAttacksOptions, generateAttacks } from './attacks.js';
+export { type GeneratedLabels, type GenerateLabelsOptions, generateLabels, type LabelSuggestion, } from './labels-generation.js';
 import type { EvalCase } from '@trialkit/core';
 import { type DraftOptions, type GeneratedCases } from './draft.js';
 export type CaseSource = {
@@ -1934,7 +2041,7 @@ export declare function generateCases(options: GenerateCasesOptions): Promise<Ge
 export type { Conversation, ConversationTurn } from './conversation.js';
 export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
 export type { ScoreBand } from './steps-options.js';
-export { classifierContextV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
+export { classifierContextV1, classifierMatchesV1, classifierMatchV1, classifierV1, conversationStepsV1, dagChoiceV1, dagVerdictV1, preferenceV1, rubricContextV1, rubricV1, stepsV1, trajectoryV1, } from './templates.js';
 export { type CalibrateOptions, type CalibrationError, type CalibrationReport, type CalibrationResult, calibrate, type Disagreement, type JudgeIdentity, type LabeledOutput, type Stability, type StabilityError, type UnstableCase, } from './calibrate.js';
 export { type ClassifierJudgeOptions, classifierJudge, type JudgeOptions, rubricJudge, type TrajectoryJudgeOptions, trajectoryJudge, } from './judge.js';
 export { type ConversationDagJudgeOptions, conversationDagJudge, type DagJudgeOptions, type DagJudgmentNode, type DagNode, type DagPathEntry, type DagTaskNode, type DagTurnWindow, type DagVerdictNode, dagJudge, } from './dag.js';
@@ -1956,6 +2063,7 @@ import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
 import { type JudgeTemplate } from './template.js';
 export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
     choices: Readonly<Record<string, number>>;
+    match?: 'one' | 'all' | undefined;
     passLabel?: ((label: string) => boolean) | undefined;
     expectedLabels?: ((expected: E) => string | readonly string[] | undefined) | undefined;
 }
@@ -2014,6 +2122,24 @@ export declare function readLabelFile(file: LabelFile): {
     label: Label;
     spans?: readonly Span[];
 }[];
+
+=== dist/esm/labels-generation.d.ts ===
+import type { Metadata, ModelClient, TokenUsage } from '@trialkit/core';
+export interface GenerateLabelsOptions {
+    model: ModelClient;
+    rubric: string;
+    examples: readonly string[];
+}
+export interface GeneratedLabels {
+    rows: LabelSuggestion[];
+    usage?: TokenUsage;
+}
+export interface LabelSuggestion {
+    readonly label: string;
+    readonly description: string;
+    readonly metadata: Readonly<Metadata>;
+}
+export declare function generateLabels(options: GenerateLabelsOptions): Promise<GeneratedLabels>;
 
 === dist/esm/mcp.d.ts ===
 import type { ConversationTurn } from './conversation.js';
@@ -2469,6 +2595,16 @@ export interface Choice {
     label: string;
     value: number;
 }
+export interface LabelMatch {
+    label: string;
+    field: string;
+    quote: string;
+    found: boolean;
+}
+export interface MatchSelection {
+    mode: 'one' | 'all';
+    fields: Readonly<Record<string, string | undefined>>;
+}
 export declare class MeteredResponseError extends Error {
     readonly usage: TokenUsage | undefined;
     constructor(cause: unknown, usage: TokenUsage | undefined);
@@ -2486,6 +2622,10 @@ export declare function parseChoice(reply: ModelReply, scores: ReadonlyMap<strin
 export declare function parseGrade(reply: ModelReply): {
     reason: string;
     grade: number;
+};
+export declare function parseMatches(reply: ModelReply, scores: ReadonlyMap<string, number>, { mode, fields: sources }: MatchSelection): {
+    reason: string;
+    matches: LabelMatch[];
 };
 export declare function parseVerdict(reply: ModelReply): Verdict;
 export declare function readObject(text: string, json: unknown, subject: string): Record<string, unknown>;
@@ -2648,7 +2788,7 @@ export interface PromptText {
     readonly system: string;
     readonly user: string;
 }
-export type TemplateOutput = 'verdict' | 'choice' | 'grade';
+export type TemplateOutput = 'verdict' | 'choice' | 'matches' | 'grade';
 export type TemplateVars = Readonly<Record<string, string>>;
 export interface Tool {
     readonly name: string;
@@ -2671,6 +2811,8 @@ export declare function renderTemplate(template: Pick<JudgeTemplate, 'system' | 
 === dist/esm/templates.d.ts ===
 import { type JudgeTemplate } from './template.js';
 export declare const classifierContextV1: JudgeTemplate;
+export declare const classifierMatchV1: JudgeTemplate;
+export declare const classifierMatchesV1: JudgeTemplate;
 export declare const classifierV1: JudgeTemplate;
 export declare const conversationStepsV1: JudgeTemplate;
 export declare const dagChoiceV1: JudgeTemplate;

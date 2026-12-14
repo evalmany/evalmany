@@ -8,6 +8,8 @@
     "bias@1": "sha256:65bd5309604f13f68c9527ecce1e7c37cf29b375556dc82d0edbd27e053aae56",
     "citation-grounding@1": "sha256:3f5ecebd5587280f19b1ccd0bc46b43d0ba5dcaea15258ecb8fa7f93589f1a58",
     "classifier-context@1": "sha256:17509637ba46fbb147eb2009eede8ed186fb991636028b205aaaf8f199a0814c",
+    "classifier-match@1": "sha256:98707a81f847997b67777de4e54ac24e0851026aa3f9fabd91130b65f8fbd37a",
+    "classifier-matches@1": "sha256:c76ef5709324a08da97c28333d8ae4cfa4e5ea699819162f868bb75b86962475",
     "classifier@1": "sha256:f0486ddcf35332a9198fb5500b8de7931f683702327c72a8fe2a33d75a43fb49",
     "completeness@1": "sha256:47a47f9acdb06097ff55545f9402762aaff61c7f6f534e2aa1b1f8f2d2beecaf",
     "context-alignment@1": "sha256:6ceadb9ab5a4a5facaf8101ca4901bba2b80d7b8723a2126cff61a85ebf6609e",

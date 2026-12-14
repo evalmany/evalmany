@@ -30,6 +30,8 @@ import {
 } from './template.js';
 import {
   classifierContextV1,
+  classifierMatchesV1,
+  classifierMatchV1,
   classifierV1,
   rubricContextV1,
   rubricV1,
@@ -58,7 +60,7 @@ export interface JudgeOptions<I, O, E> {
   rubric: string;
   /**
    * Default: `rubricV1`, `classifierV1`, or `trajectoryV1` (`rubricContextV1` or `classifierContextV1` with
-   * `context`). Must contain `{{context}}` if and only if `context` is set. Rejects metric
+   * `context`). Omit with `match`. Otherwise `{{context}}` and `context` go together. Rejects metric
    * templates (use `metricJudge`) and pairwise templates (use `pairwiseJudge`).
    */
   template?: JudgeTemplate | undefined;
@@ -108,11 +110,17 @@ export type TrajectoryJudgeOptions<I = unknown, E = unknown> = Pick<
 export interface ClassifierJudgeOptions<I, O, E> extends JudgeOptions<I, O, E> {
   /** The labels that the judge can pick, each with its score from 0 to 1. */
   choices: Readonly<Record<string, number>>;
+  /**
+   * Find at most `one` or `all` supported labels with evidence quotes. Either allows no match.
+   * Default: pick exactly one label, even if it is only the closest fit.
+   */
+  match?: 'one' | 'all' | undefined;
   /** Pure label rule, resolved once per label at creation. Default: score at least 0.5. */
   passLabel?: ((label: string) => boolean) | undefined;
   /**
    * Select acceptable labels from a case's `expected`; missing expected or invalid labels are
    * misuse before the model call. Cannot be used with `passLabel`. The selection is not sent.
+   * With `match: 'all'` require the exact set. With either `match` mode, `[]` expects no match.
    */
   expectedLabels?: ((expected: E) => string | readonly string[] | undefined) | undefined;
 }
@@ -148,6 +156,7 @@ const CLASSIFIER_OPTIONS = optionNames<ClassifierJudgeOptions<unknown, unknown, 
   expected: true,
   temperature: true,
   choices: true,
+  match: true,
   passLabel: true,
   expectedLabels: true,
 });
@@ -155,6 +164,7 @@ const CLASSIFIER_OPTIONS = optionNames<ClassifierJudgeOptions<unknown, unknown, 
 /** The labels of a classifier with their scores, and the rule that tells which labels pass. */
 interface ClassifierSetup<E> {
   scores: ReadonlyMap<string, number>;
+  match: 'one' | 'all' | undefined;
   passLabel: ((label: string) => boolean) | undefined;
   expectedLabels: ((expected: E) => string | readonly string[] | undefined) | undefined;
 }
@@ -218,24 +228,40 @@ export function trajectoryJudge<I = unknown, O = unknown, E = unknown>(
 }
 
 /**
- * A scorer that asks a model to pick one label for the output. The score is the score of the
- * label, and `data.label` is the label. A label that is not in `choices` throws, so the trial
- * ends in `error`.
+ * Pick one label by default. With `match`, record cited labels in `data.matches` and use the
+ * lowest score among them, or zero for none. An unlisted label is an infrastructure error.
  */
 export function classifierJudge<I = unknown, O = unknown, E = unknown>(
   options: ClassifierJudgeOptions<I, O, E>,
 ): Scorer<I, O, E> {
   rejectUnknownKeys('classifierJudge', options, CLASSIFIER_OPTIONS);
   const scores = readChoices(options.choices);
+  const { match, template } = options;
+  if (match !== undefined && match !== 'one' && match !== 'all') {
+    throw new TypeError(
+      `classifierJudge: match must be "one" or "all", got ${describeValue(match)}`,
+    );
+  }
+  if (match !== undefined && template !== undefined) {
+    throw new TypeError(`classifierJudge: match "${match}" selects its own prompt; omit template`);
+  }
+  let selected: JudgeTemplate;
+  if (match === undefined) {
+    const fallback = options.context === undefined ? classifierV1 : classifierContextV1;
+    selected = templateFor('classifierJudge', template ?? fallback, 'choice');
+  } else {
+    selected = match === 'one' ? classifierMatchV1 : classifierMatchesV1;
+  }
   return judgeScorer(options, {
     judge: 'classifierJudge',
     name: options.name ?? 'classifier',
-    template: templateFor(
-      'classifierJudge',
-      options.template ?? (options.context === undefined ? classifierV1 : classifierContextV1),
-      'choice',
-    ),
-    classifier: { scores, passLabel: options.passLabel, expectedLabels: options.expectedLabels },
+    template: selected,
+    classifier: {
+      scores,
+      match,
+      passLabel: options.passLabel,
+      expectedLabels: options.expectedLabels,
+    },
     vars: {
       rubric: rubricText('classifierJudge', options.rubric),
       choices: choicesText(scores),
@@ -344,7 +370,7 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup<E>): 
   checkOptions(judge, options, classifier?.passLabel, classifier?.expectedLabels);
   const { model, temperature, input, output, context } = options;
   temperatureOption(judge, temperature);
-  checkContextPlaceholder(judge, template, context);
+  if (classifier?.match === undefined) checkContextPlaceholder(judge, template, context);
   checkExpectedOption(judge, template, options.expected);
   checkFixedLabels(judge, template, classifier?.scores);
   if (classifier?.passLabel !== undefined && classifier.expectedLabels !== undefined) {
@@ -383,19 +409,30 @@ function judgeScorer<I, O, E>(options: JudgeOptions<I, O, E>, setup: Setup<E>): 
           `${judge}: template ${templateName} requires a nonblank expected reference for case ${evalCase.id}`,
         );
       }
-      return renderTemplate(template, {
+      const request = input
+        ? textFrom(judge, 'input', input(evalCase.input), evalCase.id)
+        : defaultText(judge, 'input', evalCase.input, evalCase.id);
+      const answer = output
+        ? textFrom(judge, 'output', output(result), evalCase.id)
+        : defaultText(judge, 'output', result, evalCase.id);
+      const background =
+        context && textFrom(judge, 'context', context(evalCase, result), evalCase.id);
+      const prompt = renderTemplate(template, {
         ...vars,
-        input: input
-          ? textFrom(judge, 'input', input(evalCase.input), evalCase.id)
-          : defaultText(judge, 'input', evalCase.input, evalCase.id),
-        output: output
-          ? textFrom(judge, 'output', output(result), evalCase.id)
-          : defaultText(judge, 'output', result, evalCase.id),
+        input: request,
+        output: answer,
         expected: expected ?? NO_EXPECTED,
-        ...(context && {
-          context: textFrom(judge, 'context', context(evalCase, result), evalCase.id),
-        }),
+        context: background ?? NO_EXPECTED,
       });
+      if (classifier?.match === undefined) return prompt;
+      // Check quotes against what the pickers selected, never a tag or an absent-field marker.
+      return {
+        ...prompt,
+        selection: {
+          mode: classifier.match,
+          fields: { input: request, output: answer, expected, context: background },
+        },
+      };
     },
   });
 }

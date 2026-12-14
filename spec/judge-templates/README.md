@@ -7,6 +7,7 @@ Prompts for model-graded scorers, as data (rationale: [design](../../docs/design
 One file for each template version: `<id>.v<version>.json`.
 
 - `rubric.v1.json` grades one output against a rubric (reply `{ "reason", "pass" }`). `classifier.v1.json` picks one label from a list (reply `{ "reason", "label" }`).
+- `classifier-match.v1.json` and `classifier-matches.v1.json` select [labels with quotes](#labels-with-quotes). The former finds at most one label, the latter every applicable label.
 - `rubric-context.v1.json` and `classifier-context.v1.json` add a `<context>` part and a `{{context}}` placeholder in `user` to `rubric` and `classifier`, for a judge that checks an output against background such as retrieved sources.
 - `trajectory.v1.json` grades an ordered agent transcript against a rubric, with the strict verdict reply of `rubric.v1`.
 - `preference.v1.json` compares two responses to one request for the [pairwise judge](#pairwise-judge) (reply `{ "reason", "label" }` with `A`, `B` or `tie`). The generator assembles it from `metrics/preference.yaml` like a metric template, but no metric judge reads it.
@@ -39,21 +40,21 @@ Each judge package ships a copy of every template file.
 
 A template file has these fields:
 
-| Field         | Meaning                                                                                                                                                           |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | Letters, digits, `_` and `-`. The JSON Schema name that the model API sees.                                                                                       |
-| `version`     | Letters, digits, `.`, `_` and `-`. A string, for example `1`.                                                                                                     |
-| `description` | What the template does, in one or two sentences.                                                                                                                  |
-| `system`      | The system prompt, with placeholders.                                                                                                                             |
-| `user`        | The user prompt, with placeholders.                                                                                                                               |
-| `output`      | `verdict`: `{ "reason", "pass" }`; `choice`: `{ "reason", "label" }`; `grade`: `{ "reason", "grade" }`, with an integer 1..10.                                    |
-| `schema`      | The JSON Schema of the reply. A judge sends it as the structured-output schema. `reason` comes first, then the verdict.                                           |
-| `requires`    | Optional array, default empty. `["expected"]` requires a nonblank selected reference and an `{{expected}}` placeholder.                                           |
-| `labels`      | Optional array, default empty. A nonempty array fixes the exact classifier labels and their order.                                                                |
-| `evidence`    | Metric templates only: the evidence fields in prompt order ([Evidence](#evidence)). A template that names `target` names `conversation` right before it.          |
-| `rubric`      | Metric templates only, required there: `optional` or `required`. With `required`, a metric judge needs a rubric.                                                  |
-| `passRule`    | Optional for a `choice` metric: `required` requires `passLabel` or `expectedLabels` (`pass_label` or `expected_labels` in Python).                                |
-| `choices`     | `choice` metric templates only, required there: each label of `labels`, in the same order, with its score from 0 to 1. A metric judge takes its scores from here. |
+| Field         | Meaning                                                                                                                                                              |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | Letters, digits, `_` and `-`. The JSON Schema name that the model API sees.                                                                                          |
+| `version`     | Letters, digits, `.`, `_` and `-`. A string, for example `1`.                                                                                                        |
+| `description` | What the template does, in one or two sentences.                                                                                                                     |
+| `system`      | The system prompt, with placeholders.                                                                                                                                |
+| `user`        | The user prompt, with placeholders.                                                                                                                                  |
+| `output`      | `verdict`: `{ "reason", "pass" }`; `choice`: `{ "reason", "label" }`; `matches`: `{ "reason", "matches" }`; `grade`: `{ "reason", "grade" }`, with an integer 1..10. |
+| `schema`      | The JSON Schema of the reply. A judge sends it as the structured-output schema. `reason` comes first, then the verdict.                                              |
+| `requires`    | Optional array, default empty. `["expected"]` requires a nonblank selected reference and an `{{expected}}` placeholder.                                              |
+| `labels`      | Optional array, default empty. A nonempty array fixes the exact classifier labels and their order.                                                                   |
+| `evidence`    | Metric templates only: the evidence fields in prompt order ([Evidence](#evidence)). A template that names `target` names `conversation` right before it.             |
+| `rubric`      | Metric templates only, required there: `optional` or `required`. With `required`, a metric judge needs a rubric.                                                     |
+| `passRule`    | Optional for a `choice` metric: `required` requires `passLabel` or `expectedLabels` (`pass_label` or `expected_labels` in Python).                                   |
+| `choices`     | `choice` metric templates only, required there: each label of `labels`, in the same order, with its score from 0 to 1. A metric judge takes its scores from here.    |
 
 A missing or invalid generic field, a bad `requires`, `labels`, `evidence`, `rubric`, `passRule` or `choices` value, or a key that is no field, throws a `TypeError`. Each cause has one message in both languages, and `spec/fixtures/judge-options.json` pins the whole messages. `loadTemplate` checks the keys first and names the first unknown key in UTF-16 order, so a misspelled `lables` is an error, not a template without labels.
 
@@ -71,14 +72,14 @@ Metric judges accept only `verdict` or `choice` output. A metric template with `
 
 A placeholder is `{{name}}`, with no spaces inside the braces.
 
-| Placeholder    | Value                                                                                                                                                                      | Template kind |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `{{input}}`    | The case input, as text.                                                                                                                                                   | both          |
-| `{{output}}`   | The output that the judge grades, as text.                                                                                                                                 | both          |
-| `{{expected}}` | The selected reference answer, or `(none)` when not selected.                                                                                                              | both          |
-| `{{rubric}}`   | The rubric (verdict) or the instructions for the labels (choice), as the app wrote them.                                                                                   | both          |
-| `{{context}}`  | The context of the case, as text: background that the output is checked against, for example retrieved sources. Only a template that has this placeholder shows a context. | both          |
-| `{{choices}}`  | The labels, one per line. Each line is `- ` and the label as a JSON string, for example `- "polite"`. Scores are not shown.                                                | `choice` only |
+| Placeholder    | Value                                                                                                                                                                      | Template kind         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `{{input}}`    | The case input, as text.                                                                                                                                                   | both                  |
+| `{{output}}`   | The output that the judge grades, as text.                                                                                                                                 | both                  |
+| `{{expected}}` | The selected reference answer, or `(none)` when not selected.                                                                                                              | both                  |
+| `{{rubric}}`   | The rubric (verdict) or the instructions for the labels (choice), as the app wrote them.                                                                                   | both                  |
+| `{{context}}`  | The context of the case, as text: background that the output is checked against, for example retrieved sources. Only a template that has this placeholder shows a context. | both                  |
+| `{{choices}}`  | The labels, one per line. Each line is `- ` and the label as a JSON string, for example `- "polite"`. Scores are not shown.                                                | `choice` or `matches` |
 
 - Rendering is one pass of text replacement, with no logic: a value that contains `{{...}}` stays as it is. Any other `{{...}}` in `system` or `user` is an error when the template loads, and so is `{{choices}}` in a `verdict` template. A metric template has [its own placeholders](#assembly).
 - An unknown placeholder error names the placeholder and the part, followed by the placeholders that the template knows. Metric templates list the placeholders for that part; other templates list those for the output kind.
@@ -87,7 +88,7 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 
 - Without pickers, a rubric or classifier judge uses the whole case input and task output. A string is text; any other non-null input or output needs canonical JSON. If a value is absent or cannot be rendered, give an explicit picker. The judge records this rule as `judge.evidence`.
 - The prompt keeps the input, the output, the reference answer and the context in tags (`<input>`, `<expected>`, `<output>`, `<context>`), and tells the model to treat them as data. Generic rubric and classifier templates use the metric templates' guard: a literal placeholder or an apparent closing tag inside a part is plain text, not a missing value or the end of the part. Put the rubric and the labels in `system`: they define the judge, so the prompt hash covers them.
-- A judge with a `context` picker uses a template with `{{context}}` (`rubric-context`, `classifier-context`). A context for a template without the placeholder, and a template with the placeholder and no context, are errors.
+- A judge with a `context` picker uses a template with `{{context}}` (`rubric-context`, `classifier-context`). A context for a template without the placeholder, and a template with the placeholder and no context, are errors. The [match templates](#labels-with-quotes) show `(none)` for absent context.
 - For a template with `{{expected}}`, choose a fixed string or an `expected` picker for the reference. Without either, only a string case expectation is a reference by default; a structured value is not sent. An `expected` option requires a template with the placeholder. A template that requires a reference refuses a fixed blank value at creation or a missing or blank reference before the model call.
 
 ### Choice labels
@@ -96,6 +97,25 @@ A placeholder is `{{name}}`, with no spaces inside the braces.
 - The label rule is `passLabel` in TypeScript and `pass_label` in Python. The recorded score still uses the wire key `pass`.
 - `expectedLabels` (`expected_labels`) instead picks one or more acceptable labels from each case's `expected`. It cannot be combined with `passLabel` and is not valid for a verdict metric. The picker must be a function and runs only when the case has a non-null expected value. A missing expected value, an unknown label, an empty list or any other result is misuse before the model call. Repeated labels form a set and the score records them in choice order. The score's value remains the selected label's score.
 - The chosen labels do not go into the prompt. For `classifierJudge`, using `expectedLabels` also disables the default that shows a string case `expected` as a reference. An explicit `expected` option still sends its reference; do not select the expected label through that option.
+
+### Labels with quotes
+
+`classifierJudge` (`classifier_judge`) takes an optional `match`:
+
+- Unset: use the [choice rules](#choice-labels), including the closest label when none fits.
+- `one`: use `classifier-match@1` to select at most one supported label.
+- `all`: use `classifier-matches@1` to select every supported label.
+
+With `match`, do not supply `template`. The two templates show input, output, reference and context by the [evidence rules](#evidence-in-the-prompt). An absent context or reference reads `(none)` and is not a source for a quote. The template id identifies the mode. The score version adds `:reply` as usual.
+
+One call returns exactly `{ "reason": string, "matches": [{ "label": string, "field": string, "quote": string }, ...] }`. A match names a distinct label of `choices`, with the exact spelling and case. `field` names the selected `input`, `output`, `expected` or `context`. `quote` is nonblank, well-formed Unicode text. A malformed reply (including a lone surrogate in a quote), an unknown or repeated label, an unselected field or more than one match for `one` is an infrastructure error.
+
+- `data.matches` lists the matches in choice order. Each adds `found`: whether `quote` is an exact substring of the selected field's text before the template adds tags. Do not trim, normalize, truncate or search other fields. An unfound quote is a reason to review that label. It does not change the score or cause an error. See [calibration](../calibration.md#calibration-report).
+- For `one` with a match, `data.label` also holds the label. Neither `all` nor an empty result has a `data.label`.
+- The value is the lowest score among the matches, or 0 for no match. By default, a nonempty result passes if each label passes its rule. No match fails.
+- With `expectedLabels` (`expected_labels`), `one` passes for any acceptable label and `all` requires the exact set, with no missing or extra label. A string selects a set of one. In either mode the picker can return `[]` to expect no match. A missing case expectation is still misuse. The selected set replaces the pass rule, not the value. It stays out of the prompt.
+
+Topic and Use Case compare the main subject or the user's goal with a case label. Issue compares the set of agent failures with the case's list (empty for a clean case). These are user rubrics, not measures of overall quality. [Draft labels](../generation-templates/README.md#label-generation) before scoring; a scorer does not change the choices.
 
 ### Trajectory placeholder
 
@@ -355,6 +375,7 @@ The object has exactly the fields of the template's `output` kind, and no others
 
 - `verdict`: `reason` (a string) and `pass` (a boolean).
 - `choice`: `reason` (a string) and `label` (a string that is one of the labels).
+- `matches`: `reason` (a string) and `matches` (an array of [labels with quotes](#labels-with-quotes)).
 - `grade`: `reason` (a string) and `grade` (an integer from 1 through 10). Its exact schema uses `type: "integer"`, `minimum: 1`, `maximum: 10`. The bounds must be numbers, not booleans or numeric strings. Score bands can further restrict the accepted grade.
 
 Any other reply is an error (`judge reply unreadable: ...`), never a pass and never a fail.
@@ -383,6 +404,7 @@ Both judge suites (`packages/judge/test/` and `python/judge/tests/`) read each f
 - `judge-prompts/trajectory.json` pins the selected span transcript, the rendered trajectory prompt and its hash.
 - `judge-prompts/metric-recipes.json` pins the system and user bytes, schemas, versions and hashes of each metric template. `pnpm generate:templates` makes every column but the input columns, which a person writes: `id`, `version`, `rubric`, `evidence` and, for a metric that grades spans, `spans` and the `transcript` that its prompt shows. A test fails for a metric template without a row and for a row without a metric template. A row has `evidence` with a key that the metric does not declare and whose value no prompt may show. A metric that declares `spans` has spans with times and an attribute that the transcript leaves out. A tool key and a span attribute that the rows mark as private must not appear in a prompt.
 - `judge-replies.json` pins strict verdict, classifier and OpenAI-compatible reply rules, including ECMAScript whitespace and empty-reply diagnostics.
+- `classifier-matches.json` pins selection, no match, exact sets, quote checks, calibration and errors in both match modes.
 - `judge-options.json` pins rubric and temperature checks, label order and labels that core cannot write as JSON, reference absence, canonical default text, template contracts, the whole message of each template metadata error (also an unknown template key, and the UTF-16 order of the first one), the order of creation checks (a classifier's pass rule runs last) and the settings that each judge kind records, with their hash.
 - `judge-template-hashes.json`: the `templateHash` of each built-in judge template, the SHA-256 of its canonical JSON; `pnpm generate:templates` writes it. The calibration freeze of `examples/metric-recipes` records this hash, and both calibration test suites of that example read the file too. A field that only one language has (for example a Python dataclass field with a non-`None` default) fails a test.
 - `pairwise.json`: the pairwise judge: the nine reply pairs with their labels, the tie of disagreeing orders and `orderConsistent`, pass rules and the recorded settings with their hashes, usage, unreadable and failed calls, misuse with zero calls, creation errors and the judges that refuse `preference@1`. The prompts of both calls are the `pairwise` row of `judge-prompts/metric-recipes.json`, which `pnpm generate:templates` makes from the template (`users` holds the user prompt of each call).

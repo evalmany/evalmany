@@ -94,6 +94,8 @@ export {
 } from './template.js';
 export {
   classifierContextV1,
+  classifierMatchesV1,
+  classifierMatchV1,
   classifierV1,
   conversationStepsV1,
   dagChoiceV1,

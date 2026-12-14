@@ -1,0 +1,240 @@
+{
+  "choices": { "billing": 1, "cancel": 0.75, "refund": 0.25 },
+  "input": "Please cancel the plan. Why was I billed?",
+  "output": "I refunded you. The plan will renew.",
+  "context": "No refund was issued.",
+  "reference": "Do not renew.",
+  "settingsHash": "sha256:34619e047e3884bf6c34bcb95b563c901e68b4fbde64ba1e4d4010e7cc3cade1",
+  "expectedHash": "sha256:1d5ae4c7351862ba464259f78b40526aa45f6a95b897141526d7d9ec810ff3e2",
+  "scores": [
+    {
+      "id": "topic",
+      "match": "one",
+      "rubric": "Find the main topic, not a passing mention.",
+      "matches": [{ "label": "billing", "field": "input", "quote": "Why was I billed?" }],
+      "expected": "billing",
+      "selected": ["billing"],
+      "label": "billing",
+      "found": [true],
+      "value": 1,
+      "pass": true
+    },
+    {
+      "id": "use-case",
+      "match": "one",
+      "rubric": "Identify the user's goal, not an action taken by the system.",
+      "matches": [{ "label": "cancel", "field": "input", "quote": "Cancel the plan" }],
+      "expected": ["cancel", "billing"],
+      "selected": ["billing", "cancel"],
+      "label": "cancel",
+      "found": [false],
+      "value": 0.75,
+      "pass": true
+    },
+    {
+      "id": "issues",
+      "match": "all",
+      "rubric": "Which requested actions did the agent mishandle? Ignore user mistakes and required policy.",
+      "matches": [
+        { "label": "refund", "field": "context", "quote": "No refund" },
+        { "label": "cancel", "field": "output", "quote": "will renew" }
+      ],
+      "context": true,
+      "expected": ["refund", "cancel", "refund"],
+      "selected": ["cancel", "refund"],
+      "found": [true, true],
+      "value": 0.25,
+      "pass": true
+    },
+    {
+      "id": "missing-issue",
+      "match": "all",
+      "matches": [{ "label": "cancel", "field": "expected", "quote": "not renew" }],
+      "reference": true,
+      "expected": ["cancel", "refund"],
+      "selected": ["cancel", "refund"],
+      "found": [true],
+      "value": 0.75,
+      "pass": false
+    },
+    {
+      "id": "extra-issue",
+      "match": "all",
+      "matches": [
+        { "label": "refund", "field": "output", "quote": "refunded" },
+        { "label": "cancel", "field": "input", "quote": "cancel" }
+      ],
+      "expected": "cancel",
+      "selected": ["cancel"],
+      "found": [true, true],
+      "value": 0.25,
+      "pass": false
+    },
+    {
+      "id": "wrong-singleton",
+      "match": "all",
+      "matches": [{ "label": "billing", "field": "output", "quote": "billed" }],
+      "expected": "cancel",
+      "selected": ["cancel"],
+      "found": [false],
+      "value": 1,
+      "pass": false
+    },
+    {
+      "id": "static-fail",
+      "match": "all",
+      "matches": [
+        { "label": "refund", "field": "output", "quote": "refunded you." },
+        { "label": "billing", "field": "output", "quote": "billed" }
+      ],
+      "found": [false, true],
+      "value": 0.25,
+      "pass": false
+    },
+    {
+      "id": "static-pass",
+      "match": "all",
+      "matches": [
+        { "label": "cancel", "field": "input", "quote": " cancel " },
+        { "label": "billing", "field": "input", "quote": " billed ?" }
+      ],
+      "found": [false, true],
+      "value": 0.75,
+      "pass": true
+    },
+    {
+      "id": "no-match-not-vacuous",
+      "match": "all",
+      "matches": [],
+      "found": [],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "no-topic",
+      "match": "one",
+      "matches": [],
+      "found": [],
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "clean",
+      "match": "all",
+      "matches": [],
+      "expected": [],
+      "selected": [],
+      "found": [],
+      "value": 0,
+      "pass": true
+    },
+    {
+      "id": "out-of-scope",
+      "match": "one",
+      "matches": [],
+      "expected": [],
+      "selected": [],
+      "found": [],
+      "value": 0,
+      "pass": true
+    },
+    {
+      "id": "unexpected-topic",
+      "match": "one",
+      "matches": [{ "label": "cancel", "field": "input", "quote": "cancel" }],
+      "expected": [],
+      "selected": [],
+      "label": "cancel",
+      "found": [true],
+      "value": 0.75,
+      "pass": false
+    },
+    {
+      "id": "missing-topic",
+      "match": "one",
+      "matches": [],
+      "expected": "cancel",
+      "selected": ["cancel"],
+      "found": [],
+      "value": 0,
+      "pass": false
+    }
+  ],
+  "invalid": [
+    {
+      "id": "unknown",
+      "matches": [{ "label": "Refund", "field": "input", "quote": "cancel" }],
+      "error": "label"
+    },
+    {
+      "id": "duplicate",
+      "matches": [
+        { "label": "refund", "field": "input", "quote": "cancel" },
+        { "label": "refund", "field": "output", "quote": "refunded" }
+      ],
+      "error": "duplicate"
+    },
+    {
+      "id": "too-many",
+      "match": "one",
+      "matches": [
+        { "label": "cancel", "field": "input", "quote": "cancel" },
+        { "label": "refund", "field": "output", "quote": "refunded" }
+      ],
+      "error": "at most one"
+    },
+    {
+      "id": "no-context",
+      "matches": [{ "label": "refund", "field": "context", "quote": "(none)" }],
+      "error": "field"
+    },
+    {
+      "id": "withheld-reference",
+      "matches": [{ "label": "refund", "field": "expected", "quote": "refund" }],
+      "error": "field"
+    },
+    {
+      "id": "instruction",
+      "matches": [{ "label": "refund", "field": "rubric", "quote": "refund" }],
+      "error": "field"
+    },
+    {
+      "id": "inherited",
+      "matches": [{ "label": "refund", "field": "constructor", "quote": "x" }],
+      "error": "field"
+    },
+    {
+      "id": "blank",
+      "matches": [{ "label": "refund", "field": "input", "quote": " \ufeff\n" }],
+      "error": "quote"
+    },
+    {
+      "id": "lone-surrogate",
+      "output": "\ud834\udd1e",
+      "matches": [{ "label": "refund", "field": "output", "quote": "\ud834" }],
+      "error": "quote"
+    },
+    { "id": "missing", "matches": [{ "label": "refund", "field": "input" }], "error": "quote" },
+    {
+      "id": "invented-found",
+      "matches": [{ "label": "refund", "field": "input", "quote": "refund", "found": true }],
+      "error": "found"
+    },
+    { "id": "not-object", "matches": ["cancel"], "error": "object" },
+    { "id": "not-array", "matches": null, "error": "array" }
+  ],
+  "calibration": {
+    "ordinary": {
+      "reply": { "reason": "The request is about a bill.", "label": "billing" },
+      "omitted": "unfoundQuotes"
+    },
+    "unrelated": { "data": { "matches": ["billing"] }, "omitted": "unfoundQuotes" },
+    "clean": { "matches": [], "unfoundQuotes": 0 },
+    "matches": [
+      { "label": "refund", "field": "input", "quote": "refund" },
+      { "label": "cancel", "field": "output", "quote": "please cancel" },
+      { "label": "billing", "field": "input", "quote": "billed" }
+    ],
+    "unfoundQuotes": 2
+  }
+}

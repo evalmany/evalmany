@@ -193,6 +193,8 @@ export interface CalibrationReport {
    * that records no `orderConsistent`.
    */
   orderFlips: string[];
+  /** Unfound quotes on first scores. Only present for a match classifier with a verdict. */
+  unfoundQuotes?: number;
   errors: CalibrationError[];
   /** The tokens that the judge calls used, including the calls that threw. */
   usage: TokenUsage & { inputTokens: number; outputTokens: number };
@@ -227,6 +229,7 @@ interface Scored {
   missing: StabilityError | undefined;
   /** The first score has `data.orderConsistent` `false`. */
   flipped: boolean;
+  unfoundQuotes: number | undefined;
 }
 
 /**
@@ -331,6 +334,10 @@ export async function calibrate<I, O, E>(
   );
   const scored = compared.filter((result): result is Scored => 'pair' in result);
   const pairs = scored.map(({ pair }) => pair);
+  let quoteCount: number | undefined;
+  for (const { unfoundQuotes: count } of scored) {
+    if (count !== undefined) quoteCount = (quoteCount ?? 0) + count;
+  }
   return {
     judge: sharedJudge(scored),
     ...agreementStats(pairs),
@@ -341,6 +348,7 @@ export async function calibrate<I, O, E>(
     })),
     disagreements: pairs.filter((pair) => pair.human !== pair.judgeLabel),
     orderFlips: scored.filter(({ flipped }) => flipped).map(({ pair }) => pair.caseId),
+    ...(quoteCount !== undefined && { unfoundQuotes: quoteCount }),
     errors: compared.filter((result): result is CalibrationError => 'message' in result),
     usage: run.summary.usage,
     ...(repeats > 1 && { stability: stabilityOf(scored, repeats) }),
@@ -375,6 +383,7 @@ function compare(
     calls,
     missing,
     flipped: orderFlipped(first.score),
+    unfoundQuotes: unfoundQuotes(first.score, calls[0].identity),
   };
 }
 
@@ -415,6 +424,17 @@ function orderFlipped({ data }: Score): boolean {
   if (!isPlainObject(data)) return false;
   const { orderConsistent } = data;
   return orderConsistent === false;
+}
+
+function unfoundQuotes({ data }: Score, judge: JudgeIdentity | undefined): number | undefined {
+  if (judge?.template !== 'classifier-match@1' && judge?.template !== 'classifier-matches@1')
+    return undefined;
+  if (!(isPlainObject(data) && Array.isArray(data['matches']))) return undefined;
+  let count = 0;
+  for (const match of data['matches']) {
+    if (isPlainObject(match) && match['found'] === false) count++;
+  }
+  return count;
 }
 
 /**

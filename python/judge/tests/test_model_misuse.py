@@ -46,7 +46,7 @@ from trialkit.judge import embedding as embedding_api
 from trialkit.judge import generate as generate_api
 from trialkit.judge import vision as vision_api
 from trialkit.judge.embedding import embedding_similarity
-from trialkit.judge.generate import generate_attacks, generate_cases
+from trialkit.judge.generate import generate_attacks, generate_cases, generate_labels
 from trialkit.judge.metrics import faithfulness_v1
 from trialkit.judge.vision import image_coherence_v1, image_metric_judge
 
@@ -72,6 +72,7 @@ CALLS: dict[str, Callable[..., Any]] = {
     "decision_judge": decision_judge,
     "generate_attacks": generate_attacks,
     "generate_cases": generate_cases,
+    "generate_labels": generate_labels,
     "generate_steps": generate_steps,
     "refine_attack": lambda **options: refine_attack(
         respond=lambda _: "answer", grader=accept, **options

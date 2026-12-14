@@ -45,6 +45,8 @@ describe('the recipe table', () => {
       'rubric-context',
       'classifier',
       'classifier-context',
+      'classifier-match',
+      'classifier-matches',
       'trajectory',
       'dag-choice',
       'dag-verdict',

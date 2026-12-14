@@ -133,7 +133,7 @@ const metricTemplates = specTemplates.filter(({ template: item }) => item.eviden
 // which fail for any edit of a text, so no test repeats a sentence of a template.
 describe.each(specTemplates)('the template $file', ({ template: item }) => {
   it('has {{rubric}} in system, and {{choices}} there for a label template only', () => {
-    const labelled = item.output === 'choice';
+    const labelled = item.output === 'choice' || item.output === 'matches';
     expect(new Set(placeholdersOf(item.system))).toEqual(
       new Set(labelled ? ['rubric', 'choices'] : ['rubric']),
     );
@@ -143,7 +143,9 @@ describe.each(specTemplates)('the template $file', ({ template: item }) => {
   });
 
   it('asks for the reason before the verdict, in a closed reply schema', () => {
-    const verdict = { verdict: 'pass', choice: 'label', grade: 'grade' }[item.output];
+    const verdict = { verdict: 'pass', choice: 'label', matches: 'matches', grade: 'grade' }[
+      item.output
+    ];
     const { properties, required } = item.schema;
     expect(keysOf(properties)).toEqual(['reason', verdict]);
     expect(required).toEqual(['reason', verdict]);
@@ -153,6 +155,14 @@ describe.each(specTemplates)('the template $file', ({ template: item }) => {
   it('has a description', () => {
     expect(item.description.trim()).not.toBe('');
   });
+});
+
+it('rejects a match schema that permits a label without its quote', () => {
+  const spec = readSpec('classifier-match.v1.json') as {
+    schema: { properties: { matches: { items: { required: string[] } } } };
+  };
+  spec.schema.properties.matches.items.required = ['label', 'field'];
+  expect(() => loadTemplate(spec)).toThrow(/schema.*matches/);
 });
 
 describe.each(metricTemplates)('the metric template $file', ({ template: item }) => {
