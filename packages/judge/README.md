@@ -124,6 +124,7 @@ Import judge factories and calibration from `@trialkit/judge`. Use `/metrics` fo
 ### Rules
 
 - **Validation:** Options validate at creation (`TypeError` on invalid options, lone surrogates in judge-owned text, or bad classifier `passLabel` / non-JSON labels).
+- **Clients:** A `model` that is not a `ModelClient` (or a `decisions` or `client` that is not a `DecisionClient`) is misuse (`error`, never `fail`) in every function that takes one, with the same message in Python. See [error classification](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#recorded-error-class).
 - **Pickers:** A picker returning `undefined` or a non-string, or an unrenderable default input/output, is misuse (`error`). A picker that throws is a quality `fail`.
 - **Score record:** Each score records `name`, `version`, `value`, `pass`, `reason`, and `data.judge`. Classifiers also record `data.label`, `choices`, and `passByLabel` (or `expectedLabels` / `data.expectedLabels`). See [what a judge records](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records).
 - **Custom client envelope:** Custom text clients must return a reply with string `text` and nonempty `model`. Invalid `text` or `model` fields fail without inspecting the value or reading `usage`/`json`.

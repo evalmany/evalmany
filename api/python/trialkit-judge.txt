@@ -349,8 +349,9 @@ def confidence_of(answer: DecisionAnswer) -> float: ...
 async def ask_decisions(*, client: DecisionClient, state: Any, questions: Sequence[DecisionQuestion], ctx: TrialContext) -> tuple[dict[str, DecisionAnswer], str]: ...
 
 === judge/_draft.pyi ===
+from ._judge_options import check_model as check_model
 from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
-from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, is_model_client as is_model_client, read_object as read_object, read_port_usage as read_port_usage, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
+from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, read_port_usage as read_port_usage, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
 from ._templates import GenerationTemplate as GenerationTemplate, render as render
 from collections.abc import Callable as Callable, Sequence
 from dataclasses import dataclass
@@ -916,7 +917,8 @@ def simulate_user(*, model: ModelClient, persona: str | Callable[[_Input], str],
 
 === judge/_simulation.pyi ===
 from ._conversation import Conversation as Conversation, ConversationProblem as ConversationProblem, ConversationTurn as ConversationTurn, checked_conversation_turns as checked_conversation_turns, snapshot_conversation as snapshot_conversation
-from ._reply import is_model_client as is_model_client, read_object as read_object
+from ._judge_options import check_model as check_model
+from ._reply import read_object as read_object
 from ._snapshot import raise_refusal as raise_refusal
 from ._templates import GenerationTemplate as GenerationTemplate, render as render
 from ._text import check_well_formed as check_well_formed, nonblank_text as nonblank_text

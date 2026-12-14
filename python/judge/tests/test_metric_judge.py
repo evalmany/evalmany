@@ -664,7 +664,7 @@ def test_the_pass_rule_runs_after_every_other_check() -> None:
 _BAD_METRIC = f'{FN}: metric must be a Metric (for example faithfulness_v1), got "faithfulness"'
 _NOT_A_METRIC = f"{FN}: template rubric@1 is not a metric template: it declares no evidence"
 _BAD_NAME = f'{FN}: name must be a non-empty string, got ""'
-_BAD_MODEL = f"{FN}: model must be a ModelClient"
+_BAD_MODEL = f"{FN}: model must be a ModelClient (an id and a generate function), got"
 _BAD_EVIDENCE = f"{FN}: evidence must be a function, got 5"
 _BAD_PASS_LABEL = f"{FN}: pass_label must be a function, got 5"
 _BAD_TEMPERATURE = f"{FN}: temperature must be a number from 0 to 2, got 3"
@@ -680,7 +680,7 @@ _PASS: Callable[[str], bool] = lambda _label: True  # noqa: E731
         pytest.param({"metric": "faithfulness"}, _BAD_METRIC, id="metric"),
         pytest.param({"metric": Metric(rubric_v1)}, _NOT_A_METRIC, id="template"),
         pytest.param({"name": ""}, _BAD_NAME, id="name"),
-        pytest.param({"model": "not a model"}, _BAD_MODEL, id="model"),
+        pytest.param({"model": "not a model"}, f'{_BAD_MODEL} "not a model"', id="model"),
         pytest.param({"evidence": 5}, _BAD_EVIDENCE, id="evidence"),
         pytest.param({"pass_label": 5}, _BAD_PASS_LABEL, id="pass_label"),
         pytest.param({"temperature": 3}, _BAD_TEMPERATURE, id="temperature"),
@@ -689,7 +689,7 @@ _PASS: Callable[[str], bool] = lambda _label: True  # noqa: E731
         # A call with two mistakes names the first one of this list.
         pytest.param({"metric": "faithfulness", "name": ""}, _BAD_METRIC, id="metric_before_name"),
         pytest.param({"name": "", "model": 1}, _BAD_NAME, id="name_before_model"),
-        pytest.param({"model": 1, "evidence": 5}, _BAD_MODEL, id="model_before_evidence"),
+        pytest.param({"model": 1, "evidence": 5}, f"{_BAD_MODEL} 1", id="model_before_evidence"),
         pytest.param({"evidence": 5, "pass_label": 5}, _BAD_EVIDENCE, id="evidence_before_pass"),
         pytest.param({"pass_label": 5, "temperature": 3}, _BAD_PASS_LABEL, id="pass_before_temp"),
         pytest.param({"temperature": 3, "rubric": " "}, _BAD_TEMPERATURE, id="temp_before_rubric"),

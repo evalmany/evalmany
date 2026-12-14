@@ -472,7 +472,7 @@ export type ResolvedClassifier = {
 };
 export declare function askJudge({ model, template, temperature }: Pick<JudgeSetup, 'model' | 'template' | 'temperature'>, prompt: Prompt, ctx: Pick<TrialContext, 'signal' | 'addUsage'>): Promise<ModelReply>;
 export declare function checkFunction(judge: string, option: string, value: unknown): void;
-export declare function checkModel(judge: string, model: unknown): void;
+export declare function checkModel(judge: string, model: unknown): asserts model is ModelClient;
 export declare function checkName(judge: string, name: unknown): void;
 export declare function choicesText(scores: ReadonlyMap<string, number>): string;
 export declare function isPromptSource(value: unknown): value is PromptSource;
@@ -1845,7 +1845,7 @@ export type ResolvedClassifier = {
 };
 export declare function askJudge({ model, template, temperature }: Pick<JudgeSetup, 'model' | 'template' | 'temperature'>, prompt: Prompt, ctx: Pick<TrialContext, 'signal' | 'addUsage'>): Promise<ModelReply>;
 export declare function checkFunction(judge: string, option: string, value: unknown): void;
-export declare function checkModel(judge: string, model: unknown): void;
+export declare function checkModel(judge: string, model: unknown): asserts model is ModelClient;
 export declare function checkName(judge: string, name: unknown): void;
 export declare function choicesText(scores: ReadonlyMap<string, number>): string;
 export declare function isPromptSource(value: unknown): value is PromptSource;

@@ -22,8 +22,9 @@ import {
   isPlainObject,
   sha256Hex,
 } from '@trialkit/core/util';
+import { checkModel } from './engine.js';
 import { readPortUsage } from './model-reply.js';
-import { isModelClient, temperatureOption } from './options.js';
+import { temperatureOption } from './options.js';
 import {
   fieldsProblem,
   modelCallFailed,
@@ -201,11 +202,7 @@ function checkOptions(kind: DraftKind, options: unknown): Settings {
   const { existing = [], seed = 0, maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS } = options;
   const { requestTimeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const { signal } = options;
-  if (!isModelClient(model)) {
-    throw new TypeError(
-      `${who}: model must be a ModelClient (an id and a generate function), got ${describeValue(model)}`,
-    );
-  }
+  checkModel(who, model);
   const { template, shown, seeds, tags, metadata, shorter, nullExpected } = kind.read(options);
   // The properties are checked in this order.
   return {

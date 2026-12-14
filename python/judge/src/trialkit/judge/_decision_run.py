@@ -16,6 +16,7 @@ from trialkit.core import (
     InfrastructureError,
     TrialContext,
 )
+from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value, error_message
 
 from ._reply import MeteredResponseError, finite_number, record_reply_usage
@@ -30,7 +31,7 @@ def decision_client_of(value: object, option: str) -> DecisionClient:
         or not client.id
         or not callable(getattr(client, "decide", None))
     ):
-        raise TypeError(f"{option} must be a DecisionClient, got {describe_value(value)}")
+        raise misuse(TypeError(f"{option} must be a DecisionClient, got {describe_value(value)}"))
     return client
 
 

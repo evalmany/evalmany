@@ -26,11 +26,11 @@ from trialkit.core.internal import (
 )
 from trialkit.core.util import canonical_json, describe_value, error_message, sha256_hex
 
+from ._judge_options import check_model
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
 from ._reply import (
     check_temperature,
     fields_problem,
-    is_model_client,
     read_object,
     read_port_usage,
     read_reply_field,
@@ -163,11 +163,7 @@ async def draft_rows(
 def _check(kind: DraftKind, options: DraftOptions, read: Callable[[], DraftPlan]) -> _Settings:
     """Checks the options in the order of their documentation: the first problem wins."""
     who = kind.who
-    if not is_model_client(options.model):
-        raise TypeError(
-            f"{who}: model must be a ModelClient (an id and a generate function), "
-            f"got {describe_value(options.model)}"
-        )
+    check_model(who, options.model)
     plan = read()
     count = _integer(who, "count", options.count, 1, _MAX_COUNT)
     existing = _existing_cases(who, options.existing)

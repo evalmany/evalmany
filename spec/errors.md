@@ -54,6 +54,7 @@ Both Python eval forms classify a scorer as cancelled if its task ends cancelled
 - The core writes it where it classifies the error, before it discards status fields and non-enumerable brands.
 - A deadline or abort is infrastructure unless core has classified a misuse.
 - Validation of a scorer or check result, and a thrown check filter, are misuse.
+- A `model`, `decisions` or `client` option that is not a client is misuse in each judge, generator and simulator of `@trialkit/judge` and `trialkit.judge` that takes one, with the same message in both languages. [model-misuse.json](fixtures/model-misuse.json) has a row for each function, and a test in each language fails for a public function that is in no row. The connector factories (`openaiCompatible`, `openaiModel`, `anthropicModel` and the like) are not in the fixture: they refuse bad options as misuse (`TypeError`) when they are created, before any trial, as [One OpenAI-compatible endpoint](model-clients.md#one-openai-compatible-endpoint) says.
 - Passes, ordinary failures and skips do not have this field.
 - This is additive in schema version 1.
 - An exception while core reads or snapshots a returned score is also misuse, in either form and for set checks. In Python this includes an `asyncio.CancelledError` that a member of the score raises: no task cancellation arrives during that synchronous read.

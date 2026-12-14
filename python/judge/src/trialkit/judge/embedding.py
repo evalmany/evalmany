@@ -319,8 +319,11 @@ def embedding_similarity(
         or not trim_text(model_id)
         or not callable(getattr(model, "embed", None))
     ):
-        raise TypeError(
-            f"{_WHO}: model must have a nonblank id and embed method, got {describe_value(model)}"
+        raise misuse(
+            TypeError(
+                f"{_WHO}: model must have a nonblank id and embed function, "
+                f"got {describe_value(model)}"
+            )
         )
     if not finite_number(threshold) or not 0 <= threshold <= 1:
         raise ValueError(

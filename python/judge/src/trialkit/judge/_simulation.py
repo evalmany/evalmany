@@ -29,7 +29,8 @@ from ._conversation import (
     checked_conversation_turns,
     snapshot_conversation,
 )
-from ._reply import is_model_client, read_object
+from ._judge_options import check_model
+from ._reply import read_object
 from ._snapshot import raise_refusal
 from ._templates import GenerationTemplate, render
 from ._text import check_well_formed, nonblank_text
@@ -52,13 +53,7 @@ NextMessage = Callable[[list[ConversationTurn], int], Awaitable[str | None]]
 
 def check_simulation(who: str, model: ModelClient, respond: object, max_turns: object) -> int:
     """Check `model`, `respond` and `max_turns`, in this order, and return the turn limit."""
-    if not is_model_client(model):
-        raise misuse(
-            TypeError(
-                f"{who}: model must be a ModelClient (an id and a generate function), "
-                f"got {describe_value(model)}"
-            )
-        )
+    check_model(who, model)
     if not callable(respond):
         raise misuse(TypeError(f"{who}: respond must be a function, got {describe_value(respond)}"))
     limit = whole_number(max_turns)

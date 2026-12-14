@@ -6,7 +6,7 @@ import type {
   JsonValue,
   TokenUsage,
 } from '@trialkit/core';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
 import { recordReplyUsage } from './model-reply.js';
 import { isMeteredResponseError, modelCallFailed, replyUnreadable } from './reply.js';
 
@@ -18,7 +18,7 @@ export function decisionClientOf(value: unknown, option: string): DecisionClient
     client.id === '' ||
     typeof client.decide !== 'function'
   )
-    throw new TypeError(`${option} must be a DecisionClient, got ${describeValue(value)}`);
+    throw misuseError(`${option} must be a DecisionClient, got ${describeValue(value)}`);
   return client;
 }
 

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from trialkit.core import EvalCase
+from trialkit.core.adapter import misuse
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
 from ._model import ModelClient
@@ -58,7 +59,12 @@ def check_name(judge: str, name: object) -> None:
 
 def check_model(judge: str, model: object) -> None:
     if not is_model_client(model):
-        raise TypeError(f"{judge}: model must be a ModelClient")
+        raise misuse(
+            TypeError(
+                f"{judge}: model must be a ModelClient (an id and a generate function), "
+                f"got {describe_value(model)}"
+            )
+        )
 
 
 def check_function(judge: str, option: str, value: object) -> None:

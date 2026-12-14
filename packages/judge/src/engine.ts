@@ -285,9 +285,9 @@ export function checkName(judge: string, name: unknown): void {
   if (typeof name === 'string') checkWellFormed(`${judge}: name`, name);
 }
 
-export function checkModel(judge: string, model: unknown): void {
+export function checkModel(judge: string, model: unknown): asserts model is ModelClient {
   if (!isModelClient(model)) {
-    throw new TypeError(
+    throw misuseError(
       `${judge}: model must be a ModelClient (an id and a generate function), got ${describeValue(model)}`,
     );
   }

@@ -284,7 +284,7 @@ export function embeddingSimilarity<O = unknown, E = unknown>(
   rejectUnknownKeys(WHO, options, ['model', 'threshold', 'name', 'output', 'expected']);
   const { model, threshold, name = WHO, output, expected } = options;
   if (!nonblank(model?.id) || typeof model.embed !== 'function')
-    throw new TypeError(
+    throw misuseError(
       `${WHO}: model must have a nonblank id and embed function, got ${describeValue(model)}`,
     );
   if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1)

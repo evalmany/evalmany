@@ -229,7 +229,7 @@ export function imageMetricJudge<M extends ImageMetric, I = unknown, O = unknown
   rejectUnknownKeys(WHO, options, OPTIONS);
   const { model, evidence, name, threshold = 0.5 } = options;
   if (!(isModelClient(model) && nonblank(model.id)))
-    throw new TypeError(
+    throw misuseError(
       `${WHO}: model must have a nonblank id and generate function, got ${describeValue(model)}`,
     );
   if (typeof evidence !== 'function')

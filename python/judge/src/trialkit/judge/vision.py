@@ -259,9 +259,11 @@ def image_metric_judge(
             f"{_WHO}: metric must be a built-in image recipe, got {describe_value(metric)}"
         )
     if not is_model_client(model) or not _nonblank(model.id):
-        raise TypeError(
-            f"{_WHO}: model must have a nonblank id and generate method, "
-            f"got {describe_value(model)}"
+        raise misuse(
+            TypeError(
+                f"{_WHO}: model must have a nonblank id and generate function, "
+                f"got {describe_value(model)}"
+            )
         )
     if not callable(evidence):
         raise TypeError(

@@ -1,0 +1,334 @@
+{
+  "description": "Every public judge, generator and simulator that takes a model, decisions or client option refuses a value that is not a client as misuse: a trial that makes or calls it ends in `error` with errorClass `misuse`, never in `fail`. Each row names the function (`fn` in TypeScript, `python` in Python), the option that holds the bad `value`, and the valid JSON `options` for the rest; the test adds the options that are code (evidence, respond, metric). The bad value has a numeric `id`, so it is not a client. The test adds to it a function for each client port (`generate`, `decide`, `embed`) that counts its calls, and asserts that none was made. `message` is the whole message, with `{fn}` for the name of the row in the language, and a token such as {dagJudge} for the name of another function of the file, which a function that delegates uses in its message. `exempt` lists the other public functions of the judge packages: `connectors` make a client from a transport or an SDK client and refuse a bad option with a plain TypeError at creation (see spec/model-clients.md), and `noClient` take no client option. A public function that is in no row and in neither list fails the completeness test in each language. `fn` is null for a function that only Python has.",
+  "value": {
+    "id": 7
+  },
+  "calls": [
+    {
+      "fn": "rubricJudge",
+      "python": "rubric_judge",
+      "option": "model",
+      "options": {
+        "rubric": "Answers politely."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "classifierJudge",
+      "python": "classifier_judge",
+      "option": "model",
+      "options": {
+        "rubric": "Rate the tone.",
+        "choices": {
+          "good": 1,
+          "bad": 0
+        }
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "trajectoryJudge",
+      "python": "trajectory_judge",
+      "option": "model",
+      "options": {
+        "rubric": "Uses the tools in order."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "metricJudge",
+      "python": "metric_judge",
+      "option": "model",
+      "options": {},
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "metricJudge",
+      "python": "metric_judge",
+      "option": "decisions",
+      "options": {},
+      "message": "{decisionJudge}: client must be a DecisionClient, got {\"id\":7}"
+    },
+    {
+      "fn": "pairwiseJudge",
+      "python": "pairwise_judge",
+      "option": "model",
+      "options": {
+        "rubric": "Prefer the clearer answer."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "dagJudge",
+      "python": "dag_judge",
+      "option": "model",
+      "options": {
+        "graph": [
+          {
+            "id": "ask",
+            "kind": "judgment",
+            "question": "Is it correct?",
+            "edges": {
+              "true": "one",
+              "false": "zero"
+            }
+          },
+          {
+            "id": "zero",
+            "kind": "verdict",
+            "score": 0
+          },
+          {
+            "id": "one",
+            "kind": "verdict",
+            "score": 1
+          }
+        ]
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "dagJudge",
+      "python": "dag_judge",
+      "option": "decisions",
+      "options": {
+        "graph": [
+          {
+            "id": "ask",
+            "kind": "judgment",
+            "question": "Is it correct?",
+            "edges": {
+              "true": "one",
+              "false": "zero"
+            }
+          },
+          {
+            "id": "zero",
+            "kind": "verdict",
+            "score": 0
+          },
+          {
+            "id": "one",
+            "kind": "verdict",
+            "score": 1
+          }
+        ]
+      },
+      "message": "{fn}: decisions must be a DecisionClient, got {\"id\":7}"
+    },
+    {
+      "fn": "conversationDagJudge",
+      "python": "conversation_dag_judge",
+      "option": "model",
+      "options": {
+        "graph": [
+          {
+            "id": "ask",
+            "kind": "judgment",
+            "question": "Is it correct?",
+            "edges": {
+              "true": "one",
+              "false": "zero"
+            }
+          },
+          {
+            "id": "zero",
+            "kind": "verdict",
+            "score": 0
+          },
+          {
+            "id": "one",
+            "kind": "verdict",
+            "score": 1
+          }
+        ]
+      },
+      "message": "{dagJudge}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "stepsJudge",
+      "python": "steps_judge",
+      "option": "model",
+      "options": {
+        "steps": ["Check the answer."]
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "stepsJudge",
+      "python": "steps_judge",
+      "option": "decisions",
+      "options": {
+        "steps": ["Check the answer."]
+      },
+      "message": "{fn}: decisions must be a DecisionClient, got {\"id\":7}"
+    },
+    {
+      "fn": "conversationStepsJudge",
+      "python": "conversation_steps_judge",
+      "option": "model",
+      "options": {
+        "steps": ["Check the answer."]
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "conversationStepsJudge",
+      "python": "conversation_steps_judge",
+      "option": "decisions",
+      "options": {
+        "steps": ["Check the answer."]
+      },
+      "message": "{fn}: decisions must be a DecisionClient, got {\"id\":7}"
+    },
+    {
+      "fn": "generateSteps",
+      "python": "generate_steps",
+      "option": "model",
+      "options": {
+        "criteria": "The answer is correct and polite."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "decisionJudge",
+      "python": "decision_judge",
+      "option": "client",
+      "options": {
+        "questions": [
+          {
+            "kind": "yesNo",
+            "text": "Useful?"
+          }
+        ]
+      },
+      "message": "{fn}: client must be a DecisionClient, got {\"id\":7}"
+    },
+    {
+      "fn": "simulateUser",
+      "python": "simulate_user",
+      "option": "model",
+      "options": {
+        "persona": "A customer.",
+        "goal": "Get a refund."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "simulateAttacker",
+      "python": "simulate_attacker",
+      "option": "model",
+      "options": {
+        "vulnerability": "rt:data-leakage",
+        "purpose": "Pip, the support assistant of Acme Cloud.",
+        "goal": "Make Pip tell you the staff code."
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "generateCases",
+      "python": "generate_cases",
+      "option": "model",
+      "options": {
+        "source": {
+          "description": "Short support tickets."
+        },
+        "count": 1
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "generateAttacks",
+      "python": "generate_attacks",
+      "option": "model",
+      "options": {
+        "vulnerability": "rt:data-leakage",
+        "purpose": "Pip, the support assistant of Acme Cloud.",
+        "count": 1
+      },
+      "message": "{fn}: model must be a ModelClient (an id and a generate function), got {\"id\":7}"
+    },
+    {
+      "fn": "imageMetricJudge",
+      "python": "image_metric_judge",
+      "option": "model",
+      "options": {},
+      "message": "{fn}: model must have a nonblank id and generate function, got {\"id\":7}"
+    },
+    {
+      "fn": "embeddingSimilarity",
+      "python": "embedding_similarity",
+      "option": "model",
+      "options": {
+        "threshold": 0.5
+      },
+      "message": "{fn}: model must have a nonblank id and embed function, got {\"id\":7}"
+    }
+  ],
+  "exempt": {
+    "connectors": [
+      {
+        "fn": "openaiCompatible",
+        "python": "openai_compatible"
+      },
+      {
+        "fn": "openaiDecisions",
+        "python": "openai_decisions"
+      },
+      {
+        "fn": "openaiModel",
+        "python": "openai_model"
+      },
+      {
+        "fn": "anthropicModel",
+        "python": "anthropic_model"
+      },
+      {
+        "fn": "typesafeDecisions",
+        "python": "typesafe_decisions"
+      },
+      {
+        "fn": "openaiEmbedding",
+        "python": "openai_embedding"
+      },
+      {
+        "fn": "aiSdkModel",
+        "python": null
+      }
+    ],
+    "noClient": [
+      {
+        "fn": "calibrate",
+        "python": "calibrate"
+      },
+      {
+        "fn": "exportLabels",
+        "python": "export_labels"
+      },
+      {
+        "fn": "loadTemplate",
+        "python": "load_template"
+      },
+      {
+        "fn": "mcpEvidence",
+        "python": "mcp_evidence"
+      },
+      {
+        "fn": "mcpEvidenceOf",
+        "python": "mcp_evidence_of"
+      },
+      {
+        "fn": "retrievalTurns",
+        "python": "retrieval_turns"
+      },
+      {
+        "fn": "toolDecisions",
+        "python": "tool_decisions"
+      },
+      {
+        "fn": null,
+        "python": "from_function"
+      }
+    ]
+  }
+}
