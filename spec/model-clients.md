@@ -25,6 +25,8 @@ TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Py
 | `requestTimeoutMs` | `request_timeout_ms` | `120000`. One deadline per call, in milliseconds, finite and above 0 through 2147483647.                                                                                                                                                                                                                                                                                                                |
 | `fetch`            | `transport`          | Global `fetch` in TypeScript, `None` (urllib) in Python. See [HTTP transports](#app-owned-http-transports).                                                                                                                                                                                                                                                                                             |
 
+The factory accepts short keys, including placeholders used by local servers. [Diagnostic redaction](#diagnostic-redaction) does not scrub keys shorter than 8 characters.
+
 The result is an object in TypeScript and a dictionary in Python.
 
 - It contains only the keys for the supplied ids, not keys with empty values.
@@ -137,12 +139,16 @@ The model client owns HTTP behavior for every transport.
 - It returns the known status and headers with an empty body when the body is oversized or unreadable.
 - The status and retry headers still determine whether to retry.
 
-HTTP clients that take a key hide it in every diagnostic that comes from a provider reply, a transport error or a configured URL. They do this in one place, before the error reaches a message, a cause or a recorded trial.
+### Diagnostic redaction
 
-- The key goes in its raw, JSON-escaped and Python `repr` spellings. A key shorter than 8 characters is not redacted: it cannot be a real API key, and hiding it would blank client ids and error codes.
+HTTP clients that take a key scrub it from provider, transport and configured-URL diagnostics when the key is at least 8 characters long. Keys shorter than 8 characters are not scrubbed from diagnostics.
+
+- Scrub the key in its raw, JSON-escaped and Python `repr` spellings before a diagnostic reaches a message, cause or recorded trial.
 - An HTTP(S) URL loses its user information and its query values.
 - The walk reads at most 100 links of an error's cause chain (`cause` in TypeScript, `__cause__` and `__context__` in Python). If a message among them holds the key or a URL secret, or more links follow, the chain is rebuilt from copies with redacted text, and links past the 100th are dropped. A copy of an `InfrastructureError` is one and keeps its message. Any other copy is a plain `Error` (TypeScript, with the original `name`) or `Exception` (Python) whose message starts with the class: `RangeError: <text>`, `builtins.ValueError: <text>`. A copy is never linked to the original through `cause`, `__cause__` or `__context__`. Other chains are left untouched.
 - Chat and Responses `error` objects in a successful reply are redacted too. Successful replies and reported usage do not change otherwise.
+
+### Deadlines and retries
 
 Each Python attempt receives only the time remaining before that deadline, both as urllib's socket timeout and as `HttpRequest.timeout`. An attempt cannot reset the deadline, and no attempt starts after it.
 
@@ -204,7 +210,7 @@ Chat reads the first choice's message text.
 - The AI SDK supplies its validated structured output when available.
 - Otherwise the judge decides whether the text is a valid verdict.
 
-Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infinity` are invalid even in unused fields; the client rejects the reply before reading model text or decisions. Numbers read as in ECMAScript: an integer within ±2^53 stays exact and a larger one is a double. A numeric overflow such as `1e400`, or an integer with thousands of digits, is valid JSON syntax; usage validation drops its non-finite decoded count.
+Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infinity` are invalid even in unused fields; the client rejects the reply before reading the answer. Numbers decode as in ECMAScript: integers within ±2^53 stay exact and larger integers decode as doubles. A numeric overflow such as `1e400`, or an integer with thousands of digits, is valid JSON syntax and can decode to a non-finite number.
 
 | Usage        | Chat                                         | Responses                                | Anthropic                                                                  |
 | ------------ | -------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
@@ -213,13 +219,15 @@ Every successful HTTP envelope must be JSON. Bare `NaN`, `Infinity` and `-Infini
 | output       | `completion_tokens`                          | `output_tokens`                          | `output_tokens`                                                            |
 | reasoning    | `completion_tokens_details.reasoning_tokens` | `output_tokens_details.reasoning_tokens` | not reported                                                               |
 
-Built-in text adapters keep token counts only when they are finite, non-negative whole numbers.
+Built-in text adapters, including the Chat reader used by vision, keep token counts only when they are finite, non-negative whole numbers.
 
 - They keep `cost` only when it is a finite, non-negative number; fractions are valid.
-- They drop any other wire value as absent, not as an error.
+- They treat other wire values as absent, including a token count that overflowed during decoding.
 - A missing usage field is absent, not zero.
 - For Anthropic's input sum, missing or invalid input counts contribute zero when any input count is present; an overflowing sum is absent.
 - Chat also preserves a reported `cost`.
+
+[Decision HTTP clients](decisions.md#providers) reject invalid wire usage, including non-finite counts, even when the answer is valid.
 
 Valid reported usage survives a rejected text envelope, including refusals and unfinished replies.
 
@@ -227,7 +235,7 @@ Valid reported usage survives a rejected text envelope, including refusals and u
 - Missing usage remains unknown.
 - `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
 
-Scoring judges and case generation check port usage, not raw wire data.
+For scoring judges and case generation, the following rules apply to the usage returned by the model port, not to the provider wire fields:
 
 - An omitted or null value (`None` in Python) means no usage was reported.
 - Otherwise supply `TokenUsage` with at least one count or cost, including an explicit zero.

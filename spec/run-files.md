@@ -100,6 +100,8 @@ Core writes `YYYY-MM-DDTHH:MM:SS.mmmZ`. One parser in each language reads the ot
 - A number is a double, as `JSON.parse` reads it. An integer literal that no double holds is `Infinity` (or `-Infinity`), also when it has more than 4300 digits, which the `int` conversion of Python refuses. `huge-integer.jsonl` has such integers in a field of an event (the event is kept) and in `schemaVersion` (`schemaVersion Infinity is not supported`). A literal such as `1e400` reads the same way.
 - `FileRuns.status` is optional (`None` in Python). `unreadable` means reading failed; `empty` means the file has no nonblank lines; `unusable` means a nonempty file yielded no run because its content was rejected. It is absent for a usable file, including a duplicate-only file. Status is determined before cross-file deduplication. [read-status.json](fixtures/read-status.json) pins it.
 
+These are the core reader's checks. The CLI projects the raw records into report and comparison evidence. For example, core can retain a malformed `RunStarted.sample` as raw data; the CLI report then skips that run, and the comparison reader refuses it. See [CLI history validation](cli.md#history-validation).
+
 ## Folders that a reader reads
 
 Discover `.jsonl` files at any depth under a named folder.

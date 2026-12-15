@@ -4,11 +4,12 @@
 
 ## PCM16 and WAV
 
+The PCM payload, whether raw or in a WAV `data` chunk, must be nonempty and its byte length must be an exact multiple of `2 × channels`. A partial trailing frame is invalid.
+
 A `Pcm16` value has `pcm` (bytes), `sampleRateHz` / `sample_rate_hz` (integer from 1 through 192,000) and `channels` (1 or 2).
 
 - Samples are signed little-endian 16-bit integers.
 - Each frame contains one sample for mono or two interleaved samples in left, right order for stereo.
-- PCM must have at least one complete frame.
 - No resampling or scaling takes place.
 - TypeScript uses `Uint8Array`; Python uses `bytes` or a contiguous one-dimensional unsigned-byte `memoryview`.
 
@@ -18,7 +19,7 @@ A `Pcm16` value has `pcm` (bytes), `sampleRateHz` / `sample_rate_hz` (integer fr
 - The block alignment must equal the frame size and the byte rate must equal that size times the sample rate.
 - The RIFF size must describe the entire supplied view.
 - A single `fmt ` chunk of at least 16 bytes must precede the single `data` chunk.
-- The decoder skips unknown chunks, honors word padding, and rejects duplicate required chunks, truncated headers, payloads or padding, partial frames and empty data.
+- The decoder skips unknown chunks, honors word padding, and rejects duplicate required chunks and truncated headers, payloads or padding.
 - The standalone decoder returns a `Pcm16` view into the original data, not a sample copy.
 
 A scorer accepts `Pcm16` or WAV bytes wherever it needs audio.

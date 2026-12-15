@@ -895,6 +895,45 @@
       "error": "{fn}: spanIds of assistant turn \"a3\" must not include a span that assistant turn \"a1\" maps, got \"dec1\""
     },
     {
+      "why": "tool results from different decisions map the same span",
+      "fn": "toolDecisions",
+      "edits": [
+        {
+          "path": ["conversation", "turns", 2, "spanIds"],
+          "set": ["call1", "outside"]
+        },
+        {
+          "path": ["conversation", "turns", 4, "toolCalls"],
+          "set": [{ "id": "c2", "name": "lookup", "arguments": { "id": "P8" } }]
+        },
+        {
+          "path": ["conversation", "turns", 5],
+          "set": {
+            "id": "t2",
+            "role": "tool",
+            "content": "In transit.",
+            "callId": "c2",
+            "status": "ok",
+            "spanIds": ["dec3", "outside"]
+          }
+        },
+        {
+          "path": ["conversation", "turns", 6],
+          "delete": true
+        },
+        {
+          "path": ["spans", 4, "attributes"],
+          "set": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.call.id": "c2",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": { "id": "P8" }
+          }
+        }
+      ],
+      "error": "{fn}: spanIds of assistant turn \"a2\" must not include a span that assistant turn \"a1\" maps, got \"outside\""
+    },
+    {
       "why": "a mapped span that the spans lack",
       "fn": "toolDecisions",
       "edits": [

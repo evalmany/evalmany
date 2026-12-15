@@ -210,13 +210,27 @@ Python's stdlib `recording_http` and `replay_http` use the same validation, keys
 
 Replayed stdlib stream replies get their own header mapping. Changes to that mapping do not change the saved reply or what a later `auto` append writes.
 
+## Recording modes
+
+Choose a mode by entry point. A recorder that reuses saved replies serves one only when its request matches and its queue is not exhausted.
+
+| Entry point                                                                   | Mode or switch               | Upstream calls and saved replies                                                                                    |
+| ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| File-backed `cassetteFetch`, `cassette_transport`, `cassette_async_transport` | `record`                     | Load the existing file (or start empty), serve saved replies first, then record misses (`auto`).                    |
+| Same file-backed helpers                                                      | `replay` or `live`           | `replay` serves saved replies only; `live` forwards without using the cassette.                                     |
+| Low-level `recordingFetch`, `recording_transport`, `recording_http`           | `record` (default) or `auto` | `record` calls upstream even with a seed; `auto` serves replies from the initial seed and calls upstream on misses. |
+| TypeScript example from `trialkit init` with replay                           | `TRIALKIT_RECORD=1`          | Serve saved replies first and record misses.                                                                        |
+| Python example from `trialkit init` with replay                               | `TRIALKIT_RECORD=1`          | Start empty and replace the file on the first save. See [The example eval](init.md#the-example-eval).               |
+
+To record fresh replies with a helper that reuses saved replies, start with an absent file or an empty cassette.
+
 ## File-backed setup
 
 Pass `mode` and `path` to `cassetteFetch` on `@trialkit/replay/node` or to Python's `cassette_transport`. Both optional HTTPX modules also provide `cassette_async_transport` for async clients; the stdlib byte transport is synchronous. No helper reads the environment.
 
-- `replay` reads the file at creation and serves only saved replies. A missing file raises misuse with advice to use `record` mode.
-- `record` reads the file at creation, or starts with an empty cassette if it is missing. It uses the recorder's `auto` mode: serve saved replies first, then record misses. One close finishes recording and writes the cassette with the atomic file writer.
-- `live` forwards requests without accessing the filesystem or checking `path`. Close does nothing in live and replay modes. In Python live mode, the caller owns the inner transport's lifecycle. Record mode keeps the native recorder's context and shutdown rules.
+- `replay` reads the file at creation. A missing file raises misuse with advice to use `record` mode.
+- `record` finishes on close and writes the cassette with the atomic file writer. It keeps the native recorder's context and shutdown rules.
+- `live` does not access the filesystem or check `path`. Close does nothing in `live` and `replay`. In Python live mode, the caller owns the inner transport's lifecycle.
 
 While a record-mode close is running, another close raises misuse at once.
 
@@ -273,10 +287,9 @@ TypeScript rejects an invalid `signal` with `TypeError` before selecting a saved
 - Removing an aborted caller's wait does not reorder later slots.
 - Python propagates cancellation through its async transport.
 
-Recording `mode` defaults to `record`, which always calls the supplied upstream.
+The [recording modes](#recording-modes) determine when a low-level recorder calls upstream.
 
-- `auto` serves only replies present at wrapper creation.
-- Further misses call upstream and append recordable replies for future wrappers.
+- A recordable upstream reply is appended for future wrappers, not added to the current `auto` seed.
 - Concurrent identical misses each call upstream; responses append in capture-completion order.
 - A first append to a seeded request replaces the entry and response list, not the outer cassette.
 - Read updated entries from that cassette rather than a previously held entry reference.

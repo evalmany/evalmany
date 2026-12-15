@@ -14,12 +14,18 @@ The first stdin line is a version 1 `load`, `run` or `save` request; unknown fie
 
 ## Lifecycle of an action
 
+| Action | Server deadline at action start |
+| ------ | ------------------------------- |
+| `load` | 60 seconds by default           |
+| `run`  | 10 minutes                      |
+| `save` | 60 seconds by default           |
+
+`actionTimeoutMs` sets the load and save deadline. At a deadline or on Stop, the server asks the child to abort.
+
 - A later `{"action":"abort"}` line or stdin EOF aborts a run.
 - Before any events, a run may announce its resolved limit as `{"type":"timeout","ms":600000}`, with a positive integer at most 2147483647.
-- The server starts a default 10-minute run deadline when the action starts.
 - An announcement replaces it with `min(ms + 5000, 2147483647)` milliseconds from the announcement; the first `RunStarted` after it re-arms that deadline.
-- Later events do not extend it.
-- At the deadline, the server aborts the child.
+- Later events do not extend the deadline.
 - A timeout for a non-run action, a duplicate timeout or one after an event is rejected.
 - The child writes zero or more event lines, then exactly one result line.
 - Event payloads follow the event schema.
@@ -37,6 +43,8 @@ A stdout line is a protocol line only when it is a JSON object whose `type` is `
 - A stdout line over 2 MiB is an error.
 - More than 10,000 events, or more than 16 MiB of event lines in all, is an error too.
 - The server retains at most 64 KiB of combined output, including the start and end when output was omitted.
+
+A save succeeds if the child returns a valid `{ "saved": true }` result, exits 0 and has no protocol problem, even when Stop or the deadline raced with its completion. Without this acknowledgment, interruption does not prove the save rolled back. Reload to check the saved state before retrying. If only the reload after an acknowledged save is interrupted, the save has already succeeded.
 
 An action ends on child exit, after a short drain of buffered output, not when inherited pipes close.
 

@@ -28,16 +28,17 @@ lists differ, exit 2 without a verdict and ask for matching lists or a full run.
 For a reduced sample, ignore results outside its list and use its length as the
 coverage baseline. If neither side dropped cases, compare additions and removals
 as usual and require results for any full case list the run recorded. Coverage
-for a full baseline counts only `pass` and `fail` verdicts, whether or not it
-recorded a no-drop plan. An explicit skip satisfies plan completeness, but adds
-no verdict.
+for a full baseline uses [counted verdicts](usage-and-rates.md#outcomes-and-evidence),
+whether or not it recorded a no-drop plan. An explicit skip satisfies plan
+completeness but adds no counted verdict.
+
 Count distinct case ids, not result rows. A missing planned result fails the
-coverage gate even when the ratio meets its floor. A result without a verdict
-does not count as compared. The must-pass tag rule applies to selected cases
-that skip, including a tag recorded only on the head's case completion. A paired
-series with a reduced cohort and zero comparable verdicts fails the coverage
-gate even if another series compares. Older full histories need no tag evidence
-to select the comparison scope.
+coverage gate even when the ratio meets its floor. A case without a counted
+verdict does not count as compared. The `--gate-flips` rule for lost verdicts
+applies to selected cases that skip, including a tag recorded only on the head's
+case completion. A paired series with a reduced cohort and zero comparable
+verdicts fails the coverage gate even if another series compares. Older full
+histories need no tag evidence to select the comparison scope.
 
 If the base has never recorded a series, its sampled head is not compared. Report
 the sample with a baseline and compared count of zero and a null coverage ratio.
@@ -45,12 +46,7 @@ Missing selected head results, stops, errors and cost limits still use the norma
 unpaired gate rules. When nothing compares, `--allow-missing-base` is still
 required unless another explicit exception applies.
 
-Invalid `RunStarted.sample` makes the run unreadable. `report` warns and reports
-other readable runs. `compare` reports `RunStarted: invalid sample` with the run id
-and stops without a verdict; it does not use an older run instead. Use
-`readComparisonHistory` or `read_comparison_history` for the same strict read in
-code. The comparison model also refuses invalid metadata supplied directly. See
-the [run-file contract](run-files.md).
+For invalid `RunStarted.sample`, see [History validation](#history-validation).
 
 Case flips and errors, case and trial rates, tag rates, pass@k and paired verdicts
 use the scoped cases. Compare trial metric means only over the cases that supplied
@@ -111,14 +107,14 @@ Under the report header, **Needs attention** links to evals with an unsuccessful
 - A set-check link names the check and its outcome and reason.
 - The run page shows that evidence at the link's target.
 
-Link directly to each case with a recorded `fail` or `error` verdict.
+Link directly to each case with a recorded `fail` or `error` outcome.
 
 - Label a case `regression` instead of `fail` when the series' flips record a change from pass to fail.
 - A changed input and an error are not regressions.
 - For an interrupted run, also show cases with recorded `fail` or `error` trials.
-- Label those trial outcomes separately from the case verdict.
-- Do not infer a verdict when no case completion was recorded.
-- Never link to a case with an `xfail` verdict.
+- Label those trial outcomes separately from the case outcome.
+- Do not infer a case outcome when no case completion was recorded.
+- Never link to a case with an `xfail` outcome.
 - Each case link names the eval, case, outcome and run id.
 
 Show up to five links to evals, interrupted runs and set checks.
@@ -151,7 +147,7 @@ A row holds, for one eval, series and tag:
 | Field           | Meaning                                                                                                                       |
 | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `cases`         | Cases with the tag, whatever their outcome.                                                                                   |
-| `decided`       | Cases that passed or failed. Errors, skips, xfail and xpass are not decided.                                                  |
+| `decided`       | Cases with a counted verdict (`pass` or `fail`).                                                                              |
 | `errors`        | Cases that ended in `error`.                                                                                                  |
 | `passRate`      | `pass / decided`, with the Wilson 95% interval of [usage-and-rates.md](usage-and-rates.md#rates). `null` when `decided` is 0. |
 | `failRate`      | `fail / decided`, with its own Wilson interval. `null` when `decided` is 0.                                                   |
@@ -198,8 +194,8 @@ output and exit codes.
 - Use a host name, four decimal octets for IPv4, or a bracketed IPv6 address.
 - Invalid URLs are option errors before the command reads sources or sends a request.
 - `--api-key-env` defaults to `OPENAI_API_KEY` and takes a variable name matching `[A-Za-z_][A-Za-z0-9_]*`; the command does not show invalid values.
-- An unset or blank key is an option error.
-- Diagnostics, including option parsing errors, omit the selected key in its raw, JSON-escaped and Python `repr` body spellings.
+- An unset or blank key, or one with a character outside visible ASCII, is an option error.
+- Diagnostics, including option parsing errors, use the [shared diagnostic scrubber](model-clients.md#diagnostic-redaction). For a valid visible-ASCII key, the scrubber removes the key only when it is at least 8 characters long.
 - A diagnostic never shows the userinfo of a rejected `--base-url`.
 
 Supply one or more nonempty paths to UTF-8 files or folders.
@@ -249,7 +245,7 @@ pins generation, redaction, option errors and duplicate filtering.
 
 - `why --format json` writes `{runId, evalName, caseId, outcome, reason?, verdict, trials, omittedTrials}`.
 - A case with no completion uses `outcome: null`.
-- `verdict` is the recorded rule (`"all"`, `"majority"`, or `{"atLeast": n}`).
+- `verdict` is the recorded trial verdict policy (`"all"`, `"majority"`, or `{"atLeast": n}`).
 - Each trial has `{trial, outcome, scores, errorClass?, error?, attachments, omittedScores, omittedAttachments}`.
 - A started trial without a completion has `outcome: null`.
 - An `error` has `name` and `message`; `errorClass` is the recorded classification, never inferred.
@@ -282,8 +278,8 @@ At the end of a text `why` or Markdown `report`, print one POSIX shell command f
 
 `doctor [--dir <path>] [--cassettes <folder>] [--format text|json]` checks one project and uses no network.
 
-- `--dir` defaults to the current folder.
-- The project root is the nearest folder at or above it that holds `.git`, as in [`init`](init.md).
+- `--dir` selects the project folder and defaults to the current folder. Doctor checks `eval-results/` and asks Git about ignore rules in that folder.
+- The [Git root](init.md#the-workflow) is separate. It determines where the workflow belongs and how the CLI resolves Git-relative project paths.
 - Each check has a `name`, a `status` (`ok`, `warn` or `fail`), a one-line `message` and, unless it is `ok`, a one-line `fix`.
 - Text shows one line per check, `<status>  <name>  <message>`, and the fix on the next line after `fix: `.
 - `--format json` writes `{status, checks}`; `status` is the worst status of the checks.
@@ -496,17 +492,6 @@ JavaScript key order, `1e+21` for 10^21).
 - The value is an [event time](run-files.md#event-times) or a date. A date (`YYYY-MM-DD`) means midnight UTC.
 - Any other text, including a date-time without a zone and an invalid calendar date, is a usage error (exit code 2). The message gives both forms.
 
-When a non-attachment event has a `time` field, it must be an event time. A malformed time is a file
-problem and the event is skipped. The shared [times.json](fixtures/times.json) rows pin the forms.
-
-A run with two `CaseCompleted` results for the same case id is malformed.
-
-- A no-drop plan is also malformed if a `CaseCompleted` id is outside its list.
-- The comparison reader and the comparison model refuse the run and name the case.
-- `report` warns and skips the run.
-- Repeated `CheckCompleted` names still use the last result and warn.
-- `fixtures/read-runs/cli-duplicate-results.json` pins the duplicate rules.
-
 ## Judge differences
 
 `compare` reports a difference of kind `judge` for each of these fields of `data.judge` whose values differ between the two series of a scorer: `template`, `model`, `promptHash`, `settingsHash`, `promptSource` and `replyModel`. The names are `<scorer> template`, `<scorer> model`, `<scorer> prompt hash`, `<scorer> settings hash`, `<scorer> prompt source` and `<scorer> reply model`.
@@ -517,6 +502,15 @@ A run with two `CaseCompleted` results for the same case id is malformed.
 
 ## Comparison gate
 
+### History validation
+
+The CLI checks evidence beyond the shape that the [core reader](run-files.md#the-corpus-of-odd-files) requires.
+
+- When a non-attachment event has a `time` field, it must be an [event time](run-files.md#event-times). The reader reports a file problem and skips an event with malformed time. [times.json](fixtures/times.json) pins the forms.
+- Two `CaseCompleted` results for the same case id make a run malformed. So does a `CaseCompleted` id outside a no-drop sample plan. `report` warns and skips the run. The comparison reader and model refuse it and name the case.
+- Repeated `CheckCompleted` names use the last result and warn. [cli-duplicate-results.json](fixtures/read-runs/cli-duplicate-results.json) pins the duplicate rules.
+- For invalid `RunStarted.sample`, `report` warns and skips the run. If the file yielded runs to core but none survive projection, the report reader marks the file `unusable`, not `unreadable`. `compare` reports `RunStarted: invalid sample` with the run id and stops without a verdict. It does not fall back to an older run. `readComparisonHistory` and `read_comparison_history` apply the same strict rule; the comparison model also refuses invalid sample metadata supplied directly.
+
 A selected run with a `RunCompleted.summary.error` cannot be comparison evidence.
 
 - Before pairing, `compare` refuses that side with exit code 1 and names the side, run id and error class.
@@ -524,48 +518,6 @@ A selected run with a `RunCompleted.summary.error` cannot be comparison evidence
 - The same rule applies to `compareRuns` / `compare_runs` after selection.
 - `--allow-missing-base` does not waive this refusal.
 - [run-errors.json](fixtures/cli/run-errors.json) pins the diagnostic for each side.
-
-For each series, the base uses its latest completed run.
-
-- If it has base runs but none completed, the series is not compared and fails the gate for coverage.
-- A genuinely absent base series remains informational.
-- The head uses its newest run by start time: when that run is incomplete, the series is not compared and fails the gate for coverage, even when an older head run completed.
-- The cost gate separately uses the latest completed head run.
-- If a series has head runs but none completed, its cost is unknown.
-- An incomplete newest head still fails for coverage.
-
-### Baseline coverage
-
-Every comparison starts with numeric coverage, in total and for each selected eval series.
-
-- `coverage.baseline` counts cases with a `pass` or `fail` verdict in the selected base run.
-- For a sampled comparison it is the number of [selected ids](#compare-sampled-runs).
-- `compared` counts those with the same input and a verdict on both sides.
-- The remaining baseline cases partition into `inputChanged`, `removed` (base verdict with no head result), and `uncounted` (no comparable verdict, including a missing base verdict in a sample).
-- `added` counts head-only cases and is not part of the denominator.
-- `ratio` is `compared / baseline`, or null with no baseline verdicts.
-- Counts refer to unique case ids, not trials.
-- Missing or incomplete sides still report coverage; an incomplete head compares zero cases.
-
-`--min-coverage <fraction>` sets the per-series floor, default `0.8`.
-
-- It must be finite and in `(0, 1]`.
-- Reject invalid values with exit 2 and an error naming the option and its value.
-- With `--fail-on-regression`, a ratio below the floor fails, independently of `--no-gate-rate`.
-- Each series must meet the floor; a large series cannot hide low coverage in another.
-
-#### Accepted exceptions
-
-- `--allow-dataset-change` accepts intentional changed inputs and removed cases only.
-- The output keeps the original coverage and marks the change accepted only when the floor would fail, `uncounted` is 0, and `compared / (baseline - inputChanged - removed)` meets it. At least one case must compare.
-- This option never accepts lost verdicts, even beside changed inputs, nor errors, partial or incomplete runs, gated removals, or nothing compared.
-- `--allow-removed` still applies only to entirely absent named evals.
-- `--allow-missing-base` permits an absent path, a valid empty history, or a selected eval never seen in a usable base. It does not waive a config miss, unfinished baseline or unreadable required input.
-- Neither dataset nor missing-base options waive coverage for a series that has base and head runs.
-- An allowed whole-eval removal is also marked accepted.
-- Total coverage includes allowed removals and accepted dataset changes, so the printed total can be below the floor for those explicit exceptions.
-- The total is marked accepted only when some series is accepted and no series stays below the floor without acceptance.
-- For an initial comparison permitted by `--allow-missing-base`, the absent base has a null ratio, not zero coverage, and cannot trigger this floor.
 
 #### Input preparation
 
@@ -581,39 +533,17 @@ Every comparison starts with numeric coverage, in total and for each selected ev
 - A dangling `.jsonl` link, whether named directly or discovered in a directory, is unreadable input, not an absent path.
 - Other access errors propagate.
 
-#### Stopped baselines
+### Side selection and pairing
 
-- A selected baseline with `stoppedBy` fails for coverage even when all observed verdicts compare; keep its stop cause and numeric verdict coverage, and never waive that stop with dataset-change or missing-base options. Ordinary completed baseline quality failures remain comparable.
-- `fixtures/cli/histories/gate/budget-*.jsonl` records a genuine one-of-six token-budget stop and its completed controls.
-- `failure.baseStoppedBy` names a paired baseline stop; a `notCompared` series retains the same optional field when it cannot pair.
+For each series, the base uses its latest completed run.
 
-### Paired case interval
-
-The rate gate uses the paired case interval in [Usage, cost and rates](usage-and-rates.md#paired-case-change).
-Its unit is the unique case, not a trial. Each case contributes its head trial pass rate minus
-its base trial pass rate. Repeating deterministic trials cannot increase the effective sample.
-The gate fires when the interval's upper bound is below zero. Tagged-flip rules do not change.
-With one or two paired cases, the rate condition cannot fail even if the trial pass rate drops from 100% to 0%. Text and Markdown show a diagnostic for that series, and JSON includes it as `rateGateDiagnostic`. The advice names the configured flip-gate tags (`regression` by default), points to `--gate-flips all` if flips are disabled, and adds no advice if all flips already gate. With no paired verdicts, the diagnostic instead says the rate gate was not evaluated. The diagnostic does not affect the exit code.
-Pooled case and trial rates remain descriptive; their independent-sample change intervals are
-not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
-table. Every displayed rate gives unique case and counted trial counts together, with singular
-or plural units as needed.
-With fixed counts, a short counted pair suppresses the overall interval and each interval for a tag it shares, not intervals for other tags. Each reason lists only short measurements in its cohort. `failure.partialTrials` uses the overall reason and fails for coverage, even with `--no-gate-rate`. The flag disables only the paired rate condition. A short flip has no Fisher p-value; strict tagged flips still gate. If either policy stops on outcomes (`earlyStop` with more than one trial), its suppression reason takes precedence and there is no fixed-trial coverage failure.
-
-If either policy uses outcome-dependent early stop, JSON `compare` keeps `passes`, `n` and `rate` on both sides of `rates.trials` and each tag's trial rates but omits `low` and `high`. `report` omits those bounds for each run with the same policy, including the interval text and chart whisker. Case pass-rate intervals and single-trial runs are unchanged.
-
-A completed base series with a pass or fail case fails the coverage gate if it has no head run or no
-comparable case. A base with no pass or fail case loses no coverage for either reason. These
-series remain listed under `notCompared`; when any exist, the verdict states the number and
-lists their names. For paired runs with no comparable cases, the report still shows the runs and
-their outcome and flip evidence, but no comparable pass rates.
-
-`--allow-removed <eval>` may be repeated to permit a deliberate removal of all head runs of the
-named eval. An eval is removed only when the unfiltered head history has no run of it, not when
-`--head-config` hides its runs. A comparison with no compared series succeeds for removals only
-when at least one series exists and every selected series is an allowed removal; the verdict names
-those removals. The option does not permit an incomplete run or a pair with no comparable cases,
-and it does not disable the other gate rules. A new head-only series remains informational.
+- If it has base runs but none completed, the series is not compared and fails the gate for coverage.
+- A genuinely absent base series remains informational.
+- The head uses its newest run by start time: when that run is incomplete, the series is not compared and fails the gate for coverage, even when an older head run completed.
+- The cost gate separately uses the latest completed head run.
+- If a series has head runs but none completed, its cost is unknown.
+- An incomplete newest head still fails for coverage.
+- [The incomplete-base fixture](fixtures/cli/histories/gate/incomplete-base.jsonl) pins an incomplete base beside a completed comparison, including with `--allow-missing-base`.
 
 Both commands and the comparison models select each side within its history. The TypeScript
 `compareRuns(base, head, options?)` API and the Python model take complete histories; their
@@ -631,14 +561,78 @@ model errors name the base/head config option, and CLI errors retain the flag an
 The shared [config selection cases](fixtures/cli/config-selection.json) pin ambiguity, field and
 hash disambiguation, unique prefixes and repeated runs with one full hash on both sides.
 
-A head config filter does not make an eval eligible for removal. Callers must supply its runs;
-the comparison cannot recover discarded runs. The shared `gate-filtered-head-is-not-removed`
-fixture pins the distinction in both commands and models.
-The shared [coverage cases](fixtures/cli/coverage.json) pin the default and custom floor, its
-boundary, lost verdicts, dataset-change acceptance, and the fact that disabling the rate rule
-does not disable coverage. Both languages read the same cases through their model and CLI.
-The shared `histories/gate/incomplete-base.jsonl` fixture pins an incomplete base beside a
-completed comparison, including with `--allow-missing-base`.
+### Baseline coverage
+
+Every comparison starts with numeric coverage, in total and for each selected eval series.
+
+- `coverage.baseline` counts cases with a [counted verdict](usage-and-rates.md#outcomes-and-evidence) in the selected base run (`pass` or `fail`).
+- For a sampled comparison it is the number of [selected ids](#compare-sampled-runs).
+- `compared` counts those with no known input change, a counted verdict on both sides and at least one counted trial on each side.
+- The remaining baseline cases partition into `inputChanged`, `removed` (base verdict with no head result), and `uncounted` (no comparable verdict, including a missing base verdict in a sample).
+- `added` counts head-only cases and is not part of the denominator.
+- `ratio` is `compared / baseline`, or null when `baseline` is zero.
+- Counts refer to unique case ids, not trials.
+- Missing or incomplete sides still report coverage; an incomplete head compares zero cases.
+
+A completed base series with a counted verdict fails for coverage if it has no head run or no
+comparable case. A base with no counted verdict loses no coverage for either reason. These
+series remain listed under `notCompared`; when any exist, the verdict states the number and
+lists their names. For paired runs with no comparable cases, the report still shows the runs and
+their outcome and flip evidence, but no comparable pass rates.
+
+`--min-coverage <fraction>` sets the per-series floor, default `0.8`.
+
+- It must be finite and in `(0, 1]`.
+- Reject invalid values with exit 2 and an error naming the option and its value.
+- With `--fail-on-regression`, a ratio below the floor fails, independently of `--no-gate-rate`.
+- Each series must meet the floor; a large series cannot hide low coverage in another.
+
+#### Accepted exceptions
+
+- `--allow-dataset-change` accepts intentional changed inputs and removed cases only.
+- The output keeps the original coverage and marks the change accepted only when the floor would fail, `uncounted` is 0, and `compared / (baseline - inputChanged - removed)` meets it. At least one case must compare.
+- This option never accepts lost verdicts, even beside changed inputs, nor errors, partial or incomplete runs, gated removals, or nothing compared.
+- `--allow-missing-base` permits an absent path, a valid empty history, or a selected eval never seen in a usable base. It does not waive a config miss, unfinished baseline or unreadable required input.
+- Neither dataset nor missing-base options waive coverage for a series that has base and head runs.
+- An allowed whole-eval removal is also marked accepted.
+- Total coverage includes allowed removals and accepted dataset changes, so the printed total can be below the floor for those explicit exceptions.
+- The total is marked accepted only when some series is accepted and no series stays below the floor without acceptance.
+- For an initial comparison permitted by `--allow-missing-base`, the absent base has a null ratio, not zero coverage, and cannot trigger this floor.
+
+Repeat `--allow-removed <eval>` for each eval deliberately removed. The unfiltered head history
+must have no run of that eval. A `--head-config` filter that hides its runs does not count;
+callers must supply those runs. The `gate-filtered-head-is-not-removed` fixture pins this
+distinction in both commands and models.
+
+A comparison with no compared series succeeds for removals only when at least one series
+exists and every selected series is an allowed removal. The verdict names those removals.
+The option does not waive an incomplete run, a pair with no comparable cases, or other
+gate rules. A new head-only series remains informational.
+
+#### Stopped baselines
+
+- A selected baseline with `stoppedBy` fails for coverage even when all observed verdicts compare; keep its stop cause and numeric verdict coverage, and never waive that stop with dataset-change or missing-base options. Ordinary completed baseline quality failures remain comparable.
+- `fixtures/cli/histories/gate/budget-*.jsonl` records a genuine one-of-six token-budget stop and its completed controls.
+- `failure.baseStoppedBy` names a paired baseline stop; a `notCompared` series retains the same optional field when it cannot pair.
+
+[The coverage cases](fixtures/cli/coverage.json) pin the default and custom floor, lost
+verdicts, dataset-change acceptance, and coverage with the rate rule disabled. Both languages
+read the same cases through their model and CLI.
+
+### Paired case interval
+
+The rate gate uses the paired case interval in [Usage, cost and rates](usage-and-rates.md#paired-case-change).
+Its unit is the unique case, not a trial. Each case contributes its head trial pass rate minus
+its base trial pass rate. Repeating deterministic trials cannot increase the effective sample.
+The gate fires when the interval's upper bound is below zero. Tagged-flip rules do not change.
+With one or two paired cases, the rate condition cannot fail even if the trial pass rate drops from 100% to 0%. Text and Markdown show a diagnostic for that series, and JSON includes it as `rateGateDiagnostic`. The advice names the configured flip-gate tags (`regression` by default), points to `--gate-flips all` if flips are disabled, and adds no advice if all flips already gate. With no paired verdicts, the diagnostic instead says the rate gate was not evaluated. The diagnostic does not affect the exit code.
+Pooled case and trial rates remain descriptive; their independent-sample change intervals are
+not used. Text and JSON keep these rates. Markdown compare comments show only the paired rate
+table. Every displayed rate gives unique case and counted trial counts together, with singular
+or plural units as needed.
+With fixed counts, a short counted pair suppresses the overall interval and each interval for a tag it shares, not intervals for other tags. Each reason lists only short measurements in its cohort. `failure.partialTrials` uses the overall reason and fails for coverage, even with `--no-gate-rate`. The flag disables only the paired rate condition. A short flip has no Fisher p-value; strict tagged flips still gate. If either policy stops on outcomes (`earlyStop` with more than one trial), its suppression reason takes precedence and there is no fixed-trial coverage failure.
+
+If either policy uses outcome-dependent early stop, JSON `compare` keeps `passes`, `n` and `rate` on both sides of `rates.trials` and each tag's trial rates but omits `low` and `high`. `report` omits those bounds for each run with the same policy, including the interval text and chart whisker. Case pass-rate intervals and single-trial runs are unchanged.
 
 
 ### Failure categories and error evidence
@@ -651,7 +645,7 @@ completed comparison, including with `--allow-missing-base`.
 - `failure` holds the detailed reasons for a paired series, or null.
 - `failed` is true when any series has a failure category.
 
-Only a covered pass-to-fail case, a failed set check, or a paired rate drop is a quality regression.
+Only a pass-to-fail change covered by `--gate-flips`, a set check that changed from pass to fail, or a paired rate drop can fail as a quality regression. A case that failed on both sides did not flip.
 
 - An errored case or set check fails for errors, even when it was already errored in base, was added, has a changed input, or has no base.
 - An error never counts as a quality regression.

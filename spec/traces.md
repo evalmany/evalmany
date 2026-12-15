@@ -74,7 +74,6 @@ Group spans by trace ID across files, in file and record order.
 - Compute offsets from integer nanosecond differences, without rounding the epoch to milliseconds first.
 - Core requires parents before children, so the normalized spans have converter order; an additional record-order ID list preserves the original order for selection.
 - The trace carries the first source file's base name, the root's resource attributes and the start time as an ISO UTC string.
-- No local path enters a case.
 
 Validate each observation, resource, scope and span independently.
 
@@ -90,6 +89,8 @@ Validate each observation, resource, scope and span independently.
 - `fixtures/traces/provenance/` pins sources across files, and `mixed-problem-order.json` pins problem order within a document.
 
 `casesFromTraces` / `cases_from_traces` require `redact`: a callback taking the input, optional output, spans, score map and provenance (`traceId`, `spanId`, `start`, `file`, optional `service`) in both languages. It returns those fields after redaction, or the caller gives explicit `null` / `None` to keep the data. All trace-derived text written to either file, including provenance values, score names, span names and attributes, passes through the callback. A callback may remove `service` or score entries; provenance strings and score names must be nonblank, and score values must be finite numbers. `file` is the first input file's base name, and the returned `file` must be a base name, not a path. Validate the entire result before hashing or returning anything; an invalid returned field is a misuse error naming that field. A thrown or invalid callback writes nothing. Filters are combined with AND before redaction: `error` requires an error span; every `attributes` pair must occur on a span or the root resource; every `scoreBelow` pair requires a score strictly below its threshold. Values compare as canonical JSON. A missing `where` selects all.
+
+The basename rule applies to source-file provenance, not to trace content. Payloads, attributes and service text can contain local paths. Redact those values before export; `null` / `None` keeps them as recorded.
 
 Errors for an invalid redactor return name `redact` or its field, the required shape and the received type, not the rejected value or score key. They do not forward raw validator errors that can contain returned data. This rule also covers non-JSON input or output objects containing otherwise valid private text.
 
@@ -127,7 +128,7 @@ Sort matched traces newest first, with source order breaking equal times.
 Each case is `{ id, input, tags: ["trace"], metadata }`, with no `expected`.
 
 - Its id is `trace-` followed by the lowercase SHA-256 of the canonical input.
-- Metadata has flat `trace.id`, `trace.spanId` (the input span), `trace.start`, `trace.file`, and `trace.service` when the root resource has `service.name`.
+- Metadata has flat `trace.id`, `trace.spanId` (the input span), `trace.start` and `trace.file` (a basename, not the source path). `trace.service` is present when the returned provenance includes `service`.
 - An input callback has no input span, so it uses the root span ID.
 - The evidence is one object per case: `{ id, traceId, output?, scores, spans }`; it contains redacted output and spans, not a trusted expected answer.
 - `writeTraceEvidence` / `write_trace_evidence` create a new JSON Lines file exclusively, with one canonical JSON object per line.

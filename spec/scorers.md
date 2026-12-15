@@ -147,7 +147,7 @@ Invalid references, ordinary errors while picking or validating a reference, and
 - Infrastructure and cancellation retain their classification.
 - An exception from the validator itself follows the normal trial error rule, not the returned-result rule.
 
-Version a scorer when its values, verdicts, error classes or recorded reasons change. An unpublished batch gets one increment per affected scorer; execution-only changes keep the version. `fixtures/scorers.json` pins reference scorer versions and the reasons, mixed faults and comparisons above.
+Apply the [repository version policy](../AGENTS.md#rules) when a scorer's values, verdicts, error classes or recorded reasons change. Execution-only changes keep the version. `fixtures/scorers.json` pins reference scorer versions and the reasons, mixed faults and comparisons above.
 
 ## Lexical scorers
 

@@ -81,6 +81,10 @@ Both refuse with misuse, with the message `{fn}: <rule>, got <value>`, where `<v
      - a mapped span that is a tool span, or names a call, but is no span of a call of its decision;
      - a result whose `spanIds` name no span of its call.
 
+For ownership, combine the assistant turn's `spanIds` and those of every tool result of its calls. One ID can belong to only one assistant decision. Repeated references within that decision are allowed and select the span once.
+
+The ownership check grows linearly with the number of turns, calls and mapped IDs. Materializing the dialogue prefixes can still require quadratic output.
+
 `fixtures/conversation-projection.json` has the whole message of each refusal.
 
 - It has `conversation`, `spans` and `references` as the base input, and what the functions return for it: `retrievalTurns`, `referencedRetrievalTurns` (with `references`) and `toolDecisions`.

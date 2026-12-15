@@ -382,7 +382,7 @@ Any other reply is an error (`judge reply unreadable: ...`), never a pass and ne
 
 ## What a judge records
 
-A score has these in `data.judge`:
+A template-backed text judge, such as a rubric, classifier or text metric, records these fields in `data.judge`:
 
 - `template`: `<id>@<version>`. The text-backed scorer appends `:reply` to its version to identify the reply-reading rules. The suffix does not change the template identifier, request or prompt hash. Decision mode keeps its own scorer version.
 - `promptHash`: `sha256:` and the lowercase hex SHA-256 of the UTF-8 bytes of the rendered `system` prompt, replacing each lone surrogate by U+FFFD as `TextEncoder` does. A changed rubric or label list changes it, even when the version stays the same.
@@ -393,6 +393,12 @@ A score has these in `data.judge`:
 - `evidence`: the rule that writes evidence as prompt text: `canonical-json` for a non-string input or output when the app gives no picker, `fields@1` for a metric judge.
 - A classifier or label metric records `choices` and either `passByLabel` (booleans resolved once at creation) or `expectedLabels: true` when cases select their acceptable labels. The latter also records the ordered selection in `data.expectedLabels`; the selection is not in the judge settings.
 - `settingsHash` is the SHA-256 of canonical JSON `{ "evidence": ..., "temperature": ... }`, plus `choices` and the selected pass-source setting, and `userTemplateHash` for an override. The same per-case rule has one settings hash across cases, distinct from a static pass rule. Compare it with the model, template, prompt hash and prompt source.
+
+Other judge families use the same `promptHash` field for different material:
+
+- [Decision judges](../decisions.md#judge) and [decision-backed step judges](../steps-judge.md#probability-weighted-grades) hash their normalized questions.
+- [Decision-graph judges](../dag.md#result-and-identity) hash the graph identity and full templates.
+- [Image metrics](../image-metrics.md#reply-and-score) hash the ordered stage system prompts.
 
 Built-in templates are deeply immutable, including nested schemas. A custom reply schema must describe exactly the required fields and types of its output kind. It cannot add constraints that the strict reply reader does not enforce.
 

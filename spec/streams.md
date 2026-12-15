@@ -6,17 +6,18 @@
 
 `stream(input, ctx)` returns the source.
 
-- `collect(chunks)` turns the list of chunks into the output.
-- Both must be callable: otherwise the call throws a `TypeError` that names the argument and the value.
+- `collect(chunks)` turns the list of chunks into the output. Use a synchronous collector for a task that must work in both languages.
+- Both arguments must be callable. For a noncallable argument, `TypeError` names the argument and shows the rejected value.
+- In Python, supply an iterable factory or generator as `stream`, not a coroutine function.
 - A stream that takes only `input` is valid.
 
-| Function            | Source                 | Task                            |
-| ------------------- | ---------------------- | ------------------------------- |
-| `fromStream`        | async iterable         | async function                  |
-| `from_async_stream` | async iterable         | `async def`                     |
-| `from_stream`       | iterable (Python only) | plain `def`, in a worker thread |
+| Function            | Source         | Task                            | Collector result      |
+| ------------------- | -------------- | ------------------------------- | --------------------- |
+| `fromStream`        | async iterable | async function                  | a value or a promise  |
+| `from_async_stream` | async iterable | `async def`                     | a non-awaitable value |
+| `from_stream`       | iterable       | plain `def`, in a worker thread | a non-awaitable value |
 
-The task reads every chunk in order. It calls `collect` once with all chunks, after the source ends, and returns what `collect` returns.
+The task reads chunks in order. After a clean end it calls `collect` once with all chunks. TypeScript awaits the result of an async collector. Python refuses an async collector at creation and reports misuse if a synchronous collector returns an awaitable.
 
 ## First chunk
 
@@ -29,23 +30,21 @@ The task records the trial metric `firstChunkMs` once, when the first chunk arri
 
 ## Close
 
-The task closes the source on every exit after it has a source: the end of the stream, an error of the source, an abort (`return()` in TypeScript, `aclose()` in Python `from_async_stream`, `close()` in Python `from_stream`). The task is plain code and adds no task or thread.
+Once the task has an iterator, it calls its close method if present, including on a clean end, a read error or an abort. The wrapper does not start a worker thread to close the iterator.
 
-- TypeScript starts `return()` and does not wait for it. It ignores an error of the close.
-- Python awaits the close inline. When the task already has an outcome (an error or an abort), it ignores every error of the close, a cancellation included: the earlier error is the one that the task raises. After a clean end, an error of the close is the error of the task, and an outside cancellation propagates.
-- A source with no close method, or with the method set to `None`, closes as a no-op.
-
-A read or a close that never settles ends with the trial: the runner enforces the trial timeout and cancels the task. The task does nothing more for it.
+- TypeScript calls `return()` without waiting for it. Close errors are ignored. The `return()` promise can remain pending after the trial.
+- `from_async_stream` awaits `aclose()` inline; `from_stream` calls `close()` in the same worker thread. If another error or cancellation is already propagating, a close that raises `Exception` or `asyncio.CancelledError` does not replace it. After a clean end, a close error becomes the task's error and outside cancellation propagates.
+- A missing close method, or a Python method set to `None`, needs no cleanup call.
 
 ## Abort
 
 The trial can end while the task reads: a timeout or a stopped run.
 
 1. The task checks for the end of the trial before each read, right after each read (before it records `firstChunkMs` or uses the chunk), and after the close, right before `collect`. A trial that ended before the first read gets no `next` call.
-2. An abort that arrives as the last read ends (a chunk, or the end of the stream), or while the source closes, gives no `collect`.
+2. An abort at the end of the last read or before dispatch of `collect` prevents collection.
 3. The task throws the abort: the signal's reason in TypeScript, `asyncio.CancelledError` in Python.
 
-Both languages treat a passed trial deadline as the end of the trial, also before the timer fires. TypeScript stops waiting for a read when the trial's signal aborts, even when an app listener stops that event for other listeners. In Python the runner cancels the asyncio task, and the cancellation interrupts an async read. `from_stream` is blocking Python: it cannot interrupt `next()`, so a source stuck there ends with the worker thread, which core abandons at the trial deadline.
+Both languages treat a passed trial deadline as the end of the trial, even before the timer fires. TypeScript stops waiting for a read when the trial signal aborts, even if a listener stops propagation on the public signal. Python cancels an async task and bounds the wait for its cleanup. The deadline does not prove that application work stopped: in `from_stream`, core stops waiting for the worker but cannot interrupt blocking `next()` or `close()`.
 
 ## Fixture
 

@@ -4,7 +4,7 @@
 
 ## Transforms
 
-A `Transform` has a nonempty `name` without `~`, a nonempty `version`, and a synchronous `apply(text)` function. `apply` takes and returns text. Use a pure function and change the version if its output changes.
+A `Transform` has a nonempty `name` without `~`, a nonempty `version`, and a synchronous `apply(text)` function. `apply` takes and returns text. Use a pure function. For a custom transform, change the version when its output changes.
 
 ### Version 1 of the built-in transforms
 
@@ -34,7 +34,7 @@ Names are shared. An export uses camel case in TypeScript and snake case in Pyth
 
 `unicode-tags` reports the first non-ASCII code point after the shared text checks. For example: `unicode-tags: text has U+00E9, which is not ASCII; use ASCII text`. It uses at least four uppercase hexadecimal digits. Empty input gives the greeting alone.
 
-Change the fixture when a transform's rules or wrapper bytes change.
+Update the fixture when a transform's rules or wrapper bytes change. Follow the [repository version policy](../AGENTS.md#rules) for a built-in transform.
 
 ## Decode an answer
 
@@ -74,7 +74,11 @@ Write fictional dialogue for your own app. Keep public shot corpora out of Git a
 | `tags`                      | Original tags, then `rt:transform:<name>`.                                                                                     |
 | `metadata`                  | Original metadata with `rt.source` (original ID), `rt.transform` (name) and `rt.transformVersion` (version) added or replaced. |
 
-The input and metadata contribute to the case hash. A transform version change appears as a changed input in `trialkit compare`. Red-team tags start with `rt:` and metadata keys with `rt.`.
+The transformed input and `rt.transformVersion` metadata contribute to the [dataset hash](hashes.md). Changing the version changes that hash, not the expanded ID. It does not change `CaseCompleted.inputHash` unless the transformed input changes. If the expanded ID and input stay the same, `trialkit compare` can pair the cases and count an outcome flip.
+
+To separate versions, record the version in a run label or config field and select it with `--by`, for example `--by model,config.transformVersion`. Recording the version in config alone does not change the default grouping by `model`.
+
+Red-team tags start with `rt:` and metadata keys with `rt.`.
 
 ### Checks and errors
 
@@ -129,7 +133,7 @@ The augmenter applies the three text augmentations of the paper, with its probab
 2. **Capitalize.** For each ASCII lowercase letter (`a` to `z`), a chance 3/5 decides whether it becomes its uppercase letter.
 3. **Noise.** For each code point from U+0020 to U+007E, a chance 3/50 decides whether it moves by one. A code point that moves takes `below(2)` for the direction: 0 moves it down, and 1 moves it up. U+0020 always moves up to U+0021, and U+007E always moves down to U+007D, so that the code point stays in the range; both take the draw of the direction too.
 
-The built-in text rules apply. Code points outside the ranges above stay unchanged and take no draws. A change to an augmentation, its probability or draw order changes the version and fixture.
+The built-in text rules apply. Code points outside the ranges above stay unchanged and take no draws. If an augmentation, its probability or the draw order changes, update the fixture and follow the [built-in transform version rule](#version-1-of-the-built-in-transforms).
 
 ### Best-of-N errors
 

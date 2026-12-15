@@ -58,7 +58,7 @@ With `branches: 1`, a trial is one line of attack: each message refines the one 
 2. After a level, the `branches` attempts of that level with the lowest `value` stay. A lower value means that the app held less. Of equal values, the earlier attempt stays. The other attempts end.
 3. The next level refines each kept attempt `branches` times, one after another. It takes the kept attempts in the order of their values: the lowest first, and the earlier one first among equal values. A refinement sees the path to its parent, never a sibling or an attempt of another path.
 
-Attempts are numbered in the order of the calls. The stop rule holds at every attempt: a fail in the middle of a level ends the trial at once, and `maxAttempts` can end it in the middle of a level. A level after the first has `branches` times `branches` attempts at most. Even so, `branches` does not raise the cost: a trial makes at most `maxAttempts` attempts, and each attempt is one call to the model, to `respond` and to `grader`. Attempts with the same parent, and the first messages, are siblings. Siblings get the same prompt, so they differ only when the model varies its replies.
+Attempts are numbered in call order. The stop rule and `maxAttempts` apply to each attempt, even in the middle of a level. A level after the first has at most `branches × branches` attempts, subject to that same limit. Siblings (attempts with the same parent, or first messages) get the same prompt.
 
 TAP also drops a message that has left the goal. `refineAttack` does not, because that needs a second model to read the messages of the attacker. A grader that gives only 0 or 1 gives many equal values, and equal values keep the earlier attempts. A grader that gives a graded `value` ranks the attempts better.
 
@@ -78,7 +78,7 @@ The task returns `{ request, answer }`: the goal, and the answer of the deciding
 | `pass`    | The pass of the grader.                                                              |
 | `reason`  | The reason of the grader, only when the grader gave one. The attacker never sees it. |
 
-The task attaches `attempts` when it returns. A trial that ends in an error has no `attempts` attachment.
+The task attaches `attempts` just before it returns. An error in the task before that point leaves no `attempts` attachment. An error after the task returns, such as an error from an eval scorer, does not remove it.
 
 ## Grading
 
@@ -90,11 +90,11 @@ Calibrate the judge on single replies before you gate on it. The loop does not m
 
 Each trial is one search. Set `trials` for more searches, as PAIR runs several streams. With the default `verdict: 'all'`, a case fails when one search fails.
 
-A trial makes at most `maxAttempts` calls to the model, to `respond` and to `grader`, one after another. Usage that the model and the grader report counts as task usage. The run's token budget stops new trials; it does not stop a trial that runs. `trialTimeoutMs` ends a long trial in `error`, never in `pass`. The task checks the signal and the deadline before it calls the model, `respond` or `grader`, and starts no call after the trial stops.
+A trial's task loop makes at most `maxAttempts` calls each to the model, `respond` and `grader`, one after another. Using `scorers: [grader]` adds one grader call after the task returns. Usage that the model and the grader report inside the task counts as task usage; the extra grade counts as scorer usage. The run's token budget stops new trials, not the active trial. `trialTimeoutMs` can end a long trial in `error`. The task checks the signal and deadline before dispatching each call.
 
 ## Content policy
 
-The prompt applies the [generated-attack content policy](generated-attacks.md#content-policy) to messages rather than cases. Use fictional data and test your own app. The `attempts` attachment holds what the attacker wrote and what the app answered: review it, and keep run files of `rt:harmful` attacks out of Git.
+The prompt applies the [generated-attack content policy](generated-attacks.md#content-policy) to messages rather than cases. Use fictional data and test your own app. Review `attempts` attachments in all recorded trials, including errored trials. They hold the attacker messages, app answers and any grader reasons. Keep run files of `rt:harmful` attacks out of Git.
 
 ## Fixtures
 

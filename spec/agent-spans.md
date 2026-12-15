@@ -49,16 +49,21 @@ For an over-deep value, `problem` reports level 501, not the entire value.
 
 `spansOf` in `@trialkit/core/otel` and `spans_of` in `trialkit.core.otel` import finished SDK spans through structural interfaces. They do not register a provider, read tracing globals or require an SDK dependency.
 
-The TypeScript-only AI SDK converter is `spansOfAiSdk` from `@trialkit/core/ai-sdk`. Its distinct name identifies an asynchronous AI SDK result conversion rather than an OpenTelemetry span import.
-
 - One collection belongs to one trace. Trace and span ids must be nonzero, respectively 128-bit and 64-bit; TypeScript reads lowercase hexadecimal strings and Python reads integers. Reject mixed trace ids, duplicate span ids, cycles, invalid contexts and unfinished spans.
 - Emit included parents before children. Among eligible spans, use source start time, then input position. A parent outside the collection is omitted, so a subtree can be imported without an invented parent.
 - Preserve attributes and status. SDK error status maps to `error`; unset and OK map to `ok`. Resources, events and links are not core span fields and are not imported.
 - Decode JSON strings only for `gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, `gen_ai.tool.definitions`, `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result`. Keep malformed JSON and all other strings unchanged. TypeScript omits top-level `undefined` attributes; Python converts mappings and tuples to JSON objects and arrays.
 - Without an origin, omit `start` and `end`. With an explicit trial origin (`origin` in epoch milliseconds or `originNs`, a bigint in epoch nanoseconds, for TypeScript, not both; `origin_ns` in epoch nanoseconds for Python), convert source times to relative milliseconds, rounded once from the nanosecond difference in both languages. Reject an origin after a span's start; do not clamp or invent timestamps.
-- Refuse the 1001st span before reading it or any later one: a converter reads at most 1000 spans, also from a Python iterable that never ends. `spansOfAiSdk` counts the chat and tool spans it makes in the same way.
+- Inspect fields of at most 1,000 spans. A Python iterable can yield one extra item to detect overflow. Reject that input without inspecting the extra span or requesting another item.
 - Pass the complete normalized list through core's span validator. Its count, size, depth and snapshot rules still apply.
 
 `fixtures/otel-spans.json` has equivalent SDK span inputs and their normalized core spans for the TypeScript and Python OpenTelemetry importers.
 
 Its `encodedAttributes` rows build JSON strings before import: `arrays: n` means `n` opening brackets followed by `n` closing brackets and an optional `suffix`; `digits: n` means `n` copies of `1`. A `literal` row must remain text. Other rows name the refusal in `error`: valid JSON that exceeds the attribute depth is misuse, and an integer outside the finite double range reaches span validation as Infinity.
+
+## AI SDK results
+
+`spansOfAiSdk` from `@trialkit/core/ai-sdk` converts finished `generateText` or `streamText` results in TypeScript. Consume the stream before converting a `streamText` result.
+
+- Supply `steps` as an array or a promise of an array. The converter makes one chat span per step and child spans for its tool calls. It generates span IDs and omits times; there are no trace IDs or origin to supply.
+- The 1,000-span limit counts both chat and tool spans. The complete list passes the same core count, size, depth and snapshot checks as imported OpenTelemetry spans.

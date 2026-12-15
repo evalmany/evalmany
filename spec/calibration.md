@@ -2,6 +2,10 @@
 
 `calibrate` compares a scorer, usually a judge, with human labels.
 
+- **Calibrate a scorer:** [report and human labels](#calibration-report), [stability without voting](#stability) and [export recorded outputs](#label-recorded-outputs).
+- **Run the recipe CLI:** [commands, models and splits](#running-a-calibration). Use [`--trials`](#repeated-recipe-trials) to vote or the library's `repeats` to measure stability.
+- **Author fixtures:** [fictional recipes](#metric-recipe-calibration), [real-data fixtures and folder rules](#real-data-fixtures) and [converters](#conversion).
+
 ## Calibration report
 
 `calibrate(judge, labeled)` takes any scorer.
@@ -20,6 +24,8 @@ Every human label must be a boolean or string.
 - Boolean and string labels never share a cell.
 - Agreements plus disagreements equal `n`.
 - `fixtures/calibration-labels.json` pins invalid and mixed labels.
+
+`LabeledOutput.spans` is optional (`None` in Python). `calibrate` replays saved spans through `ctx.span` in record order before scoring. A judge that grades spans, such as the trajectory judge or a metric that declares `spans`, rejects missing spans before a model call. Invalid spans and model or reply errors are calibration `errors`, not false human/judge pairs. They do not contribute to `n`, agreement, kappa or confusion.
 
 TypeScript checks the abort signal before each text or decision invocation, including the second order of a pairwise score. Cancellation starts no new invocation and propagates the original signal reason without wrapping it as model failure.
 
@@ -101,6 +107,154 @@ The export is a targeted review set, not a representative holdout.
 - Hide them for blind labeling, and use a separate holdout to estimate agreement for a gate.
 - Both suites read the [recorded run](fixtures/calibration-label-run.jsonl) and check the [expected rows and refusals](fixtures/calibration-label-file.json).
 
+## Running a calibration
+
+From the repository root, use one of these command forms. The Python command, `uv run --no-sync python examples/metric-recipes/calibrate.py`, takes the same arguments and options.
+
+```text
+node examples/metric-recipes/calibrate.ts MODEL_MODULE development FREEZE_JSON REPORT_JSON [OPTIONS]
+node examples/metric-recipes/calibrate.ts MODEL_MODULE holdout FREEZE_JSON REPORT_JSON [OPTIONS]
+node examples/metric-recipes/calibrate.ts MODEL_MODULE pilot REPORT_JSON --fixtures DIR [OPTIONS]
+```
+
+### The model module
+
+Supply a module that exports `settings` and one client: `model` for text or `decisions` for [decision runs](#decision-recipe-runs). The [model module examples](../examples/metric-recipes/model-module.md) show each client. Your module reads any key it needs; the libraries do not read it from the environment. Run live calibration by hand, not in CI.
+
+- **Text model.** For development or holdout, omit `--fixtures` to use the full fictional set for a smoke test, or point it at real data. Use application holdout data before setting a quality gate.
+- **Decision client.** Use `--fixtures` with all-real folders that contain only recipes with built-in decision questions. The default fictional folder includes `preference`, which has no decision path. Copying a subset of the fictional fixtures does not work: the loader requires every fictional recipe. The [HAGRID walkthrough](../examples/metric-recipes/README.md#calibrate-a-decision-client) uses a committed real folder.
+- **Usage.** A recipe reports `usage.cost` or `usage.reasoningTokens` when each contributing reply reports that measurement. Missing measurements are not zero.
+
+### Choose a split
+
+- **Development** scores the development cases. It saves a missing freeze before calling the supplied client. Use this split to choose settings.
+- **Holdout** requires the development freeze. It refuses a changed snapshot before calling the supplied client. Do not tune on holdout.
+- **Pilot** measures usage and errors before a full run. Pass `--fixtures DIR` for a real fixture folder, and repeat it if needed to supply `faithfulness`, `citation-grounding` and `context-sufficiency`. The [public-data walkthrough](../examples/metric-recipes/results/README.md#calibrate-on-public-data-wave-1) shows a command with three folders. Pilot sends 20 development cases per recipe to the supplied client, no holdout cases, and reads or writes no freeze. To choose cases, take one of each label in recipe order per round (`true` then `false` for verdicts) until there are 20. Run the chosen cases in file order. Missing recipes produce `pilot needs a fixture of each of faithfulness, citation-grounding, context-sufficiency; missing: <ids>`. Too few development cases produce `pilot needs 20 development cases of <id>, found <count>`.
+
+The report's `split` is `development`, `holdout` or `pilot`.
+
+### Offline preflight
+
+For every mode, preflight checks both splits of each selected recipe, including holdout in `pilot`. It checks each case and builds requests with a local fake client. A non-object `evalCase.input` fails with the recipe and case before `input must be an object`. A request over 65,536 UTF-8 bytes of canonical JSON fails with the recipe and case. This is a caller limit on the complete request, not a context-window check. The CLI does not trim evidence. A fixture's `null` spans mean absent.
+
+The command checks options, module exports and settings, fixtures and then the freeze, if used. It then reserves `REPORT_JSON` by creating a new file. The path must not already exist, even as a dangling link. A refusal before reservation leaves the report path unchanged. Development then saves a missing freeze and scoring starts. A later failure keeps its failure record at the reserved path.
+
+### Options
+
+- **`--fixtures DIR`.** Repeat to use more folders. Without this option, the command loads `spec/fixtures/metric-recipes/`, which cannot run a pilot. Holdout must match the development freeze for the supplied fixtures. An invalid value gives `--fixtures must name a folder, got <value>`. See [Folders of fixtures](#folders-of-fixtures).
+- **`--concurrency N`.** The maximum number of concurrent model calls, an integer from 1 to 32, default 1. More concurrent calls can increase rate-limit errors. Preflight makes one call at a time, so changing `N` does not change the freeze or order of results. An invalid value gives `--concurrency must be an integer from 1 to 32, got <value>`.
+- **`--trials N`.** An odd integer from 1 to 9, default 1. It multiplies calls and expected cost by `N`; preference makes `2 × N` calls per case. An invalid value gives `--trials must be an odd integer from 1 to 9, got <value>`. See [Repeated recipe trials](#repeated-recipe-trials).
+- **Other mistakes.** A missing option value gives `<option> needs a value`. An unknown option gives `Unknown option <text>`. Repeating `--concurrency` or `--trials` gives `--concurrency is given twice` or `--trials is given twice`. If the resolved freeze and report paths are the same, the command gives `FREEZE_JSON and REPORT_JSON must name different files, got <value> and <value>`. A wrong number of positional arguments prints the usage.
+
+### Repeated recipe trials
+
+The recipe commands accept `--trials N`: an odd integer from 1 to 9, default 1. This option is separate from the library's `repeats`, which measures stability but keeps the first verdict. Recipe trials vote on the final label.
+
+- **Calls and vote.** Each selected case runs the same judge `N` times, with unchanged requests and no cache or seed. Trials of one case run in order. Cases can run together, but `--concurrency` limits individual model or decision calls, not groups of trials. All trials run, even after a majority or an error. A boolean verdict uses the majority. A label recipe uses the label with the largest count (plurality). Equal counts choose the first tied label in the recipe's label list. This rule favors earlier labels; an odd number of binary votes cannot tie. Agreement, intervals, kappa, confusion, disagreements and turn coverage use one final label per case, never pooled trial labels.
+- **Preference.** Each trial is a complete two-order comparison, with each response as `A` once. The pairwise judge first resolves those two replies to `candidate`, `baseline` or `tie`, including its usual `tie` when the orders disagree. The recipe then votes on these side labels, in the tie-break order `candidate`, `baseline`, `tie`. It never pools raw `A` and `B` replies across trials. A complete case makes `2 × N` model calls. `orderFlips` lists a scored case if any of its trials had inconsistent orders. A disagreement keeps the reason from the first trial that gave the final label.
+- **Errors and usage.** A trial with no verdict makes the whole case an error, even when the other trials agree. Errors stay out of all agreement and trial-agreement denominators. The command still requires full `n` and zero errors. The case error names its first failed trial, from 1. Usage sums every reported call, including successful calls of a case that later errors; unknown usage stays unknown. Cost is reported, not estimated.
+- **Identity.** The judge identity describes the judge, not how calibration uses it. `report.judge`, including `settingsHash`, stays exactly the single-trial judge identity at every trial count, so it can be compared with `data.judge` of an eval score for the same model and settings. For `N > 1`, the freeze, run report and recipe report record `trials: N` as a separate field. Requests, prompt hashes, settings hashes and request hashes stay unchanged. A holdout with a different count refuses the freeze before report reservation or supplied-client calls, including a change from 1 to 3 or from 3 to 1. Default 1, including explicit `--trials 1`, adds no fields and keeps the existing requests, hashes, freeze, reports and printed summary unchanged.
+- **Report.** For `N > 1`, each recipe adds `trials`, `trialResults` and `trialAgreement`. `trialResults` has `{ caseId, human, judgeLabels }` in selected-case order, also for errors. `judgeLabels` has `N` entries in trial order; a failed trial is `null`. `trialAgreement` is `{ n, unanimous, rate }`: `n` counts cases with all `N` verdicts, `unanimous` counts those whose labels all match, and `rate` is `unanimous / n`, or `null` when `n` is zero. Each scored decision case also adds `trials` to its `decisionResults` entry: the question breakdown and confidence of each trial in order. The entry's ordinary breakdown is the first trial that gave the final label.
+
+`fixtures/metric-recipes/trials.json` pins voting, ties, preference, errors, trial agreement and option refusals for both commands with fake models.
+
+- `single-trial-typescript.json` and `single-trial-python.json` in the same folder pin the freeze and development-report text that the CLIs write on all shipped fixtures with the fake CLI model.
+- Write them again when a fixture or recipe changes.
+- In an empty folder `DIR`, save the fake model module as `DIR/model.mjs` (TypeScript: the text that `writeModule` writes in `examples/metric-recipes/test/cli-options.test.ts`, with its `recipes.ts` import set to the `file:` URL of `examples/metric-recipes/recipes.ts`) or as `DIR/model.py` (Python: the `MODULE` text of `examples/metric-recipes/test/test_cli_options.py`).
+- Run `node examples/metric-recipes/calibrate.ts DIR/model.mjs development DIR/freeze.json DIR/report.json`, or `PYTHONPATH=examples/metric-recipes python examples/metric-recipes/calibrate.py DIR/model.py development DIR/freeze.json DIR/report.json`, from the repository root with no other option.
+- The `freeze` and `report` values are the text of the two files with LF line endings.
+- That module returns the first label for a label recipe and `pass: true` for a verdict recipe, with the reply model `fake-reply` and fixed usage, so a model that only passes every verdict does not give these bytes.
+- Both implicit and explicit one-trial runs must reproduce these bytes.
+- Python expands the pinned LF line endings to the platform's native line endings.
+- Existing single-trial report and request-hash fixtures stay unchanged.
+
+### Decision recipe runs
+
+The supplied module exports exactly one of `model` and `decisions`, plus `settings`.
+
+- `decisions` is a core `DecisionClient`.
+- Both exports refuse the run with `The supplied module must export exactly one of model or decisions; got both`.
+- Neither refuses it with `The supplied module must export exactly one of model or decisions; got neither`.
+- This check precedes the required `settings` check (`The supplied module must export settings`) and report reservation in both languages.
+
+A decision run uses the same recipe pickers, projections, rubrics and case-specific labels as a text-model run. It uses the metric's built-in, versioned questions. There is no recipe-selection option: pass an [all-real fixture folder](#the-model-module) with supported recipes.
+
+- The `preference` recipe is refused before report reservation or any supplied-client call: `preference: no decision path; use --fixtures with only supported recipes`.
+- `metricJudge` / `metric_judge` refuses a metric without a built-in question set at preflight.
+
+Offline preflight uses the decision scorer with a local fake decision client:
+
+- It checks and hashes complete decision requests (`state` and `questions`), with the same 65,536-byte limit as text requests.
+- The freeze and report have `decisions` (the client id) instead of `model`.
+- Each recipe's freeze row also has `decisionSetVersion`, `decisionSetHash` and `questionsHash`, from the scorer's identity, and the effective `threshold` of a verdict metric (`settings.threshold`, else the default of the metric). A label metric has no `threshold`.
+- A changed client or set refuses holdout before reservation, as does any other freeze change. A changed effective threshold is refused with `<id>: frozen threshold is <old> and the judge's is <new>; do not tune on holdout`, where a value that the freeze does not have is `none`. A change of a default of the metric therefore refuses a freeze of the old default, though no request shows the change, and a freeze from before the field existed is refused the same way: it stays a record and no longer starts a holdout.
+- Development saves these fields before calls, then adds each recipe's `replyModels` after a complete run.
+- Holdout without these pins is refused before reservation: `Frozen decision reply models are missing; complete development before holdout`.
+- A reply-model change is knowable only after calls: that recipe stops the run with `<id>: frozen decision reply models changed; do not tune on holdout`, and the failure record keeps its completed report.
+- A repeated development run also checks an existing pin.
+- A pilot writes no freeze.
+
+Scoring errors do not skip the reply-model comparison.
+
+- A complete recipe must have exactly the frozen reply-model list.
+- An incomplete recipe reports a model change only when an observed reply model is absent from the freeze.
+- Missing replies do not prove a model change: when every call fails before a reply, the run reports incomplete calibration only.
+- When a model change is observed and the recipe is incomplete, its error also ends with `; Calibration is incomplete: require every case scored and zero errors; inspect the saved report`.
+- The failure record keeps the recipe's observed `replyModels`, `complete: false` and per-case `errors` in `completed`, so neither problem hides the other.
+- The freeze stays unchanged.
+
+A decision recipe report keeps `replyModels` and includes the decision identity's `questionsHash` and `replyModel` in `judge`.
+
+- Its `decisionResults` lists scored cases in case order: `{ caseId, questions, confidence }`.
+- `questions` is the scorer's question breakdown, including each question's probabilities and confidence; `confidence` is the minimum question confidence.
+- Errors have no decision result.
+- Verdict metrics pass at `threshold: settings.threshold` (default 0.5, the value of the decision judge); choice metrics use the most probable label, with the metric's normal tie and pass rules. `settings` stays in the freeze, so holdout refuses another `threshold`. A text-model run refuses `settings.threshold`: `settings.threshold is for decision runs only: remove it from the module`.
+- Agreement, kappa, class rates and error exclusion do not change.
+- Usage comes from the decision client, including cost only when reported; the command never estimates a price.
+
+### Choosing the threshold
+
+A decision judge passes a verdict when its value, the weighted mean of the values of its questions, is at least its `threshold` (default 0.5; [decision options](decisions.md#built-in-metric-questions)). Pick the threshold on development data only.
+
+`node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]` and `uv run --no-sync python examples/metric-recipes/threshold.py DEVELOPMENT_REPORT_JSON [--recipe ID]` read the report of a complete development run, print the sweep and the pick, and write nothing. [`fixtures/metric-recipes/threshold-pick.json`](fixtures/metric-recipes/threshold-pick.json) pins the sweeps, the picks, the printed lines and the refusals for both commands.
+
+- **Input.** The report must be a complete development report. A holdout or pilot report is refused: `The report is not a development report; pick the threshold on development data, never on holdout`. A failure record or an incomplete report is refused: `The report is not complete; pick the threshold on the report of a complete development run`.
+- **Recipe.** The recipes with `decisionResults` are candidates. Without `--recipe` the report must hold exactly one: `Name the recipe with --recipe; the report has <k> with decision results: <ids>`. An id without decision results is refused: `<id>: the report has no such recipe with decision results`. A recipe report with `trials` is refused: `<id>: the report has trials; pick the threshold on a single-trial run`.
+- **Decision reports.** A report is swept by the rule of the decision judge: a case passes at `t` when the value that the decision judge gives it is at least `t`. The value comes from the question rows that the report keeps in `decisionResults`: the weighted mean of the `value` of the rows that apply (`value` is not null), each `weight` divided by the largest weight among them, in question order, capped at 1, and 1 when none applies. A row needs a `value` from 0 to 1 and a positive `weight`: `<id>: case <caseId> question <name> has no value from 0 to 1 and a positive weight`. A choice question counts by its value, so `citation-grounding` and every other verdict recipe is accepted. [`fixtures/metric-recipes/threshold-pick.json`](fixtures/metric-recipes/threshold-pick.json) pins the rule, and a fixture of scripted answers for `faithfulness` and `citation-grounding`: both languages score them with the real decision judge at every threshold of the grid and compare its verdicts with the sweep.
+- **Grid.** The 20 thresholds `0.05, 0.1, 0.15, ..., 0.95, 1`, written as decimal literals in both languages.
+- **Counts.** With `P` human passes and `N` human fails, `TPR = truePasses / P` and `TNR = trueFails / N`, where a true pass is a human pass that passes at `t` and a true fail is a human fail that fails at `t`. Both classes must have a case: `<id>: the threshold needs at least one human pass and one human fail, got <P> and <N>`.
+- **Pick.** Maximize balanced accuracy, `(TPR + TNR) / 2`, compared as the whole number `truePasses * N + trueFails * P`, so that ties are exact. Among equal values take the threshold nearest to 0.5, counted in grid steps; if two are equally near, take the higher one.
+- **Output.** `<id>: <n> development cases, <P> human passes, <N> human fails`, then a line for each threshold, `<id>: threshold <t with two decimals>: TPR <truePasses>/<P>, TNR <trueFails>/<N>, balanced accuracy <three decimals, half up>`, then `<id>: picked threshold <t> (balanced accuracy <three decimals>)` and `Set settings.threshold to <t> in the model module and run development again. Never pick a threshold from holdout data.`
+
+The pick is a value that a person puts in `settings.threshold` of the model module. The development run with that setting writes the freeze, which pins it, and holdout refuses a change.
+### The report of a run
+
+A report is JSON with the same keys in both languages.
+
+- It has the freeze (`model`, `settings` and `recipes`, whose rows have `id`, `template`, `templateHash`, `requestsHash` and `fixtureHash`), `split`, `complete` and `reports`.
+- The report of a recipe has `id`, `replyModels`, `complete`, `judge`, `n`, `agreement` and `agreementInterval`, `kappa` (`null` when undefined) and `kappaInterval`, `confusion`, `results` (`caseId`, `human` and `judgeLabel` of each scored case), `disagreements` (the results with different labels, with the `reason` of the judge), `orderFlips` (empty but for `preference`), `errors` (`caseId` and `message`), `usage` (`inputTokens`, `outputTokens`, and the other counts and `cost` when they are known) and, for a turn recipe, `coverage`. `judge`, `agreementInterval` and `kappaInterval` are those of the [calibration report](#calibration-report): `judge` is `null` when no case was scored, and each interval is `{ low, high }`, never `null`. Both commands print the count and the IDs of the order flips of `preference`.
+- A failure record has the freeze, `split`, `error` and `completed`, the reports that finished. A run that is refused before its report is reserved leaves none ([the order](#running-a-calibration)).
+- `expected.json` pins the report of a scripted run, and both languages must write it.
+
+
+### The summary of a run
+
+When a run is complete, each command prints three lines for each recipe in table order, then the order flips of `preference`, then `Saved <path>. Inspect every disagreement.`, followed by `This is smoke calibration, not accuracy validation.` when no fixture of the run has the marker `real`. The lines come from the report of the recipe, and the rates come from `confusion` alone:
+
+```text
+faithfulness: n 300, errors 0, agreement 0.847 (0.802 to 0.883), kappa 0.693
+faithfulness: TPR 0.913 (0.857 to 0.949; 137/150), TNR 0.780 (0.707 to 0.839; 117/150), balanced accuracy 0.847 (0.801 to 0.881)
+faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215
+```
+
+- **Classes.** A verdict recipe has the classes `true`, named `TPR`, and `false`, named `TNR`. Another recipe has the labels of its list, in list order, each named by its label.
+- **Rate.** For a class `c`, `hits` is `confusion[c][c]` and `total` is the sum of `confusion[c]`: the cases that a human gave `c`. The rate is `hits / total` and its interval is `wilson(hits, total)` of core, shown with `hits/total`. A class that `confusion` lacks, or that has `total` 0, has no rate and shows `<name> n/a (0/0)`.
+- **Balanced accuracy.** It is the mean of the rates, when at least two classes have one, else `n/a`. Its interval joins the intervals of the rates as the hybrid-score method of Newcombe does for a difference: with `k` rates `r` that have the bounds `l` and `u`, the mean is `m = (Σ r) / k`, the lower bound is `m - sqrt(Σ (r - l)²) / k` and the upper bound is `m + sqrt(Σ (u - r)²) / k`. The sums run in class order from 0, add left to right, and square as `d * d`, so both languages give the same bits.
+- **Numbers.** A rate, a bound, `agreement` and `kappa` have three decimals, rounded half up on the exact value of the double (`toFixed(3)`; `Decimal` with `ROUND_HALF_UP` in Python: `format(0.3125, '.3f')` rounds half to even and gives `0.312`). A cost has `$` and four decimals, rounded the same way. A count is a whole number. A missing value (`agreement` and `kappa` without verdicts, `reasoningTokens` and `cost` that the model module did not report) is `n/a`; without verdicts the first line is `n 0, errors <count>, agreement n/a, kappa n/a`.
+- **Pinned.** `fixtures/metric-recipes/class-rates.json` has rows of `confusion` with the expected classes, rates, intervals and the three lines, to 1e-12 for the numbers and exactly for the text. Both languages test it.
+- **Trial agreement.** With `--trials` greater than 1, a fourth line follows usage: `<id>: trials <N>, unanimous <rate> (<unanimous>/<n>)`. The rate has three decimals, or `n/a` when no case has all trial verdicts.
+
+
 ## Metric recipe calibration
 
 `fixtures/metric-recipes/` has one `<id>.v<version>.json` for each recipe: 53 files for 45 metrics, seven turn applications and the pairwise judge (`preference`).
@@ -159,115 +313,6 @@ Label rules of the newest fixtures:
 - **Preference.** The fixture selects `input.request`, `output.baseline` and `output.candidate` (a side can be empty), and `expected` is not read. The pairwise judge asks twice for each case, with each response as `A` once. The human `label` is the side that wins, `candidate`, `baseline` or `tie`, and the example refuses a reply label (`A`, `B`) as a human label before it freezes. When the two orders disagree, the judge gives `tie`, so a judge with a position bias can match a human `tie` by chance: read the `reason` of each disagreement, which starts with `tie: the orders disagree.` when that was the cause.
 - **MCP.** `mcp-use`, `mcp-turn-use` and `mcp-task-completion` each have 12 hand-labeled fictional cases: six development and six holdout, with three passes and three failures per split. They select the explicit menu from `input.servers` and recorded primitive calls from `output.calls`, validated by `mcpEvidence` / `mcp_evidence`. Single-request use also selects `input.request` and `output.answer`. Turn use selects `output.conversation` and required `input.targetTurnId`, with the same seed-prefix check as other turn recipes. Completion selects the full `output.conversation` and checks its seed prefix. Their labels follow the written definitions; they have no independent annotation review or live-model accuracy measurement.
 
-### Limits and spans
-
-- Before freezing or calls, both CLIs refuse any request of a judge over 65,536 UTF-8 bytes, measured as canonical JSON of the whole request, and the message names the recipe and the case. They check both splits with a local fake model, not the supplied model. They never trim evidence. This byte limit is a caller limit, not a judge option or a model context-window check.
-- A case whose `evalCase.input` is not an object is refused before anything reads it, with the recipe and the case in front of `input must be an object`.
-- `LabeledOutput.spans` is optional (`None` in Python). A fixture's `null` spans mean absent: plan quality accepts them, but a recipe whose metric declares `spans` requires recorded spans.
-- `calibrate` replays each saved span through `ctx.span` in record order before scoring. Core validates and snapshots the spans as in a task. Missing spans are valid for a judge that grades no spans; a metric that declares `spans` and the trajectory judge reject them before a model call. Invalid spans and model or reply errors are calibration `errors`, excluded from `n`, agreement, kappa and confusion, not false human/judge pairs.
-
-Fake-model tests in both languages prove the plumbing, not the semantic validity of a judge.
-
-- A person runs `examples/metric-recipes/calibrate.ts` or `.py` with a supplied model: [the example](../examples/metric-recipes/README.md) has the commands and the cost, and [running a calibration](#running-a-calibration) lists the options.
-- Use application-held-out data before a quality gate.
-- Never run live calibration in CI.
-
-### The report of a run
-
-A report is JSON with the same keys in both languages.
-
-- It has the freeze (`model`, `settings` and `recipes`, whose rows have `id`, `template`, `templateHash`, `requestsHash` and `fixtureHash`), `split`, `complete` and `reports`.
-- The report of a recipe has `id`, `replyModels`, `complete`, `judge`, `n`, `agreement` and `agreementInterval`, `kappa` (`null` when undefined) and `kappaInterval`, `confusion`, `results` (`caseId`, `human` and `judgeLabel` of each scored case), `disagreements` (the results with different labels, with the `reason` of the judge), `orderFlips` (empty but for `preference`), `errors` (`caseId` and `message`), `usage` (`inputTokens`, `outputTokens`, and the other counts and `cost` when they are known) and, for a turn recipe, `coverage`. `judge`, `agreementInterval` and `kappaInterval` are those of the [calibration report](#calibration-report): `judge` is `null` when no case was scored, and each interval is `{ low, high }`, never `null`. Both commands print the count and the IDs of the order flips of `preference`.
-- A failure record has the freeze, `split`, `error` and `completed`, the reports that finished. A run that is refused before its report is reserved leaves none ([the order](#running-a-calibration)).
-- `expected.json` pins the report of a scripted run, and both languages must write it.
-
-### Repeated recipe trials
-
-The recipe commands accept `--trials N`: an odd integer from 1 to 9, default 1. This option is separate from the library's `repeats`, which measures stability but keeps the first verdict. Recipe trials vote on the final label.
-
-- **Calls and vote.** Each selected case runs the same judge `N` times, with unchanged requests and no cache or seed. Trials of one case run in order. Cases can run together, but `--concurrency` limits individual model or decision calls, not groups of trials. All trials run, even after a majority or an error. A boolean verdict uses the majority. A label recipe uses the label with the largest count (plurality). Equal counts choose the first tied label in the recipe's label list. This rule favors earlier labels; an odd number of binary votes cannot tie. Agreement, intervals, kappa, confusion, disagreements and turn coverage use one final label per case, never pooled trial labels.
-- **Preference.** Each trial is a complete two-order comparison, with each response as `A` once. The pairwise judge first resolves those two replies to `candidate`, `baseline` or `tie`, including its usual `tie` when the orders disagree. The recipe then votes on these side labels, in the tie-break order `candidate`, `baseline`, `tie`. It never pools raw `A` and `B` replies across trials. A complete case makes `2 × N` model calls. `orderFlips` lists a scored case if any of its trials had inconsistent orders. A disagreement keeps the reason from the first trial that gave the final label.
-- **Errors and usage.** A trial with no verdict makes the whole case an error, even when the other trials agree. Errors stay out of all agreement and trial-agreement denominators. The command still requires full `n` and zero errors. The case error names its first failed trial, from 1. Usage sums every reported call, including successful calls of a case that later errors; unknown usage stays unknown. Cost is reported, not estimated.
-- **Identity.** The judge identity describes the judge, not how calibration uses it. `report.judge`, including `settingsHash`, stays exactly the single-trial judge identity at every trial count, so it can be compared with `data.judge` of an eval score for the same model and settings. For `N > 1`, the freeze, run report and recipe report record `trials: N` as a separate field. Requests, prompt hashes, settings hashes and request hashes stay unchanged. A holdout with a different count refuses the freeze before report reservation or supplied-client calls, including a change from 1 to 3 or from 3 to 1. Default 1, including explicit `--trials 1`, adds no fields and keeps the existing requests, hashes, freeze, reports and printed summary unchanged.
-- **Report.** For `N > 1`, each recipe adds `trials`, `trialResults` and `trialAgreement`. `trialResults` has `{ caseId, human, judgeLabels }` in selected-case order, also for errors. `judgeLabels` has `N` entries in trial order; a failed trial is `null`. `trialAgreement` is `{ n, unanimous, rate }`: `n` counts cases with all `N` verdicts, `unanimous` counts those whose labels all match, and `rate` is `unanimous / n`, or `null` when `n` is zero. Each scored decision case also adds `trials` to its `decisionResults` entry: the question breakdown and confidence of each trial in order. The entry's ordinary breakdown is the first trial that gave the final label.
-
-`fixtures/metric-recipes/trials.json` pins voting, ties, preference, errors, trial agreement and option refusals for both commands with fake models.
-
-- `single-trial-typescript.json` and `single-trial-python.json` in the same folder pin the freeze and development-report text that the CLIs write on all shipped fixtures with the fake CLI model.
-- Write them again when a fixture or recipe changes.
-- In an empty folder `DIR`, save the fake model module as `DIR/model.mjs` (TypeScript: the text that `writeModule` writes in `examples/metric-recipes/test/cli-options.test.ts`, with its `recipes.ts` import set to the `file:` URL of `examples/metric-recipes/recipes.ts`) or as `DIR/model.py` (Python: the `MODULE` text of `examples/metric-recipes/test/test_cli_options.py`).
-- Run `node examples/metric-recipes/calibrate.ts DIR/model.mjs development DIR/freeze.json DIR/report.json`, or `PYTHONPATH=examples/metric-recipes python examples/metric-recipes/calibrate.py DIR/model.py development DIR/freeze.json DIR/report.json`, from the repository root with no other option.
-- The `freeze` and `report` values are the text of the two files with LF line endings.
-- That module returns the first label for a label recipe and `pass: true` for a verdict recipe, with the reply model `fake-reply` and fixed usage, so a model that only passes every verdict does not give these bytes.
-- Both implicit and explicit one-trial runs must reproduce these bytes.
-- Python expands the pinned LF line endings to the platform's native line endings.
-- Existing single-trial report and request-hash fixtures stay unchanged.
-
-### Decision recipe runs
-
-The supplied module exports exactly one of `model` and `decisions`, plus `settings`.
-
-- `decisions` is a core `DecisionClient`.
-- Both exports refuse the run with `The supplied module must export exactly one of model or decisions; got both`.
-- Neither refuses it with `The supplied module must export exactly one of model or decisions; got neither`.
-- This check precedes the required `settings` check (`The supplied module must export settings`) and report reservation in both languages.
-
-A decision run uses the same recipe pickers, projections, rubrics and case-specific expected labels as a text-model run.
-
-- It uses the metric's built-in, versioned question set.
-- There is no recipe-selection option: use `--fixtures` folders containing only supported recipes.
-- A folder containing `preference` is refused before reservation or any supplied-client call: `preference: no decision path; use --fixtures with only supported recipes`.
-- This also refuses the default fictional folder, which contains `preference`.
-- A real-fixture folder can contain a subset of recipes.
-- A metric without a built-in question set is refused by `metricJudge` / `metric_judge` at preflight.
-
-Preflight runs both splits through the real decision scorer with a local fake decision client.
-
-- It checks and hashes complete decision requests (`state` and `questions`), with the same 65,536-byte limit as text requests.
-- The freeze and report have `decisions` (the client id) instead of `model`.
-- Each recipe's freeze row also has `decisionSetVersion`, `decisionSetHash` and `questionsHash`, from the scorer's identity, and the effective `threshold` of a verdict metric (`settings.threshold`, else the default of the metric). A label metric has no `threshold`.
-- A changed client or set refuses holdout before reservation, as does any other freeze change. A changed effective threshold is refused with `<id>: frozen threshold is <old> and the judge's is <new>; do not tune on holdout`, where a value that the freeze does not have is `none`. A change of a default of the metric therefore refuses a freeze of the old default, though no request shows the change, and a freeze from before the field existed is refused the same way: it stays a record and no longer starts a holdout.
-- Development saves these fields before calls, then adds each recipe's `replyModels` after a complete run.
-- Holdout without these pins is refused before reservation: `Frozen decision reply models are missing; complete development before holdout`.
-- A reply-model change is knowable only after calls: that recipe stops the run with `<id>: frozen decision reply models changed; do not tune on holdout`, and the failure record keeps its completed report.
-- A repeated development run also checks an existing pin.
-- A pilot writes no freeze.
-
-Scoring errors do not skip the reply-model comparison.
-
-- A complete recipe must have exactly the frozen reply-model list.
-- An incomplete recipe reports a model change only when an observed reply model is absent from the freeze.
-- Missing replies do not prove a model change: when every call fails before a reply, the run reports incomplete calibration only.
-- When a model change is observed and the recipe is incomplete, its error also ends with `; Calibration is incomplete: require every case scored and zero errors; inspect the saved report`.
-- The failure record keeps the recipe's observed `replyModels`, `complete: false` and per-case `errors` in `completed`, so neither problem hides the other.
-- The freeze stays unchanged.
-
-A decision recipe report keeps `replyModels` and includes the decision identity's `questionsHash` and `replyModel` in `judge`.
-
-- Its `decisionResults` lists scored cases in case order: `{ caseId, questions, confidence }`.
-- `questions` is the scorer's question breakdown, including each question's probabilities and confidence; `confidence` is the minimum question confidence.
-- Errors have no decision result.
-- Verdict metrics pass at `threshold: settings.threshold` (default 0.5, the value of the decision judge); choice metrics use the most probable label, with the metric's normal tie and pass rules. `settings` stays in the freeze, so holdout refuses another `threshold`. A text-model run refuses `settings.threshold`: `settings.threshold is for decision runs only: remove it from the module`.
-- Agreement, kappa, class rates and error exclusion do not change.
-- Usage comes from the decision client, including cost only when reported; the command never estimates a price.
-
-### Choosing the threshold
-
-A decision judge passes a verdict when its value, the weighted mean of the values of its questions, is at least its `threshold` (default 0.5; [decision options](decisions.md#built-in-metric-questions)). Pick the threshold on development data only.
-
-`node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]` and `uv run --no-sync python examples/metric-recipes/threshold.py DEVELOPMENT_REPORT_JSON [--recipe ID]` read the report of a complete development run, print the sweep and the pick, and write nothing. [`fixtures/metric-recipes/threshold-pick.json`](fixtures/metric-recipes/threshold-pick.json) pins the sweeps, the picks, the printed lines and the refusals for both commands.
-
-- **Input.** The report must be a complete development report. A holdout or pilot report is refused: `The report is not a development report; pick the threshold on development data, never on holdout`. A failure record or an incomplete report is refused: `The report is not complete; pick the threshold on the report of a complete development run`.
-- **Recipe.** The recipes with `decisionResults` are candidates. Without `--recipe` the report must hold exactly one: `Name the recipe with --recipe; the report has <k> with decision results: <ids>`. An id without decision results is refused: `<id>: the report has no such recipe with decision results`. A recipe report with `trials` is refused: `<id>: the report has trials; pick the threshold on a single-trial run`.
-- **Decision reports.** A report is swept by the rule of the decision judge: a case passes at `t` when the value that the decision judge gives it is at least `t`. The value comes from the question rows that the report keeps in `decisionResults`: the weighted mean of the `value` of the rows that apply (`value` is not null), each `weight` divided by the largest weight among them, in question order, capped at 1, and 1 when none applies. A row needs a `value` from 0 to 1 and a positive `weight`: `<id>: case <caseId> question <name> has no value from 0 to 1 and a positive weight`. A choice question counts by its value, so `citation-grounding` and every other verdict recipe is accepted. [`fixtures/metric-recipes/threshold-pick.json`](fixtures/metric-recipes/threshold-pick.json) pins the rule, and a fixture of scripted answers for `faithfulness` and `citation-grounding`: both languages score them with the real decision judge at every threshold of the grid and compare its verdicts with the sweep.
-- **Grid.** The 20 thresholds `0.05, 0.1, 0.15, ..., 0.95, 1`, written as decimal literals in both languages.
-- **Counts.** With `P` human passes and `N` human fails, `TPR = truePasses / P` and `TNR = trueFails / N`, where a true pass is a human pass that passes at `t` and a true fail is a human fail that fails at `t`. Both classes must have a case: `<id>: the threshold needs at least one human pass and one human fail, got <P> and <N>`.
-- **Pick.** Maximize balanced accuracy, `(TPR + TNR) / 2`, compared as the whole number `truePasses * N + trueFails * P`, so that ties are exact. Among equal values take the threshold nearest to 0.5, counted in grid steps; if two are equally near, take the higher one.
-- **Output.** `<id>: <n> development cases, <P> human passes, <N> human fails`, then a line for each threshold, `<id>: threshold <t with two decimals>: TPR <truePasses>/<P>, TNR <trueFails>/<N>, balanced accuracy <three decimals, half up>`, then `<id>: picked threshold <t> (balanced accuracy <three decimals>)` and `Set settings.threshold to <t> in the model module and run development again. Never pick a threshold from holdout data.`
-
-The pick is a value that a person puts in `settings.threshold` of the model module. The development run with that setting writes the freeze, which pins it, and holdout refuses a change.
-
-
 ## Real-data fixtures
 
 A fixture can hold cases from a public dataset that people labeled, or that a program labeled (the verifiers of IFEval).
@@ -294,7 +339,7 @@ The check refuses the first problem before any model call, in this order: marker
 A folder has the files `<id>.v<version>.json`.
 
 - A folder of real fixtures can have some of the recipes, because a dataset feeds only some of them.
-- A folder without the marker has all of them.
+- A fictional folder must contain all recipes, including `preference`. Use only real folders for a [decision run](#decision-recipe-runs).
 
 Both commands read a folder this way, and refuse:
 
@@ -378,47 +423,3 @@ A set whose requests ask for harmful content, or whose replies give it, follows 
 - **Votes.** Where several people labeled a case, the label is the majority, and `metadata.votes` has the votes for it and against it (`3-0`, `2-1`). A case with a 2-1 split stays, and the groups and the balance use every kept case, so that a report can show all cases next to the unanimous ones. One rater gives `1-0`. The manifest counts the votes and the extra tags of the kept rows (`rules.eligible`) and of the selected cases of each split (`rules.selectedVotes`, `rules.selectedTags`).
 - **Source judges.** `metadata` can hold the verdicts of judges that the source file lists, as booleans in the orientation of the label (`true` is a pass), so that a report can show them as baselines. A judge never reads them: the recipe selects `input.request` and `output.answer` only.
 - **Limits.** The `rules` of the manifest state the limits of the labels of the set and, where the data allows no more, the status that its numbers can have.
-
-## Running a calibration
-
-```sh
-node examples/metric-recipes/calibrate.ts MODEL_MODULE development|holdout FREEZE_JSON REPORT_JSON [OPTIONS]
-node examples/metric-recipes/calibrate.ts MODEL_MODULE pilot REPORT_JSON [OPTIONS]
-```
-
-`calibrate.py` takes the same arguments and options (`uv run --no-sync python examples/metric-recipes/calibrate.py`). A bad option stops the command before it loads the module, reserves the report or calls the model.
-
-- **The order.** The command checks what can refuse a run without a model call before it creates the report: the options, the module and its settings, the fixtures with the check of every case, and the freeze (a holdout needs the freeze that development saved, and the snapshot must equal it). Then it reserves the report, which must not exist, and only then does a development run save a missing freeze and do the model calls start. A refused run leaves no file, so the same path serves the next try. A run that fails after the reservation keeps a failure record at the path.
-- **`--fixtures DIR`.** Reads the fixtures of a folder, and can repeat. The default is `spec/fixtures/metric-recipes/`. A real run freezes as before: development saves the freeze of the folders that it read, and holdout refuses a change. A value that is no folder stops the command: `--fixtures must name a folder, got <value>`.
-- **`--concurrency N`.** The number of model calls at the same time: an integer from 1 to 32, default 1. A larger value makes rate-limit errors more likely, and a run needs zero errors. The check before the run, which hashes the requests, always makes one call at a time, so the freeze does not depend on this option, and a report has the same cases, labels and order at any value. A bad value stops the command: `--concurrency must be an integer from 1 to 32, got <value>`.
-- **`--trials N`.** An odd integer from 1 to 9, default 1. See [Repeated recipe trials](#repeated-recipe-trials) for voting, identity and report fields. It multiplies calls and expected cost by `N`; preference makes `2 × N` calls per case. A bad value stops the command: `--trials must be an odd integer from 1 to 9, got <value>`.
-- **Other mistakes.** An option without a value: `<option> needs a value`. An option that the command does not know: `Unknown option <text>`. `--concurrency` twice: `--concurrency is given twice`; `--trials` twice: `--trials is given twice`. One file for the freeze and the report, compared after each path is resolved against the working folder: `FREEZE_JSON and REPORT_JSON must name different files, got <value> and <value>`. A wrong number of positional arguments prints the usage.
-- **The pilot.** `pilot` measures the tokens, the reasoning tokens, the cost and the errors of a model on real data before a full run. It runs `faithfulness`, `citation-grounding` and `context-sufficiency` and nothing else, on 20 development cases of each. From each recipe it takes the development cases in rounds: the first case of each label, in the order of the labels of the recipe (`true` and `false` for a verdict), then the second of each, and so on until it has 20; it runs them in file order. It writes no freeze, reads no freeze and never touches holdout, so it has no `FREEZE_JSON`. The report has `split` `pilot`, and the check of all cases of the three recipes comes first. A missing recipe stops the command: `pilot needs a fixture of each of faithfulness, citation-grounding, context-sufficiency; missing: <ids>`. A recipe with fewer than 20 development cases stops it too: `pilot needs 20 development cases of <id>, found <count>`. The shipped fixtures have six, so the pilot needs real fixtures.
-
-`split` in the report of a run is `development`, `holdout` or `pilot`.
-
-### The summary of a run
-
-When a run is complete, each command prints three lines for each recipe in table order, then the order flips of `preference`, then `Saved <path>. Inspect every disagreement.`, followed by `This is smoke calibration, not accuracy validation.` when no fixture of the run has the marker `real`. The lines come from the report of the recipe, and the rates come from `confusion` alone:
-
-```text
-faithfulness: n 300, errors 0, agreement 0.847 (0.802 to 0.883), kappa 0.693
-faithfulness: TPR 0.913 (0.857 to 0.949; 137/150), TNR 0.780 (0.707 to 0.839; 117/150), balanced accuracy 0.847 (0.801 to 0.881)
-faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215
-```
-
-- **Classes.** A verdict recipe has the classes `true`, named `TPR`, and `false`, named `TNR`. Another recipe has the labels of its list, in list order, each named by its label.
-- **Rate.** For a class `c`, `hits` is `confusion[c][c]` and `total` is the sum of `confusion[c]`: the cases that a human gave `c`. The rate is `hits / total` and its interval is `wilson(hits, total)` of core, shown with `hits/total`. A class that `confusion` lacks, or that has `total` 0, has no rate and shows `<name> n/a (0/0)`.
-- **Balanced accuracy.** It is the mean of the rates, when at least two classes have one, else `n/a`. Its interval joins the intervals of the rates as the hybrid-score method of Newcombe does for a difference: with `k` rates `r` that have the bounds `l` and `u`, the mean is `m = (Σ r) / k`, the lower bound is `m - sqrt(Σ (r - l)²) / k` and the upper bound is `m + sqrt(Σ (u - r)²) / k`. The sums run in class order from 0, add left to right, and square as `d * d`, so both languages give the same bits.
-- **Numbers.** A rate, a bound, `agreement` and `kappa` have three decimals, rounded half up on the exact value of the double (`toFixed(3)`; `Decimal` with `ROUND_HALF_UP` in Python: `format(0.3125, '.3f')` rounds half to even and gives `0.312`). A cost has `$` and four decimals, rounded the same way. A count is a whole number. A missing value (`agreement` and `kappa` without verdicts, `reasoningTokens` and `cost` that the model module did not report) is `n/a`; without verdicts the first line is `n 0, errors <count>, agreement n/a, kappa n/a`.
-- **Pinned.** `fixtures/metric-recipes/class-rates.json` has rows of `confusion` with the expected classes, rates, intervals and the three lines, to 1e-12 for the numbers and exactly for the text. Both languages test it.
-- **Trial agreement.** With `--trials` greater than 1, a fourth line follows usage: `<id>: trials <N>, unanimous <rate> (<unanimous>/<n>)`. The rate has three decimals, or `n/a` when no case has all trial verdicts.
-
-### The model module
-
-The module that a person supplies exports `model` or `decisions`, plus `settings`; the exclusive-export checks and decision report fields are in [Decision recipe runs](#decision-recipe-runs).
-
-- A reply that carries `usage.cost` and `usage.reasoningTokens` lets the report show dollars and hidden tokens: `usage` of a recipe report has them when every reply gave them.
-- OpenRouter reports both on every reply (`usage.cost` and `usage.completion_tokens_details.reasoning_tokens`).
-- [The supplied-module examples](../examples/metric-recipes/model-module.md) include text models, TypeSafe and OpenAI Decisions modules.
-- The application module reads the key from its environment; no library reads it.

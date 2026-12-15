@@ -65,6 +65,13 @@ This decimal-friendly adjustment is only a few binary64 ULPs near a bin boundary
 `0.1 + 0.7` in `[0.8, 0.9)` but keeps `0.09999999995` below `0.1`.
 `fixtures/cli/histogram-boundaries.json` pins exact boundaries and the small snapping band.
 
+## Outcomes and evidence
+
+- **Case outcome:** `pass`, `fail`, `error`, `skip`, `xfail` or `xpass`, as recorded by `CaseCompleted`.
+- **Counted verdict:** a `pass` or `fail` outcome. Case rates and the coverage baseline of a full comparison use only these outcomes. For a [reduced sample](cli.md#compare-sampled-runs), the coverage baseline counts every selected case ID, even without a counted verdict. Trial rates count passing and failing trials of cases with a counted verdict.
+- **Trial verdict policy:** the run's `verdict` option (`all`, `majority` or `{ atLeast: n }`, written `AtLeast(n)` in Python). It combines trial results into a case decision. See [Trial counting](scenarios.md#trial-counting).
+- **Run OK (`RunCompleted.summary.ok`):** at least one case ended in `pass`, `fail`, `xfail` or `xpass`; no case or check ended in `fail` or `error`; and there was no run-level error, guard stop or partial set check. A run with just `xfail` and `xpass` cases can be OK without supplying any counted verdict to the [comparison gate](cli.md#comparison-gate).
+
 ## Rates
 
 The Wilson score interval uses 95% confidence and `z = 1.959963984540054`.
@@ -72,7 +79,6 @@ The Wilson score interval uses 95% confidence and `z = 1.959963984540054`.
 - Its counts are integers with `0 <= passes <= n`; `n = 0` returns `[0, 1]`.
 - `rateDifference` / `rate_difference` computes the difference `a - b` of independent pass rates and its 95% Newcombe hybrid-score interval from the two Wilson intervals.
 - Each rate must have `n > 0`.
-- Case rates count only `pass` and `fail` cases; trial rates count their passing and failing trials, excluding errors.
 
 Built-in trial-rate checks require fixed trials when `trials > 1`, also when a check and run come from different ESM/CommonJS package instances.
 

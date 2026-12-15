@@ -123,6 +123,8 @@ The fixture's `expected` records trial outcomes and scores, the case verdict and
 
 ## Adapter reports
 
+See [Suite lifecycle](#suite-lifecycle) for declaration, dispatch and close rules. [Outcomes and evidence](usage-and-rates.md#outcomes-and-evidence) distinguishes run OK from a counted verdict in the CLI.
+
 `fixtures/adapter-reports.json` has these lists:
 
 - `cases`: each row has `title`, `result`, and either `report` or `error`. `result` is a JSON `CaseResult` with `caseId`, `outcome`, `reason`, `trials`, `passes`, `failures` and `errors`. Each recorded trial has `trial`, `outcome`, `scores` and `error`. A `report` is `{ "status": "pass", "warning"? }` or `{ "status": "skip", "message" }`.
@@ -144,7 +146,7 @@ The fixture's `expected` records trial outcomes and scores, the case verdict and
 - `close`: `title`, `summary` (`cases`, `checks`, `ok`, optional `stoppedBy` and `usage`), `reporterErrors` (`name` and `message`), optional `checks` (the `CheckResult` of each set check), `coverage` and `tokenBudget` (the option of the run). `lines` are what `close()` raises for the suite, one line each, in this order:
   - `reporter error: <name>: <message>` for each reporter error.
   - `run stopped early by <cause>: not every case ran to a verdict` when `stoppedBy` is set.
-  - `no case ran to a verdict` when no case and no set check ended in `fail` or `error`, the run did not stop early, at least one case has an outcome, and no case has the outcome `pass`, `fail`, `xfail` or `xpass`. Such a run is not `ok`. A run in which no case ran has no such line: a name filter chose the test of the set checks alone.
+  - `no case ran to a verdict` when no case and no set check ended in `fail` or `error`, the run did not stop early, and the run has case outcomes but none of `pass`, `fail`, `xfail` or `xpass`. Such a run is not `ok`. This line does not apply when no case ran, for example when a name filter selected the set-check test alone.
   - A line for each check in `fail` or `error` when `checksReported` is `false`. Suite close reports any failure the checks test did not deliver, including when the runner interrupted that test during reporter drain. The fixture defaults to `true`.
   - `set check "<name>" has an incomplete trial sample: partial: <observed> of <requested> trials ran. Run every requested trial.` when a built-in trial-rate check skipped with missing observations, even when its public reason reports case coverage instead.
   - `set checks are partial: <k> of <n> cases skipped while they ran: <cases>. A set check over part of the cases is not a pass. Make the cases run, or mark them \`skip\` in the dataset.` when a genuinely partial skipped check covered a runtime skip (`ctx.skip`, `filter`, the token budget). Reason text alone does not supply coverage. Count all unmarked cases with results for the denominator. Count each covered runtime skip once, in dataset order. Show the reason in parentheses when present. Name the first five cases and append ` and <m> more` for the rest.
@@ -155,47 +157,52 @@ The `close` rows give coverage separately from check text. `coverage` holds `ski
 
 An error before a case verdict names its cause: `run aborted before the verdict`, `case aborted before the verdict`, or `run finished before the verdict`. Append `; last error: <name>: <message>` only if the last trial ended in `error`; an earlier superseded error is not appended.
 
-Suite `close()` immediately stops admitting look-ahead cases and stops active cases in both forms, including a serial definition case. Python cancels each active case and waits for the trial's bounded cleanup before finishing reporters. TypeScript aborts the suite signal. No later task or body starts after closing. `Run.finish()` alone does not cancel an active case.
-Closing is the designed end of the suite, not caller cancellation: it adds no `stoppedBy: "signal"`, including when it waits for concurrent look-ahead cases. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases have no completion events. Python records no interrupted case or trial completion. `fixtures/suite-close.json` pins serial events; `fixtures/abort-origin.json` distinguishes concurrent close from caller cancellation in both languages.
-If a TypeScript serial case filter closes its suite, that admitted test fails with `the suite ended`, regardless of the filter's return value. It records no trial or case completion.
-A fresh case or set-check test skips without opening a run after the suite closes. If a test already began initializing the run, `close()` joins initialization, waits for its reporters and reports its problems.
-A suite test runs once. Concurrent callers join its in-flight execution and receive the same report or original error; later calls replay it. In Python, cancelling a waiter cancels the shared execution and propagates cancellation to its other waiters.
-A TypeScript runner hook that throws its own error ends the case in `error` without another trial. A body exception passed through a runner hook still has the body's usual classification.
-
 pytest-xdist attributes a partial set check only to its covered cases missing from that worker, after removing pytest skips learned from all workers. A deliberate skip because every covered case is `xfail` or `xpass` is not partial; unrelated worker cases never explain it.
 
-pytest definition suites omit cases with a `skip` mark from look-ahead. A native `skipif` or `xfail` mark or an application fixture makes the suite serial, so pytest completes setup and admits each case before its task starts. pytest still applies `--runxfail`.
-Collection and the session and worker runs use the same definition-form case IDs and marks captured at declaration. Each run has its own case and reporter-delivery state.
-The adapter reads the selected items' marks when the first admitted test starts the run, after collection hooks finish.
-A registered application or third-party `pytest_runtest_setup` hook also makes the suite serial, so pytest admits each case before its task starts.
+## Suite lifecycle
 
-With node:test programmatic name filters and `isolation: 'none'`, selected test names are not public, so look-ahead can start cases the runner does not report; use `concurrency: 1` there.
+### Declaration
 
-node:test filters supplied through `NODE_OPTIONS` are not exposed by a public non-environment API, so the adapter cannot exclude them from look-ahead; pass filters on the command line or use `concurrency: 1`.
+`describeEval` calls `declare` immediately, outside the runner suite. Hooks registered there apply to the whole file, once per runner test rather than per trial.
 
-In definition suites, requested cases and look-ahead work share one concurrency limit. At a limit of one, overlapping requests run one at a time without look-ahead. Above one, a request outside the look-ahead window reserves an available slot or waits for one. Capacity alone never skips a requested test.
+JavaScript adapters must pass a `SuiteScope` to `testsFor(scope)`. The adapter owns one `createSuiteScopes()` lookup for its collecting context.
 
-`describeEval` accepts `concurrent: true` to let Vitest or node:test schedule its case tests together. The default is `false`; `undefined` also uses the default. Other values are invalid. This is not `evalSuite`'s numeric `concurrency`: no case work starts ahead of its own runner test. The runner still applies focus and name filters, and trials of one case run in order. The `set checks` test runs after the selected case tests and their hooks, and sees all their recorded trials in declaration order.
+- The lookup gives each collecting file a scope. A runner with no file uses one shared scope for `undefined`.
+- In a scope, a second suite with the same eval name and exact labels throws during declaration, even through a helper or across `import` and `require` of the same installed adapter.
+- Enumerating the same suite in the same scope is safe. A suite cannot move to another scope.
+- With default isolation, a node:test declaration error fails the file even if a filter excludes every case. Node.js 22.23.4 with `isolation: 'none'` can discard a file-load error after some tests are declared.
 
-- Vitest schedules concurrent case tests as one group, using its `maxConcurrency`. The set-check test stays sequential. Use `testExpect(expect)` inside the trial to get the current test's local `expect` instead of Vitest's shared `expect`. Matcher scores and refused assertion features belong to that test.
-- node:test groups concurrent tests under a native `cases` child suite. The `set checks` test remains a sibling of that child suite. Rerun hints include the child in the case path and omit selectors that also match a generated child suite.
-- Jest refuses `concurrent: true` at declaration because concurrent tests do not have independent `expect` state. pytest's `describe_eval` has no such option: pytest runs tests serially unless the caller uses pytest-xdist to distribute them.
+Pytest collection and session or worker runs use the definition-form case IDs and marks captured at declaration. Each run owns its state for cases and reporter delivery. The adapter reads the selected items' marks when the first admitted test starts the run, after collection hooks finish.
 
-A case's own abort signal or trial timeout does not directly cancel sibling tests. Its trial error still counts toward `maxErrors`: reaching this run-wide limit can stop sibling cases.
+Use real timers. node:test `mock.timers` is not detected and can hold a trial deadline until the clock advances. Before Node.js 24, `--test-timeout` also limits the test file. The adapter can turn off test and hook timeouts, not that file deadline.
 
-Vitest refuses snapshot assertions made with `testExpect(expect)` even if a runner hook created the local `expect` before the trial. Pass case data explicitly to custom asymmetric matchers: Vitest binds them to the `expect` that registered them.
+### Dispatch
 
-In TypeScript, each serial runner signal stops only its own case. A request waiting for capacity does not call its filter or task if a cutoff already stopped it. Core records the same skipped case and reason as for a case blocked before its first trial. Set checks count that skip as missing evidence, not deliberate deselection. A run-wide cutoff counts in `stoppedBy` even if the suite closes before the case gets its slot. Close alone skips the runner test without recording a case or adding a stop cause. `fixtures/suite-close.json` pins these rules.
-Close uses its entry time for all queued deadline checks. A deadline that passes during queue shutdown does not add a stop cause.
+In a definition suite, requested cases and look-ahead cases share one numeric `concurrency` limit. At one, overlapping requests run in sequence without look-ahead. Above one, a request outside the look-ahead window reserves an available slot or waits. A full queue does not skip a requested test.
 
-For node:test in CI, use default process isolation and no name or skip filters to keep `set checks` selected. A recorded eval verdict does not cover native suite failures. See the [node:test README](../packages/node-test/README.md) for the native exit status on tested Node.js releases.
+- Pytest definition suites omit `skip` cases from look-ahead. A native `skipif` or `xfail` mark, an application fixture or a registered application or third-party `pytest_runtest_setup` hook makes the suite serial. Pytest admits each case after setup, before its task starts. Pytest still applies `--runxfail`.
+- node:test does not expose selected names for programmatic name filters with `isolation: 'none'`, so look-ahead can start cases the runner does not report. Set `concurrency: 1`. The adapter also cannot exclude filters supplied through `NODE_OPTIONS`; pass them on the command line or set `concurrency: 1`.
+- For node:test in CI, use default process isolation and no name or skip filters to keep `set checks` selected. Eval verdicts do not cover native suite failures. The [node:test README](../packages/node-test/README.md) gives native exit status on tested releases.
 
-`describeEval` calls `declare` immediately, outside the runner suite. Hooks registered in that callback apply to the whole file, once per runner test rather than per trial.
+In the test form, `concurrent: true` in `describeEval` lets Vitest or node:test schedule its case tests together. It does not start case work ahead of the runner test. The default is `false`, also for `undefined`; other values are invalid. The runner still applies focus and name filters. Trials within a case run in order. The `set checks` test runs after the selected tests and their hooks and sees their trials in declaration order.
 
-JavaScript adapters must pass a `SuiteScope` to `testsFor(scope)`. The adapter owns one `createSuiteScopes()` lookup for its collecting context. The lookup gives each collecting file its own scope, or gives a runner with no file one shared scope for `undefined`. Within a scope, a second suite with the same eval name and exact labels throws during declaration, even through a helper or when the same installed adapter is loaded by both `import` and `require`. With default process isolation, the node:test declaration error fails the file even if a filter excludes every case. On Node.js 22.23.4, `isolation: 'none'` can discard a file-load error after the file has already declared some tests.
-Enumerating the same suite in the same scope is safe. A suite cannot move to another scope.
+- Vitest schedules concurrent cases as one group using `maxConcurrency`. The set-check test stays sequential. Use `testExpect(expect)` for the current test's local `expect`, so matcher scores and refused assertion features belong to that test. Snapshot assertions on it are refused even if a runner hook created it. Pass case data explicitly to custom asymmetric matchers, which bind to the `expect` that registered them.
+- node:test places concurrent tests in a `cases` child suite. The `set checks` test is its sibling. Rerun hints include the child in the case path and omit selectors that also match a generated child suite.
+- Jest refuses `concurrent: true` at declaration because case tests do not have independent `expect` state. pytest's `describe_eval` has no such option. Pytest runs tests serially unless pytest-xdist distributes them.
 
-node:test `mock.timers` is not detected and can hold the trial deadline until its clock advances. Use real timers. Before Node.js 24, `--test-timeout` also limits the test file; the adapter can turn off test and hook timeouts, not that file deadline.
+A suite test runs once. Concurrent callers join its in-flight execution and receive the same report or original error; later calls replay it. In Python, cancelling one waiter cancels the shared execution and propagates cancellation to its other waiters.
+
+The [shared guards](scenarios.md#guards-late-work-and-late-reporters) govern dispatch and settlement. A case abort or trial timeout does not directly cancel siblings, but its trial error can reach the run-wide `maxErrors` limit. A TypeScript runner hook that throws its own error ends the case in `error` without another trial. A body exception that passes through a runner hook keeps its usual classification.
+
+### Close
+
+`close()` stops admitting look-ahead cases and stops active cases in both forms, including a serial definition case. Python cancels each active case and waits for bounded trial cleanup before finishing reporters. TypeScript aborts the suite signal. No task or body starts after closing. `Run.finish()` alone does not cancel an active case.
+
+- Closing does not add `stoppedBy: "signal"`. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases have no completion events. Python records neither case nor trial completion for interrupted work. [suite-close.json](fixtures/suite-close.json) pins serial events and [abort-origin.json](fixtures/abort-origin.json) distinguishes closing from caller cancellation.
+- If a TypeScript serial filter closes its suite, the admitted test fails with `the suite ended` regardless of the filter's return value. It records neither trial nor case completion.
+- A fresh case or set-check test skips without opening a run. If a test already began initializing the run, `close()` joins initialization, waits for its reporters and reports its problems.
+- In TypeScript, each serial runner signal stops only its own case. A request waiting for capacity does not call its filter or task after a cutoff. Core records the same skipped case and reason as for a case blocked before its first trial. Set checks count that skip as missing evidence, not deselection. A run-wide cutoff counts in `stoppedBy` even if the suite closes before the case gets a slot. Close alone skips the runner test without recording a case or adding a stop cause. [suite-close.json](fixtures/suite-close.json) pins these rules.
+- Close uses its entry time for queued deadline checks. A deadline that passes during queue shutdown does not add a stop cause.
 
 ## Config comparisons
 

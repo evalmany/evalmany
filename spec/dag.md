@@ -127,10 +127,6 @@ Complete-conversation validation includes hidden menus, retrieval snapshots and 
 
 The execution window is private. Returned identities cannot change it or cached template descriptors; each nested descriptor is immutable or detached from future calls.
 
-Tool-decision evidence assigns a span to one assistant decision using the complete span-ID set of that decision and all of its tool results. Two results of different decisions cannot share an ID; repeated references within one decision remain valid. `fixtures/conversation-projection.json` includes a result/result collision.
-
-Ownership validation grows linearly with conversation turns, calls and mapped span IDs. Decisions retain their existing validation order and diagnostics; materialized dialogue prefixes can still require quadratic output.
-
 `fixtures/dag.json` pins graph branches, task context, strict replies, invalid graphs and decision paths in both languages.
 
 - Decision rows pin binary and label choices, ties, probabilities, confidence and unchanged text-model identity hashes.
