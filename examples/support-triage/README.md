@@ -2,7 +2,7 @@
 
 An app with one LLM step that triages support tickets (category, priority, summary) and serves it over HTTP. It has unit tests, a Vitest component eval (scorers and a rubric judge), a black-box eval of the service, a calibrated judge, and recordings that CI replays without a key. Copy it when one app needs all of these. For one of them, copy [minimal](../minimal), [pytest](../quickstart-pytest), [replay](../replay), [history and PR gates](../history), or [black-box HTTP](../blackbox). The [guide](../../docs/guide.md) explains each level.
 
-From the repository root, `pnpm install && pnpm build`. Then run these in this directory. Node.js 22.23.4 or later. In PowerShell, set a variable before the command: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
+Run `pnpm install && pnpm build` once at the repository root. Then run these in `examples/support-triage` (Node.js 22.23.4 or later). In PowerShell, set a variable before the command: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
 | Command                                   | What it does                                                                                                                                           | Cost              |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
@@ -25,6 +25,8 @@ A report command writes `trialkit-report.html`. `--format markdown` prints a tab
 | `TRIAGE_JUDGE_MODEL`   | `openrouter:anthropic/claude-haiku-5.5`                                            | Judge model. Calibrate again after a change. A comparison that matters should use a judge from another model family: this default also grades its own summaries in one suite. |
 | `TRIALKIT_CASSETTES`   | Unset: live. The projects set `replay`, `record`, or empty (`blackbox`).           | `record`, `replay`, or a live run.                                                                                                                                            |
 | `TRIALKIT_RESULTS_DIR` | `eval-results`                                                                     | JSON Lines directory. Git ignores it.                                                                                                                                         |
+
+The code of this example reads these variables; trialkit reads no environment variable. Here `TRIALKIT_CASSETTES=record` records; the eval that `trialkit init` writes uses `TRIALKIT_RECORD=1`.
 
 | Provider     | Variables                             | Endpoint                       |
 | ------------ | ------------------------------------- | ------------------------------ |
@@ -88,7 +90,7 @@ Judge replay:openrouter:anthropic/claude-haiku-5.5 on 14 labeled summaries
 Judged: 14; judge errors: 0
 Agreement: 0.929 (13 of 14); needs at least 0.9
 Cohen's kappa: 0.857
-Tokens: 11627 in, 2218 out
+Tokens: 12355 in, 2613 out
 Confusion (rows: human, columns: judge; true = pass):
 ┌─────────┬───────┬──────┐
 │ (index) │ false │ true │
@@ -102,7 +104,7 @@ refund-policy-misread: human fail, judge pass: The output says the customer canc
 
 One more disagreement gives agreement 0.857, under 0.9. The judge passed `refund-policy-misread`, a summary that turns a question about the refund policy into a refund request.
 
-`pnpm record` makes 302 model calls when nothing is retried (144 task calls and 158 judge calls, about $0.00015 each) and takes about nine minutes. The recordings in this repository hold 181,282 input tokens and 66,103 output tokens. OpenRouter billed $0.0515.
+`pnpm record` makes 302 model calls when nothing is retried (144 task calls and 158 judge calls, about $0.0002 each) and takes about nine minutes. The recordings in this repository hold 189,090 input tokens and 81,334 output tokens, and the `usage.cost` of their replies adds up to $0.0607.
 
 - Category is `exact`. Priority is `numeric({ tolerance: 1, scale: 3 })`: one step off passes with value 0.67. The summary is a `rubricJudge` (faithful, no invented fact, at most 15 words; prompt v4 asks for 12). The judge sees the ticket and the summary: `expected` is an object, so it gets no reference answer. Trials: 3, `majority`, `earlyStop: false`, `errorRetries: 1`. Set checks: every `regression` case passes, and at least 75% of trials pass. Every summary in the committed recordings passes the judge.
 - In the component eval, a reply that the strict parser rejects fails the trial: that reply is the answer the eval measures. In the black-box eval, a status other than 2xx, a body that is not JSON, or a body that is not a triage ends the trial in `error` (`infrastructureError`), and a wrong category or priority fails a scorer. A failed `GET /health` skips every case, and `partialChecks: 'fail'` fails the run. The service reports no task tokens, so a black-box trial counts the judge only. See [Errors and failures](../../docs/guide.md#errors-and-failures) and [Level 3](../../docs/guide.md#level-3-a-black-box-eval).

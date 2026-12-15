@@ -2783,7 +2783,8 @@ describe('the default thresholds of the design page', () => {
   const part = designPage.split('\n### Default thresholds')[1]?.split('\n### ')[0] ?? '';
 
   it('states the default of 0.5 and quotes the pick and the holdout agreements of each Wave 4 metric', () => {
-    expect(part).toContain('Every decision metric defaults to 0.5');
+    expect(part).toContain('Every decision metric that returns a verdict defaults to 0.5');
+    expect(part).toContain('a metric that picks a label passes by label and takes no threshold');
     expect(cellsOfRows(part, '| `')).toEqual(
       w4Thresholds.metrics.map(({ recipe, candidate, holdout }) => [
         `\`${recipe}\``,

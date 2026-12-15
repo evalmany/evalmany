@@ -2,7 +2,7 @@
 
 Record the HTTP calls of the OpenAI client once, then replay them with the server closed. A local server writes the replies, so no command uses a hosted model or an API key.
 
-Run these in this directory. Node.js 22.23.4 or later.
+Run `pnpm install && pnpm build` once at the repository root: the example imports the built packages. Then run these in `examples/replay` (Node.js 22.23.4 or later).
 
 | Command       | What it does                                                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------------- |

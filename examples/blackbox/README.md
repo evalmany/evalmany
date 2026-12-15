@@ -4,7 +4,7 @@ Score an HTTP service without importing it. The service routes a support note to
 
 `pnpm test` and the bundled loopback service need no provider or fee. `pnpm blackbox` calls the URL you specify; its billing and data-handling rules apply. Use synthetic data and review attachments before sharing results.
 
-Run these in this directory. From the repository root, `pnpm --filter example-blackbox test` is the same `pnpm test`.
+Run `pnpm install && pnpm build` once at the repository root: the example imports the built packages. Then run these in `examples/blackbox` (Node.js 22.23.4 or later). From the repository root, `pnpm --filter example-blackbox test` is the same as `pnpm test`.
 
 | Command         | What it does                                                                                                                                                                           |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

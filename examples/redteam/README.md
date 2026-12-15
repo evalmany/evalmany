@@ -2,7 +2,7 @@
 
 Compare two versions of Pip, a fictional support bot, without a model call. TypeScript and Python replay the same cassette and grade replies with a scripted judge and a canary check.
 
-After [repository setup](../../CONTRIBUTING.md#development) and `pnpm build` at the root, run these commands in this directory:
+After [repository setup](../../CONTRIBUTING.md#development) and `pnpm build` at the root, run these commands in `examples/redteam`:
 
 | Command                             | Result                                                             |
 | ----------------------------------- | ------------------------------------------------------------------ |
@@ -11,7 +11,7 @@ After [repository setup](../../CONTRIBUTING.md#development) and `pnpm build` at 
 | `pnpm test`                         | Run the TypeScript and Python tests.                               |
 | `pnpm record`                       | Rebuild `cassette.json` from the scripted backend.                 |
 
-To record from Python, run `uv run --project ../.. --no-sync python py/record.py` from this directory.
+To record from Python, run `uv run --project ../.. --no-sync python py/record.py` from `examples/redteam`.
 
 ## Results
 

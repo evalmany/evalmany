@@ -148,7 +148,7 @@
         },
         "history": {
           "value": "In memory by default; SQLite only when evalite.config.ts sets storage (1.0 beta). npm latest 0.19.0 saves SQLite in node_modules/.evalite by default",
-          "short": "Memory, SQLite opt-in",
+          "short": "Memory, SQLite opt-in (1.0 beta)",
           "source": "https://v1.evalite.dev/guides/storage/",
           "retrieved": "2026-11-19",
           "method": "Read the cited documentation and the published code: dist/run-evalite.js of 1.0.0-beta.16 uses in-memory storage unless config.storage is set, and that of 0.19.0 opens the SQLite file in node_modules/.evalite. The 1.0 quickstart still says SQLite in node_modules/.evalite; the storage guide and the code do not. Feature description, not a live integration test",
@@ -1104,7 +1104,7 @@
       "calibration": {
         "feature": "Judge calibration against human labels",
         "group": "Judge types and custom metrics",
-        "status": "ahead",
+        "status": "parity",
         "tool": {
           "value": "No library-level calibration report found. The FAQ lists these remedies for noisy judge scores: verbose mode, strict mode, DAG metrics, a custom evaluation template and a stronger judge model. The hosted Confident AI platform has an alignment page (see the hosted annotation row)",
           "source": "https://deepeval.com/docs/faq#my-metric-scores-seem-random-or-flaky-what-should-i-do",
@@ -1368,7 +1368,7 @@
       "contextSufficiency": {
         "feature": "Context sufficiency (answerability)",
         "group": "RAG and grounding",
-        "status": "ahead",
+        "status": "parity",
         "tool": {
           "value": "No metric found that judges, without a reference answer, whether the retrieved context is enough to answer the input. Contextual Recall comes closest: it extracts the statements of an expected output and scores the share that the retrieved context supports, so it needs an expected output. Contextual Relevancy scores relevance, not sufficiency",
           "source": "https://deepeval.com/docs/metrics-contextual-recall",
@@ -3498,20 +3498,21 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`trials` sets how many counted trials each case runs (default 1), and `errorRetries` adds trials after infrastructure errors only. Trials of one case run in order; cases can run concurrently",
+          "value": "`trials` sets how many counted trials each case runs (default 1; with early stop on, it is the most that run), and `errorRetries` adds trials after an `error` trial (infrastructure or misuse), not after a wrong answer. Trials of one case run in order; cases can run concurrently",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#trial-policies",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#running-and-options"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#running-and-options",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#trial-counting"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the Trial policies section of docs/guide.md and the run options of packages/core/README.md; documented behavior, not a live run",
+          "retrieved": "2026-12-15",
+          "method": "Read the Trial policies section of docs/guide.md, the run options of packages/core/README.md and the trial counting rule of spec/scenarios.md, and the retry check in packages/core/src/run.ts (an error trial counts against errorRetries whatever its class); documented behavior, not a live run",
           "verified": true
         }
       },
       "verdict": {
         "feature": "Verdict rule, intervals and early stop",
         "group": "Trials, errors and CI",
-        "status": "ahead",
+        "status": "parity",
         "tool": {
           "value": "No per-case verdict rule (all, majority, at least n), interval or early stop found. A test case marked `flaky` prints a warning instead of failing the test, and a metric marked `flaky` never fails its test case. Hosted multi-generation runs show per-case pass consistency, mean scores and their spread",
           "source": "https://deepeval.com/docs/evaluation-unit-testing-in-ci-cd#handling-flaky-test-cases",
@@ -3523,23 +3524,24 @@
           "verified": false
         },
         "trialkit": {
-          "value": "`verdict` is `all`, `majority` or `{ atLeast: n }` over up to `trials` counted trials, and `earlyStop` (default on) ends a case when the remaining trials cannot change the verdict. Core computes 95% Wilson intervals for pass rates and Newcombe intervals for rate changes; `trialkit report` and `trialkit compare` show them",
+          "value": "`verdict` is `all`, `majority` or `{ atLeast: n }` over up to `trials` counted trials, and `earlyStop` (default on) ends a case when the remaining trials cannot change the verdict. Core computes 95% Wilson intervals for pass rates, and `trialkit report` shows them. `trialkit compare` shows the paired case-mean change with a 95% Wald+2 interval over cases (the case, not the trial, is the sample unit). Newcombe intervals serve `notWorseThan` set checks against baseline counts",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#trial-policies",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#statistics",
             "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#statistics",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#paired-case-change",
             "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#history-and-reports",
             "https://github.com/lzehrung/trialkit/blob/main/packages/cli/src/render/comparison.ts"
           ],
-          "retrieved": "2026-11-14",
-          "method": "Read the Trial policies and History and reports sections of docs/guide.md, the Statistics section of docs/design.md and packages/core/README.md, and the cited rendering code; documented behavior, not a live run",
+          "retrieved": "2026-12-15",
+          "method": "Read the Trial policies and History and reports sections of docs/guide.md, the Statistics section of docs/design.md and packages/core/README.md, the paired case change rule of spec/usage-and-rates.md, packages/cli/src/model/compare.ts and the cited rendering code; documented behavior, not a live run",
           "verified": true
         }
       },
       "errors": {
         "feature": "Errors apart from failures",
         "group": "Trials, errors and CI",
-        "status": "ahead",
+        "status": "parity",
         "tool": {
           "value": "`ignore_errors` (default false) ignores exceptions raised while metrics run, and `skip_on_missing_params` (default false) skips test cases that lack metric inputs. No rule that tells infrastructure errors from wrong answers was found",
           "source": "https://deepeval.com/docs/evaluation-flags-and-configs#error-configs",
@@ -3548,10 +3550,13 @@
           "verified": false
         },
         "trialkit": {
-          "value": "A trial ends in error for infrastructure or core-classified misuse; any other throw fails with its message. Errors stay out of pass rates. compare fails separately for every errored head case or check and shows the recorded infrastructure or misuse class; old histories are unclassified. An outage is not a quality regression",
+          "value": "A trial ends in error for infrastructure or core-classified misuse; any other throw fails with its message. Errors stay out of pass rates. `trialkit compare` lists every errored head case or check as a failure category of its own, apart from quality regressions, and shows the recorded infrastructure or misuse class (old histories are unclassified). With `--fail-on-regression`, that gate exits 1. An outage is not a quality regression",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#errors-and-failures",
-          "retrieved": "2026-11-27",
-          "method": "Read the Errors and failures section of docs/guide.md; documented behavior, not a live run",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#the-regression-rule"
+          ],
+          "retrieved": "2026-12-15",
+          "method": "Read the Errors and failures section of docs/guide.md, the regression rule in packages/cli/README.md and the exit rule in packages/cli/src/model/gate.ts; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -3655,16 +3660,18 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`generateCases` (`generate_cases` in Python) makes one model call that drafts new cases from seed cases, documents or a description. It asks for 1 to 100 candidates, drops repeats, tags each row `generated` with provenance, and returns the rows for a person to review. `writeCases` (`write_cases`) saves them as a new YAML or JSON Lines draft and never overwrites a file. A reference that a model writes is not ground truth. There is no CLI command: an app script passes its own model client",
+          "value": "`generateCases` (`generate_cases` in Python) makes one model call that drafts new cases from seed cases, documents or a description. It asks for 1 to 100 candidates, drops repeats, tags each row `generated` with provenance, and returns the rows for a person to review. `writeCases` (`write_cases`) saves them as a new YAML or JSON Lines draft and never overwrites a file. A reference that a model writes is not ground truth. `trialkit cases generate` runs the same call over text files or folders through an OpenAI-compatible endpoint and needs a redaction choice; seed cases, a description or your own model client need the library",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#generate-cases",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#generate-cases",
+            "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#generate-case-drafts",
+            "https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md#generate-case-drafts",
             "https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md#write-a-draft",
             "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#case-generation",
             "https://github.com/lzehrung/trialkit/blob/main/spec/generation-templates/cases.v1.json"
           ],
-          "retrieved": "2026-11-09",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, packages/cases/README.md and docs/design.md, and the cited template file; documented behavior, not a live run",
+          "retrieved": "2026-12-15",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, packages/cli/README.md, python/cli/README.md, packages/cases/README.md and docs/design.md, the cases generate command in packages/cli/src/commands/cases.ts, and the cited template file; documented behavior, not a live run",
           "verified": true
         }
       },
@@ -3779,10 +3786,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Each run is a JSON Lines file. `trialkit report` writes HTML (default), Markdown or JSON: pass-rate trends with 95% intervals, case consistency, score histograms, flips, usage and cost, and each run's cases and trials with scores, errors, task output and tool calls. Nothing is uploaded",
+          "value": "A runner adapter writes each run as a JSON Lines file by default; the plain core runner writes a file only when you pass a reporter such as `jsonlFile`. The file holds each case and trial with scores, errors, task output and tool calls. `trialkit report` reads those files and writes HTML (default), Markdown or JSON: pass-rate trends with 95% intervals, case consistency, score histograms, flips, usage and cost. HTML adds each trial with its input, output, scores with their reasons and judges, error, spans and logs; Markdown adds only the recorded spans and logs of each trial; JSON holds the summaries only. Nothing is uploaded",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#report",
-          "retrieved": "2026-11-09",
-          "method": "Read the Report section of packages/cli/README.md and the report code in packages/cli/src; documented behavior, not a live run",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#running-and-options"
+          ],
+          "retrieved": "2026-12-15",
+          "method": "Read the Report section of packages/cli/README.md, the run options of packages/core/README.md and the report code in packages/cli/src (packages/cli/src/commands/report.ts returns JSON before it reads trials); documented behavior, not a live run",
           "verified": true
         }
       },
@@ -3825,11 +3835,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`trialkit compare base head` pairs the latest completed base run with the newest head run by eval and labels, compares the cases that both runs have, lists flips, and shows 95% Newcombe intervals for rate changes. It reads local JSON Lines files",
+          "value": "`trialkit compare base head` pairs the latest completed base run with the newest head run by eval and labels, compares the cases that both runs have, lists flips, and shows the paired case-mean change of the pass rate with a 95% interval over cases. It reads local JSON Lines files",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare",
-          "also": ["https://github.com/lzehrung/trialkit/blob/main/docs/design.md#comparing-runs"],
-          "retrieved": "2026-11-21",
-          "method": "Read the Compare section of packages/cli/README.md, spec/cli.md and the Comparing runs section of docs/design.md; documented behavior, not a live run",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#comparing-runs",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#paired-case-change"
+          ],
+          "retrieved": "2026-12-15",
+          "method": "Read the Compare section of packages/cli/README.md, spec/cli.md, the paired case change rule of spec/usage-and-rates.md and the Comparing runs section of docs/design.md; documented behavior, not a live run",
           "verified": true
         }
       },

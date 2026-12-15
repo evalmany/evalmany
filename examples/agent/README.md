@@ -2,7 +2,7 @@
 
 A support agent checks fictional orders and escalates delays. Its eval checks tool calls, tool policy and task completion across two trials. It also checks an MCP server's tool names and input schemas for drift.
 
-Run in this directory with Node.js 22.23.4 or later:
+Run `pnpm install && pnpm build` once at the repository root: the example imports the built packages. Then run this in `examples/agent` (Node.js 22.23.4 or later):
 
 ```sh
 pnpm test

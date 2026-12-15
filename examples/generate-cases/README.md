@@ -2,7 +2,7 @@
 
 Draft eval cases from a few seed cases, save them to a YAML file, and review them before they join a dataset. A fake model stands in for yours: no model, API key or network call.
 
-Run these in this directory after the repository build. Node.js 22.23.4 or later.
+Run `pnpm install && pnpm build` once at the repository root: the example imports the built packages. Then run these in `examples/generate-cases` (Node.js 22.23.4 or later).
 
 ```sh
 pnpm test

@@ -11,7 +11,7 @@ Gate a model config that lives outside the repository: `trialkit compare` blocks
 
 Its table `tickets` holds the 7 cases of the eval (`id`, `input`, `expected`, `tags`) and a `revision` that each save raises. The tag of a ticket is its kind. `trialkit compare` shows a pass rate for each tag, and its gate fails when a case tagged `regression` goes from pass to fail.
 
-Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
+Run `pnpm install && pnpm build` once at the repository root. Then run these in `examples/config-from-db` (Node.js 22.23.4 or later). In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
 | Command                                    | What it does                                                                                                                        | Cost                                     |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |

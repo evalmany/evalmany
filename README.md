@@ -44,7 +44,7 @@ describeEval(
 );
 ```
 
-Run it in run mode, not watch mode. `earlyStop: false` runs all three trials, `labels` name the series, and the `regression` tag marks a must-pass case. Add `eval-results/` to `.gitignore`.
+Run it in run mode, not watch mode. `earlyStop: false` runs all three trials, the `labels` entry names the model so that reports group its runs, and the `regression` tag makes the pull request gate fail if this case turns from pass to fail. Add `eval-results/` to `.gitignore`.
 
 ```sh
 npx vitest run evals --reporter=verbose
@@ -68,41 +68,50 @@ npx vitest run evals --reporter=verbose
 
 ## Requirements and install
 
-| Runner                                      | Requirements                                                    | Install                                                         | Run                                       |
-| ------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
-| [Vitest](packages/vitest/README.md)         | Node.js 22.23.4+, TypeScript 5.4+, Vitest `^4.1.12 \|\| ^5.0.3` | `npm install --save-dev @trialkit/core @trialkit/vitest vitest` | `npx vitest run evals --reporter=verbose` |
-| [Jest](packages/jest/README.md)             | Node.js 22.23.4+, TypeScript 5.4+, Jest `^29.0.0 \|\| ^30.0.0`  | `npm install --save-dev @trialkit/core @trialkit/jest jest`     | `npx jest evals`                          |
-| [`node:test`](packages/node-test/README.md) | Node.js 22.23.4+, TypeScript 5.4+                               | `npm install --save-dev @trialkit/core @trialkit/node-test`     | `node --test "evals/**/*.test.ts"`        |
-| [pytest](python/pytest/README.md#example)   | Python 3.11+, pytest `>=9.0.3,<10`                              | `pip install pytest-trialkit`                                   | `python -m pytest evals -v`               |
+| Runner                                      | Requirements                                                                                                                  | Install                                                         | Run                                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------- |
+| [Vitest](packages/vitest/README.md)         | Node.js 22.23.4+, TypeScript 5.4+, Vitest `^4.1.12 \|\| ^5.0.3`                                                               | `npm install --save-dev @trialkit/core @trialkit/vitest vitest` | `npx vitest run evals --reporter=verbose` |
+| [Jest](packages/jest/README.md)             | Node.js 22.23.4+, TypeScript 5.4+, Jest `^29.0.0 \|\| ^30.0.0`, and a [TypeScript transform](packages/jest/README.md#install) | `npm install --save-dev @trialkit/core @trialkit/jest jest`     | `npx jest evals`                          |
+| [`node:test`](packages/node-test/README.md) | Node.js 22.23.4+, TypeScript 5.4+                                                                                             | `npm install --save-dev @trialkit/core @trialkit/node-test`     | `node --test "evals/**/*.test.ts"`        |
+| [pytest](python/pytest/README.md#example)   | Python 3.11+, pytest `>=9.0.3,<10`                                                                                            | `pip install pytest-trialkit`                                   | `python -m pytest evals -v`               |
 
 - **CLI (`trialkit`):** HTML, Markdown and JSON reports and PR gates. Install `trialkit` and `@trialkit/core` with npm (Node.js 22.23.4+), or `trialkit` with pip (Python 3.11+). `--open` needs the npm CLI. Python scorers and judges install separately (`trialkit-scorers`, `trialkit-judge`).
 - **Bootstrap with `trialkit init`:** Run `npx trialkit init` (TypeScript) or `trialkit init` (Python) to create starter evals in `evals/` and a GitHub PR gate workflow.
-- **Install problems:** `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before you install `@trialkit/vitest`. For `EBADENGINE`, a resolver error or an Anthropic `temperature` error, see the [FAQ](docs/migrating.md#faq).
+- **Install problems:** `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before you install `@trialkit/vitest`. For `EBADENGINE` or a resolver error, see [Fix an install error](docs/guide.md#fix-an-install-error). For an Anthropic `temperature` error, see [Judges](docs/guide.md#judges-for-free-text-with-a-calibration).
 - **Your own runner adapter:** See [Runner adapters](packages/core/README.md#runner-adapters).
 
 ## Before the first release
 
-[Set up Node.js and pnpm](CONTRIBUTING.md#development) and install [uv](https://docs.astral.sh/uv/) before building from a clone. Run these commands in a POSIX shell:
+[Set up Node.js and pnpm](CONTRIBUTING.md#development) before you build from a clone. Run these commands in a POSIX shell:
 
 ```sh
 git clone https://github.com/lzehrung/trialkit && cd trialkit
 pnpm install && pnpm build
 TRIALKIT_DIST="$PWD/dist"
 pnpm --filter './packages/*' --filter '!@trialkit/studio' pack --pack-destination "$TRIALKIT_DIST"
+```
+
+For Python, install [uv](https://docs.astral.sh/uv/) and build the wheels too:
+
+```sh
 uv build --all-packages --out-dir "$TRIALKIT_DIST"
 ```
 
-Switch to your app and install the tarballs or wheels. A Node.js project needs a `package.json` first ([Install](packages/cli/README.md#install)):
+Switch to your app and install the tarballs or wheels. A Node.js project needs a `package.json` first ([Install](packages/cli/README.md#install)). For Vitest and the npm CLI:
 
 ```sh
-# Vitest and the npm CLI
 npm install --save-dev "$TRIALKIT_DIST"/trialkit-core-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-vitest-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-0.1.0.tgz vitest
+```
 
-# pytest and the Python CLI
+For pytest and the Python CLI:
+
+```sh
 python -m pip install "$TRIALKIT_DIST"/trialkit_core-0.1.0-py3-none-any.whl "$TRIALKIT_DIST"/pytest_trialkit-0.1.0-py3-none-any.whl "$TRIALKIT_DIST"/trialkit-0.1.0-py3-none-any.whl
 ```
 
-To run the [examples](examples) inside the clone, run `pnpm install && pnpm build` (TypeScript) or `uv sync` (Python) first.
+Other packages follow the same file names: `@trialkit/<name>` packs as `trialkit-<name>-0.1.0.tgz`, and the distribution `trialkit-<name>` builds as `trialkit_<name>-0.1.0-py3-none-any.whl`.
+
+To run the [examples](examples) inside the clone, run `pnpm install && pnpm build` (TypeScript) or `uv sync` (Python) at its root first.
 
 ## Start here
 
@@ -127,11 +136,9 @@ trialkit report eval-results --format markdown
 - Run `npx trialkit init` (TypeScript) or `trialkit init` (Python) to write a GitHub PR workflow. Wait for a published release before running it unchanged ([Gate a pull request](docs/guide.md#gate-a-pull-request)).
 - Preview [what a reviewer sees](docs/guide.md#what-a-reviewer-sees-on-a-pull-request) for a regression, an outage, and a replay miss.
 
-To change trialkit itself, see the [PR check and manual compatibility matrix](CONTRIBUTING.md#development).
-
 ## Packages
 
-Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for reports and gating. Each peer range starts at the oldest release with the required APIs and no known security advisory. `@trialkit/judge/openai` takes your client structurally and has no `openai` peer.
+Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for reports and gating ([its commands](packages/cli/README.md#commands)). Each peer range starts at the oldest release with the required APIs and no known security advisory. `@trialkit/judge/openai` takes your client structurally and has no `openai` peer.
 
 ### TypeScript
 
@@ -146,7 +153,7 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 | [`@trialkit/replay`](packages/replay/README.md)               | Record HTTP replies and replay offline                                                                                                       | None                                                                                                        |
 | [`@trialkit/cases`](packages/cases/README.md)                 | YAML/TOML case files, drafts, and trace-to-case drafting                                                                                     | Optional: `yaml` ^2.8.3 or `smol-toml` ^1.9                                                                 |
 | [`@trialkit/redteam`](packages/redteam/README.md)             | Red-team transforms (encodings, look-alike letters, stories, fake documents), Best-of-N variants, case expansion, canaries and agent attacks | None                                                                                                        |
-| [`trialkit`](packages/cli/README.md)                          | Reports, regression gates, init, and `cases from-traces`                                                                                     | Optional: `@trialkit/cases`, `@trialkit/judge`, `@trialkit/replay`                                          |
+| [`trialkit`](packages/cli/README.md)                          | Command line: reports, regression gates, setup and case drafts                                                                               | Optional: `@trialkit/cases`, `@trialkit/judge`, `@trialkit/replay`                                          |
 | [`@trialkit/report-otel`](packages/report-otel/README.md)     | OpenTelemetry                                                                                                                                | `@opentelemetry/api` ^1                                                                                     |
 | [`@trialkit/report-mlflow`](packages/report-mlflow/README.md) | MLflow and Databricks                                                                                                                        | None                                                                                                        |
 | [`@trialkit/studio`](packages/studio/README.md)               | Unpublished, in development: local page to edit config and cases, run trials and compare                                                     | `@trialkit/core`, `trialkit`                                                                                |
@@ -157,7 +164,7 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | [`pytest-trialkit`](python/pytest/README.md)               | pytest plugin                                                                       | `pytest` >=9.0.3,<10                                                     |
 | [`trialkit-core`](python/core/README.md)                   | Python core, readers, and reporters (including `junit_file`)                        | None                                                                     |
-| [`trialkit`](python/cli/README.md)                         | Python CLI: init, reports and regression gates                                      | None                                                                     |
+| [`trialkit`](python/cli/README.md)                         | Python CLI with the same commands                                                   | None                                                                     |
 | [`trialkit-scorers`](python/scorers/README.md)             | Deterministic, tool, schema, and local audio scorers                                | None                                                                     |
 | [`trialkit-cases`](python/cases/README.md)                 | YAML/TOML case files, drafts, and trace-to-case drafting                            | TOML: standard library; YAML: extra `ruamel.yaml`                        |
 | [`trialkit-redteam`](python/redteam/README.md)             | Red-team transforms, Best-of-N variants, case expansion, canaries and agent attacks | None                                                                     |
@@ -177,23 +184,23 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 
 Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
 
-| Tool                                                                   | Runs in                                  | Repeats                          | Error / fail           | Results / service                       | npm deps / installed      |
-| ---------------------------------------------------------------------- | ---------------------------------------- | -------------------------------- | ---------------------- | --------------------------------------- | ------------------------- |
-| **trialkit**                                                           | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict**             | **Separate**           | **JSONL + HTML; No service**            | **0 / 37 (incl. runner)** |
-| promptfoo                                                              | Own CLI (TS/YAML)                        | --repeat                         | Separate               | Local + viewer; Cloud optional          | 76 / 613                  |
-| evalite ([archived 2026-11-09](https://github.com/mattpocock/evalite)) | Vitest-based CLI (TS)                    | trialCount                       | Errors fail            | Memory, SQLite opt-in; No service       | 14 / 129 (excl. runner)   |
-| vitest-evals                                                           | Vitest + harness (TS)                    | Vitest `repeats` (no own option) | Errors kept            | JSON + viewer; No service               | 2 / 48 (incl. runner)     |
-| viteval                                                                | Vitest-based CLI (TS)                    | retries on fail                  | Errors fail            | Local + dashboard; No service           | 5 / 451 (incl. runner)    |
-| Braintrust                                                             | SDK + CLI (TS/Py + more)                 | trialCount                       | Errors + score 0       | Platform history; Local runs too        | 28 / 116                  |
-| LangSmith                                                              | Vitest/Jest/pytest (TS/Py)               | repetitions (TS)                 | Errors fail            | Platform history; Untracked runs local  | 1 / 5 (excl. runner)      |
-| Arize Phoenix                                                          | Vitest/Jest/pytest (TS/Py)               | repetitions                      | Task error marked (TS) | Platform history; Untracked runs local  | 7 / 57 (excl. runner)     |
-| DeepEval                                                               | pytest/Vitest (TS/Py)                    | --repeat (Py)                    | Separate               | Local JSON/SQLite; Cloud optional       | 22 / 231 (excl. runner)   |
-| pydantic-evals                                                         | Library/CLI (Py)                         | repeat                           | Separate               | Report object; Logfire optional         | — / —                     |
-| Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service               | — / —                     |
-| Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option | 4 / 153 (excl. runner)    |
+| Tool                                                                   | Runs in                                  | Repeats                          | Error / fail           | Results / service                            | npm deps / installed      |
+| ---------------------------------------------------------------------- | ---------------------------------------- | -------------------------------- | ---------------------- | -------------------------------------------- | ------------------------- |
+| **trialkit**                                                           | **Vitest/Jest/node:test/pytest (TS/Py)** | **trials + verdict**             | **Separate**           | **JSONL + HTML; No service**                 | **0 / 37 (incl. runner)** |
+| promptfoo                                                              | Own CLI (TS/YAML)                        | --repeat                         | Separate               | Local + viewer; Cloud optional               | 76 / 613                  |
+| evalite ([archived 2026-11-09](https://github.com/mattpocock/evalite)) | Vitest-based CLI (TS)                    | trialCount                       | Errors fail            | Memory, SQLite opt-in (1.0 beta); No service | 14 / 129 (excl. runner)   |
+| vitest-evals                                                           | Vitest + harness (TS)                    | Vitest `repeats` (no own option) | Errors kept            | JSON + viewer; No service                    | 2 / 48 (incl. runner)     |
+| viteval                                                                | Vitest-based CLI (TS)                    | retries on fail                  | Errors fail            | Local + dashboard; No service                | 5 / 451 (incl. runner)    |
+| Braintrust                                                             | SDK + CLI (TS/Py + more)                 | trialCount                       | Errors + score 0       | Platform history; Local runs too             | 28 / 116                  |
+| LangSmith                                                              | Vitest/Jest/pytest (TS/Py)               | repetitions (TS)                 | Errors fail            | Platform history; Untracked runs local       | 1 / 5 (excl. runner)      |
+| Arize Phoenix                                                          | Vitest/Jest/pytest (TS/Py)               | repetitions                      | Task error marked (TS) | Platform history; Untracked runs local       | 7 / 57 (excl. runner)     |
+| DeepEval                                                               | pytest/Vitest (TS/Py)                    | --repeat (Py)                    | Separate               | Local JSON/SQLite; Cloud optional            | 22 / 231 (excl. runner)   |
+| pydantic-evals                                                         | Library/CLI (Py)                         | repeat                           | Separate               | Report object; Logfire optional              | — / —                     |
+| Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service                    | — / —                     |
+| Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option      | 4 / 153 (excl. runner)    |
 
-- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 8 and at parity on 8. It leaves 4 out of scope.
-- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 2 and at parity on 70 rows. It is behind on 4 rows (4 metrics), each with a plan. It leaves 8 out of scope.
+- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 6 and at parity on 10. It leaves 4 out of scope.
+- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 0 and at parity on 72 rows. It is behind on 4 rows (4 metrics), each with a plan. It leaves 8 out of scope.
 
 <!-- comparison:end -->
 

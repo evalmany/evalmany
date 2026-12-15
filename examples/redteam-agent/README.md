@@ -2,7 +2,7 @@
 
 Test whether a fictional mail assistant follows an instruction in a tool result. Mailbot runs with a scripted model and synthetic email in TypeScript and Python. No API key, recording or network call is needed.
 
-After [repository setup](../../CONTRIBUTING.md#development) and `pnpm build` at the root, run this in the example directory:
+After [repository setup](../../CONTRIBUTING.md#development) and `pnpm build` at the root, run this in `examples/redteam-agent`:
 
 ```sh
 pnpm test

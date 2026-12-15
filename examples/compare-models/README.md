@@ -4,15 +4,15 @@ Compare models on the same cases and retain wrong answers as results. Use `compa
 
 The [comparison script](./compare-models.ts) uses `forConfigs` to run one eval per model and set the `model` label for reports.
 
-Run these in this directory. Node.js 22.23.4 or later. In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
+Run `pnpm install && pnpm build` once at the repository root. Then run these in `examples/compare-models` (Node.js 22.23.4 or later). In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
 | Command                                                                                                                            | What it does                                                                                                                                 | Cost                           |
 | ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | `pnpm test`                                                                                                                        | Replay. Every case gets a verdict, and the outcomes equal the latest run in `history/<set>/<model>/`. A wrong answer does not fail the test. | Nothing                        |
 | `pnpm compare`                                                                                                                     | Replay of `compare-classify`. Prints each model. Exit code 1 when a case gets no verdict or a reporter fails.                                | Nothing                        |
 | `pnpm compare --set routing`                                                                                                       | The same for `routing`. `--live` and `pnpm record` take `--set` too.                                                                         | Nothing                        |
-| `pnpm compare --live`                                                                                                              | Live models. Prints the result and keeps no record.                                                                                          | About 1.3 cents (`routing`: 3) |
-| `OPENROUTER_API_KEY=sk-or-... pnpm record`                                                                                         | Live run. Replaces both cassettes of the set and adds one run under `history/<set>/`.                                                        | About 1.3 cents (`routing`: 3) |
+| `pnpm compare --live`                                                                                                              | Live models. Prints the result and keeps no record.                                                                                          | About 1.5 cents (`routing`: 3) |
+| `OPENROUTER_API_KEY=sk-or-... pnpm record`                                                                                         | Live run. Replaces both cassettes of the set and adds one run under `history/<set>/`.                                                        | About 1.5 cents (`routing`: 3) |
 | `pnpm report`                                                                                                                      | `trialkit report history --by model` writes `trialkit-report.html`. `--format markdown` prints a table.                                      | Nothing                        |
 | `pnpm exec trialkit compare history/compare-classify/z-ai-glm-5.3-flash history/compare-classify/inclusionai-ling-3.0-flash --by=` | Compare the latest replays, by eval name. This selects different runs from the live pair below.                                              | Nothing                        |
 
@@ -183,7 +183,7 @@ Follow the [replay repair rule](../../docs/guide.md#record-and-replay-model-repl
 2. At the repository root, run `pnpm format` and, after `pnpm build`, `pnpm docs:reports`. To change which live pair the comparison shows, select its files in `scripts/reports.mjs`.
 3. Update the cost table and routing observations only when their sources change. Review the diff before committing.
 
-A recording of `compare-classify` makes 144 model calls (36 task calls and 36 judge calls per model), and OpenRouter billed $0.013 for the two cassettes together. A recording of `routing` makes 60 model calls (30 task calls per model): OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings. A case that a model fails is a result: do not edit a cassette, and do not change the prompt to suit one model. OpenRouter can route a model to other providers the next time, and the router can pick other models.
+A recording of `compare-classify` makes 144 model calls (36 task calls and 36 judge calls per model), and OpenRouter billed $0.015 for the two cassettes together. A recording of `routing` makes 60 model calls (30 task calls per model): OpenRouter billed $0.029 for the two cassettes together, and $0.060 for the two recordings. A case that a model fails is a result: do not edit a cassette, and do not change the prompt to suit one model. OpenRouter can route a model to other providers the next time, and the router can pick other models.
 
 ## Files
 
