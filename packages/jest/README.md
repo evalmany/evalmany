@@ -8,21 +8,17 @@ Run trialkit evals as Jest tests. The [shared test form](https://github.com/lzeh
 npm install --save-dev @trialkit/jest @trialkit/core jest
 ```
 
-- **Requirements:** Node.js 22.23.4+ and TypeScript 5.4+.
+- **Requirements:** Node.js 22.23.4+; TypeScript 5.4+ if you use TypeScript.
 - **Peers:** `@trialkit/core` and Jest `^29.0.0 || ^30.0.0`. No other dependencies.
-- **Module format and transforms:** Ships ESM and CommonJS builds. Keep your usual TypeScript transformer; the adapter needs no extra transformer settings.
 
 ## Example
 
-Add an eval file such as `evals/classify.eval.test.ts`:
+In a CommonJS project, save this as `evals/classify.eval.test.js`. It uses Jest's default `expect` global and needs no transform:
 
-```ts
-// evals/classify.eval.test.ts
-import { expect } from '@jest/globals';
-import { describeEval } from '@trialkit/jest';
+```js
+const { describeEval } = require('@trialkit/jest');
 
-// Your app's own function. This stub keeps the example runnable: call your model here.
-const classify = (ticket: string): string => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
+const classify = (ticket) => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
 
 describeEval(
   'classify',
@@ -35,21 +31,33 @@ describeEval(
 );
 ```
 
-Run your evals and generate a report:
+Run your evals:
 
 ```sh
 npx jest evals
-# ESM projects: node --experimental-vm-modules ./node_modules/jest/bin/jest.js evals
+```
+
+With the [trialkit CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install) installed, generate a report:
+
+```sh
 npx trialkit report eval-results --out eval-results/report.html
 # Or Markdown: npx trialkit report eval-results --format markdown
 ```
 
-- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval name>.<run id>.jsonl`. Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
-- **CommonJS and exports:** CommonJS files can use `require('@trialkit/jest')`. Exports: `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
+- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
+- **Exports:** `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
+
+### TypeScript and ESM
+
+The adapter ships CommonJS and ESM builds. To write `.ts` tests, configure [Jest's TypeScript transform](https://jestjs.io/docs/getting-started#using-typescript) first. For ESM tests, follow [Jest's ESM setup](https://jestjs.io/docs/ecmascript-modules) too. `--experimental-vm-modules` enables ESM; it does not transform TypeScript.
+
+If your tests import `expect` or other globals, install `@jest/globals` as a direct dev dependency at the same version as Jest. An isolated install does not expose Jest's transitive dependencies to your tests.
+
+TypeScript needs Node's declarations as well. Install `@types/node` and include `node` in `compilerOptions.types` if your config does not already load them.
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per kept case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
 `describeEval` runs tests serially. It refuses `concurrent: true` because Jest shares `expect` state across concurrent tests. Omit the option or set it to `false` (the default).
 
@@ -73,10 +81,18 @@ In `describeEval` and `evalSuite`, `redact` is off by default. Use it to [replac
 
 ### Optional `toPass` matcher
 
-Register `expect.extend(evalMatchers)` with `expect` from `@jest/globals`. The adapter does not augment types; include this declaration in `tsconfig.json`:
+Call `expect.extend(evalMatchers)` in a setup file listed in Jest's `setupFilesAfterEnv`. Import `expect` from `@jest/globals` in the setup file and in your tests.
+
+For TypeScript, add `expect` as a direct dev dependency at the same version as Jest. Include the setup file in `tsconfig.json` so the matcher declaration is visible:
 
 ```ts
+// jest.setup.ts
+import { expect } from '@jest/globals';
 import type { Scorer } from '@trialkit/core';
+import { evalMatchers } from '@trialkit/jest';
+
+expect.extend(evalMatchers);
+
 declare module 'expect' {
   interface Matchers<R extends void | Promise<void>, T = unknown> {
     toPass<I, O, E>(scorer: Scorer<I, O, E>, expected?: E): Promise<void>;

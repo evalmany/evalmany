@@ -63,7 +63,7 @@ from trialkit.replay.httpx2 import cassette_transport
 
 
 def test_reply() -> None:
-    mode = "record" if os.environ.get("RECORD_MODELS") == "1" else "replay"
+    mode = "record" if os.environ.get("TRIALKIT_RECORD") == "1" else "replay"
     with OpenAI(
         api_key=os.environ["OPENAI_API_KEY"] if mode == "record" else "replay",
         base_url="https://api.openai.com/v1",
@@ -80,7 +80,7 @@ def test_reply() -> None:
         assert text is not None and "billing" in text.lower()
 ```
 
-Run `pytest test_model.py` offline. To record a real reply instead, start with no cassette and run `RECORD_MODELS=1 pytest test_model.py` with `OPENAI_API_KEY` set (can incur charges). Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+Run `pytest test_model.py` offline. To record a real reply instead, start with no cassette and run `TRIALKIT_RECORD=1 pytest test_model.py` with `OPENAI_API_KEY` set (this can incur charges). The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
 
 ### Classic httpx
 

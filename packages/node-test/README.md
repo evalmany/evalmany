@@ -44,12 +44,12 @@ npx trialkit report eval-results --out eval-results/report.html
 ```
 
 - **TypeScript and CommonJS:** Declare evals at the top level. Node's TypeScript stripping requires `.ts` extensions on relative imports (or compile first). CommonJS files can use `require('@trialkit/node-test')`.
-- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval name>.<run id>.jsonl`. Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
+- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
 - **Exports:** `describeEval`, `evalSuite`, `withDefaults`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`; `node:test` has no built-in table form.
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per kept case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
 Set `concurrent: true` on `describeEval` to run its case tests together (default: `false`). They appear under a `cases` child suite. The `set checks` test runs after the child suite finishes. Do not use shared mutable fixtures in concurrent case tests.
 

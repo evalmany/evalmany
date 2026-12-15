@@ -41,7 +41,7 @@ import { cassetteFetch } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 import { afterAll, expect, it } from 'vitest';
 
-const mode = process.env['RECORD_MODELS'] === '1' ? 'record' : 'replay';
+const mode = process.env['TRIALKIT_RECORD'] === '1' ? 'record' : 'replay';
 const fetch = cassetteFetch({ mode, path: 'cassettes/model.json' });
 afterAll(fetch.close);
 
@@ -61,7 +61,7 @@ it('reads a model reply', async () => {
 });
 ```
 
-Run `npx vitest run replay.test.ts` offline. To record a real reply instead, start with no cassette and run `RECORD_MODELS=1 npx vitest run replay.test.ts` with `OPENAI_API_KEY` set (can incur charges). Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+Run `npx vitest run replay.test.ts` offline. To record a real reply instead, start with no cassette and run `TRIALKIT_RECORD=1 npx vitest run replay.test.ts` with `OPENAI_API_KEY` set (this can incur charges). The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
 
 ## Reference
 

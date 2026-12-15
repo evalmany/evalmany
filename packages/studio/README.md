@@ -89,7 +89,7 @@ Config is displayed and recorded, so do not put secrets in it. Validate config f
 | `labels`       | `{ studio: 'true' }` | String run labels. Reports group runs by them (`trialkit report eval-studio --by model`).                                                                                                      |
 | `tokenBudget`  | No budget            | Positive integer limit for the input and output tokens that tasks report with `ctx.addUsage`. Running trials finish; later work does not start. The page says so when no trial reported usage. |
 | `maxErrors`    | `10`                 | Positive integer limit for `error` trials. Core has no limit by default.                                                                                                                       |
-| `runTimeoutMs` | `600000`             | Positive integer limit for the whole run, in milliseconds, at most 2147483647. Core has no limit by default.                                                                                   |
+| `runTimeoutMs` | `600000`             | Case-execution deadline in milliseconds, an integer from 1 through 2147483647. Set checks and reporter closing can continue after it. Core has no deadline by default.                         |
 | `concurrency`  | `1`                  | The number of cases that run at the same time (core's default). Trials of one case stay in sequence.                                                                                           |
 
 Other options are not available: `config` comes from the page, `signal` is the Stop button, the trial count comes from the page, and `trialTimeoutMs` keeps core's default of 120 seconds. The reporters write the run to `eval-studio/` and send its events to the page.
@@ -106,7 +106,7 @@ import { studio } from '@trialkit/studio';
 import { queryTickets, readConfig, writeCandidate, writeTickets } from '../src/db.ts';
 
 export default studio({
-  test: { runner: 'vitest', file: './triage.eval.test.ts', args: ['--project', 'evals'] },
+  test: { runner: 'vitest', file: './triage.eval.test.ts' },
   config: {
     load: () => readConfig('candidate'),
     save: (next, { loaded }) => writeCandidate(next, { expect: loaded }),
@@ -147,6 +147,7 @@ describeEval(
 ```
 
 - **Runner and arguments:** `test.runner` is `vitest`, `jest`, or `node-test`; `test.file` resolves relative to the studio file. `args` defaults to `[]` (before the file for `node-test`; after for Vitest and Jest). Use `NODE_OPTIONS` for Vitest/Jest Node.js flags. `runOptions` cannot set `concurrency` with `test`.
+- **Vitest projects:** Pass `args: ['--project', 'evals']` only if your Vitest config defines a project named `evals`. Omit `args` to use your config's normal selection.
 - **Draft snapshot:** The runner starts in the studio's working directory and receives `TRIALKIT_STUDIO_DRAFT`. `studioDraft<C, I, E>(path)` from `@trialkit/studio/draft` reads the snapshot synchronously and returns `StudioDraft<C, I, E> | undefined` (`config`, `cases`, `options`).
 - **Type arguments:** `studioDraft<C, I, E>(path)` cannot infer types from a path. Pass config, input, and expected type arguments for typed values; otherwise `config` defaults to `Record<string, unknown>`.
 - **Applying options:** Spread `studioRun?.options` after the test's defaults to apply `trials`, `labels`, `maxErrors`, `runTimeoutMs`, optional `tokenBudget` and `filter`, and the JSONL reporter. Studio labels replace the test's labels.
@@ -191,7 +192,7 @@ describeEval(
 - **Saved-run reuse:** Studio reloads saved settings and the candidate run before reuse. It reuses the latest clean saved-side run only when the run matches on eval name, config, full labels, trial policy, scorer names and versions, dataset hash, input hashes, and exact selected unchanged rows.
 - **Label and evidence rules:** Label keys and values must match regardless of key order (including lone surrogates). Missing saved labels disable reuse; draft labels can differ. Malformed optional evidence (like a broken trajectory or task output attachment) is omitted from Trials and does not block reuse when identity and results match.
 - **Clean-run and fallback rules:** A clean run reached `pass` or `fail` on at least one case with no interruption, error case, or error trial (including retried errors). Test-file datasets cannot prove full row values and always rerun. Studio also runs the saved side first if the candidate file disappears before Studio reads trial details.
-- **Comparison and verdict:** [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares both runs (edited cases compare because both sides share the same rows). A gate verdict appears only when all cases ran on both sides, rows equal loaded cases, and dataset hashes match. Subsets, edited rows, or unprovable row values show flips and rates without a verdict. The default flip gate covers `regression`, and failed gates separate quality regression, errors, coverage, and cost.
+- **Comparison and verdict:** [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares both runs (edited cases compare because both sides share the same rows). A gate verdict appears only when all cases ran on both sides, rows equal loaded cases, and dataset hashes match. Subsets, edited rows, or unprovable row values show flips and rates without a verdict. The default flip gate covers `regression`. To gate cost, use [`trialkit compare --max-cost`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare) instead.
 - **No comparison:** If either action fails, records a different config, stops early, has an error case or trial, runs no case to `pass` or `fail`, or changes eval name, the page explains why it cannot compare. A clean candidate run still satisfies Save.
 
 ## Trajectories
@@ -232,7 +233,7 @@ NODE_OPTIONS='--import tsx' npx trialkit-studio evals/triage.studio.ts
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Concurrency & state  | One action runs at a time; a restart loses unsaved changes.                                                                                                                                                                                                                 |
 | Protocol & form size | Child actions fail above a 2 MiB stdout line, 10,000 events, or 16 MiB of events, keeping up to 64 KiB of stderr/non-protocol stdout. Forms cap at 16 MiB (returns 400 and closes the connection early).                                                                    |
-| Deadlines            | Load and save: 60 s. Run: 10 min initially, then `runTimeoutMs + 5 s` re-armed at the first `RunStarted`.                                                                                                                                                                   |
+| Process deadlines    | Load and save: 60 s. The run child has 10 min until it announces `runTimeoutMs`. Studio then arms its own timer for that deadline plus up to 5 s for reporting and runner cleanup, and resets it at the first `RunStarted`.                                                 |
 | Process & cleanup    | Actions end when the child exits (with a short buffered-output drain; inherited pipes cannot hold them open). Kills the child process tree (and POSIX process group) 1 s after Stop or deadline; removes each run's temporary folder. No new actions start during shutdown. |
 | Scope                | No shared server, sign-in, code editor, independent store, CI execution, or promotion.                                                                                                                                                                                      |
 

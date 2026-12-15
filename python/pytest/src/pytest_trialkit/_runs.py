@@ -193,8 +193,7 @@ def _missing_line(counted: Collection[str], missing: Collection[str]) -> str:
     return (
         f"set checks are partial: {len(missing)} of {len(counted)} cases did not run in "
         f"this pytest-xdist worker: {named_cases(names)}. Another worker has them. Run "
-        "pytest with `--dist loadfile` or `--dist loadscope`, so that one worker runs the "
-        "tests of a module or class."
+        "pytest with `--dist loadfile` to keep the eval's cases and checks on one worker."
     )
 
 

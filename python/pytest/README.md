@@ -71,7 +71,7 @@ test_capital_cities.py::set checks PASSED
 - Do not mark a function or put two `describe_eval` marks on one scope.
 - Give each eval in a file a unique `name` or `labels` map ([collection and identity contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md)).
 - pytest counts `set checks` as a test (in the example: `collected 3 items`, `3 passed`). See [Differences from TypeScript](#differences-from-typescript).
-- For reports, install the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) (`trialkit report eval-results --format markdown`); HTML reports need the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
+- Install the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md), run `trialkit report eval-results`, and open `trialkit-report.html`. Only the `--open` flag needs the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
 
 | Option             | Default   | Meaning                                                                                                                                                                                                                                                         |
 | ------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,12 +84,12 @@ test_capital_cities.py::set checks PASSED
 | `reporters`        | `None`    | Default writes JSON Lines to `eval-results/`. A sequence replaces it; `[]` records nothing.                                                                                                                                                                     |
 | `redact`           | `None`    | Synchronous `redact(record) -> record` that replaces private data before any reporter or test report sees it; `omit_passing_outputs()` is ready to use ([core](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#redact-recorded-evidence)). |
 | `trial_timeout_ms` | `120_000` | Per-trial limit in ms ([`run_eval`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running)).                                                                                                                                             |
-| `run_timeout_ms`   | `None`    | Whole-run limit in ms.                                                                                                                                                                                                                                          |
+| `run_timeout_ms`   | `None`    | Case-execution deadline in ms. Set checks and reporter closing can continue after it.                                                                                                                                                                           |
 | `max_errors`       | `None`    | Positive error-trial limit, including retries.                                                                                                                                                                                                                  |
 | `labels`           | `None`    | String-valued run labels.                                                                                                                                                                                                                                       |
 | `config`           | `None`    | JSON configuration snapshot and hash.                                                                                                                                                                                                                           |
 | `filter`           | `None`    | Predicate receiving a case with `id` and marks, and no input.                                                                                                                                                                                                   |
-| `sample`           | `None`    | `{"cases": n, "seed": s}` keeps at most `n` cases; pytest does not collect the others.                                                                                                                                                                          |
+| `sample`           | `None`    | `{"cases": n, "seed": s}` keeps at most `n` cases. See [sampling](#cases) for how each form handles the dropped cases.                                                                                                                                          |
 | `partial_checks`   | `"skip"`  | Outcome for partial checks: `"skip"` or `"fail"`.                                                                                                                                                                                                               |
 | `token_budget`     | `None`    | Positive input-plus-output token limit.                                                                                                                                                                                                                         |
 
@@ -181,7 +181,7 @@ test_capital_cities = eval_suite(definition)
 `eval_suite(definition, *, name=None, reporters=None, redact=None, trial_timeout_ms=120_000, run_timeout_ms=None, max_errors=None, concurrency=1, labels=None, config=None, filter=None, sample=None, partial_checks="skip", token_budget=None)` returns a pytest test function.
 
 - **Options:** Each keyword accepts `None` for its default and matches `describe_eval` above, plus `name` (suite name in adapter messages; default: eval name) and `concurrency` (concurrent cases; integer `>= 1` or `math.inf`).
-- **Collection and invocation:** pytest collects one test per case id and, when checks exist, a final `set checks` test. Do not call the returned function or add fixtures or parametrization (pytest marks work).
+- **Collection and invocation:** pytest collects one test per kept case and, when checks exist, a final `set checks` test. Do not call the returned function or add fixtures or parametrization (pytest marks work).
 - **Declaration and isolation:** The adapter validates definition, options, and case ids at declaration. Collection, session runs, and worker runs keep the declared case IDs, marks, scorers, and set checks even if the caller mutates those lists later. Each run hashes its registered payloads when it starts.
 - **Look-ahead concurrency:** Each session starts a fresh run on the first selected test, checking marks after all collection hooks finish. When `concurrency > 1`, eligible cases start ahead of their tests (excluding `skip` marks).
 - **Serial fallback:** A native `skipif` or `xfail` mark, an application fixture, or a registered application/third-party `pytest_runtest_setup` hook makes the suite serial so pytest admits each case before its task starts. pytest still applies `--runxfail`.
@@ -235,6 +235,8 @@ Run `trialkit report eval-results --by style` to group the runs. This example ch
 
 Install [`trialkit-replay[judge]`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md). It records the replies of the real model client and replays them with no key or network. The same cassette format works in TypeScript.
 
+Save this as `test_triage.py`. Set `OPENAI_MODEL` to a Chat Completions model your provider supports. The model name and base URL must match when you replay. `OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`.
+
 ```python
 # test_triage.py
 import os
@@ -255,14 +257,25 @@ transport = (
 )
 client = openai_model(
     base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-    api_key=os.environ.get("OPENAI_API_KEY", "replay") if record else "replay",
-    model="example",
+    api_key=os.environ["OPENAI_API_KEY"] if record else "replay",
+    model=os.environ["OPENAI_MODEL"],
     transport=transport,
 )
 
 
 async def triage(ticket: str) -> str:
-    request = ModelRequest(messages=[ModelMessage(role="user", content=ticket)])
+    request = ModelRequest(
+        messages=[
+            ModelMessage(
+                role="system",
+                content=(
+                    "Reply with billing for a charge or refund. "
+                    "Reply with other for any other support ticket. Return only the label."
+                ),
+            ),
+            ModelMessage(role="user", content=ticket),
+        ]
+    )
     return (await client.generate(request)).text.strip()
 
 
@@ -273,7 +286,8 @@ def test_double_charge(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Set the provider key and `TRIALKIT_RECORD=1`, run pytest, review `cassette.json`, and commit it. Recording again replaces it. CI runs without the switch or key.
+- Set `OPENAI_API_KEY` and run `TRIALKIT_RECORD=1 pytest test_triage.py` to record (this can incur charges). Review `cassette.json` before committing it. Recording again replaces it.
+- Run `pytest test_triage.py` without the switch or key to replay. The example reads `TRIALKIT_RECORD`, not the library. To generate a replay gate for CI, see [Python `trialkit init`](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md#init).
 - Headers are ignored by default, so credentials are not saved. Bodies always count. The replay reference covers header matching and query redaction.
 - A changed request or more identical calls than were recorded returns 404. The model client makes it infrastructure `error`, not quality `fail`. The recipe is tested against a local server.
 
@@ -301,7 +315,8 @@ def test_double_charge(eval_run: RunFixture) -> None:
 - Deselected cases or cases skipped by a pytest mark/fixture can leave a check partial (`partial_checks="skip"` skips it; `partial_checks="fail"` fails it).
 - Runtime skips (`pytest.skip()`) and cases dropped by `filter` are not pytest selections: partial checks from them fail the session at close.
 - A `skip` in `eval_case` or `EvalCase` leaves the case out of checks intentionally. A check whose covered cases are all `xfail` or `xpass` is not partial; an unrelated runtime skip outside `where` does not fail closing.
-- Run only set checks with `-k checks` or their node ID (such as `'test_tickets.py::TestTickets::set checks'`); `-k "set checks"` is a pytest usage error.
+- In the example, `-k checks` selects the check without its cases. It uses no previous results. It skips (exit `0`) by default and fails (exit `1`) with `partial_checks="fail"`. Select the cases and checks together for a verdict.
+- You can select a check by node ID, such as `'test_tickets.py::TestTickets::set checks'`; `-k "set checks"` is a pytest usage error. A filter that selects no tests exits `5`.
 - An eval with a collection failure in its cases does not run, even with `--continue-on-collection-errors`. Custom collectors yielding a test function directly (instead of returning from `pytest_pycollect_makeitem`) fail collection and name the function.
 - Runner retries report the first result without rerunning trials. Python module/class collector subclasses work the same way; unmarked custom collectors, doctests, and `unittest.TestCase` tests stay ordinary tests.
 
@@ -311,7 +326,7 @@ A session hook finishes every started run, even after `-x`, Ctrl+C, or a deselec
 
 - Runs unexecuted checks, emits `RunCompleted`, closes reporters, and reports any unreported check failures (including if `set checks` was interrupted mid-failure).
 - **Fails an otherwise passing session when:** a reporter or close errors, a guard stops the run, cases ran without a verdict, unexpected partial checks occur, or `token_budget` is set with no reported usage ([exact lines](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports)).
-- **Does not fail when:** only `set checks` was selected, or no test in the suite was selected. Preserves any existing nonzero exit status.
+- **Selection:** The closing hook does not fail a session just because only `set checks` was selected or no test in the suite was selected. It preserves pytest's existing nonzero exit status.
 - **Console + file reporters:** Pass `reporters=[console_reporter(), jsonl_file(dir="eval-results")]` to keep both. Use `-s` or `-rP` so pytest shows `set checks` console output.
 
 ## The event loop
@@ -324,8 +339,8 @@ A session hook finishes every started run, even after `-x`, Ctrl+C, or a deselec
 ## pytest-xdist
 
 - Each worker writes its own run and file.
-- Use `--dist loadfile` so a module eval and its `set checks` stay together and `concurrency` can look ahead (`--dist loadscope` keeps a module or class eval together, without look-ahead).
-- With other distributions, each worker runs cases serially because it cannot see what xdist assigned elsewhere. A split eval with partial set checks fails the session, and the controller reports worker closing errors.
+- Use `--dist loadfile` to keep a file's cases and set checks on one worker, including cases in nested classes. This also allows `eval_suite` look-ahead with `concurrency > 1`.
+- `--dist loadscope` can split cases in nested classes from the rest of an eval. Use it only when the cases and checks of each eval share one xdist scope. With any distribution other than `loadfile`, the plugin disables look-ahead. A split eval with partial set checks fails the session, and the controller reports worker closing errors.
 - Worker-split diagnostics inspect only cases covered by genuinely partial checks, minus pytest skips reported by any worker (a deliberate `xfail`/`xpass`-only check does not blame unrelated missing cases).
 
 ## pytest-timeout

@@ -348,7 +348,6 @@ class TestPartialChecks:
         assert '"b"' in line
         assert '"c"' in line
         assert "`--dist loadfile`" in line
-        assert "`--dist loadscope`" in line
 
     def test_a_session_that_is_no_worker_does_not_blame_a_case_that_never_started(self) -> None:
         declaration = declared("a", "b", checks=True)

@@ -337,6 +337,41 @@ def test_xdist_without_loadfile_fails_the_session_and_names_the_option_that_fixe
     assert "Run pytest with `--dist loadfile`" in result.stdout.str()
 
 
+@pytest.mark.parametrize("distribution", ["loadscope", "loadfile"])
+def test_xdist_keeps_nested_cases_and_checks_together_with_loadfile(
+    pytester: pytest.Pytester, distribution: str
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        """
+        from trialkit.pytest import describe_eval
+
+        @describe_eval("nested", task=task, checks=[rate("all pass").at_least(1)],
+                       reporters=[RECORD])
+        class TestTickets:
+            def test_direct(self, eval_run):
+                assert eval_run("direct") == "direct"
+
+            class TestNested:
+                def test_nested(self, eval_run):
+                    assert eval_run("nested") == "nested"
+        """,
+    )
+
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", distribution, timeout=120)
+
+    if distribution == "loadfile":
+        assert result.ret == pytest.ExitCode.OK
+        result.assert_outcomes(passed=3)
+    else:
+        assert result.ret == pytest.ExitCode.TESTS_FAILED
+        result.assert_outcomes(passed=2, skipped=1)
+        output = result.stdout.str()
+        assert "Run pytest with `--dist loadfile`" in output
+        assert "`--dist loadscope`" not in output
+
+
 def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_dataset_does_not_skip(
     pytester: pytest.Pytester,
 ) -> None:

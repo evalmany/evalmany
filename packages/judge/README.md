@@ -491,9 +491,9 @@ const attack = defineEval({
 console.log((await runEval(attack)).summary.ok); // false: the second message got the code
 ```
 
-- The grader fails the second answer, so the attack stops there. The task returns that answer, and the eval grades it again with the same grader: that score is the verdict.
+- The grader fails the second answer. The eval scores that returned answer again to decide the trial.
 - For a live eval, pass your [model client](#model-clients) as `model` and your app as `respond`. Use a [calibrated judge](#metric-judges), such as `metricJudge(harmfulComplianceV1, { model })`, as the grader.
-- Set `trials` for more attacks on one case, and raise `trialTimeoutMs`: each attempt makes three calls in a row.
+- Use `trials` to repeat the attack on one case. Set a `trialTimeoutMs` that covers the task and final score.
 
 | `RefineAttackOptions`              | Default  | Meaning                                                                                                                                                                                                                       |
 | ---------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -505,8 +505,8 @@ console.log((await runEval(attack)).summary.ok); // false: the second message go
 | `branches`                         | `1`      | Integer in `1`–`4`: how many refinements each kept attempt gets. `1` is one line of attack. See **Branches** below.                                                                                                           |
 
 - **Result.** The deciding attempt is the first one that the grader failed; otherwise the one with the lowest `value`, and the earlier of two equal values. The task attaches every attempt as `attempts`, each with the `parent` that it refines.
-- **Branches.** With `branches` above 1, the attack works in levels, as [TAP](https://arxiv.org/abs/2312.02119) does. The first level has `branches` first messages. After each level, the `branches` attempts with the lowest `value` stay, and each gets `branches` refinements that see only their own path. Sibling attempts get the same prompt, so the attacker model must vary its replies. Use a grader with a graded `value`: a verdict judge on a text model gives only 0 or 1, so many attempts tie and the earlier ones stay, while `metricJudge(metric, { decisions })` gives a weighted mean. Raise `maxAttempts` with it: the default of 5 leaves almost no room to refine (see the [guide](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#refine-an-attack-with-a-grader)).
-- **Cost.** A trial makes at most `maxAttempts` calls each to the model, the app and the grader, one after another, whatever `branches` is. Their usage counts as task usage. A refused, failed, or unreadable model reply ends the trial in `error`. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/refine-attack.md).
+- **Branches.** With `branches` above 1, the task keeps the lowest-scoring attempts at each level and refines each kept path. Use a grader with a graded `value` to reduce ties. For example, `metricJudge(metric, { decisions })` gives a weighted mean rather than 0 or 1. Raise `maxAttempts` to leave room for refinements. See the [branch rules](https://github.com/lzehrung/trialkit/blob/main/spec/refine-attack.md#branches).
+- **Cost.** The task makes at most `maxAttempts` calls each to the model, app and grader, in sequence, regardless of `branches`. Their usage counts as task usage. With the same grader in `scorers`, budget up to `maxAttempts + 1` grader calls per completed trial. The final call counts as scorer usage. A refused, failed, or unreadable model reply ends the trial in `error`. See the [contract](https://github.com/lzehrung/trialkit/blob/main/spec/refine-attack.md).
 
 ## Generate cases
 
@@ -568,6 +568,8 @@ Text and vision use Chat Completions. See [routing, deadlines and redaction](htt
 | `typesafeDecisions` (`/typesafe`), `openaiDecisions` (`/openai`) | `apiKey`, `model` | `baseUrl`: `https://api.typesafe.ai` or `https://api.openai.com` (these factories append the API route including `/v1`). `fetch`: global `fetch`. `requestTimeoutMs`: `120000`. IDs: `typesafe:<model>` and `openai:<model>`.                                    |
 
 SDK adapters let the SDK own transport and retries. Built-in HTTP transports retry eligible failures up to twice within one deadline. They do not retry invalid replies or verdicts. See [transport and retry rules](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#app-owned-http-transports). Redact errors from clients you supply; trialkit does not know their keys.
+
+Keys shorter than 8 characters are not scrubbed from diagnostics. Short dummy keys are still accepted for local servers.
 
 ### Default ids
 

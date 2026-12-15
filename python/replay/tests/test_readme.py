@@ -30,7 +30,7 @@ def test_readme_examples_run_offline(tmp_path: Path, monkeypatch: pytest.MonkeyP
     def no_upstream(**_: object) -> httpx2.HTTPTransport:
         pytest.fail("the README replay must not construct an upstream")
 
-    monkeypatch.delenv("RECORD_MODELS", raising=False)
+    monkeypatch.delenv("TRIALKIT_RECORD", raising=False)
     monkeypatch.setattr(httpx2, "HTTPTransport", no_upstream)
     run()
 
@@ -44,11 +44,11 @@ def test_readme_examples_run_offline(tmp_path: Path, monkeypatch: pytest.MonkeyP
         return httpx2.MockTransport(lambda _: httpx2.Response(200, json=body))
 
     path.unlink()
-    monkeypatch.setenv("RECORD_MODELS", "1")
+    monkeypatch.setenv("TRIALKIT_RECORD", "1")
     monkeypatch.setenv("OPENAI_API_KEY", "fake-docs-key")
     monkeypatch.setattr(httpx2, "HTTPTransport", fake_upstream)
     run()
     assert read_cassette(path) == expected
-    monkeypatch.delenv("RECORD_MODELS")
+    monkeypatch.delenv("TRIALKIT_RECORD")
     for block in (classic, stdlib):
         exec(compile(block, "replay-README", "exec"), {"__name__": "replay_readme"})

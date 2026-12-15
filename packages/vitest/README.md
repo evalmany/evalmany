@@ -44,7 +44,7 @@ npx trialkit report eval-results --out eval-results/report.html
 # Or Markdown: npx trialkit report eval-results --format markdown
 ```
 
-- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval name>.<run id>.jsonl`. Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
+- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
 - **Task context and errors:** `task` gets `(input, ctx)`. Pass `ctx.signal` to your model call and report token usage to `ctx.addUsage`. For manual HTTP calls, throw `infrastructureError(message)` on non-2xx replies (a plain `Error` counts as `fail`).
 
 To type-check with `tsc`, this `tsconfig.json` is enough:
@@ -63,7 +63,7 @@ To type-check with `tsc`, this `tsconfig.json` is enough:
 
 ## Reference
 
-Exports: `describeEval`, `evalSuite`, `evalMatchers`, `testExpect`, `withDefaults`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
+Exports: `describeEval`, `evalSuite`, `evalMatchers`, `testExpect`, `withDefaults`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per kept case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
 
 Give each eval in a collecting file a different name or full set of labels, even when it comes from a helper. See the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
 
@@ -85,13 +85,14 @@ Give each eval in a collecting file a different name or full set of labels, even
 | `reporters`      | JSONL file in `eval-results/` | Replace default reporters; `[]` disables them.                                                                                                                    |
 | `redact`         | Off                           | Replace recorded evidence before reporters. See [run redaction](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#redact-recorded-evidence). |
 | `trialTimeoutMs` | `120000`                      | Per-trial limit; integer 1–2147483647 ms.                                                                                                                         |
-| `runTimeoutMs`   | Off                           | Whole-run limit; integer 1–2147483647 ms.                                                                                                                         |
+| `runTimeoutMs`   | Off                           | Case-execution deadline; integer 1–2147483647 ms. Set checks and reporter closing can continue after it.                                                          |
 | `maxErrors`      | Off                           | Positive error-trial limit, including retries.                                                                                                                    |
 | `labels`         | `{}`                          | String-valued run labels.                                                                                                                                         |
 | `config`         | None                          | JSON configuration snapshot and hash; see [run config](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#the-config-of-a-run).               |
 | `partialChecks`  | `'skip'`                      | Outcome for partial checks: `'skip'` or `'fail'`.                                                                                                                 |
 | `tokenBudget`    | No budget                     | Positive input-plus-output token limit, counting usage reported to `ctx.addUsage`.                                                                                |
 | `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                                            |
+| `sample`         | Off                           | `{ cases, seed }` keeps at most `cases` cases before filtering. See [case sampling](https://github.com/lzehrung/trialkit/blob/main/spec/sampling.md).             |
 | `concurrent`     | `false`                       | `describeEval` only; let Vitest or node:test run case tests concurrently. Jest refuses `true`.                                                                    |
 | `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                                       |
 
@@ -277,7 +278,7 @@ Check failures and definition-form case failures use the declaration stack.
 
 ## The definition form
 
-`evalSuite(definition, options = {})` takes a `defineEval` definition and `SuiteOptions` (`name` through `filter` above, plus `concurrency` defaulting to `1`, an integer `>= 1` or `Infinity`). Policy and checks belong to the definition.
+`evalSuite(definition, options = {})` takes a `defineEval` definition and `SuiteOptions` (`name` through `sample` above, plus `concurrency` defaulting to `1`, an integer `>= 1` or `Infinity`). Policy and checks belong to the definition.
 
 Look-ahead execution rules when `concurrency > 1`:
 

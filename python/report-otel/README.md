@@ -26,7 +26,7 @@ reporters = [jsonl_file(dir="eval-results"), otel_reporter()]
 result = asyncio.run(run_eval(definition, reporters=reporters))
 ```
 
-- `reporters` replaces the default file, so keep `jsonl_file` when you want the JSON Lines record. Check `result.reporter_errors`: a tracer error ends that reporter for the run and does not change a verdict. The reporter tries to end that run's open spans with `ERROR` status, then exports every span it can.
+- The example opts into JSON Lines and spans. `run_eval` has no default reporter. In pytest suites, custom `reporters` replace the default file. Check `result.reporter_errors`: a tracer error ends that reporter for the run without changing the verdict. The reporter tries to end that run's open spans with `ERROR` status.
 - The run span is the child of the span that is active when the run starts. A task that records spans with `ctx.span` gets them as children of its trial span.
 - `gen_ai=True` adds the Datadog LLM Observability attributes and keeps the `trialkit.*` ones.
 
@@ -34,10 +34,10 @@ result = asyncio.run(run_eval(definition, reporters=reporters))
 
 `otel_reporter(*, tracer=None, gen_ai=False)` takes keywords only. `None` selects the default. Calling the function validates the options.
 
-| Option   | Default                                    | Meaning                                                                                                                       |
-| -------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `tracer` | `trace.get_tracer("trialkit.report_otel")` | An OpenTelemetry `Tracer` (anything with `start_span`). The default follows the provider that your app registers, also later. |
-| `gen_ai` | `False`                                    | A `bool`. Add `gen_ai.*`, `error.type` and `_dd.ml_obs.metadata` attributes.                                                  |
+| Option   | Default                                    | Meaning                                                                                                                                                              |
+| -------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tracer` | `trace.get_tracer("trialkit.report_otel")` | An OpenTelemetry `Tracer` (anything with `start_span`). The default follows the provider that your app registers, also later.                                        |
+| `gen_ai` | `False`                                    | A `bool`. Add Datadog attributes to run, case and trial spans, including `error.type` for a trial error with a name. The reporter adds none to recorded descendants. |
 
 ## Spans
 
@@ -48,6 +48,7 @@ result = asyncio.run(run_eval(definition, reporters=reporters))
   - A case skipped before starting gets a zero-duration case span at completion time with `trialkit.reason` (when recorded) and no trial span.
   - A skipped trial keeps `skip` in both outcome attributes even when earlier trials decided the case. The case span keeps that verdict, and no score or trial completion is invented.
 - **Attributes and events:**
+  - An errored trial gets `ERROR` status. A completed case gets `ERROR` status when its final outcome is `error`, not when an earlier trial errored and a retry passed.
   - Omitted or `null` trial usage and token counts emit no token attributes; reported zeros emit `0`.
   - Token counts and set-check integers above $2^{53}$ in magnitude use binary64 attributes, because OTLP drops integers outside signed 64-bit range.
   - Recorded whole numbers over 53 bits export as doubles, matching JavaScript. Objects, mixed lists, and `null` become JSON text.

@@ -55,7 +55,7 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
   - Recorded span offsets count milliseconds from trial start with nanosecond precision. Absent starts use trial start, absent ends use the later of trial completion and start, and ends before starts clamp.
 - **Attributes and events:**
   - `CheckCompleted` adds a `trialkit.check` event on the run span with `trialkit.check.name`, `.outcome`, and optional `.value` and `.reason`.
-  - An errored trial and its case get `ERROR` status and the error message.
+  - An errored trial gets `ERROR` status and the error message. A completed case gets `ERROR` status when its final outcome is `error`. A successful retry can leave the case status unset.
   - Omitted or `null` trial usage and token counts emit no token attributes; reported zeros emit `0`.
   - Each valid `trialkit.log.v1` attachment adds a `trialkit.log` event on its trial span at the recorded offset. Attributes are `trialkit.log.sequence`, `trialkit.log.message`, and optional JSON text `trialkit.log.data`. Logs before a skip stay on the trial span; no OpenTelemetry logging provider is needed.
   - On recorded spans, primitive attributes and homogeneous primitive arrays stay native attributes; objects, mixed arrays, and `null` become JSON text. Captured messages and tool data can be sensitive.
@@ -75,8 +75,8 @@ At runtime, `null` or `undefined` uses the option's default. Otherwise, a tracer
 
 ## Send to Datadog LLM Observability
 
-- **Enable attributes:** Set `genAi: true`. Run and case spans get `gen_ai.operation.name=unknown`; trial spans get `invoke_agent`, optional `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`, and `error.type`.
-- **Metadata (`_dd.ml_obs.metadata`):** All spans include `eval`, `run_id`, and `labels`. Case spans add `case_id` and `outcome`; run spans add `ok` and optional `stopped_by`.
+- **Enable attributes:** Set `genAi: true`. Run and case spans get `gen_ai.operation.name=unknown`. Trial spans get `invoke_agent`, optional `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`, and `error.type` for a trial error with a name.
+- **Metadata (`_dd.ml_obs.metadata`):** Run, case and trial spans include `eval`, `run_id`, and `labels`. Case spans add `case_id` and `outcome`; run spans add `ok` and optional `stopped_by`. The reporter adds no Datadog attributes to recorded descendants.
 - **Trial metadata:** Trial spans add `case_id`, `trial`, `outcome`, `scores` (on completed trials; omitted on trials closed by `ctx.skip()`), and optional `task_trace_id`.
 - **Exporter setup:** Configure the OTLP exporter for `http/protobuf`, your Datadog site endpoint, headers `dd-api-key=<API key>,dd-otlp-source=llmobs`, and resource `service.name` (the Datadog `ml_app`). Flush the provider on shutdown.
 - **Limitations:** Scores need Datadog's external evaluations API to appear as evaluations; trial spans carry no input, output, model, or cost. Live task SDK spans may use another trace because the trial span is not active, though recorded spans stay children.

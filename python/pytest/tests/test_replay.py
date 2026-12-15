@@ -19,6 +19,7 @@ from python.pytest.tests.support import Events, read_run
 README = Path(__file__).resolve().parents[1] / "README.md"
 TICKET = "I was charged twice."
 KEY = "sk-test-secret-key"
+MODEL = "test-routing-model"
 CASSETTE = Path("cassette.json")
 MISS = "InfrastructureError"
 
@@ -42,14 +43,16 @@ class Backend:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)))
+                messages = body["messages"]
                 backend.requests.append(
                     {
                         "path": self.path,
                         "authorization": self.headers.get("authorization"),
-                        "ticket": body["messages"][0]["content"],
+                        "model": body["model"],
+                        "messages": messages,
                     }
                 )
-                label = "billing" if "charged" in body["messages"][0]["content"] else "other"
+                label = "billing" if "charged" in messages[-1]["content"] else "other"
                 reply = json.dumps(
                     {
                         "model": "fake",
@@ -122,6 +125,7 @@ def run_session(
     if (pytester.path / "eval-results").exists():
         shutil.rmtree(pytester.path / "eval-results")
     monkeypatch.setenv("OPENAI_BASE_URL", url)
+    monkeypatch.setenv("OPENAI_MODEL", MODEL)
     if record:
         monkeypatch.setenv("TRIALKIT_RECORD", "1")
         monkeypatch.setenv("OPENAI_API_KEY", KEY)
@@ -151,6 +155,13 @@ class TestRecordAndReplay:
         assert [(item["path"], item["authorization"]) for item in backend.requests] == [
             ("/v1/chat/completions", f"Bearer {KEY}")
         ] * 2
+        for item in backend.requests:
+            assert item["model"] == MODEL
+            system, user = item["messages"]
+            assert system["role"] == "system"
+            assert "billing" in system["content"]
+            assert "other" in system["content"]
+            assert user == {"role": "user", "content": TICKET}
         recorded = (pytester.path / CASSETTE).read_bytes()
         assert KEY.encode() not in recorded
         assert len(json.loads(recorded)["entries"][0]["responses"]) == 2
@@ -226,5 +237,5 @@ class TestAMissIsAnError:
 
         result.assert_outcomes(passed=1)
         assert len(backend.requests) == 4
-        assert backend.requests[-1]["ticket"] == "I was charged three times."
+        assert backend.requests[-1]["messages"][-1]["content"] == "I was charged three times."
         assert (pytester.path / CASSETTE).read_bytes() != recorded

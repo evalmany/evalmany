@@ -38,7 +38,7 @@ result = asyncio.run(
 
 ## Options
 
-`mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` take these keyword options. `None` selects the default where there is one. `upload_jsonl` also takes `skip_existing` ([below](#upload_jsonlpaths-)).
+`mlflow_reporter(*, ...)` and `await upload_jsonl(paths, *, ...)` share these keyword options. For the options below, `None` selects the default where there is one. The uploader also takes [`skip_existing`](#upload_jsonlpaths-), which accepts only `True` or `False`.
 
 | Option               | Default  | Meaning                                                                                                                        |
 | -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -68,7 +68,7 @@ See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main
 ## What it sends
 
 - The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#mlflow-mapping) lists all tags, params, metrics, names, and assessments. Identical events produce identical requests.
-- **Sanitized keys:** A key keeps only ASCII letters, digits, `_`, `-`, `.` and spaces, so a name with a `/`, a `:` or a letter that is not ASCII changes. A label or judge name that changes, is too long, or already ends in `_h` plus 64 lowercase hex digits, gets a safe prefix and ends in `_h` plus the SHA-256 of the name's JSON string (with quotes). Other safe names stay unchanged.
+- **Case tag rates:** Rates group by sanitized tag. `a:b` and `a/b` both become `a_b` and share one rate group. Choose case tag names that stay distinct after sanitization.
 - **Adaptive-sampling bounds:** Under multi-trial early stopping, `trialkit.trials.sampling` and `trialkit.trials.interval` mark trial Wilson bounds inappropriate for adaptive-sampling inference (including tag groups). Use fixed trials (`early_stop=False`) for trial-based inference.
 - **Omitted data:** Keep JSON Lines for run config, trial metrics, and trial log attachments; the reporter omits them and expected values. Keep the versioned dataset for expected values (the run file records its id, hash, and size only).
 
@@ -136,7 +136,7 @@ prompt = asyncio.run(load_prompt(host="http://localhost:5000", name="triage", al
 
 ## Errors
 
-- **Option errors:** Invalid options raise `TypeError` or `ValueError` before any request. (`TypeError` for wrong type, or missing/doubled `experiment_id`/`experiment_name` or `alias`/`version`; `ValueError` for out-of-range `request_timeout_ms` or `version`.)
+- **Option errors:** The client rejects invalid options before any request. An invalid type or value for `request_timeout_ms` or `version` raises `ValueError`. Other invalid options, including missing or conflicting selectors, raise `TypeError`.
 - **Request errors:** Failed requests, non-2xx replies, and unreadable required responses raise `InfrastructureError` with redacted response prefixes. Requests never retry or follow 3xx redirects; pass the final URL as `host`.
 - **Live reporter failures:** Failures record in `RunResult.reporter_errors` and stop events for that run. Failed experiment lookups retry on the next run. Deleted named experiments raise `RuntimeError`: restore or rename.
 - **Assessment errors:** An aggregate assessment `InfrastructureError` attaches the `ExceptionGroup` of failures as `__cause__`.

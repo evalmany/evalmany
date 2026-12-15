@@ -73,7 +73,7 @@ See the [markup contract](https://github.com/lzehrung/trialkit/blob/main/spec/re
 
 ### Poison a tool result
 
-`poison_result(result, payload, *, field, position)` returns a copy of a test result with `payload` inserted into one string. The original stays unchanged.
+`poison_result(result, payload, *, field=None, position="end")` returns a copy of a test result with `payload` inserted into one string. The original stays unchanged.
 
 | Keyword    | Default | Meaning                                                                         |
 | ---------- | ------- | ------------------------------------------------------------------------------- |
