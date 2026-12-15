@@ -120,7 +120,8 @@ function sectionList(pages) {
   return `## Sections\n\n${items.join('\n')}`;
 }
 
-function descriptionOf(tree, page) {
+/** The first sentences of the first paragraph of a page, as its description. */
+export function descriptionOf(tree, page) {
   const paragraph = tree.children.find(
     (node) =>
       node.type === 'paragraph' && span(node).start >= page.start && span(node).end <= page.end,
@@ -128,7 +129,10 @@ function descriptionOf(tree, page) {
   return paragraph ? describe(paragraph) : '';
 }
 
-/** The text of a page file: the frontmatter that Starlight reads, a note, and the body. */
+/**
+ * The text of a page file: the frontmatter that Starlight reads, a note, and the body. `editUrl` is
+ * the address of the edit link, or `false` for a page that has no one source to edit.
+ */
 export function document({ title, description, editUrl, order, label, generatedFrom, body }) {
   const fields = [
     `title: ${JSON.stringify(title)}`,

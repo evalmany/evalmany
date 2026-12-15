@@ -8,13 +8,13 @@
 //   docs/migrating.md                         ->  migrating
 //   docs/comparison.json                      ->  comparison, comparison/deepeval-checklist
 //   CONTRIBUTING.md                           ->  contributing
-//   spec/README.md                            ->  spec
+//   spec/README.md, spec/*.md, spec/*/README.md -> spec, spec/<name>, spec/<folder> (Contracts)
 //   examples/history/outcomes/README.md       ->  evidence/pr-outcomes
 //   examples/metric-recipes/results/SUMMARY.md ->  evidence/calibration
 //   packages/*/README.md                      ->  reference/typescript/<name>  (`judge` split by `##`)
 //   python/*/README.md                        ->  reference/python/<name>  (`judge` split by `##`)
-//   examples/*/README.md                      ->  examples/<name>
-//   README.md, `## Packages`                  ->  reference (the grouped package tables)
+//   examples/*/README.md                      ->  examples/<name>, and examples (their index)
+//   README.md, `## Packages`                  ->  reference (the package tables, with their lead-in)
 //   README sections                           ->  requirements, pre-release, reports, other tools
 //   README.md, its top                        ->  the landing page (see `landing.mjs`)
 import {
@@ -30,11 +30,12 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import GithubSlugger from 'github-slugger';
 import { renderComparisonPages } from '../../scripts/comparison.mjs';
+import { contractRoute, readContracts } from './contracts.mjs';
 import { readLanding } from './landing.mjs';
 import { createResolver, linkEdits } from './links.mjs';
 import { applyEdits, describe, parse, span, toText } from './markdown.mjs';
-import { document, planSource, renderPlan } from './pages.mjs';
-import { BRANCH, GITHUB_URL } from './repo.mjs';
+import { descriptionOf, document, planSource, renderPlan } from './pages.mjs';
+import { BRANCH, GITHUB_URL, siteUrl } from './repo.mjs';
 
 /** The folder of the repository (the parent of `site/`). */
 export const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -54,6 +55,7 @@ const generatedPaths = [
   'reference',
   'examples',
   'evidence',
+  'spec',
   'spec.md',
   'migrating.md',
   'contributing.md',
@@ -65,7 +67,7 @@ const generatedPaths = [
   'use-something-else-when.md',
 ];
 
-/** The grouped tables of `## Packages`, and the files that their links name. */
+/** The `## Packages` section of the README, and the files that the links of its tables name. */
 function packagesSection(readme) {
   const nodes = parse(readme).children;
   const at = nodes.findIndex(
@@ -73,9 +75,7 @@ function packagesSection(readme) {
   );
   const following = nodes.slice(at + 1);
   const end = following.findIndex((node) => node.type === 'heading' && node.depth <= 2);
-  const content = (end === -1 ? following : following.slice(0, end)).filter(
-    (node) => node.type === 'heading' || node.type === 'table',
-  );
+  const content = end === -1 ? following : following.slice(0, end);
   const tables = content.filter((node) => node.type === 'table');
   if (at === -1 || tables.length === 0) {
     throw new Error(
@@ -137,7 +137,10 @@ function sourcesOf(root, rank = []) {
     { file: 'docs/migrating.md', route: 'migrating', label: 'Migrating' },
     ...comparisonSources(root),
     { file: 'CONTRIBUTING.md', route: 'contributing', label: 'Contributing' },
-    { file: 'spec/README.md', route: 'spec', label: 'Shared contracts' },
+    { file: 'spec/README.md', route: 'spec', label: 'Overview' },
+    ...readContracts(root).flatMap(({ files }) =>
+      files.map((file) => ({ file, route: contractRoute(file) })),
+    ),
     {
       file: 'examples/history/outcomes/README.md',
       route: 'evidence/pr-outcomes',
@@ -159,9 +162,18 @@ function sourcesOf(root, rank = []) {
   return sources;
 }
 
+/** The sidebar label of an example: its title without the `Example: ` that its README starts with. */
+function exampleLabel(readme) {
+  const [title] = parse(readme).children;
+  if (title?.type !== 'heading') return undefined;
+  const text = toText(title).replace(/^Example: /, '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
  * The README of each subfolder of `dir`. Examples are ordered by name in `EXAMPLE_ORDER` and
- * labelled; packages by their file in `rank`. Unlisted ones follow in name order.
+ * labelled by their titles; packages by their file in `rank`. Unlisted ones follow in name order.
+ * Order 0 is for the index page of the folder.
  */
 function folderSources(root, dir, group, ordered, labelled) {
   const found = readdirSync(join(root, dir))
@@ -172,7 +184,7 @@ function folderSources(root, dir, group, ordered, labelled) {
     const listed = ordered.indexOf(labelled ? name : file);
     let label;
     if (labelled) {
-      label = name;
+      label = exampleLabel(readFileSync(join(root, file), 'utf8'));
     } else if (name === 'cli') {
       label = 'trialkit (CLI)';
     }
@@ -180,7 +192,7 @@ function folderSources(root, dir, group, ordered, labelled) {
       file,
       route: `${group}/${name}`,
       split: dir !== 'examples' && name === 'judge',
-      order: listed === -1 ? ordered.length + position : listed,
+      order: 1 + (listed === -1 ? ordered.length + position : listed),
       label,
     };
   });
@@ -193,12 +205,14 @@ export function sourceFiles(root = repoRoot) {
 
 /**
  * The route of every page of the site, each with the ids of its headings, for the links that name a
- * page by its public address. The home page and the packages page (`reference`) have no known ids.
+ * page by its public address. The home page and the packages page (`reference`) have no known ids,
+ * and the examples index (`examples`) has no heading.
  */
 function routesOf(plans, sections = []) {
   const routes = new Map([
     ['', null],
     ['reference', null],
+    ['examples', new Set()],
   ]);
   for (const { pages } of plans) {
     for (const { route } of pages) routes.set(route, new Set());
@@ -230,6 +244,8 @@ function planSite(root) {
       pages.set(spec.file, { file: spec.file, route: spec.route, anchors });
     }
   }
+  // The folder `examples/` has no README: a link to it goes to its index page.
+  pages.set('examples', { file: 'examples', route: 'examples', anchors: new Map() });
   const resolve = createResolver({
     pages,
     routes: routesOf(plans, sections),
@@ -262,6 +278,39 @@ function packagesPage({ readme, table, resolve, problems }) {
   };
 }
 
+/** Text as the content of a table cell: no mark in it means anything to Markdown. */
+const cell = (text) => text.replace(/[\\`*_~[\]<>|]/g, '\\$&');
+
+/** The index of the examples: each one with the start of its README and its folder. */
+function examplesPage(plans) {
+  const rows = plans
+    .filter(({ spec }) => spec.route.startsWith('examples/'))
+    .sort((a, b) => a.spec.order - b.spec.order)
+    .map(({ spec, tree, pages }) => {
+      const link = `[${cell(spec.label)}](${siteUrl(spec.route)})`;
+      return `| ${link} | ${cell(descriptionOf(tree, pages[0]))} | \`${posix.dirname(spec.file)}\` |`;
+    });
+  return {
+    path: 'examples/index.md',
+    content: document({
+      title: 'Examples',
+      description:
+        'The examples of trialkit: what each one shows, and its folder in the repository.',
+      editUrl: false,
+      order: 0,
+      label: 'Overview',
+      generatedFrom: 'examples/*/README.md',
+      body: [
+        'Each example is a folder of the repository with a README, which is its page.',
+        '',
+        '| Example | What it shows | Folder |',
+        '| --- | --- | --- |',
+        ...rows,
+      ].join('\n'),
+    }),
+  };
+}
+
 /**
  * Writes the pages of the site and the copy of the landing page, and removes the pages that no
  * source makes any more. It returns the paths of the pages. A link that cannot work (a target or a
@@ -276,6 +325,8 @@ export function generate({ root = repoRoot, out = docsDir, landing = landingFile
   }
   const hub = packagesPage({ readme, table, resolve, problems });
   files.set(hub.path, hub.content);
+  const examples = examplesPage(plans);
+  files.set(examples.path, examples.content);
   for (const section of sections) {
     const page = readmeSectionPage({ readme, section, resolve, problems });
     files.set(page.path, page.content);

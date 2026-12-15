@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -15,10 +16,12 @@ import { fileURLToPath } from 'node:url';
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 
 import { test } from 'node:test';
+import GithubSlugger from 'github-slugger';
 import { generate } from '../scripts/generate.mjs';
 import { parse, toText, walk } from '../scripts/markdown.mjs';
 import { sidebar } from '../scripts/navigation.mjs';
-import { BASE, GITHUB_URL, siteUrl } from '../scripts/repo.mjs';
+import { BASE, GITHUB_URL, RETIRED_ADDRESSES, siteUrl } from '../scripts/repo.mjs';
+import { contractsOnDisk } from './contract-files.mjs';
 
 /** Makes the pages of this repository in a temporary folder, and returns what it made. */
 function generateHere() {
@@ -53,7 +56,10 @@ test('the Markdown of this repository makes the pages of the site', () => {
     'evidence/calibration.md',
     'reference/typescript/judge/index.md',
     'reference/python/judge/index.md',
+    'examples/index.md',
     'spec.md',
+    'spec/values.md',
+    'spec/replay.md',
   ]) {
     assert.ok(paths.includes(path), `${path} is a page`);
     assert.match(pages.get(path), /^---\ntitle: ".+"\n/);
@@ -68,9 +74,10 @@ test('the Markdown of this repository makes the pages of the site', () => {
       .length,
     packages.length,
   );
+  // One page for each example, and the index of the examples.
   assert.equal(
     paths.filter((path) => path.startsWith('examples/')).length,
-    readmes('examples').length,
+    readmes('examples').length + 1,
   );
   const index = parse(pages.get('reference/index.md'));
   const groups = index.children
@@ -110,6 +117,138 @@ test('no link of a page points into the repository: each is a link of the site o
       assert.ok(ok, `${path}: ${node.url}`);
     }
   }
+});
+
+/** The heading ids of a generated page, as Starlight makes them. */
+function headingIds(text) {
+  const slugger = new GithubSlugger();
+  const headings = [...walk(parse(text))].filter((node) => node.type === 'heading');
+  return new Set(headings.map((heading) => slugger.slug(toText(heading))));
+}
+
+/** The links of the pages that go to a page of the docs: `{ path, url, route, hash }`. */
+function* pageLinks(pages) {
+  for (const [path, text] of pages) {
+    for (const node of walk(parse(text))) {
+      if (node.type !== 'link' || !node.url.startsWith(`${BASE}/`)) continue;
+      const [address, hash = ''] = node.url.slice(BASE.length + 1).split('#');
+      const route = address.replace(/\/$/, '');
+      // The home page is not a page of the docs, and a report is a file of `public/`.
+      if (route !== '' && !route.endsWith('.html')) {
+        yield { path, url: node.url, route, hash: decodeURIComponent(hash) };
+      }
+    }
+  }
+}
+
+test('every link of the site goes to a page that the site has, and to a heading that the page has', () => {
+  const { pages } = generateHere();
+  const links = [...pageLinks(pages)];
+  assert.ok(links.length > 0);
+  const ids = new Map();
+  for (const { path, url, route, hash } of links) {
+    const page = pages.get(`${route}.md`) ?? pages.get(`${route}/index.md`);
+    assert.ok(page, `${path}: ${url} is not a page`);
+    if (hash && !ids.has(route)) ids.set(route, headingIds(page));
+    assert.ok(!hash || ids.get(route).has(hash), `${path}: ${url} has no such heading`);
+  }
+});
+
+/** The links of the pages to the repository on GitHub: `{ path, url, repoPath }`. */
+function* githubLinks(pages) {
+  const prefix = `${GITHUB_URL}/`;
+  for (const [path, text] of pages) {
+    for (const node of walk(parse(text))) {
+      if (node.type !== 'link' || !node.url.startsWith(prefix)) continue;
+      const target = /^(?:blob|tree)\/[^/]+\/([^#?]*)/.exec(node.url.slice(prefix.length))?.[1];
+      if (target !== undefined) yield { path, url: node.url, repoPath: target.replace(/\/$/, '') };
+    }
+  }
+}
+
+test('each contract of spec/ is a page of the Contracts section, and no page links one on GitHub', () => {
+  const { paths, pages } = generateHere();
+  const { files, folders } = contractsOnDisk(REPO);
+  assert.ok(files.length > 0 && folders.length > 0);
+  for (const file of files) assert.ok(paths.includes(file), `${file} is a page`);
+  for (const folder of folders) assert.ok(paths.includes(`${folder}.md`), `${folder} is a page`);
+  const count = paths.filter((path) => path.startsWith('spec/')).length;
+  assert.equal(count, files.length + folders.length);
+  // On GitHub, a page must not link the index, a contract file, or a folder of contracts.
+  const contracts = new Set(['spec', 'spec/README.md', ...files, ...folders]);
+  for (const folder of folders) contracts.add(`${folder}/README.md`);
+  for (const { path, url, repoPath } of githubLinks(pages)) {
+    assert.ok(!contracts.has(repoPath), `${path}: ${url} is a contract on GitHub`);
+  }
+  // Pages outside the contracts link to them, and to each folder of contracts.
+  const links = [...pageLinks(pages)];
+  const outside = links.filter(({ path }) => !path.startsWith('spec'));
+  assert.ok(outside.some(({ route }) => route.startsWith('spec/')));
+  for (const folder of folders)
+    assert.ok(
+      links.some(({ route }) => route === folder),
+      folder,
+    );
+});
+
+/** One line for each block of a Markdown text: its type, its heading depth or code language, its text. */
+function outline(markdown) {
+  return parse(markdown)
+    .children.filter((node) => node.type !== 'html')
+    .map((node) => `${node.type} ${node.depth ?? node.lang ?? ''}: ${toText(node)}`);
+}
+
+test('a contract page keeps each heading, paragraph, list, table and code block of its source', () => {
+  const { pages } = generateHere();
+  const { files, folders } = contractsOnDisk(REPO);
+  const sources = [
+    ['spec/README.md', 'spec.md'],
+    ...files.map((file) => [file, file]),
+    ...folders.map((folder) => [`${folder}/README.md`, `${folder}.md`]),
+  ];
+  for (const [source, page] of sources) {
+    // The title of the source is the title of the page, and the page starts with a note.
+    const [, ...blocks] = outline(readFileSync(join(REPO, source), 'utf8'));
+    const body = pages.get(page).replace(/^---\n[\s\S]*?\n---\n/, '');
+    assert.deepEqual(outline(body), blocks, `${page} keeps the content of ${source}`);
+  }
+});
+
+test('no Markdown file of the repository names an address that the site left', () => {
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md'],
+    { cwd: REPO, encoding: 'utf8' },
+  );
+  const named = [];
+  for (const file of listed.split('\0').filter(Boolean)) {
+    if (!existsSync(join(REPO, file))) continue;
+    const text = readFileSync(join(REPO, file), 'utf8');
+    for (const address of RETIRED_ADDRESSES) {
+      if (text.includes(address)) named.push(`${file} names ${address}`);
+    }
+  }
+  assert.deepEqual(named, []);
+});
+
+test('every page of the site is in the sidebar', () => {
+  const { paths } = generateHere();
+  const slugs = new Set();
+  const directories = [];
+  const stack = [...sidebar];
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (item.slug !== undefined) slugs.add(item.slug);
+    if (item.autogenerate !== undefined) directories.push(item.autogenerate.directory);
+    if (Array.isArray(item.items)) stack.push(...item.items);
+  }
+  const orphans = paths
+    .map((path) => path.replace(/(?:\/index)?\.md$/, ''))
+    .filter(
+      (slug) =>
+        !(slugs.has(slug) || directories.some((dir) => slug === dir || slug.startsWith(`${dir}/`))),
+    );
+  assert.deepEqual(orphans, []);
 });
 
 test('the comparison and the DeepEval checklist are made from docs/comparison.json', () => {
@@ -188,7 +327,8 @@ test('navigation targets exist, quickstarts come first, and evidence is separate
       ([, a], [, b]) => Number(/order: (\d+)/.exec(a)?.[1]) - Number(/order: (\d+)/.exec(b)?.[1]),
     )
     .map(([path]) => path);
-  assert.deepEqual(ordered.slice(0, 6), [
+  assert.deepEqual(ordered.slice(0, 7), [
+    'examples/index.md',
     'examples/minimal.md',
     'examples/quickstart-pytest.md',
     'examples/replay.md',
@@ -279,6 +419,8 @@ function smallRepository(root, source) {
     '',
     '## Packages',
     '',
+    'Most projects need the core.',
+    '',
     '| Package | Role |',
     '| --- | --- |',
     '| [`@trialkit/core`](packages/core/README.md) | The core. |',
@@ -313,7 +455,25 @@ function smallRepository(root, source) {
     'docs/migrating.md': page('Migrating'),
     'docs/comparison.json': JSON.stringify(comparison),
     'CONTRIBUTING.md': page('Contributing'),
-    'spec/README.md': page('Shared contracts'),
+    'spec/README.md': [
+      '# Shared contracts',
+      '',
+      'A paragraph.',
+      '',
+      '## Runs and values',
+      '',
+      '| Contract | What it fixes |',
+      '| --- | --- |',
+      '| [values.md](values.md) | Values |',
+      '',
+      '## Folders',
+      '',
+      '- `templates/`: [its README](templates/README.md) is a contract.',
+      '',
+    ].join('\n'),
+    'spec/values.md': page('Values'),
+    'spec/templates/README.md': page('Templates'),
+    'spec/templates/a.v1.json': '{}\n',
     'examples/history/outcomes/README.md': page('Full PR comments'),
     'examples/metric-recipes/results/SUMMARY.md': page('How the built-in judges were checked'),
     'packages/core/README.md': page('@trialkit/core'),
@@ -347,4 +507,102 @@ test('a link of the comparison data that cannot work fails the build, and the me
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+/** Makes the pages of the small repository, with `files` added to it, and returns them by path. */
+function generateSmall(files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  try {
+    const root = join(dir, 'repository');
+    smallRepository(root, 'https://example.com/a');
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, name)), { recursive: true });
+      writeFileSync(join(root, name), text);
+    }
+    const out = join(dir, 'docs');
+    const paths = generate({ root, out, landing: join(dir, 'landing.json') });
+    return new Map(paths.map((path) => [path, readFileSync(join(out, path), 'utf8')]));
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+test('a link to a contract goes to its page, and one to a renamed heading fails the build', () => {
+  const guide = (links) => ({ 'docs/guide.md': `# Guide\n\nSee ${links}.\n` });
+  const pages = generateSmall(
+    guide(
+      '[a contract](../spec/values.md#a-part), [the index](../spec/README.md), [templates](../spec/templates/README.md#a-part), [their folder](../spec/templates/), [a template file](../spec/templates/a.v1.json) and [the examples](../examples)',
+    ),
+  );
+  assert.ok(pages.has('spec/values.md') && pages.has('spec/templates.md'));
+  const text = pages.get('guide/index.md');
+  assert.ok(text.includes(`[a contract](${siteUrl('spec/values', 'a-part')})`));
+  assert.ok(text.includes(`[the index](${siteUrl('spec')})`));
+  assert.ok(text.includes(`[templates](${siteUrl('spec/templates', 'a-part')})`));
+  assert.ok(text.includes(`[their folder](${siteUrl('spec/templates')})`));
+  assert.ok(text.includes(`[a template file](${GITHUB_URL}/blob/main/spec/templates/a.v1.json)`));
+  assert.ok(text.includes(`[the examples](${siteUrl('examples')})`));
+  assert.throws(
+    () => generateSmall(guide('[a contract](../spec/values.md#renamed)')),
+    /docs\/guide\.md:3: spec\/values\.md has no heading "#renamed"/,
+  );
+  assert.throws(
+    () => generateSmall(guide('[templates](../spec/templates/README.md#renamed)')),
+    /docs\/guide\.md:3: spec\/templates\/README\.md has no heading "#renamed"/,
+  );
+});
+
+test('the examples index lists each example with its folder; the sidebar labels it by its title', () => {
+  const pages = generateSmall({
+    'examples/agent/README.md':
+      '# Example: support agent\n\nChecks orders | and tools. Then more.\n',
+    'examples/zeta/README.md': '# A title without the lead\n\nText.\n',
+  });
+  const index = pages.get('examples/index.md');
+  assert.match(index, /^editUrl: false$/m);
+  assert.deepEqual(
+    index.split('\n').filter((line) => line.startsWith('| [')),
+    [
+      `| [Minimal](${siteUrl('examples/minimal')}) | A paragraph. | \`examples/minimal\` |`,
+      `| [Support agent](${siteUrl('examples/agent')}) | Checks orders \\| and tools. Then more. | \`examples/agent\` |`,
+      `| [A title without the lead](${siteUrl('examples/zeta')}) | Text. | \`examples/zeta\` |`,
+    ],
+  );
+  assert.match(pages.get('examples/agent.md'), /\n {2}label: "Support agent"\n/);
+  assert.match(pages.get('examples/minimal.md'), /^---\ntitle: "Example: minimal"\n/);
+});
+
+test('the examples index keeps the link, the summary and the folder of an example whose text has table marks', () => {
+  const pages = generateSmall({
+    'examples/agent/README.md':
+      '# Example: record | replay\n\nChecks *orders*, [and] `tools` | then <more>. Then more.\n',
+  });
+  const rows = [...walk(parse(pages.get('examples/index.md')))].filter(
+    (node) => node.type === 'tableRow',
+  );
+  const row = rows.find((candidate) => toText(candidate).endsWith('examples/agent'));
+  assert.deepEqual(row.children.map(toText), [
+    'Record | replay',
+    'Checks orders, [and] tools | then <more>. Then more.',
+    'examples/agent',
+  ]);
+  const links = [...walk(row)].filter((node) => node.type === 'link');
+  assert.deepEqual(
+    links.map((node) => node.url),
+    [siteUrl('examples/agent')],
+  );
+});
+
+test('a link to an address that the site left fails the build, with the file and the line', () => {
+  const [old] = RETIRED_ADDRESSES;
+  assert.throws(
+    () =>
+      generateSmall({ 'docs/guide.md': `# Guide\n\nSee [the comparison](${old}/comparison/).\n` }),
+    /docs\/guide\.md:3: \S+\/comparison\/ is an old address of the site, which is at /,
+  );
+});
+
+test('the packages page keeps the lead-in of the README before its tables', () => {
+  const page = generateSmall().get('reference/index.md');
+  assert.match(page, /Most projects need the core\.\n\n\| Package \| Role \|/);
 });

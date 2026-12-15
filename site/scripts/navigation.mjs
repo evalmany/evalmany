@@ -1,3 +1,6 @@
+import { contractRoute, readContracts } from './contracts.mjs';
+import { repoRoot } from './generate.mjs';
+
 export const sidebar = [
   {
     label: 'Start',
@@ -40,12 +43,15 @@ export const sidebar = [
         collapsed: false,
         items: [
           { slug: 'guide/errors-and-failures', label: 'Errors and failures' },
+          { slug: 'guide/debug-a-failure', label: 'Debug a failure' },
+          { slug: 'guide/diagnose-a-local-eval-result', label: 'Diagnose a result' },
           { slug: 'guide/trial-policies', label: 'Trial policies' },
           { slug: 'guide/time-limits', label: 'Time limits' },
           { slug: 'guide/set-checks-and-thresholds', label: 'Set checks' },
           { slug: 'guide/record-and-replay-model-replies', label: 'Record and replay' },
           { slug: 'guide/ci-layout', label: 'CI layout' },
           { slug: 'guide/history-and-reports', label: 'History and reports' },
+          { slug: 'guide/keep-private-data-out-of-recorded-runs', label: 'Private data' },
           { slug: 'guide/external-reporters', label: 'External reporters' },
         ],
       },
@@ -71,10 +77,19 @@ export const sidebar = [
       { slug: 'use-something-else-when', label: 'When to use something else' },
     ],
   },
+  { label: 'Design', collapsed: false, items: [{ autogenerate: { directory: 'design' } }] },
   {
-    label: 'Design',
+    label: 'Contracts',
     collapsed: false,
-    items: [{ autogenerate: { directory: 'design' } }, { slug: 'spec', label: 'Shared contracts' }],
+    items: [
+      { slug: 'spec', label: 'Overview' },
+      // One group for each section of the index (spec/README.md), with its contracts in index order.
+      ...readContracts(repoRoot).map(({ title, files }) => ({
+        label: title,
+        collapsed: true,
+        items: files.map((file) => ({ slug: contractRoute(file) })),
+      })),
+    ],
   },
   {
     label: 'Reference',

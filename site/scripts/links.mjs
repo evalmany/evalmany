@@ -4,7 +4,7 @@
 // for a link whose target or heading does not exist, so a moved file shows up when the site builds.
 import { posix } from 'node:path';
 import { span, walk } from './markdown.mjs';
-import { BASE, BRANCH, GITHUB_URL, SITE_URL, siteUrl } from './repo.mjs';
+import { BASE, BRANCH, GITHUB_URL, RETIRED_ADDRESSES, SITE_URL, siteUrl } from './repo.mjs';
 
 const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -26,18 +26,36 @@ const decode = (text) => {
 };
 
 /**
+ * The repository path that a link of the file `from` names, or `null` when the link names no other
+ * file: an address with a scheme, or a heading of `from` itself. A path that starts with `..` is
+ * outside the repository. The path of a folder keeps its trailing slash.
+ */
+export function linkTarget(from, url) {
+  const path = ABSOLUTE.test(url) ? '' : url.split('#')[0];
+  return path === '' ? null : posix.normalize(posix.join(posix.dirname(from), decode(path)));
+}
+
+/** Whether `url` is an address that the site left, or an address below it. */
+const isRetired = (url) =>
+  RETIRED_ADDRESSES.some(
+    (address) => url.startsWith(address) && !/[\w.-]/.test(url.charAt(address.length)),
+  );
+
+/**
  * Makes a function `resolve(from, url)` that gives the address that a link needs on the site.
  * `from` is the repository path of the file that holds the link, `url` is the address in the link.
  *
  * `pages` maps the repository path of each source that has a page on the site to
- * `{ file, route, anchors }`. `anchors` maps each heading id of the source to the page and the id
- * that the heading has on the site, or it is `null` when the ids are not known. A README heading
- * with `github: true` stays on GitHub; any other anchor is a page of the site. A hash that is not
- * in `anchors` is an error.
+ * `{ file, route, anchors }`. A folder that has no README but has an index page is keyed by the
+ * path of the folder. `anchors` maps each heading id of the source to the page and the id that the
+ * heading has on the site, or it is `null` when the ids are not known. A README heading with
+ * `github: true` stays on GitHub; any other anchor is a page of the site. A hash that is not in
+ * `anchors` is an error.
  *
  * `routes` maps the route of every page of the site, also a page that no repository file has, to
  * the set of its heading ids, or to `null` when the ids are not known (the home page). A link by
- * public address (`https://lzehrung.github.io/trialkit/comparison/`) is checked against it.
+ * public address (the site address, `BASE` and a route, such as `comparison/`) is checked against it.
+ * A link to an address that the site left (`RETIRED_ADDRESSES`) is an error.
  */
 export function createResolver({ pages, exists, isDirectory, routes = new Map() }) {
   const pageOf = (path) =>
@@ -77,8 +95,8 @@ export function createResolver({ pages, exists, isDirectory, routes = new Map() 
   }
 
   /** The repository path that a relative link names, from the file that holds the link. */
-  function repoPath(from, url, path) {
-    const target = posix.normalize(posix.join(posix.dirname(from), decode(path)));
+  function repoPath(from, url) {
+    const target = linkTarget(from, url);
     if (target === '..' || target.startsWith('../')) {
       throw new Error(`${url} is outside the repository`);
     }
@@ -87,12 +105,18 @@ export function createResolver({ pages, exists, isDirectory, routes = new Map() 
     return found;
   }
 
+  function resolveAbsolute(url) {
+    if (isRetired(url)) {
+      throw new Error(`${url} is an old address of the site, which is at ${SITE_PREFIX}`);
+    }
+    return url.startsWith(SITE_PREFIX) ? resolveSiteUrl(url) : resolveOwnUrl(url);
+  }
+
   return function resolve(from, url) {
-    if (ABSOLUTE.test(url))
-      return url.startsWith(SITE_PREFIX) ? resolveSiteUrl(url) : resolveOwnUrl(url);
+    if (ABSOLUTE.test(url)) return resolveAbsolute(url);
     const [path, ...hashes] = url.split('#');
     const rawHash = hashes.join('#');
-    const file = path === '' ? from : repoPath(from, url, path);
+    const file = path === '' ? from : repoPath(from, url);
     const page = path === '' ? pages.get(from) : pageOf(file);
     return page ? viaPage(page, decode(rawHash), rawHash) : githubUrl(file, rawHash);
   };

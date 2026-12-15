@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { repoRoot } from '../scripts/generate.mjs';
 import { sidebar } from '../scripts/navigation.mjs';
 import { BASE } from '../scripts/repo.mjs';
+import { contractsOnDisk } from './contract-files.mjs';
 
 test('the expanded Start path leads from install to the first report', () => {
   assert.deepEqual(
@@ -11,6 +13,7 @@ test('the expanded Start path leads from install to the first report', () => {
       'Guides',
       'Compare and migrate',
       'Design',
+      'Contracts',
       'Reference',
       'Examples',
       'Evidence',
@@ -70,6 +73,7 @@ test('top-level groups and guide subgroups start expanded; long package lists st
       ['Guides', false],
       ['Compare and migrate', false],
       ['Design', false],
+      ['Contracts', false],
       ['Reference', false],
       ['Examples', false],
       ['Evidence', false],
@@ -82,14 +86,15 @@ test('top-level groups and guide subgroups start expanded; long package lists st
   const reference = sidebar.find(({ label }) => label === 'Reference');
   assert.equal(reference.items.find(({ label }) => label === 'TypeScript').collapsed, true);
   assert.equal(reference.items.find(({ label }) => label === 'Python').collapsed, true);
+  const contracts = sidebar.find(({ label }) => label === 'Contracts');
+  for (const group of contracts.items.slice(1)) {
+    assert.equal(group.collapsed, true, `${group.label} is a long list`);
+  }
 });
 
-test('Design lists the design decisions as direct entries, then the shared contracts; Contributing is a single page at the end', () => {
+test('Design lists the design decisions as direct entries; Contributing is a single page at the end', () => {
   const design = sidebar.find(({ label }) => label === 'Design');
-  assert.deepEqual(design.items, [
-    { autogenerate: { directory: 'design' } },
-    { slug: 'spec', label: 'Shared contracts' },
-  ]);
+  assert.deepEqual(design.items, [{ autogenerate: { directory: 'design' } }]);
   assert.deepEqual(sidebar.at(-1), { slug: 'contributing', label: 'Contributing' });
   assert.ok(!sidebar.some(({ label }) => label === 'Contributors'));
   // A page has one place in the sidebar: the Design group lists the design pages.
@@ -101,4 +106,14 @@ test('Design lists the design decisions as direct entries, then the shared contr
     if (Array.isArray(item.items)) stack.push(...item.items);
   }
   assert.equal(new Set(slugs).size, slugs.length);
+});
+
+test('Contracts has the overview, then each contract of spec/ once', () => {
+  const contracts = sidebar.find(({ label }) => label === 'Contracts');
+  assert.deepEqual(contracts.items[0], { slug: 'spec', label: 'Overview' });
+  const listed = contracts.items.slice(1).flatMap(({ items }) => items.map(({ slug }) => slug));
+  const { files, folders } = contractsOnDisk(repoRoot);
+  const present = [...files.map((file) => file.replace(/\.md$/, '')), ...folders];
+  assert.ok(present.includes('spec/judge-templates') && present.includes('spec/values'));
+  assert.deepEqual(listed.toSorted(), present.toSorted());
 });

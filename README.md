@@ -182,7 +182,7 @@ Most projects need a runner adapter with `@trialkit/core`, plus `trialkit` for r
 
 <!-- comparison:start -->
 
-Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](https://lzehrung.github.io/trialkit/comparison/).
+Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh `npm install` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](https://trialkit.pages.dev/trialkit/comparison/).
 
 | Tool                                                                   | Runs in                                  | Repeats                          | Error / fail           | Results / service                            | npm deps / installed      |
 | ---------------------------------------------------------------------- | ---------------------------------------- | -------------------------------- | ---------------------- | -------------------------------------------- | ------------------------- |
@@ -199,8 +199,8 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?**
 | Inspect AI                                                             | Own CLI (Py)                             | epochs                           | Sample errors          | JSON + viewer; No service                    | — / —                     |
 | Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option      | 4 / 153 (excl. runner)    |
 
-- [Feature matrix against DeepEval](https://lzehrung.github.io/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 6 and at parity on 10. It leaves 4 out of scope.
-- [DeepEval metric checklist](https://lzehrung.github.io/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 0 and at parity on 72 rows. It is behind on 4 rows (4 metrics), each with a plan. It leaves 8 out of scope.
+- [Feature matrix against DeepEval](https://trialkit.pages.dev/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 6 and at parity on 10. It leaves 4 out of scope.
+- [DeepEval metric checklist](https://trialkit.pages.dev/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 0 and at parity on 72 rows. It is behind on 4 rows (4 metrics), each with a plan. It leaves 8 out of scope.
 
 <!-- comparison:end -->
 
