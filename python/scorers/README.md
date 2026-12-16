@@ -157,7 +157,7 @@ Plain scorers run in worker threads. The `output` picker runs in a worker thread
 
 ### Local audio checks
 
-Experimental and uncalibrated; the API can change before 1.0. Import from `trialkit.scorers.audio`, which also exports `Scorer`. These checks find delivery defects. Signal energy does not detect speech.
+Experimental and uncalibrated; the API can change before 1.0. Import from `trialkit.scorers.audio`, which also exports `Scorer`. Signal energy finds PCM defects, not speech.
 
 Pass WAV bytes or `Pcm16` with `pcm`, `sample_rate_hz`, and `channels`. Use signed little-endian 16-bit samples, interleaved left then right for stereo. `parse_wav(data)` returns a view into the supplied bytes; the scorers snapshot mutable views and reuse immutable `bytes`.
 
@@ -200,3 +200,15 @@ For timing, supply `speech_segments` (`SpeechSegment` intervals on the call cloc
 Audio Integrity does not use speech timing. It treats only digital zero or observed non-delivery as silent. It rejects `model` and `speech_segments` as scorer options.
 
 The value is the share of eligible replies or exchanges that pass. With no eligible evidence, the score fails. `data` holds summary counts and up to 32 events, never samples or transcripts. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for limits and eligibility.
+
+#### Turn-Taking Naturalness
+
+`turn_taking_naturalness` (`turn-taking-naturalness`) flags long or uneven waits and interruptions by either speaker. Pass a `VoiceEvidence` timeline with speech intervals for both speakers, or supply your transcription client as `model` for missing timings (default: `None`). The scorer uses each speaker's speech across the call, not the boundaries of individual clips. Synchronous `output` defaults to the whole output. The share of eligible replies with no flag must meet `threshold` (default `0.5`); `name` overrides the scorer name. See the [timing rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#turn-taking-naturalness).
+
+#### Speech Intelligibility
+
+`speech_intelligibility` (`speech-intelligibility`) measures word error rate against intended text. It is a recognition proxy, not an acoustic quality check. Supply `model`, your transcription client. `output` defaults to the whole output (one `Pcm16` clip, WAV bytes or `None` for observed non-delivery). `expected` defaults to the case's `expected`. Both pickers are synchronous. `max_wer` defaults to `0.20`, and `name` overrides the scorer name. See the [WER rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#speech-intelligibility).
+
+#### Voice Consistency
+
+`voice_consistency` (`voice-consistency`) compares at least three assistant speech clips. Supply `model`, your audio embedding client, and a model-specific `threshold` from 0 to 1. The least similar pair must meet the threshold, with a rounding allowance for interior thresholds. Synchronous `output` selects `VoiceEvidence` (default: the whole output); `name` overrides the scorer name. See the [eligibility and scoring rules](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#voice-consistency).

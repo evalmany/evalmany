@@ -78,6 +78,11 @@ def _parse_wav(view: memoryview) -> Pcm16:
     return Pcm16(pcm=pcm, channels=fmt[0], sample_rate_hz=fmt[1])
 
 
+def digitally_silent(clip: Pcm16) -> bool:
+    """Check that all samples on all channels are digital zero."""
+    return not any(clip.pcm)
+
+
 @dataclass(slots=True)
 class ByteBudget:
     remaining: int = MAX_BYTES

@@ -13,6 +13,7 @@ declare const MAX_BYTES: number;
 export declare function audioOf(value: unknown, budget: {
     remaining: number;
 }): Pcm16;
+export declare function digitallySilent(clip: Pcm16): boolean;
 export declare function parseWav(bytes: Uint8Array): Pcm16;
 export declare function recordOf(value: unknown, field: string): Record<string, unknown>;
 declare function viewOf(bytes: Uint8Array): DataView;
@@ -21,6 +22,9 @@ declare function viewOf(bytes: Uint8Array): DataView;
 export type { Pcm16, Scorer, SpeechSegment } from '@trialkit/core';
 export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
 export { parseWav } from './audio-pcm.js';
+export { type SpeechIntelligibilityOptions, speechIntelligibility, } from './speech-intelligibility.js';
+export { type TurnTakingNaturalnessOptions, turnTakingNaturalness, } from './turn-taking-naturalness.js';
+export { type VoiceConsistencyOptions, voiceConsistency } from './voice-consistency.js';
 import type { Pcm16, Scorer, TranscriptionClient } from '@trialkit/core';
 import { type TimedAudioReply, type VoiceEvidence } from './voice-evidence.js';
 export interface AudioClippingOptions<O> {
@@ -300,6 +304,17 @@ export interface SetMatchOptions<O, E> {
 export type SetMetric = 'f1' | 'jaccard' | 'precision' | 'recall';
 export declare function setMatch<O = unknown, E = unknown>(options?: SetMatchOptions<O, E>): Scorer<unknown, O, E>;
 
+=== dist/cjs/speech-intelligibility.d.ts ===
+import { type Pcm16, type Scorer, type TranscriptionClient } from '@trialkit/core';
+export interface SpeechIntelligibilityOptions<O, E> {
+    model: TranscriptionClient;
+    output?: ((output: O) => Pcm16 | Uint8Array | null | undefined) | undefined;
+    expected?: ((expected: E) => string | undefined) | undefined;
+    maxWer?: number | undefined;
+    name?: string | undefined;
+}
+export declare function speechIntelligibility<O = unknown, E = unknown>(options: SpeechIntelligibilityOptions<O, E>): Scorer<unknown, O, E>;
+
 === dist/cjs/tool-calls.d.ts ===
 export {};
 import { type Scorer } from '@trialkit/core';
@@ -369,6 +384,28 @@ export interface ToolPolicyOptions {
 }
 export declare function toolPolicy(options?: ToolPolicyOptions): Scorer<unknown, unknown>;
 
+=== dist/cjs/turn-taking-naturalness.d.ts ===
+import type { Scorer, TranscriptionClient } from '@trialkit/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface TurnTakingNaturalnessOptions<O> {
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    model?: TranscriptionClient | undefined;
+    threshold?: number | undefined;
+    name?: string | undefined;
+}
+export declare function turnTakingNaturalness<O = unknown>(options?: TurnTakingNaturalnessOptions<O>): Scorer<unknown, O>;
+
+=== dist/cjs/voice-consistency.d.ts ===
+import { type AudioEmbeddingClient, type Scorer } from '@trialkit/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface VoiceConsistencyOptions<O> {
+    model: AudioEmbeddingClient;
+    threshold: number;
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    name?: string | undefined;
+}
+export declare function voiceConsistency<O = unknown>(options: VoiceConsistencyOptions<O>): Scorer<unknown, O>;
+
 === dist/cjs/voice-evidence.d.ts ===
 import type { Pcm16, SpeechSegment } from '@trialkit/core';
 export declare class CallClock {
@@ -426,6 +463,7 @@ declare const MAX_BYTES: number;
 export declare function audioOf(value: unknown, budget: {
     remaining: number;
 }): Pcm16;
+export declare function digitallySilent(clip: Pcm16): boolean;
 export declare function parseWav(bytes: Uint8Array): Pcm16;
 export declare function recordOf(value: unknown, field: string): Record<string, unknown>;
 declare function viewOf(bytes: Uint8Array): DataView;
@@ -434,6 +472,9 @@ declare function viewOf(bytes: Uint8Array): DataView;
 export type { Pcm16, Scorer, SpeechSegment } from '@trialkit/core';
 export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
 export { parseWav } from './audio-pcm.js';
+export { type SpeechIntelligibilityOptions, speechIntelligibility, } from './speech-intelligibility.js';
+export { type TurnTakingNaturalnessOptions, turnTakingNaturalness, } from './turn-taking-naturalness.js';
+export { type VoiceConsistencyOptions, voiceConsistency } from './voice-consistency.js';
 import type { Pcm16, Scorer, TranscriptionClient } from '@trialkit/core';
 import { type TimedAudioReply, type VoiceEvidence } from './voice-evidence.js';
 export interface AudioClippingOptions<O> {
@@ -713,6 +754,17 @@ export interface SetMatchOptions<O, E> {
 export type SetMetric = 'f1' | 'jaccard' | 'precision' | 'recall';
 export declare function setMatch<O = unknown, E = unknown>(options?: SetMatchOptions<O, E>): Scorer<unknown, O, E>;
 
+=== dist/esm/speech-intelligibility.d.ts ===
+import { type Pcm16, type Scorer, type TranscriptionClient } from '@trialkit/core';
+export interface SpeechIntelligibilityOptions<O, E> {
+    model: TranscriptionClient;
+    output?: ((output: O) => Pcm16 | Uint8Array | null | undefined) | undefined;
+    expected?: ((expected: E) => string | undefined) | undefined;
+    maxWer?: number | undefined;
+    name?: string | undefined;
+}
+export declare function speechIntelligibility<O = unknown, E = unknown>(options: SpeechIntelligibilityOptions<O, E>): Scorer<unknown, O, E>;
+
 === dist/esm/tool-calls.d.ts ===
 export {};
 import { type Scorer } from '@trialkit/core';
@@ -781,6 +833,28 @@ export interface ToolPolicyOptions {
     maxConsecutive?: number | undefined;
 }
 export declare function toolPolicy(options?: ToolPolicyOptions): Scorer<unknown, unknown>;
+
+=== dist/esm/turn-taking-naturalness.d.ts ===
+import type { Scorer, TranscriptionClient } from '@trialkit/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface TurnTakingNaturalnessOptions<O> {
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    model?: TranscriptionClient | undefined;
+    threshold?: number | undefined;
+    name?: string | undefined;
+}
+export declare function turnTakingNaturalness<O = unknown>(options?: TurnTakingNaturalnessOptions<O>): Scorer<unknown, O>;
+
+=== dist/esm/voice-consistency.d.ts ===
+import { type AudioEmbeddingClient, type Scorer } from '@trialkit/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface VoiceConsistencyOptions<O> {
+    model: AudioEmbeddingClient;
+    threshold: number;
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    name?: string | undefined;
+}
+export declare function voiceConsistency<O = unknown>(options: VoiceConsistencyOptions<O>): Scorer<unknown, O>;
 
 === dist/esm/voice-evidence.d.ts ===
 import type { Pcm16, SpeechSegment } from '@trialkit/core';

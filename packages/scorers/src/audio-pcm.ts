@@ -121,6 +121,10 @@ export function audioOf(value: unknown, budget: { remaining: number }): Pcm16 {
   return { ...clip, pcm: new Uint8Array(clip.pcm) };
 }
 
+export function digitallySilent(clip: Pcm16): boolean {
+  return !clip.pcm.some((byte) => byte !== 0);
+}
+
 function reserveBytes(size: number, budget: { remaining: number }): void {
   budget.remaining -= size;
   if (budget.remaining < 0) throw misuseError('audio: use at most 8 MiB of input bytes per score');

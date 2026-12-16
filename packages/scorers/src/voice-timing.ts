@@ -4,25 +4,10 @@ import {
   type TranscriptionReply,
   type TrialContext,
 } from '@trialkit/core';
-import {
-  checkTrialDispatch,
-  isMeteredResponseError,
-  recordReplyUsage,
-  speechSegmentsOf,
-} from '@trialkit/core/internal';
-import { describeValue, errorMessage, misuseError, trimText } from '@trialkit/core/util';
+import { speechSegmentsOf } from '@trialkit/core/internal';
+import { errorMessage } from '@trialkit/core/util';
+import { callAudioModel, transcriptionText } from './audio-common.js';
 import type { PlacedAudio, PlacedTurn } from './voice-evidence.js';
-
-export function checkSpeechModel(model: TranscriptionClient | undefined, who: string): void {
-  if (
-    model !== undefined &&
-    (typeof model?.id !== 'string' || !trimText(model.id) || typeof model.transcribe !== 'function')
-  ) {
-    throw misuseError(
-      `${who}: model must have a nonblank id and transcribe function, got ${describeValue(model)}`,
-    );
-  }
-}
 
 /** Resolve only unknown timings for a placed clip. All input validation precedes this call. */
 export async function resolveSpeech(
@@ -33,20 +18,10 @@ export async function resolveSpeech(
   const { audio, startMs, clipEndMs, speech } = turn;
   if (speech !== undefined || !audio || startMs === undefined || clipEndMs === undefined) return;
   const subject = model.id;
-  checkTrialDispatch(ctx);
-  let reply: TranscriptionReply;
-  try {
-    reply = await model.transcribe(audio, ctx.signal);
-  } catch (cause) {
-    checkTrialDispatch(ctx);
-    if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
-    throw infrastructureError(`${subject} model call failed: ${errorMessage(cause)}`, { cause });
-  }
-  checkTrialDispatch(ctx);
-  recordReplyUsage(reply, ctx, subject);
+  const reply = await callAudioModel(subject, ctx, () => model.transcribe(audio, ctx.signal));
+  transcriptionText(reply, subject);
   let segments: TranscriptionReply['segments'];
   try {
-    if (typeof reply?.text !== 'string') throw new TypeError('text must be a string');
     segments = reply.segments;
   } catch (cause) {
     throw infrastructureError(`${subject} reply unreadable: ${errorMessage(cause)}`, { cause });

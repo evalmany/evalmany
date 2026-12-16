@@ -15,6 +15,19 @@ from trialkit.core import Scorer as Scorer
 
 __all__ = ['Scorer', 'conversation_tool_calls', 'json_similarity', 'bleu', 'membership', 'rouge', 'list_match', 'loop_check', 'numeric', 'set_match', 'schema', 'edit_distance', 'exact', 'includes', 'regex', 'tool_calls', 'tool_policy']
 
+=== scorers/_audio_common.pyi ===
+from ._common import check_name as check_name, unit as unit
+from collections.abc import Awaitable, Callable as Callable
+from trialkit.core import TranscriptionReply, TrialContext as TrialContext
+from typing import Literal
+
+def check_audio_model(model: object, name: str, method: Literal['transcribe', 'embed']) -> str: ...
+def check_audio_picker(name: str, field: str, value: object) -> None: ...
+def check_audio_options(factory: str, output: object, name: str) -> None: ...
+def check_audio_threshold(name: str, value: float) -> None: ...
+async def call_audio_model(id_: str, ctx: TrialContext, call: Callable[[], Awaitable[_Reply]], expected: type[_Reply]) -> _Reply: ...
+def transcription_text(reply: TranscriptionReply, id_: str) -> str: ...
+
 === scorers/_audio_pcm.pyi ===
 from dataclasses import dataclass
 from trialkit.core import Pcm16
@@ -23,6 +36,7 @@ from trialkit.core.internal import MAX_PCM_BYTES
 MAX_BYTES = MAX_PCM_BYTES
 
 def parse_wav(data: bytes | memoryview) -> Pcm16: ...
+def digitally_silent(clip: Pcm16) -> bool: ...
 
 @dataclass(slots=True)
 class ByteBudget:
@@ -51,7 +65,7 @@ def check_name(who: str, name: Any) -> None: ...
 def check_integer(name: str, option: str, value: int | float | None, minimum: int) -> int | None: ...
 def unit(name: str, option: str, value: Any) -> None: ...
 def sum_similarities(values: list[float], start: int = 0) -> float: ...
-def meets_similarity_threshold(value: float, threshold: float) -> bool: ...
+def meets_similarity_threshold(value: float, threshold: float, *, allowance: float | None = None) -> bool: ...
 
 === scorers/_conversation_tool_calls.pyi ===
 from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, pick as pick, unit as unit
@@ -171,11 +185,21 @@ class _Location:
     issue: int = ...
     segment: int = ...
 
+=== scorers/_speech_intelligibility.pyi ===
+from ._audio_common import call_audio_model as call_audio_model, check_audio_model as check_audio_model, check_audio_options as check_audio_options, check_audio_picker as check_audio_picker, transcription_text as transcription_text
+from ._audio_pcm import ByteBudget as ByteBudget, digitally_silent as digitally_silent
+from ._common import UNSET as UNSET, expected_from as expected_from, pick as pick
+from ._text import MAX_EDIT_WORK as MAX_EDIT_WORK, levenshtein as levenshtein
+from collections.abc import Callable as Callable
+from trialkit.core import EvalCase as EvalCase, Pcm16 as Pcm16, Scorer as Scorer, TranscriptionClient as TranscriptionClient, TrialContext as TrialContext
+
+def speech_intelligibility(*, model: TranscriptionClient, output: Callable[[_O], Pcm16 | bytes | memoryview | None] | None = None, expected: Callable[[_E], str | None] | None = None, max_wer: float = 0.2, name: str = 'speech-intelligibility') -> Scorer[object, _O, _E]: ...
+
 === scorers/_text.pyi ===
 import re
 from ._common import UNSET as UNSET, check_name as check_name, expected_from as expected_from, finite as finite, pick as pick, string as string, unit as unit
 from ._lowercase import lowercase as lowercase
-from collections.abc import Callable as Callable
+from collections.abc import Callable as Callable, Sequence
 from dataclasses import dataclass
 from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
 from typing import Any, Literal
@@ -195,7 +219,7 @@ MAX_EDIT_WORK: int
 
 def edit_text(name: str, label: str, value: Any) -> str: ...
 def edit_similarity(distance: int, longest: int) -> float: ...
-def levenshtein(a: str, b: str) -> int: ...
+def levenshtein(a: Sequence[str], b: Sequence[str]) -> int: ...
 def edit_distance(*, name: str = 'edit-distance', threshold: float = 0.8, ignore_case: bool = False, output: Callable[[Any], Any] | None = None, expected: Any = ...) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_tool_calls.pyi ===
@@ -226,6 +250,68 @@ from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, Span as Span, 
 from typing import Any
 
 def tool_policy(*, name: str = 'tool-policy', allowed: Sequence[str] | None = None, forbidden: Sequence[str] = (), max_calls: int | float | None = None, allow_repeated: bool = True, max_consecutive: int | float | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== scorers/_turn_taking_naturalness.pyi ===
+from ._audio_common import check_audio_model as check_audio_model, check_audio_options as check_audio_options, check_audio_threshold as check_audio_threshold
+from ._common import pick as pick
+from ._voice_evidence import VoiceEvidence as VoiceEvidence, read_voice_evidence as read_voice_evidence
+from ._voice_timing import next_caller_index as next_caller_index, resolve_speech as resolve_speech
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable
+from dataclasses import dataclass, field
+from trialkit.core import EvalCase as EvalCase, Scorer as Scorer, SpeechSegment, TranscriptionClient as TranscriptionClient, TrialContext as TrialContext
+from typing import Generic, Literal, NotRequired, TypedDict
+
+class _Event(TypedDict):
+    code: _Code
+    id: str
+    callerId: str
+    startMs: int
+    endMs: int
+    delayMs: NotRequired[int]
+    kind: NotRequired[Literal['false-start', 'talk-over', 'collision']]
+    overlapMs: NotRequired[int]
+
+@dataclass(slots=True)
+class _SpeechTurn:
+    id: str
+    spans: list[SpeechSegment]
+    start: int
+    end: int
+
+@dataclass(slots=True)
+class _Reply(_SpeechTurn):
+    checks: dict[_Code, _Event | None] = field(default_factory=dict)
+    long_caller_silence: bool | None = ...
+
+@dataclass(slots=True)
+class _SpeakerTimelines:
+    caller: list[SpeechSegment]
+    assistant: list[SpeechSegment]
+
+@dataclass(slots=True)
+class _Wait:
+    reply: _Reply
+    caller_id: str
+    caller_end: int
+    ms: int
+
+class _SpeechOrder(Generic[_T]):
+    turns: Incomplete
+    def __init__(self, turns: list[_T]) -> None: ...
+    def at(self, time: int, *, include_tie: bool = True) -> _T | None: ...
+
+def turn_taking_naturalness(*, output: Callable[[_O], VoiceEvidence | None] | None = None, model: TranscriptionClient | None = None, threshold: float = 0.5, name: str = 'turn-taking-naturalness') -> Scorer[object, _O, object]: ...
+
+=== scorers/_voice_consistency.pyi ===
+from ._audio_common import call_audio_model as call_audio_model, check_audio_model as check_audio_model, check_audio_options as check_audio_options, check_audio_threshold as check_audio_threshold
+from ._audio_pcm import digitally_silent as digitally_silent
+from ._common import meets_similarity_threshold as meets_similarity_threshold, pick as pick
+from ._voice_evidence import VoiceEvidence as VoiceEvidence, read_voice_evidence as read_voice_evidence
+from collections.abc import Callable as Callable
+from trialkit.core import AudioEmbeddingClient as AudioEmbeddingClient, EvalCase as EvalCase, Pcm16 as Pcm16, Scorer as Scorer, TrialContext as TrialContext
+
+def voice_consistency(*, model: AudioEmbeddingClient, threshold: float, output: Callable[[_O], VoiceEvidence | None] | None = None, name: str = 'voice-consistency') -> Scorer[object, _O, object]: ...
 
 === scorers/_voice_evidence.pyi ===
 from ._audio_pcm import ByteBudget as ByteBudget
@@ -292,15 +378,32 @@ class CallClock:
     def __init__(self, timeline: _Timeline) -> None: ...
     def idle_ms(self, start: int, end: int) -> int: ...
 
+=== scorers/_voice_timing.pyi ===
+from ._audio_common import call_audio_model as call_audio_model, transcription_text as transcription_text
+from ._voice_evidence import _PlacedAudio, _PlacedTurn
+from _typeshed import Incomplete
+from trialkit.core import TranscriptionClient as TranscriptionClient, TrialContext as TrialContext
+
+async def resolve_speech(turn: _PlacedAudio, model: TranscriptionClient, ctx: TrialContext) -> None: ...
+def next_caller_index(turns: list[_PlacedTurn], index: int) -> int: ...
+async def resolve_exchange_speech(turns: list[_PlacedTurn], call_end_ms: int | None, model: TranscriptionClient, ctx: TrialContext) -> None: ...
+
+ReplySpeech: Incomplete
+
+def reply_speech(turn: _PlacedAudio, from_ms: int, until_ms: int | float, next_caller_start: int | None) -> ReplySpeech: ...
+
 === scorers/audio.pyi ===
 from ._audio_pcm import parse_wav as parse_wav
+from ._speech_intelligibility import speech_intelligibility as speech_intelligibility
+from ._turn_taking_naturalness import turn_taking_naturalness as turn_taking_naturalness
+from ._voice_consistency import voice_consistency as voice_consistency
 from ._voice_evidence import TimedAudioReply as TimedAudioReply, VoiceEvidence as VoiceEvidence, VoiceTurn as VoiceTurn, _PlacedAudio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from trialkit.core import Pcm16 as Pcm16, ScoreValue, Scorer as Scorer, SpeechSegment as SpeechSegment, TranscriptionClient
 from typing import Never, TypedDict
 
-__all__ = ['Pcm16', 'Scorer', 'SpeechSegment', 'parse_wav', 'TimedAudioReply', 'VoiceEvidence', 'VoiceTurn', 'AudioReply', 'VoiceExchange', 'audio_clipping', 'response_latency', 'dead_stream', 'audio_dropout', 'held_tone', 'abrupt_cutoff', 'audio_loop', 'audio_glitch', 'audio_integrity', 'agent_responsiveness', 'voice_reliability']
+__all__ = ['Pcm16', 'Scorer', 'SpeechSegment', 'parse_wav', 'speech_intelligibility', 'turn_taking_naturalness', 'voice_consistency', 'TimedAudioReply', 'VoiceEvidence', 'VoiceTurn', 'AudioReply', 'VoiceExchange', 'audio_clipping', 'response_latency', 'dead_stream', 'audio_dropout', 'held_tone', 'abrupt_cutoff', 'audio_loop', 'audio_glitch', 'audio_integrity', 'agent_responsiveness', 'voice_reliability']
 
 class AudioReply(TypedDict):
     id: str

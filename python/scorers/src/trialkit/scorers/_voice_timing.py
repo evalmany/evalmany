@@ -2,44 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Literal
 
 from trialkit.core import InfrastructureError, TranscriptionClient, TranscriptionReply, TrialContext
-from trialkit.core.adapter import misuse
-from trialkit.core.internal import (
-    MeteredResponseError,
-    check_trial_dispatch,
-    record_reply_usage,
-    speech_segments_of,
-)
-from trialkit.core.util import describe_value, error_message, trim_text
+from trialkit.core.internal import speech_segments_of
 
+from ._audio_common import call_audio_model, transcription_text
 from ._voice_evidence import _PlacedAudio, _PlacedTurn
-
-
-def check_speech_model(model: TranscriptionClient | None, name: str) -> None:
-    if model is None:
-        return
-    model_id = getattr(model, "id", None)
-    if (
-        not isinstance(model_id, str)
-        or not trim_text(model_id)
-        or not callable(getattr(model, "transcribe", None))
-    ):
-        raise misuse(
-            TypeError(
-                f"{name}: model must have a nonblank id and transcribe function, "
-                f"got {describe_value(model)}"
-            )
-        )
-
-
-def _check_transcription_dispatch(ctx: TrialContext) -> None:
-    task = asyncio.current_task()
-    if task is not None and task.cancelling():
-        raise asyncio.CancelledError
-    check_trial_dispatch(ctx)
 
 
 async def resolve_speech(turn: _PlacedAudio, model: TranscriptionClient, ctx: TrialContext) -> None:
@@ -48,26 +17,14 @@ async def resolve_speech(turn: _PlacedAudio, model: TranscriptionClient, ctx: Tr
     if turn.speech is not None or audio is None or start is None or end is None:
         return
     subject = model.id
-    _check_transcription_dispatch(ctx)
-    try:
-        reply = await model.transcribe(audio)
-    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
-        raise
-    except BaseException as error:
-        _check_transcription_dispatch(ctx)
-        if isinstance(error, MeteredResponseError):
-            record_reply_usage(ctx, error.usage, subject)
-        raise InfrastructureError(f"{subject} model call failed: {error_message(error)}") from error
-    _check_transcription_dispatch(ctx)
+    reply = await call_audio_model(
+        subject, ctx, lambda: model.transcribe(audio), TranscriptionReply
+    )
+    transcription_text(reply, subject)
 
     def invalid(detail: str) -> InfrastructureError:
         return InfrastructureError(f"{subject} reply unreadable: {detail}")
 
-    if not isinstance(reply, TranscriptionReply):
-        raise invalid("expected TranscriptionReply")
-    record_reply_usage(ctx, reply.usage, subject)
-    if not isinstance(reply.text, str):
-        raise invalid("text must be a string")
     relative = speech_segments_of(reply.segments, 0, end - start, invalid)
     if start:
         for span in relative:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -311,8 +311,8 @@ def edit_similarity(distance: int, longest: int) -> float:
     return 1 - distance / longest if longest else 1
 
 
-def levenshtein(a: str, b: str) -> int:
-    """Myers' bit-parallel Levenshtein algorithm over Python integer bit vectors."""
+def levenshtein(a: Sequence[str], b: Sequence[str]) -> int:
+    """Myers' bit-parallel Levenshtein distance over sequences of strings."""
     if len(a) > len(b):
         a, b = b, a
     if not a:

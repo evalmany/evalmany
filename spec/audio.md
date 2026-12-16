@@ -205,6 +205,49 @@ An unplaced clip can still show a signal defect.
 
 `fixtures/voice-timing.json` pins supplied and model timing, observed no speech, model calls, and invalid interval handling in both languages.
 
+## Turn-Taking Naturalness
+
+`turnTakingNaturalness` / `turn_taking_naturalness` (`turn-taking-naturalness`) measures waits and interruptions from speech intervals on a `VoiceEvidence` timeline. It uses declared turns, not a mixed recording or automatic turn detection. It is experimental and uncalibrated.
+
+- Use `output` to select the timeline synchronously (default: the task output). `name` overrides the scorer name. Optional `model` resolves missing timings for placed caller and assistant clips if both roles can supply speech evidence. It has no default. Supply intervals directly to score without a model. The [speech timing rules](#speech-timings) still apply. Validate all evidence before making a call.
+- Within each caller's declared exchange, measure one wait: from the last caller speech to the earliest assistant speech onset in that exchange. An opening, a negative wait, or unknown timing that could hide a strictly earlier reply supplies no wait. An untimed clip at or after a known reply onset cannot hide it. Exclude a reply that starts strictly after the first caller speech at or after the exchange's caller endpoint. Known no-speech turns supply no onset. System turns do not reset the exchange or subtract time. Flag waits over 4,000 ms. With at least three measured waits, also flag waits more than 2,000 ms from their median.
+- Build one call-clock speech timeline per speaker. Merge overlapping and touching intervals. Use these timelines for the next caller onset, floor, shared speech and preceding silence. Use declared turns for event attribution and to set each interruption's first and last speech times. A clip's start, end or padding is not speech.
+- Check interruptions in speech onset order, with declared order breaking ties. Attribute each event to the other turn already speaking, or the latest earlier timed turn if none is speaking. Use the most recent onset if more than one turn is speaking. A caller start at most 500 ms after the assistant starts is a collision and belongs to the assistant check only.
+- A speaker has the floor if it spoke for at least 200 of the 300 ms before the other speaker's onset. A false start has positive shared speech and ends within 1,500 ms of the interrupting speaker's onset. A talk-over has at least 1,000 ms of shared speech. Flag either rule when the interrupting speaker starts into the other speaker's floor. Ignore caller turns with less than 1,000 ms of speech for the caller check.
+- A collision flags only a false start by the assistant. Measure overlap from the caller's onset to the end of the assistant's speech. Excuse the collision if the assistant started more than 4,000 ms after the last observed caller speech ended. Use the assistant onset for this test even when the caller starts again. It does not excuse an assistant starting into the caller's floor.
+- These limits follow DeepEval's [timing composite](https://deepeval.com/docs/metrics-turn-taking-naturalness), [agent interruption](https://deepeval.com/docs/metrics-agent-interruption), and [user interruption](https://deepeval.com/docs/metrics-user-interruption). This scorer uses declared turns rather than automatic segmentation.
+- Count an assistant reply once if any part can judge it. Missing timings do not count as a clean result for a part. A reply with one or more flags fails that reply. `value` is the share of eligible replies with no flags. Pass when at least one reply is eligible and `value` meets `threshold`, a finite number in `[0, 1]` (default `0.5`). Version `1:threshold=<threshold>` includes the effective threshold.
+- `data` records `threshold`, optional `modelId`, `eligible`, `passed`, `componentEligible`, and `timingSources` (`supplied`, `model`, `nonDelivery`, `unknown` on non-system turns). It also records `eventCount` and the first 32 `events` in reply order, then `late-response`, `delay-shift`, `agent-interruption`, `caller-interruption` order. Keep the first flag per reply and part. Events identify the reply and caller and report measured times. Interruption events also give `kind` (`false-start`, `talk-over`, or `collision`) and `overlapMs`. No samples, encoded audio or transcript text are stored.
+
+`fixtures/turn-taking-naturalness.json` pins the timing boundaries, attribution, model dispatch, and verdicts.
+
+## Speech Intelligibility
+
+`speechIntelligibility` / `speech_intelligibility` (`speech-intelligibility`) uses word error rate (WER) as a proxy for how much of an assistant reply a transcription model recognizes. It is experimental and uncalibrated. It does not measure noise, loudness, clipping or dropout.
+
+- Supply the app's [transcription client](model-clients.md#audio-model-ports) as `model`. There is no default model.
+- Pass one single-speaker PCM16 clip or WAV byte buffer as the output, or select it with `output`. Pass `null` / `None` only for observed non-delivery. Missing or malformed recordings are misuse. Apply the 8 MiB limit to the selected clip.
+- Supply the intended text as the case's `expected`, or select it with `expected`. The pickers are synchronous. A missing reference or one with no words after normalization is misuse. Validate the reference and audio before the call.
+- Fold ASCII `A`–`Z` to lowercase, remove ASCII punctuation except `'`, and split at ASCII whitespace (space, tab, LF, CR, FF and VT). Ignore empty tokens. Keep numbers, fillers, Unicode characters and non-ASCII whitespace. Each text can have at most 65,536 UTF-16 code units. The product of the two word counts can be at most 2,000,000.
+- Send the clip, not the reference, to the model. Use its `text` only. Blank text and text with no words are valid recognition results. Non-delivery and wholly digital-zero audio supply zero recognized words without a model call. An invalid model reply, including oversized text or a word pair that exceeds the edit limit, is an infrastructure error; keep valid usage.
+- Divide the word-level Levenshtein distance by the number of reference words. One reference word suffices. `value` is `max(0, 1 - WER)`. Pass when WER is at most `maxWer` / `max_wer`, a finite number in `[0, 1)` (default `0.20`). No recognized words means WER `1` and never passes. The default comes from [DeepEval's deterministic transcription check](https://deepeval.com/docs/metrics-transcription-accuracy#without-an-llm), not its [acoustic intelligibility metric](https://deepeval.com/docs/metrics-speech-intelligibility).
+- The version starts with `1` and includes the effective limit as `1:maxWer=<limit>`. `name` overrides the default name. `data` contains `modelId`, `maxWer`, `referenceWords`, `recognizedWords`, `edits` and unclipped `wer`. Neither the reason nor `data` contains samples or transcripts.
+
+`fixtures/voice-intelligibility.json` pins normalization, WER, and the difference between quality failures, misuse and infrastructure errors.
+
+## Voice Consistency
+
+`voiceConsistency` / `voice_consistency` (`voice-consistency`) compares the assistant recordings in one `VoiceEvidence` value. It is experimental and uncalibrated. It measures similarity in the app's embedding space, not speaker identity or similarity to a target voice.
+
+- Supply an [audio embedding client](model-clients.md#audio-model-ports) as `model`. Set a model-specific `threshold` from 0 to 1. Neither option has a default. Use `output` to select a timeline synchronously (default: the task output), and `name` to override the scorer name.
+- Supply single-speaker assistant clips that contain speech. Omit missing recordings and exclude observed non-delivery, empty speech lists and digital-zero clips. A nonzero clip with no speech list can be used: the app selects speech clips. Neither PCM energy nor transcript text proves speech. Validate the entire timeline before calling the client.
+- With fewer than three eligible clips, return 0 and fail, without a call. More than 64 eligible clips is misuse. Send all eligible clips in turn order in one batch.
+- Require one finite nonzero vector per clip, all of the same width from 1 to 8,192, with at most 262,144 coordinates in the batch. Preserve valid reported usage even when a vector is invalid. An invalid model reply or call failure is an infrastructure error.
+- Scale each vector once and compute its norm once. Compute each pair's cosine, clipped to [0, 1]. The score is the lowest pair similarity, not the mean. Pass when that score is at least `threshold`. For an interior threshold and a positive score, allow `1e-12` below the cutoff for rounding. Keep the score unrounded. On a tie, use the first pair in turn order (first clip, then second clip). DeepEval's [voice consistency](https://deepeval.com/docs/metrics-voice-consistency) also needs three replies, but its pitch and loudness checks do not set a cosine threshold.
+- The version starts with `1` and includes the effective cutoff as `1:threshold=<threshold>`. `data` contains `modelId`, `threshold`, `eligible` and `pairCount`. A scored batch adds `worstPair` (the two turn IDs) and `cosine`. A short batch has zero pairs. Never store audio, transcripts or vectors in the score.
+
+`fixtures/voice-consistency.json` pins batch selection, worst-pair scoring and invalid evidence.
+
 ## Fixtures
 
 `fixtures/audio.json` generates PCM from runs of explicit frames and contains RIFF/WAVE byte cases. Both languages assert the same decoder results, versioned scores and exact event ranges.

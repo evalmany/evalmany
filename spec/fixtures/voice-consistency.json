@@ -1,0 +1,131 @@
+{
+  "scores": [
+    {
+      "id": "the worst of all pairs decides the score",
+      "vectors": [[1, 0], [4, 3], [4, -3]],
+      "threshold": 0.5,
+      "value": 0.28,
+      "pass": false,
+      "pairCount": 3,
+      "worstPair": ["r2", "r3"]
+    },
+    {
+      "id": "an inclusive threshold and first tie survive extreme scales",
+      "vectors": [[1e300, 0], [4e-300, 3e-300], [8, 6]],
+      "threshold": 0.8,
+      "value": 0.8,
+      "pass": true,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "an exact interior cutoff allows cosine roundoff",
+      "vectors": [[1, 1], [7, 1], [7, 1]],
+      "threshold": 0.8,
+      "value": 0.8,
+      "pass": true,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "a gap of half the rounding allowance passes",
+      "vectors": [[1, 1], [7, 1], [7, 1]],
+      "threshold": 0.8000000000005,
+      "value": 0.8,
+      "pass": true,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "a gap beyond the rounding allowance still fails",
+      "vectors": [[1, 1], [7, 1], [7, 1]],
+      "threshold": 0.8000000000011,
+      "value": 0.8,
+      "pass": false,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "a rounded near match is not perfect at the endpoint",
+      "vectors": [[1, 0], [1, 0.000001], [1, 0]],
+      "threshold": 1,
+      "value": 0.9999999999995,
+      "pass": false,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "identical directions pass at one",
+      "vectors": [[1, 1], [1e300, 1e300], [5, 5]],
+      "threshold": 1,
+      "value": 1,
+      "pass": true,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "negative cosine is zero and ties keep turn order",
+      "vectors": [[1, 0], [-1, 1], [-1, 0]],
+      "threshold": 0.1,
+      "value": 0,
+      "pass": false,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "one batch uses only the selected assistant recordings",
+      "turns": [
+        { "id": "caller", "role": "caller", "sample": 8 },
+        { "id": "r1", "sample": 1 },
+        { "id": "known-silent", "sample": 6, "silent": true },
+        { "id": "undelivered", "sample": null },
+        { "id": "r2", "sample": 2 },
+        { "id": "digital-zero", "sample": 0 },
+        { "id": "missing" },
+        { "id": "music", "role": "system", "sample": 9 },
+        { "id": "r3", "sample": 3 }
+      ],
+      "threshold": 1,
+      "value": 1,
+      "pass": true,
+      "pairCount": 3,
+      "worstPair": ["r1", "r2"]
+    },
+    {
+      "id": "two clips do not pass at zero threshold",
+      "count": 2,
+      "threshold": 0,
+      "value": 0,
+      "pass": false,
+      "pairCount": 0
+    },
+    {
+      "id": "an empty timeline does not pass at zero threshold",
+      "count": 0,
+      "threshold": 0,
+      "value": 0,
+      "pass": false,
+      "pairCount": 0
+    },
+    {
+      "id": "64 clips fit in one batch",
+      "count": 64,
+      "threshold": 1,
+      "value": 1,
+      "pass": true,
+      "pairCount": 2016,
+      "worstPair": ["r1", "r2"]
+    }
+  ],
+  "errors": [
+    { "id": "65 clips are too many", "count": 65, "class": "misuse" },
+    { "id": "malformed excluded clip is still misuse", "badSystem": true, "class": "misuse" },
+    { "id": "wrong vector count", "vectors": [[1], [1]], "class": "infrastructure" },
+    { "id": "zero vector", "vectors": [[1], [0], [1]], "class": "infrastructure" },
+    { "id": "unequal widths", "vectors": [[1], [1, 0], [1]], "class": "infrastructure" },
+    { "id": "boolean coordinate", "vectors": [[1], [true], [1]], "class": "infrastructure" },
+    { "id": "nonfinite coordinate", "nonfinite": true, "class": "infrastructure" },
+    { "id": "oversized width", "width": 8193, "class": "infrastructure" },
+    { "id": "oversized batch", "count": 64, "width": 4097, "class": "infrastructure" }
+  ]
+}

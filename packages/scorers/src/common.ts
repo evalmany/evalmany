@@ -153,9 +153,13 @@ export function sumSimilarities(values: readonly number[], start = 0): number {
 }
 
 /** Interior thresholds allow binary64 roundoff, not a change to the score value. */
-export function meetsSimilarityThreshold(value: number, threshold: number): boolean {
+export function meetsSimilarityThreshold(
+  value: number,
+  threshold: number,
+  allowance?: number,
+): boolean {
   if (value >= threshold) return true;
-  return value > 0 && threshold < 1 && threshold - value <= threshold * 1e-15;
+  return value > 0 && threshold < 1 && threshold - value <= (allowance ?? threshold * 1e-15);
 }
 
 /** The heading shared by the aggregate similarity reasons. */

@@ -2789,22 +2789,21 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Two of the four parts exist as separate uncalibrated detectors: `audioClipping` and `audioDropout`. There is no intelligibility composite and no background-noise or loudness check, which need a noise floor and a speech level in dBFS",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#defect-detectors",
+          "value": "`speechIntelligibility` (`speech_intelligibility`) is an experimental, uncalibrated word error rate proxy. An app-supplied transcription client hears one reply and trialkit scores the result against the intended text. There is no acoustic composite, background-noise check or loudness check. Clipping and dropout are available separately",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#speech-intelligibility",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#clipping",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "retrieved": "2026-12-15",
+          "method": "Shared word error and PCM fixtures in TypeScript and Python with an app-supplied fake transcription client; no listener calibration",
           "verified": true
         }
       },
       "voiceConsistency": {
         "feature": "Voice Consistency",
         "group": "Images and voice",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "status": "parity",
         "tool": {
           "value": "Python 4.3.7: needs audio on at least three agent turns. It compares each reply with the median of the agent on base pitch (over 3 semitones away flags) and loudness (over 7 dB away flags), and scores the share of replies that stay close. TypeScript 0.9.26 has no equivalent",
           "source": "https://deepeval.com/docs/metrics-voice-consistency",
@@ -2817,21 +2816,20 @@
           "verified": true
         },
         "trialkit": {
-          "value": "No voice consistency check. trialkit computes no pitch or loudness feature of a reply, so it cannot compare replies with each other",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md",
+          "value": "TypeScript and Python use an app-supplied audio embedding client and the least similar pair among three or more assistant speech clips, not pitch or loudness. The threshold depends on the embedding model. Experimental and uncalibrated",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#voice-consistency",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Read the local audio scorer contract; scope comparison",
+          "retrieved": "2026-12-15",
+          "method": "Shared vector and PCM fixtures in both languages with an app-supplied fake embedding client; no listener calibration",
           "verified": true
         }
       },
       "turnTakingNaturalness": {
         "feature": "Turn-Taking Naturalness",
         "group": "Images and voice",
-        "status": "gap",
-        "plan": "https://github.com/lzehrung/trialkit/issues/218",
+        "status": "parity",
         "tool": {
           "value": "Python 4.3.7: a composite of four timing checks on each agent reply: response latency (a wait over 4 s), agent interruption, user interruption and response delay consistency (a wait over 2 s from the typical wait). The score is the share of replies that no check flags. TypeScript 0.9.26 has no equivalent",
           "source": "https://deepeval.com/docs/metrics-turn-taking-naturalness",
@@ -2844,14 +2842,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "The uncalibrated `responseLatency` scores the wait from a supplied caller endpoint to the first speech span, against a 1,000 ms default. The app supplies reply timing or a transcription client. No turn-taking composite, interruption check or delay consistency check",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency",
+          "value": "TypeScript and Python score the share of eligible replies with no long wait, delay shift or interruption by either speaker. The app supplies speech intervals or a transcription client. The checks use both speakers' speech across the call and attribute flags to declared turns. Experimental and uncalibrated",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#turn-taking-naturalness",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#defect-detectors",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-15",
-          "method": "Shared audio and speech timing fixtures in both languages; no labeled-call calibration",
+          "retrieved": "2026-12-16",
+          "method": "Shared fixtures verify wait boundaries, whole-call speech overlap, reply attribution and model timings in both languages; no listener calibration",
           "verified": true
         }
       },
@@ -3156,14 +3153,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Out of scope for now (owner decision 2026-12-11): DeepEval's newer voice catalog is beyond the local checks that trialkit offers today. No scorer for delay consistency, greeting wait or interruptions. `responseLatency` needs a caller endpoint for each exchange, and the `interrupted` flag of a turn only cancels a cut-off flag",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency",
+          "value": "Out of scope as standalone metrics. Turn-Taking Naturalness checks delay consistency and both directions of interruption together. No check measures the wait for an opening greeting",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#turn-taking-naturalness",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/api/npm/trialkit-scorers.txt",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Read the exports of api/npm/trialkit-scorers.txt and api/python/trialkit-scorers.txt and the cited sections; a missing check is not proof that no other tool has it",
+          "retrieved": "2026-12-15",
+          "method": "Read the TypeScript and Python scorer exports and tested the composite with shared speech timing fixtures",
           "verified": true
         }
       },
@@ -3180,15 +3177,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`transcriptFidelityV1` (`transcript_fidelity_v1`) is a metric for `metricJudge`. It takes the reference transcript as `reference` and the heard transcript as `answer`. Fillers, punctuation, casing and contractions can pass. A changed name, number or negation, or a dropped clause, fails, and so does an added clause that changes who, what, when, how many or whether. The score is one verdict for the two supplied texts, not a share of exchanges. This metric reads no audio and does not re-transcribe. There is no word-error-rate scorer",
+          "value": "`transcriptFidelityV1` (`transcript_fidelity_v1`) is a metric for `metricJudge`. It takes the reference transcript as `reference` and the heard transcript as `answer`. Fillers, punctuation, casing and contractions can pass. A changed name, number or negation, or a dropped clause, fails, and so does an added clause that changes who, what, when, how many or whether. This metric returns one verdict for two supplied texts and reads no audio. The separate experimental `speechIntelligibility` scorer uses word error rate with an app-supplied transcription client and one clip",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/transcript-fidelity.v1.json",
             "https://github.com/lzehrung/trialkit/blob/main/spec/fixtures/metric-recipes/transcript-fidelity.v1.json",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
+            "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#speech-intelligibility"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Read the cited sections of spec/judge-templates/README.md and packages/judge/README.md, and the cited template and fixture files; documented behavior, not a live run",
+          "retrieved": "2026-12-15",
+          "method": "Read the template and fixture for supplied text. Shared word error fixtures cover the separate clip scorer with a fake model",
           "verified": true
         }
       },

@@ -6,8 +6,8 @@ import asyncio
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from math import isfinite, sqrt
-from typing import Protocol, TypeGuard, TypeVar, cast
+from math import sqrt
+from typing import Protocol, TypeVar
 from urllib.parse import urlsplit
 
 from trialkit.core import (
@@ -20,7 +20,13 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import MeteredResponseError, finite_number, record_reply_usage
+from trialkit.core.internal import (
+    MeteredResponseError,
+    finite_number,
+    is_embedding_sequence,
+    read_embedding_vectors,
+    record_reply_usage,
+)
 from trialkit.core.util import describe_value, error_message, trim_text
 
 from ._dialects import _is_count, _tokens
@@ -61,8 +67,6 @@ _E = TypeVar("_E")
 _WHO = "embedding_similarity"
 _MAX_TEXTS = 256
 _MAX_UNITS = 65_536
-_MAX_DIMENSIONS = 8_192
-_MAX_COORDINATES = 262_144
 _MAX_REPLY_BYTES = 8 * 1024 * 1024
 
 
@@ -72,14 +76,8 @@ def _check_cancelled() -> None:
         raise asyncio.CancelledError
 
 
-def _sequence(value: object) -> TypeGuard[Sequence[object]]:
-    return isinstance(value, Sequence) and not isinstance(
-        value, (str, bytes, bytearray, memoryview)
-    )
-
-
 def _check_texts(texts: Sequence[str], subject: str) -> None:
-    if not _sequence(texts) or not 1 <= len(texts) <= _MAX_TEXTS:
+    if not is_embedding_sequence(texts) or not 1 <= len(texts) <= _MAX_TEXTS:
         raise misuse(TypeError(f"{subject}: texts must be a sequence of 1 to {_MAX_TEXTS} strings"))
     units = 0
     for text in texts:
@@ -90,59 +88,6 @@ def _check_texts(texts: Sequence[str], subject: str) -> None:
             units += sum(ord(char) > 0xFFFF for char in text)
         if units > _MAX_UNITS:
             raise misuse(ValueError(f"{subject}: texts exceed 65,536 UTF-16 units"))
-
-
-def _coordinates(vector: Sequence[object], width: int, *, copy: bool) -> Sequence[float] | str:
-    values: list[float] | None = [] if copy else None
-    size = 0
-    for value in vector:
-        if size == width:
-            return "inconsistent vector dimensions"
-        if type(value) is not int and type(value) is not float:
-            return "vectors must contain finite numbers"
-        try:
-            number = float(value)
-        except OverflowError:
-            return "vectors must contain finite numbers"
-        if not isfinite(number):
-            return "vectors must contain finite numbers"
-        if values is not None:
-            values.append(number)
-        size += 1
-    if size != width:
-        return "inconsistent vector dimensions"
-    return values if values is not None else cast(Sequence[float], vector)
-
-
-def _vector_width(vector: object, dimensions: int | None, count: int) -> int | str:
-    width = len(vector) if _sequence(vector) else 0
-    if not 1 <= width <= _MAX_DIMENSIONS or (dimensions is not None and width != dimensions):
-        return "vectors must have equal dimensions from 1 to 8,192"
-    return "vectors exceed 262,144 coordinates" if width * count > _MAX_COORDINATES else width
-
-
-def _vectors(raw: object, count: int, *, copy: bool = False) -> Sequence[Sequence[float]] | str:
-    if not _sequence(raw) or len(raw) != count:
-        return f"expected vector count {count}"
-    vectors: list[Sequence[float]] | None = [] if copy else None
-    dimensions = None
-    size = 0
-    for vector in raw:
-        if size == count:
-            return f"expected vector count {count}"
-        width = _vector_width(vector, dimensions, count)
-        if isinstance(width, str):
-            return width
-        dimensions = width
-        coordinates = _coordinates(cast(Sequence[object], vector), width, copy=copy)
-        if isinstance(coordinates, str):
-            return coordinates
-        if vectors is not None:
-            vectors.append(coordinates)
-        size += 1
-    if size != count:
-        return f"expected vector count {count}"
-    return vectors if vectors is not None else cast(Sequence[Sequence[float]], raw)
 
 
 def _wire_reply(raw: object, count: int, id: str) -> EmbeddingReply:
@@ -170,7 +115,7 @@ def _wire_reply(raw: object, count: int, id: str) -> EmbeddingReply:
             if vectors[position] is not missing:
                 raise reply_unreadable(id, "each vector must have a distinct input index")
             vectors[position] = row.get("embedding")
-        ordered = _vectors(vectors, count)
+        ordered = read_embedding_vectors(vectors, count)
         if isinstance(ordered, str):
             raise reply_unreadable(id, ordered)
         return EmbeddingReply(ordered, tokens)
@@ -364,7 +309,7 @@ def embedding_similarity(
             raise reply_unreadable(subject, "cannot read usage") from error
         record_reply_usage(ctx, usage, subject, cause_only=True)
         try:
-            vectors = _vectors(reply.vectors, 2, copy=True)
+            vectors = read_embedding_vectors(reply.vectors, 2, copy=True)
         except BaseException as error:
             raise reply_unreadable(subject, "cannot read vectors") from error
         if isinstance(vectors, str):

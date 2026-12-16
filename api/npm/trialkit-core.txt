@@ -268,6 +268,9 @@ export declare function fromDecisionFunction(id: string, decide: (request: Decis
 export declare function redactDiagnostic(text: string, key: string): string;
 export declare function redactError(error: unknown, key: string): unknown;
 
+=== dist/cjs/embedding-vectors.d.ts ===
+export declare function readEmbeddingVectors(raw: unknown, count: number, copy?: boolean): number[][] | string;
+
 === dist/cjs/errors.d.ts ===
 import type { ErrorInfo } from './types.js';
 export declare class SuiteEnded extends Error {
@@ -455,6 +458,7 @@ export { parseScore } from './score.js';
 export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
+export { readEmbeddingVectors } from './embedding-vectors.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
 export { sha256Sync } from './sha256-sync.js';
 export { validateSpans } from './spans.js';
@@ -1783,6 +1787,9 @@ export declare function fromDecisionFunction(id: string, decide: (request: Decis
 export declare function redactDiagnostic(text: string, key: string): string;
 export declare function redactError(error: unknown, key: string): unknown;
 
+=== dist/esm/embedding-vectors.d.ts ===
+export declare function readEmbeddingVectors(raw: unknown, count: number, copy?: boolean): number[][] | string;
+
 === dist/esm/errors.d.ts ===
 import type { ErrorInfo } from './types.js';
 export declare class SuiteEnded extends Error {
@@ -1970,6 +1977,7 @@ export { parseScore } from './score.js';
 export { parseTime, requireTime } from './time.js';
 export { percent, plural } from './text.js';
 export { projectUsage } from './usage.js';
+export { readEmbeddingVectors } from './embedding-vectors.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
 export { sha256Sync } from './sha256-sync.js';
 export { validateSpans } from './spans.js';

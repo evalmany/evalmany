@@ -1,0 +1,525 @@
+{
+  "scores": [
+    {
+      "id": "no timing evidence fails even at zero cutoff",
+      "threshold": 0,
+      "turns": [{ "id": "c", "role": "caller" }, { "id": "r", "role": "assistant", "sample": 1 }],
+      "eligible": 0,
+      "passed": 0,
+      "pass": false,
+      "timingSources": { "supplied": 0, "model": 0, "nonDelivery": 0, "unknown": 2 },
+      "events": []
+    },
+    {
+      "id": "an opening line is not a delay observation",
+      "turns": [{ "id": "greeting", "role": "assistant", "spans": [[5500, 7000]] }],
+      "eligible": 0,
+      "passed": 0,
+      "pass": false,
+      "events": []
+    },
+    {
+      "id": "late only above four seconds and two waits supply no median",
+      "waits": [4000, 4001],
+      "eligible": 2,
+      "passed": 1,
+      "pass": true,
+      "components": { "late-response": 2, "delay-shift": 0 },
+      "events": [{ "code": "late-response", "id": "r2", "callerId": "c2", "delayMs": 4001 }]
+    },
+    {
+      "id": "three waits expose a fast outlier",
+      "waits": [99, 2100, 2100],
+      "eligible": 3,
+      "passed": 2,
+      "pass": true,
+      "components": { "delay-shift": 3 },
+      "events": [{ "code": "delay-shift", "id": "r1", "delayMs": 99 }]
+    },
+    {
+      "id": "a shift of exactly two seconds is clear",
+      "waits": [100, 100, 2100],
+      "eligible": 3,
+      "passed": 3,
+      "pass": true,
+      "events": []
+    },
+    {
+      "id": "one late outlier counts only once toward the fraction",
+      "waits": [100, 4600, 100],
+      "threshold": 0.75,
+      "eligible": 3,
+      "passed": 2,
+      "pass": false,
+      "events": [
+        { "code": "late-response", "id": "r2", "delayMs": 4600 },
+        { "code": "delay-shift", "id": "r2", "delayMs": 4600 }
+      ]
+    },
+    {
+      "id": "even median uses both middle waits",
+      "waits": [0, 100, 2100, 3000],
+      "eligible": 4,
+      "passed": 4,
+      "pass": true,
+      "events": []
+    },
+    {
+      "id": "consecutive replies supply only the first wait",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r1", "role": "assistant", "spans": [[700, 900]] },
+        { "id": "r2", "role": "assistant", "spans": [[5600, 5800]] }
+      ],
+      "eligible": 2,
+      "passed": 2,
+      "pass": true,
+      "components": {
+        "late-response": 1,
+        "delay-shift": 0,
+        "agent-interruption": 2,
+        "caller-interruption": 0
+      },
+      "events": []
+    },
+    {
+      "id": "unknown earlier reply cannot establish a wait",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "unknown", "role": "assistant", "startMs": 1000 },
+        { "id": "r", "role": "assistant", "spans": [[4700, 4900]] }
+      ],
+      "eligible": 1,
+      "passed": 1,
+      "pass": true,
+      "components": { "late-response": 0 },
+      "events": []
+    },
+    {
+      "id": "known silence does not hide a later reply",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "silence", "role": "assistant", "spans": [] },
+        { "id": "r", "role": "assistant", "spans": [[4700, 4900]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        { "code": "late-response", "id": "r", "startMs": 500, "endMs": 4700, "delayMs": 4200 }
+      ]
+    },
+    {
+      "id": "an assistant starting after the next caller has no prior wait",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "spans": [[5000, 5500]] },
+        { "id": "new", "role": "caller", "spans": [[4700, 4800]] }
+      ],
+      "eligible": 1,
+      "passed": 1,
+      "pass": true,
+      "components": { "late-response": 0 },
+      "events": []
+    },
+    {
+      "id": "silent and untimed caller turns cannot hide the next caller onset",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "spans": [[5000, 5500]] },
+        { "id": "silent", "role": "caller", "spans": [] },
+        { "id": "untimed", "role": "caller" },
+        { "id": "retry", "role": "caller", "spans": [[4700, 4800]] }
+      ],
+      "eligible": 1,
+      "passed": 1,
+      "pass": true,
+      "components": { "late-response": 0 },
+      "events": []
+    },
+    {
+      "id": "an untimed clip at the measured reply onset leaves the wait measured",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "startMs": 4800, "sample": 1, "spans": [[5000, 5500]] },
+        { "id": "untimed", "role": "assistant", "startMs": 5000, "sample": 2 }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "components": { "late-response": 1 },
+      "events": [{ "code": "late-response", "id": "r", "callerId": "c", "delayMs": 4500 }]
+    },
+    {
+      "id": "a next caller at the measured reply onset leaves the wait measured",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "spans": [[5000, 7000]] },
+        { "id": "retry", "role": "caller", "spans": [[5000, 5900]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "components": { "late-response": 1 },
+      "events": [{ "code": "late-response", "id": "r", "callerId": "c", "delayMs": 4500 }]
+    },
+    {
+      "id": "caller history ending before the exchange endpoint is not a future onset",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "spans": [[5000, 5500]] },
+        { "id": "earlier-speech", "role": "caller", "spans": [[200, 400]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [{ "code": "late-response", "id": "r", "callerId": "c", "delayMs": 4500 }]
+    },
+    {
+      "id": "the caller floor carries across declared turns",
+      "turns": [
+        { "id": "c1", "role": "caller", "spans": [[0, 500]] },
+        { "id": "c2", "role": "caller", "spans": [[550, 1500]] },
+        { "id": "r", "role": "assistant", "spans": [[600, 800]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        {
+          "code": "agent-interruption",
+          "id": "r",
+          "callerId": "c2",
+          "kind": "false-start",
+          "overlapMs": 200
+        }
+      ]
+    },
+    {
+      "id": "the assistant floor carries across declared replies",
+      "turns": [
+        { "id": "primary", "role": "assistant", "spans": [[0, 400], [1400, 1700]] },
+        { "id": "other", "role": "assistant", "spans": [[1200, 1399]] },
+        { "id": "c", "role": "caller", "spans": [[1500, 2600]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        {
+          "code": "caller-interruption",
+          "id": "primary",
+          "callerId": "c",
+          "kind": "false-start",
+          "overlapMs": 200
+        }
+      ]
+    },
+    {
+      "id": "shared speech adds across caller turns and merges duplicate coverage",
+      "turns": [
+        { "id": "c1", "role": "caller", "spans": [[0, 800]] },
+        { "id": "r", "role": "assistant", "spans": [[500, 2400]] },
+        { "id": "c2", "role": "caller", "spans": [[900, 1400]] },
+        { "id": "c3", "role": "caller", "spans": [[1350, 1600]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        {
+          "code": "agent-interruption",
+          "id": "r",
+          "callerId": "c1",
+          "kind": "talk-over",
+          "overlapMs": 1000
+        }
+      ]
+    },
+    {
+      "id": "split caller speech reaches the floor and a short agent backs off",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 200], [300, 900]] },
+        { "id": "r", "role": "assistant", "spans": [[400, 1900]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "components": { "late-response": 0 },
+      "events": [
+        {
+          "code": "agent-interruption",
+          "id": "r",
+          "callerId": "c",
+          "kind": "false-start",
+          "overlapMs": 500
+        }
+      ]
+    },
+    {
+      "id": "199 ms does not earn the floor",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 199], [300, 900]] },
+        { "id": "r", "role": "assistant", "spans": [[400, 1900]] }
+      ],
+      "eligible": 1,
+      "passed": 1,
+      "pass": true,
+      "events": []
+    },
+    {
+      "id": "a contiguous handoff is not shared speech",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "spans": [[500, 900]] }
+      ],
+      "eligible": 1,
+      "passed": 1,
+      "pass": true,
+      "components": { "late-response": 1 },
+      "events": []
+    },
+    {
+      "id": "exactly a second of shared speech is a talk-over",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 900], [1300, 1900]] },
+        { "id": "r", "role": "assistant", "spans": [[500, 2300]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        { "code": "agent-interruption", "id": "r", "kind": "talk-over", "overlapMs": 1000 }
+      ]
+    },
+    {
+      "id": "a long turn with 999 ms of shared speech is not a talk-over",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 900], [1300, 1899]] },
+        { "id": "r", "role": "assistant", "spans": [[500, 2300]] }
+      ],
+      "eligible": 1,
+      "passed": 1,
+      "pass": true,
+      "events": []
+    },
+    {
+      "id": "500 ms collision only counts against the assistant part",
+      "turns": [
+        { "id": "g", "role": "assistant", "spans": [[0, 1000]] },
+        { "id": "c", "role": "caller", "spans": [[500, 1700]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "components": { "agent-interruption": 1, "caller-interruption": 0 },
+      "events": [
+        {
+          "code": "agent-interruption",
+          "id": "g",
+          "callerId": "c",
+          "kind": "collision",
+          "overlapMs": 500
+        }
+      ]
+    },
+    {
+      "id": "after 500 ms a caller interruption belongs to the reply it cuts into",
+      "turns": [
+        { "id": "g", "role": "assistant", "spans": [[0, 1000]] },
+        { "id": "c", "role": "caller", "spans": [[501, 1501]] },
+        { "id": "later", "role": "assistant", "spans": [[1800, 2200]] }
+      ],
+      "eligible": 2,
+      "passed": 1,
+      "pass": true,
+      "components": { "caller-interruption": 1 },
+      "events": [
+        {
+          "code": "caller-interruption",
+          "id": "g",
+          "callerId": "c",
+          "kind": "false-start",
+          "overlapMs": 499
+        }
+      ]
+    },
+    {
+      "id": "caller backchannel under 1000 ms is not a cut-in",
+      "turns": [
+        { "id": "g", "role": "assistant", "spans": [[0, 2400]] },
+        { "id": "c", "role": "caller", "spans": [[850, 1500], [1700, 2049]] }
+      ],
+      "eligible": 0,
+      "passed": 0,
+      "pass": false,
+      "components": { "caller-interruption": 0 },
+      "events": []
+    },
+    {
+      "id": "a caller can talk over a reply after a short backchannel",
+      "turns": [
+        { "id": "r", "role": "assistant", "spans": [[0, 1900], [2000, 2500]] },
+        { "id": "backchannel", "role": "caller", "spans": [[600, 700]] },
+        { "id": "cut", "role": "caller", "spans": [[1400, 3200]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        {
+          "code": "caller-interruption",
+          "id": "r",
+          "callerId": "cut",
+          "kind": "talk-over",
+          "overlapMs": 1000
+        }
+      ]
+    },
+    {
+      "id": "four seconds of caller silence does not excuse a collision",
+      "turns": [
+        { "id": "before", "role": "caller", "spans": [[0, 1000]] },
+        { "id": "r", "role": "assistant", "spans": [[5000, 5700]] },
+        { "id": "cut", "role": "caller", "spans": [[5400, 6400]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [
+        {
+          "code": "agent-interruption",
+          "id": "r",
+          "callerId": "cut",
+          "kind": "collision",
+          "overlapMs": 300
+        }
+      ]
+    },
+    {
+      "id": "long caller silence excuses the collision but not a late wait",
+      "turns": [
+        { "id": "before", "role": "caller", "spans": [[0, 1000]] },
+        { "id": "r", "role": "assistant", "spans": [[5001, 5700]] },
+        { "id": "cut", "role": "caller", "spans": [[5400, 6400]] }
+      ],
+      "eligible": 1,
+      "passed": 0,
+      "pass": false,
+      "events": [{ "code": "late-response", "id": "r", "delayMs": 4001 }]
+    },
+    {
+      "id": "repeated caller starts do not cancel a long-silence exemption",
+      "threshold": 1,
+      "turns": [
+        { "id": "before", "role": "caller", "spans": [[0, 1000]] },
+        { "id": "ack", "role": "assistant", "spans": [[1200, 2200]] },
+        { "id": "r", "role": "assistant", "spans": [[6300, 7100]] },
+        { "id": "uh", "role": "caller", "spans": [[6400, 6520]] },
+        { "id": "hey", "role": "caller", "spans": [[6600, 7300]] }
+      ],
+      "eligible": 2,
+      "passed": 2,
+      "pass": true,
+      "events": []
+    },
+    {
+      "id": "a simultaneous collision does not reset preceding caller silence",
+      "threshold": 1,
+      "turns": [
+        { "id": "before", "role": "caller", "spans": [[0, 500]] },
+        { "id": "ack", "role": "assistant", "spans": [[600, 1000]] },
+        { "id": "r", "role": "assistant", "spans": [[5000, 5500]] },
+        { "id": "c", "role": "caller", "spans": [[5000, 5700]] }
+      ],
+      "eligible": 2,
+      "passed": 2,
+      "pass": true,
+      "events": []
+    },
+    {
+      "id": "model offsets plus supplied timing take precedence over PCM and clip start",
+      "turns": [
+        { "id": "unplaced", "role": "assistant", "sample": 5 },
+        { "id": "c", "role": "caller", "startMs": 0, "sample": 1 },
+        { "id": "hold", "role": "system", "startMs": 500, "endMs": 3500, "sample": 2 },
+        { "id": "r", "role": "assistant", "startMs": 4000, "sample": 3 },
+        {
+          "id": "supplied",
+          "role": "assistant",
+          "startMs": 5200,
+          "sample": 4,
+          "spans": [[5250, 5300]]
+        },
+        { "id": "undelivered", "role": "assistant", "sample": null }
+      ],
+      "model": { "1": [[100, 600]], "3": [[700, 900]] },
+      "calls": [1, 3],
+      "eligible": 2,
+      "passed": 1,
+      "pass": true,
+      "timingSources": { "supplied": 1, "model": 2, "nonDelivery": 1, "unknown": 1 },
+      "components": { "late-response": 1 },
+      "events": [
+        {
+          "code": "late-response",
+          "id": "r",
+          "callerId": "c",
+          "startMs": 600,
+          "endMs": 4700,
+          "delayMs": 4100
+        }
+      ]
+    },
+    {
+      "id": "known-empty model timing does not become an eligible reply",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "startMs": 500, "sample": 1 }
+      ],
+      "model": { "1": [] },
+      "calls": [1],
+      "eligible": 0,
+      "passed": 0,
+      "pass": false,
+      "events": []
+    },
+    {
+      "id": "a model is not called when only one role can supply speech",
+      "turns": [
+        { "id": "caller", "role": "caller", "spans": [] },
+        { "id": "r", "role": "assistant", "startMs": 500, "sample": 1 }
+      ],
+      "model": {},
+      "calls": [],
+      "eligible": 0,
+      "passed": 0,
+      "pass": false,
+      "events": []
+    }
+  ],
+  "errors": [
+    {
+      "id": "a later malformed span is refused before any model call",
+      "turns": [
+        { "id": "c", "role": "caller", "startMs": 0, "sample": 1 },
+        { "id": "r", "role": "assistant", "startMs": 500, "sample": 2 },
+        { "id": "invalid", "role": "assistant", "spans": [[1300, 1300]] }
+      ],
+      "model": {},
+      "calls": [],
+      "class": "misuse"
+    },
+    {
+      "id": "a metered model reply without requested timings is infrastructure",
+      "turns": [
+        { "id": "c", "role": "caller", "spans": [[0, 500]] },
+        { "id": "r", "role": "assistant", "startMs": 500, "sample": 1 }
+      ],
+      "model": { "1": null },
+      "calls": [1],
+      "class": "infrastructure"
+    }
+  ],
+  "eventCap": { "replies": 34, "delayMs": 4500, "maxEvents": 32 }
+}

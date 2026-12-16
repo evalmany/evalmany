@@ -157,8 +157,11 @@ def sum_similarities(values: list[float], start: int = 0) -> float:
     return total
 
 
-def meets_similarity_threshold(value: float, threshold: float) -> bool:
+def meets_similarity_threshold(
+    value: float, threshold: float, *, allowance: float | None = None
+) -> bool:
     """Interior thresholds allow binary64 roundoff, not a change to the score value."""
     if value >= threshold:
         return True
-    return value > 0 and threshold < 1 and threshold - value <= threshold * 1e-15
+    gap = threshold * 1e-15 if allowance is None else allowance
+    return value > 0 and threshold < 1 and threshold - value <= gap

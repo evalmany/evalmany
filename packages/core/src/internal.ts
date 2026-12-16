@@ -14,6 +14,7 @@ export {
 } from './audio-model.js';
 export { checkTrialDispatch } from './deadline.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
+export { readEmbeddingVectors } from './embedding-vectors.js';
 export { isSkipSignal } from './errors.js';
 export { canonicalCases, sha256BytesHex } from './hash.js';
 export { Html, html, raw } from './html.js';

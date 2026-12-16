@@ -1,8 +1,9 @@
 import type { Pcm16, Scorer, ScoreValue, TranscriptionClient } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
-import { audioOf, MAX_BYTES, recordOf, viewOf } from './audio-pcm.js';
-import { checkName, pickOutput } from './common.js';
+import { checkAudioModel, checkAudioOptions } from './audio-common.js';
+import { audioOf, digitallySilent, MAX_BYTES, recordOf, viewOf } from './audio-pcm.js';
+import { pickOutput } from './common.js';
 import {
   CallClock,
   idOf,
@@ -25,7 +26,6 @@ import {
   loopRange,
 } from './voice-signal.js';
 import {
-  checkSpeechModel,
   nextCallerIndex,
   type ReplySpeech,
   replySpeech,
@@ -35,6 +35,15 @@ import {
 
 export type { Pcm16, Scorer, SpeechSegment } from '@trialkit/core';
 export { parseWav } from './audio-pcm.js';
+export {
+  type SpeechIntelligibilityOptions,
+  speechIntelligibility,
+} from './speech-intelligibility.js';
+export {
+  type TurnTakingNaturalnessOptions,
+  turnTakingNaturalness,
+} from './turn-taking-naturalness.js';
+export { type VoiceConsistencyOptions, voiceConsistency } from './voice-consistency.js';
 export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
 
 /** An assistant clip selected for a clipping check. Byte arrays alone are WAV containers. */
@@ -108,13 +117,6 @@ type Observe = (
   budget: { remaining: number },
   events: AudioEvent[],
 ) => number;
-
-function checkOptions(factory: string, output: unknown, name: unknown): void {
-  checkName(factory, name);
-  if (output !== undefined && typeof output !== 'function') {
-    throw new TypeError(`${factory}: output must be a function, got ${describeValue(output)}`);
-  }
-}
 
 function asInteger(value: unknown, min: number, max: number): number | undefined {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max)
@@ -191,7 +193,7 @@ export function audioClipping<O = unknown>(
 ): Scorer<unknown, O> {
   rejectUnknownKeys('audioClipping', options, CLIPPING_OPTIONS);
   const { name = 'audio-clipping', output, minRunFrames = DEFAULT_MIN_RUN_FRAMES } = options;
-  checkOptions('audioClipping', output, name);
+  checkAudioOptions('audioClipping', output, name);
   const limit = limitOf(name, 'minRunFrames', minRunFrames, 1, MAX_BYTES / 2);
   const settings = { minRunFrames: limit };
   const observe: Observe = (entry, id, budget, events) =>
@@ -256,8 +258,8 @@ export function responseLatency<O = unknown>(
 ): Scorer<unknown, O> {
   rejectUnknownKeys('responseLatency', options, LATENCY_OPTIONS);
   const { name = 'response-latency', output, maxLatencyMs = 1000, model } = options;
-  checkOptions('responseLatency', output, name);
-  checkSpeechModel(model, 'responseLatency');
+  checkAudioOptions('responseLatency', output, name);
+  if (model !== undefined) checkAudioModel(model, 'responseLatency', 'transcribe');
   const limit = limitOf(name, 'maxLatencyMs', maxLatencyMs, 0, Number.MAX_SAFE_INTEGER);
   return {
     name,
@@ -401,7 +403,7 @@ function findVoiceSignal(
 ): SignalFinding | undefined {
   switch (code) {
     case 'dead-stream':
-      return zeroSignal(clip) ? { range: [0, frameCount(clip)] } : undefined;
+      return digitallySilent(clip) ? { range: [0, frameCount(clip)] } : undefined;
     case 'dropout':
       return ranged(dropoutRange(clip));
     case 'held-tone':
@@ -411,10 +413,6 @@ function findVoiceSignal(
     case 'loop':
       return ranged(loopRange(clip));
   }
-}
-
-function zeroSignal(clip: Pcm16): boolean {
-  return !clip.pcm.some((byte) => byte !== 0);
 }
 
 function recordSilentReply(turn: PlacedTurn, events: AudioEvent[]): number {
@@ -487,7 +485,7 @@ interface VoiceScoreState {
 
 function silentSignal(turn: PlacedTurn): boolean | undefined {
   const clip = turn.audio;
-  if (clip) return zeroSignal(clip);
+  if (clip) return digitallySilent(clip);
   return clip === null ? true : undefined;
 }
 
@@ -728,7 +726,7 @@ function voiceScorer(factory: string, defaultName: string, codes: readonly Voice
       throw misuseError(cause.message, { cause });
     }
     const { output, name = defaultName } = options;
-    checkOptions(factory, output, name);
+    checkAudioOptions(factory, output, name);
     return {
       name,
       version: '1',
@@ -742,8 +740,8 @@ function voiceExchangeScorer(factory: string, defaultName: string, codes: readon
   return <O = unknown>(options: VoiceTimingScorerOptions<O> = {}): Scorer<unknown, O> => {
     rejectUnknownKeys(factory, options, TIMING_OPTIONS);
     const { output, name = defaultName, model } = options;
-    checkOptions(factory, output, name);
-    checkSpeechModel(model, factory);
+    checkAudioOptions(factory, output, name);
+    if (model !== undefined) checkAudioModel(model, factory, 'transcribe');
     return {
       name,
       version: '1',

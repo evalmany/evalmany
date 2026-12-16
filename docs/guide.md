@@ -323,13 +323,19 @@ export const category = exact({ output: (answer: { category: string }) => answer
 
 ### Check recorded voice
 
-Use the [audio checks](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) to find delivery defects in a recording.
+Use the [audio checks](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) on recorded calls and replies. They do not install or choose a model.
 
 1. Keep audio and transcripts outside the run. Return a safe call ID and resolve it to `VoiceEvidence` in a synchronous output picker.
 2. Record times on one call-relative millisecond clock. Follow the [call timeline](../spec/audio.md#call-timeline) for turns, clips, holds and interruptions. Use null audio only when the app observed that no audio arrived.
 3. Supply [speech intervals](../spec/audio.md#speech-timings) for timing checks, or pass your own transcription client. Signal energy detects PCM defects, not speech.
 
 Read `componentEligible` and the events. Zero eligible observations fail the score; malformed evidence ends the trial in `error`.
+
+Use [Turn-Taking Naturalness](../spec/audio.md#turn-taking-naturalness) for long or uneven waits and interruptions. Supply speech intervals for both speakers. The score is the share of eligible assistant replies with no flag, not a rating of how natural a voice sounds.
+
+For a scripted reply, use [Speech Intelligibility](../spec/audio.md#speech-intelligibility). Provide a transcription client, the reply clip and the intended text. The score measures word error rate, not acoustic intelligibility. To calibrate, label recordings by what listeners can recover independently of the model.
+
+To check [Voice Consistency](../spec/audio.md#voice-consistency), give the scorer at least three assistant speech clips, your audio embedding client and a threshold. Set the threshold on labeled recordings for that model, then check it on held-out calls.
 
 These checks are experimental and uncalibrated. Compare recordings with the same placement rules and check results against human labels before gating. The [audio contract](../spec/audio.md) defines what each scorer counts.
 

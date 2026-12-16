@@ -200,7 +200,7 @@ Documented features and npm footprint, retrieved 2026-11-03 to 2026-12-11. **?**
 | Mastra evals                                                           | Mastra/Vitest (TS)                       | None (retries on fail)           | Separate               | Database + Studio; Local storage option      | 4 / 153 (excl. runner)    |
 
 - [Feature matrix against DeepEval](https://trialkit.pages.dev/trialkit/comparison/#feature-matrix-against-deepeval): 20 features with sources. trialkit is ahead on 6 and at parity on 10. It leaves 4 out of scope.
-- [DeepEval metric checklist](https://trialkit.pages.dev/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 0 and at parity on 72 rows. It is behind on 4 rows (4 metrics), each with a plan. It leaves 8 out of scope.
+- [DeepEval metric checklist](https://trialkit.pages.dev/trialkit/comparison/deepeval-checklist/): 84 rows covering 135 metrics with sources. trialkit is ahead on 0 and at parity on 74 rows. It is behind on 2 rows (2 metrics), each with a plan. It leaves 8 out of scope.
 
 <!-- comparison:end -->
 

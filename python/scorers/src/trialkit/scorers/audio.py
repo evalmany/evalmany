@@ -21,8 +21,12 @@ from trialkit.core.adapter import misuse
 from trialkit.core.internal import audio_integer, call_in_thread
 from trialkit.core.util import describe_value
 
-from ._audio_pcm import MAX_BYTES, ByteBudget, parse_wav
-from ._common import check_name, pick
+from ._audio_common import check_audio_model, check_audio_options
+from ._audio_pcm import MAX_BYTES, ByteBudget, digitally_silent, parse_wav
+from ._common import pick
+from ._speech_intelligibility import speech_intelligibility
+from ._turn_taking_naturalness import turn_taking_naturalness
+from ._voice_consistency import voice_consistency
 from ._voice_evidence import (
     MAX_SAFE_INTEGER,
     CallClock,
@@ -48,7 +52,6 @@ from ._voice_signal import (
     loop_range,
 )
 from ._voice_timing import (
-    check_speech_model,
     next_caller_index,
     reply_speech,
     resolve_exchange_speech,
@@ -75,6 +78,9 @@ __all__ = [
     "held_tone",
     "parse_wav",
     "response_latency",
+    "speech_intelligibility",
+    "turn_taking_naturalness",
+    "voice_consistency",
     "voice_reliability",
 ]
 
@@ -115,12 +121,6 @@ _Observe = Callable[[dict[str, object], str, ByteBudget, list[_Event]], int]
 _MAX_EVENTS = 32
 _DEFAULT_MIN_RUN_FRAMES = 3
 _SAMPLE = struct.Struct("<h")
-
-
-def _check_options(factory: str, output: object, name: object) -> None:
-    check_name(factory, name)
-    if output is not None and not callable(output):
-        raise TypeError(f"{factory}: output must be a function, got {describe_value(output)}")
 
 
 def _limit_of(name: str, field: str, value: object, minimum: int, maximum: int) -> int:
@@ -200,7 +200,7 @@ def audio_clipping(
     name: str = "audio-clipping",
 ) -> Scorer[object, _Output, object]:
     """Fail an assistant reply with a consecutive run at either PCM16 rail."""
-    _check_options("audio_clipping", output, name)
+    check_audio_options("audio_clipping", output, name)
     limit = _limit_of(name, "min_run_frames", min_run_frames, 1, MAX_BYTES // 2)
     settings = {"minRunFrames": limit}
 
@@ -258,8 +258,9 @@ def response_latency(
     name: str = "response-latency",
 ) -> Scorer[object, _Output, object]:
     """Fail a late or known silent assistant reply using its speech times."""
-    _check_options("response_latency", output, name)
-    check_speech_model(model, "response_latency")
+    check_audio_options("response_latency", output, name)
+    if model is not None:
+        check_audio_model(model, "response_latency", "transcribe")
     limit = _limit_of(name, "max_latency_ms", max_latency_ms, 0, MAX_SAFE_INTEGER)
     version = f"1:maxLatencyMs={limit}"
     if model is None:
@@ -371,7 +372,7 @@ def _find_voice_signal(
         return held_tone_range(clip)
     span: FrameRange | None = None
     if code == "dead-stream":
-        if not any(clip.pcm):
+        if digitally_silent(clip):
             span = 0, frame_count(clip)
     elif code == "dropout":
         span = dropout_range(clip)
@@ -458,7 +459,7 @@ class _VoiceScoreState:
 
 def _silent_signal(turn: _PlacedTurn) -> bool | None:
     if turn.audio is not None:
-        return not any(turn.audio.pcm)
+        return digitally_silent(turn.audio)
     return True if turn.delivery_observed else None
 
 
@@ -676,7 +677,7 @@ def _voice_scorer(
     name: str,
     codes: tuple[_VoiceCode, ...],
 ) -> Scorer[object, _Output, object]:
-    _check_options(factory, output, name)
+    check_audio_options(factory, output, name)
     default_name = factory.replace("_", "-")
 
     @scorer(name=name, version="1")
@@ -693,8 +694,9 @@ def _voice_exchange_scorer(
     codes: tuple[_VoiceCode, ...],
     model: TranscriptionClient | None,
 ) -> Scorer[object, _Output, object]:
-    _check_options(factory, output, name)
-    check_speech_model(model, factory)
+    check_audio_options(factory, output, name)
+    if model is not None:
+        check_audio_model(model, factory, "transcribe")
     default_name = factory.replace("_", "-")
     if model is None:
 

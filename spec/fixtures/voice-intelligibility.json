@@ -1,0 +1,157 @@
+{
+  "asyncPickers": ["output", "expected"],
+  "scores": [
+    {
+      "id": "ascii case and punctuation",
+      "reference": "UM,\tORDER 12:\nDON'T STOP.",
+      "text": "um order 12 don't stop",
+      "referenceWords": 5,
+      "recognizedWords": 5,
+      "edits": 0,
+      "wer": 0,
+      "value": 1,
+      "pass": true
+    },
+    {
+      "id": "apostrophes are not removed",
+      "reference": "don't ship",
+      "text": "dont ship",
+      "referenceWords": 2,
+      "recognizedWords": 2,
+      "edits": 1,
+      "wer": 0.5,
+      "value": 0.5,
+      "pass": false
+    },
+    {
+      "id": "a filler deletion is an edit at the default limit",
+      "reference": "um order 12 is ready",
+      "text": "order 12 is ready",
+      "referenceWords": 5,
+      "recognizedWords": 4,
+      "edits": 1,
+      "wer": 0.2,
+      "value": 0.8,
+      "pass": true
+    },
+    {
+      "id": "a changed number is an edit above the default limit",
+      "reference": "order 12 is ready",
+      "text": "order 13 is ready",
+      "referenceWords": 4,
+      "recognizedWords": 4,
+      "edits": 1,
+      "wer": 0.25,
+      "value": 0.75,
+      "pass": false
+    },
+    {
+      "id": "an explicit limit includes the boundary",
+      "reference": "order 12 is ready",
+      "text": "order 13 is ready",
+      "maxWer": 0.25,
+      "referenceWords": 4,
+      "recognizedWords": 4,
+      "edits": 1,
+      "wer": 0.25,
+      "value": 0.75,
+      "pass": true
+    },
+    {
+      "id": "nonascii case and whitespace stay distinct",
+      "reference": "É cart\u00a012",
+      "text": "é cart 12",
+      "referenceWords": 2,
+      "recognizedWords": 3,
+      "edits": 3,
+      "wer": 1.5,
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "insertions above one retain raw WER with one reference word",
+      "reference": "yes",
+      "text": "yes yes yes",
+      "referenceWords": 1,
+      "recognizedWords": 3,
+      "edits": 2,
+      "wer": 2,
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "empty recognition is a quality failure",
+      "reference": "yes",
+      "text": " \t!?",
+      "referenceWords": 1,
+      "recognizedWords": 0,
+      "edits": 1,
+      "wer": 1,
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "digital zero does not call the model",
+      "audio": "zero",
+      "reference": "yes",
+      "text": "yes",
+      "referenceWords": 1,
+      "recognizedWords": 0,
+      "edits": 1,
+      "wer": 1,
+      "value": 0,
+      "pass": false
+    },
+    {
+      "id": "non-delivery does not call the model",
+      "audio": "none",
+      "reference": "yes",
+      "text": "yes",
+      "referenceWords": 1,
+      "recognizedWords": 0,
+      "edits": 1,
+      "wer": 1,
+      "value": 0,
+      "pass": false
+    }
+  ],
+  "errors": [
+    { "id": "missing reference", "text": "yes", "class": "misuse" },
+    { "id": "reference with no words", "reference": "!?", "text": "yes", "class": "misuse" },
+    {
+      "id": "oversized reference",
+      "reference": "a",
+      "referenceRepeat": 65537,
+      "text": "yes",
+      "class": "misuse"
+    },
+    {
+      "id": "malformed recording",
+      "audio": "bad",
+      "reference": "yes",
+      "text": "yes",
+      "class": "misuse"
+    },
+    {
+      "id": "model text is not a string",
+      "reference": "yes",
+      "text": 1,
+      "class": "infrastructure"
+    },
+    {
+      "id": "oversized hypothesis",
+      "reference": "yes",
+      "text": "a",
+      "textRepeat": 65537,
+      "class": "infrastructure"
+    },
+    {
+      "id": "edit work limit",
+      "reference": "a ",
+      "referenceRepeat": 1415,
+      "text": "b ",
+      "textRepeat": 1415,
+      "class": "infrastructure"
+    }
+  ]
+}

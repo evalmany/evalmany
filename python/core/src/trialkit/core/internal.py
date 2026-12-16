@@ -22,6 +22,7 @@ from trialkit.core._audio_model import (
 from trialkit.core._context import TrialContext
 from trialkit.core._diagnostic import redact_diagnostic, redact_error
 from trialkit.core._discover import discover_jsonl_files
+from trialkit.core._embedding_vectors import is_embedding_sequence, read_embedding_vectors
 from trialkit.core._json_syntax import valid_json_syntax
 from trialkit.core._jsonl import parse_json_line, read_json_int
 from trialkit.core._jsontext import (
@@ -83,6 +84,7 @@ __all__ = [
     "copy_input",
     "discover_jsonl_files",
     "finite_number",
+    "is_embedding_sequence",
     "is_well_formed",
     "javascript_items",
     "join_surrogate_pairs",
@@ -97,6 +99,7 @@ __all__ = [
     "pcm_duration_ms",
     "pcm_format",
     "plain_result",
+    "read_embedding_vectors",
     "read_json_int",
     "read_pcm16",
     "read_port_usage",
