@@ -112,14 +112,16 @@ def _wire_segments(
         start = row.get("start") if isinstance(row, dict) else None
         end = row.get("end") if isinstance(row, dict) else None
         if not finite_number(start) or not finite_number(end) or not 0 <= start <= end:
-            raise invalid("segments must have finite, ordered seconds within the clip")
-        end_ms = _wire_milliseconds(end)
-        if end_ms > duration_ms:
-            raise invalid("segments must end within the clip")
-        if start != end:
-            first, last = floor(_wire_milliseconds(start)), ceil(end_ms)
-            if first < last:
-                segments.append(SpeechSegment(start_ms=first, end_ms=last))
+            raise invalid("segments must have finite, nonnegative, ordered seconds")
+        if start == end:
+            continue
+        start_ms = _wire_milliseconds(start)
+        if start_ms >= duration_ms:
+            continue
+        first = floor(start_ms)
+        last = ceil(min(_wire_milliseconds(end), duration_ms))
+        if first < last:
+            segments.append(SpeechSegment(start_ms=first, end_ms=last))
     return speech_segments_of(segments, 0, duration_ms, invalid)
 
 

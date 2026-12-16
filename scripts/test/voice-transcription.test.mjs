@@ -28,8 +28,11 @@ const client = (fetch) =>
     fetch,
   }).transcription;
 
-test.each(fixture.replies)('transcription: $id', async ({ clipMs, wire, reply, error, usage }) => {
-  const transcription = client(async () => Response.json(wire));
+test.each(fixture.replies)('transcription: $id', async (row) => {
+  const { clipMs, wire, wireText, reply, error, usage } = row;
+  const transcription = client(async () =>
+    wireText === undefined ? Response.json(wire) : new Response(wireText),
+  );
   expect(transcription.id).toBe(`openai:${fixture.model}`);
   const clip = pcm();
   if (clipMs !== undefined) clip.pcm = new Uint8Array(clipMs * 2);

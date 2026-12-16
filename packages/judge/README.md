@@ -558,7 +558,9 @@ The app supplies credentials and settings. Trialkit libraries do not read enviro
 
 Text and vision use Chat Completions. See [routing, deadlines and redaction](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
 
-Set `models.transcription` to a model that accepts `verbose_json` and segment timestamps, such as `whisper-1`. The `transcription` port sends one PCM16 clip as WAV to `/audio/transcriptions`. To replay offline, pass a [replay Fetch](https://github.com/lzehrung/trialkit/blob/main/packages/replay/README.md) as `fetch`. The cassette stores the request digest and reply JSON, which can contain transcripts. See [the transcription contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#openai-compatible-transcription).
+Set `models.transcription` to a model that accepts `verbose_json` and segment timestamps, such as `whisper-1`. The `transcription` port sends one PCM16 clip as WAV to `/audio/transcriptions`. The client clips provider segment times to the audio duration. See [the transcription contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#openai-compatible-transcription).
+
+To replay offline, pass a [replay Fetch](https://github.com/lzehrung/trialkit/blob/main/packages/replay/README.md) as `fetch`. The cassette stores the request digest and reply JSON, which can contain transcripts.
 
 ### Separate adapters
 

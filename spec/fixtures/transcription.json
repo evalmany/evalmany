@@ -58,10 +58,10 @@
       "reply": { "text": "end", "segments": [{ "startMs": 2006, "endMs": 2007 }] }
     },
     {
-      "id": "an endpoint past the clip outside tolerance is invalid",
+      "id": "clamp an endpoint just past the clip",
       "clipMs": 2007,
       "wire": { "text": "over", "segments": [{ "start": 2.006, "end": 2.007000002 }] },
-      "error": "segments"
+      "reply": { "text": "over", "segments": [{ "startMs": 2006, "endMs": 2007 }] }
     },
     {
       "id": "metered refusal even with text",
@@ -94,13 +94,57 @@
       "error": "segments"
     },
     {
-      "id": "late endpoint exceeds audio",
-      "wire": { "text": "partial", "segments": [{ "start": 0, "end": 0.005 }] },
+      "id": "clamp an endpoint 1.4 seconds past a seven-second clip",
+      "clipMs": 7000,
+      "wire": { "text": "recognized", "segments": [{ "start": 6, "end": 8.4 }] },
+      "reply": { "text": "recognized", "segments": [{ "startMs": 6000, "endMs": 7000 }] }
+    },
+    {
+      "id": "drop segments starting at or after the clip end",
+      "clipMs": 7000,
+      "wire": {
+        "text": "recognized",
+        "segments": [{ "start": 7, "end": 7.2 }, { "start": 7.2, "end": 8 }]
+      },
+      "reply": { "text": "recognized", "segments": [] }
+    },
+    {
+      "id": "a drop keeps earlier clamped timing",
+      "clipMs": 7000,
+      "wire": {
+        "text": "recognized",
+        "segments": [{ "start": 6, "end": 8.4 }, { "start": 7, "end": 7.2 }]
+      },
+      "reply": { "text": "recognized", "segments": [{ "startMs": 6000, "endMs": 7000 }] }
+    },
+    {
+      "id": "reversed timestamps after a drop are invalid",
+      "clipMs": 7000,
+      "wire": {
+        "text": "partial",
+        "segments": [{ "start": 7, "end": 7.2 }, { "start": 8.4, "end": 8.2 }]
+      },
+      "error": "segments"
+    },
+    {
+      "id": "reversed timestamps are invalid even beyond the clip",
+      "clipMs": 7000,
+      "wire": { "text": "partial", "segments": [{ "start": 8.4, "end": 8.2 }] },
       "error": "segments"
     },
     {
       "id": "negative timestamp cannot become zero",
       "wire": { "text": "partial", "segments": [{ "start": -0.0001, "end": 0.001 }] },
+      "error": "segments"
+    },
+    {
+      "id": "NaN is not a JSON timestamp",
+      "wireText": "{\"text\":\"partial\",\"segments\":[{\"start\":0,\"end\":NaN}]}",
+      "error": "the reply is not JSON"
+    },
+    {
+      "id": "an overflowing timestamp is invalid",
+      "wireText": "{\"text\":\"partial\",\"segments\":[{\"start\":0,\"end\":1e400}]}",
       "error": "segments"
     }
   ]

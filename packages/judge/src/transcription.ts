@@ -142,13 +142,13 @@ function wireSegments(
       start < 0 ||
       end < start
     ) {
-      throw invalid('segments must have finite, ordered seconds within the clip');
+      throw invalid('segments must have finite, nonnegative, ordered seconds');
     }
-    const endMs = wireMilliseconds(end);
-    if (endMs > durationMs) throw invalid('segments must end within the clip');
     if (start === end) continue;
-    const first = Math.floor(wireMilliseconds(start));
-    const last = Math.ceil(endMs);
+    const startMs = wireMilliseconds(start);
+    if (startMs >= durationMs) continue;
+    const first = Math.floor(startMs);
+    const last = Math.ceil(Math.min(wireMilliseconds(end), durationMs));
     if (first < last) segments.push({ startMs: first, endMs: last });
   }
   return speechSegmentsOf(segments, 0, durationMs, invalid);

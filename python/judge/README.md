@@ -588,7 +588,9 @@ For custom replies, use `usage=None` or a core `TokenUsage` with at least one co
 
 Text and vision use Chat Completions. See [routing, deadlines and redaction](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
 
-Set `models["transcription"]` to a model that accepts `verbose_json` and segment timestamps, such as `whisper-1`. The `transcription` port sends one PCM16 clip as WAV to `/audio/transcriptions`. To replay offline, pass [`replay_http`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md#trialkit-model-clients) as `transport`. The cassette stores the request digest and reply JSON, which can contain transcripts. See [the transcription contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#openai-compatible-transcription).
+Set `models["transcription"]` to a model that accepts `verbose_json` and segment timestamps, such as `whisper-1`. The `transcription` port sends one PCM16 clip as WAV to `/audio/transcriptions`. The client clips provider segment times to the audio duration. See [the transcription contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#openai-compatible-transcription).
+
+To replay offline, pass [`replay_http`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md#trialkit-model-clients) as `transport`. The cassette stores the request digest and reply JSON, which can contain transcripts.
 
 ### Separate adapters
 

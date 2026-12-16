@@ -47,8 +47,9 @@ def client(transport: HttpTransport) -> TranscriptionClient:
     )["transcription"]
 
 
-def response(wire: object) -> HttpResponse:
-    return HttpResponse(200, {"content-type": "application/json"}, json.dumps(wire).encode())
+def response(wire: object, *, wire_text: str | None = None) -> HttpResponse:
+    text = json.dumps(wire) if wire_text is None else wire_text
+    return HttpResponse(200, {"content-type": "application/json"}, text.encode())
 
 
 def usage_of(row: dict[str, Any]) -> TokenUsage | None:
@@ -64,7 +65,7 @@ def usage_of(row: dict[str, Any]) -> TokenUsage | None:
 
 @pytest.mark.parametrize("row", FIXTURE["replies"], ids=lambda row: row["id"])
 def test_transcription_replies(row: dict[str, Any]) -> None:
-    transcription = client(lambda _: response(row["wire"]))
+    transcription = client(lambda _: response(row.get("wire"), wire_text=row.get("wireText")))
     assert transcription.id == f"openai:{FIXTURE['model']}"
     clip = pcm()
     if "clipMs" in row:
