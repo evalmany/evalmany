@@ -157,7 +157,7 @@ Plain scorers run in worker threads. The `output` picker runs in a worker thread
 
 ### Local audio checks
 
-Experimental and uncalibrated; the API can change before 1.0. Import from `trialkit.scorers.audio`, which also exports `Scorer`. Signal energy finds PCM defects, not speech.
+Experimental; the API can change before 1.0. Import from `trialkit.scorers.audio`, which also exports `Scorer`. Signal energy finds PCM defects, not speech. The checks are uncalibrated, except that `voice_consistency` ran on public recordings and is indicative: the pair-cosine step that it applies to each pair of a batch agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37, a threshold that belongs to that model), and the run does not test the verdict of a batch of three or more clips. `speech_intelligibility` and `turn_taking_naturalness` also ran on public recordings and stay uncalibrated, because their development runs showed no signal. The numbers of `turn_taking_naturalness` measure agreement with tagged interruptions and backchannels, not natural turn-taking. [The results](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#voice-results) have the data and the limits.
 
 Pass WAV bytes or `Pcm16` with `pcm`, `sample_rate_hz`, and `channels`. Use signed little-endian 16-bit samples, interleaved left then right for stereo. `parse_wav(data)` returns a view into the supplied bytes; the scorers snapshot mutable views and reuse immutable `bytes`.
 

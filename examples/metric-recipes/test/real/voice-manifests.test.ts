@@ -266,7 +266,7 @@ describe('the voice sets in the spec and the README', () => {
         expect(holdout).toBe(`${set.perLabel.holdout} + ${set.perLabel.holdout}`);
         expect(sample).toBe(set.sample === 'committed' ? 'committed, no audio' : 'manifest-only');
         expect(status).toBe(
-          set.name === 'icsi-mrda' ? 'indicative, always' : 'calibrated if the holdout supports it',
+          set.name === 'icsi-mrda' ? 'indicative at most' : 'calibrated if the holdout supports it',
         );
       },
     );

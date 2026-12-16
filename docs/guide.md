@@ -337,7 +337,7 @@ For a scripted reply, use [Speech Intelligibility](../spec/audio.md#speech-intel
 
 To check [Voice Consistency](../spec/audio.md#voice-consistency), give the scorer at least three assistant speech clips, your audio embedding client and a threshold. Set the threshold on labeled recordings for that model, then check it on held-out calls.
 
-These checks are experimental and uncalibrated. Compare recordings with the same placement rules and check results against human labels before gating. The [audio contract](../spec/audio.md) defines what each scorer counts.
+These checks are experimental. On public recordings, `voiceConsistency` is indicative: the pair-cosine step that it applies to each pair of a batch agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37, a threshold that belongs to that model), and the run does not test the verdict of a batch of three or more clips. `speechIntelligibility` and `turnTakingNaturalness` are uncalibrated, because their development runs showed no signal ([results](../examples/metric-recipes/results/README.md#voice-results)). The numbers of `turnTakingNaturalness` measure agreement with tagged interruptions and backchannels, not natural turn-taking. The other checks are uncalibrated. Compare recordings with the same placement rules and check results against human labels before gating. The [audio contract](../spec/audio.md) defines what each scorer counts.
 
 ## Judges for free text, with a calibration
 

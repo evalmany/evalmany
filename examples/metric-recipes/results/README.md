@@ -887,19 +887,151 @@ A Haiku run that meets a moderated case stops with an incomplete report (the fai
 
 ## Voice sets setup
 
-Three sets calibrate the voice scorers of `@trialkit/scorers` against people who rated or tagged public recordings. No model has read them yet: this section is the data that the runs will use. [The rules](../../../spec/calibration.md#audio-sets) define the labels, groups, splits and status of each set. This section has the sizes, the limits and the commands.
+Three sets calibrate the voice scorers of `@trialkit/scorers` against people who rated or tagged public recordings. [The rules](../../../spec/calibration.md#audio-sets) define the labels, groups, splits and status of each set. This section has the sizes and the limits of the data, and [Voice results](#voice-results) has what the runs found.
 
-| Set             | Source (pinned)                                              | Eligible                                | Development | Holdout   | Sample              | Status                                |
+| Set             | Source (pinned)                                              | Eligible                                | Development | Holdout   | Sample              | Highest status                        |
 | --------------- | ------------------------------------------------------------ | --------------------------------------- | ----------- | --------- | ------------------- | ------------------------------------- |
 | `harper-valley` | HarperValleyBank `0bd721e`, CC BY 4.0                        | 848 pass, 138 fail                      | 30 + 30     | 80 + 80   | committed, no audio | calibrated if the holdout supports it |
-| `icsi-mrda`     | ICSI Meeting Corpus 1.0 with MRDA, CC BY 4.0                 | 4,361 backchannels, 1,463 interruptions | 20 + 20     | 60 + 60   | committed, no audio | indicative, always                    |
+| `icsi-mrda`     | ICSI Meeting Corpus 1.0 with MRDA, CC BY 4.0                 | 4,361 backchannels, 1,463 interruptions | 20 + 20     | 60 + 60   | committed, no audio | indicative at most                    |
 | `vcc2020`       | VCC 2020 listening test `31f913c`, CC BY 4.0, audio ODbL 1.0 | 3,468 pass, 1,687 fail                  | 40 + 40     | 100 + 100 | manifest-only       | calibrated if the holdout supports it |
 
-Sizes are pass + fail. A rebuild downloads about 225 MB for `harper-valley`, 1.4 GB for `icsi-mrda` and 621 MB for `vcc2020` into `~/.cache/trialkit-calibration`, makes no model call, and writes the fixture into `real/samples/<name>` or, for a manifest-only set, `eval-results/real/<name>`, which Git ignores. `node examples/metric-recipes/real/<name>.ts --check` compares a rebuild with the committed manifest. No command runs these fixtures yet.
+Sizes are pass + fail. A rebuild downloads about 225 MB for `harper-valley`, 1.4 GB for `icsi-mrda` and 621 MB for `vcc2020` into `~/.cache/trialkit-calibration`, makes no model call, and writes the fixture into `real/samples/<name>` or, for a manifest-only set, `eval-results/real/<name>`, which Git ignores. `node examples/metric-recipes/real/<name>.ts --check` compares a rebuild with the committed manifest. No command of the repository runs these fixtures: [the reproduction](#voice-reproduction) says how the runs went.
 
-- **`harper-valley`.** 1,446 calls of 58 agents. The rating 4 is left out (278 calls), as are the calls with a segment on the other channel (29) and the calls whose agent speech has an unknown word (153): their reference would have gaps. The agents are people on 8 kHz telephone lines, not synthesized voices. Session 2 holds more than half of the failing calls, so the results will show agreement by session.
+- **`harper-valley`.** 1,446 calls of 58 agents. The rating 4 is left out (278 calls), as are the calls with a segment on the other channel (29) and the calls whose agent speech has an unknown word (153): their reference would have gaps. The agents are people on 8 kHz telephone lines, not synthesized voices. Session 2 holds more than half of the failing calls, so the results show agreement by session.
 - **`icsi-mrda`.** 75 meetings and 111,476 dialogue acts, of which 24 have no usable tag or channel. The seed picks 9 meetings (2 for development, 7 for holdout) and 41 channel files, and a meeting gives at most 15 overlaps of a label to a split. The numbers measure agreement with the interruptions and backchannels that people tagged. They do not say whether turn-taking is natural.
 - **`vcc2020`.** 6,090 pairs of a converted utterance and a natural recording; 250 controls and 685 ties are left out. The repository holds counts, ids and hashes, never audio. The runs use a free local speaker-embedding model in a scratch folder, which is no dependency of a package or an example.
+
+## Voice results
+
+The runs of 2026-12-16 calibrate none of the three voice scorers. On the 200 holdout pairs of `vcc2020`, the pair-cosine step of `voiceConsistency` (ECAPA-TDNN at the cosine 0.37 that development picked) agrees with listeners on 70.0% (63.3 to 75.9), and its status is `indicative`. The scorer applies that step to each pair of a batch of three or more clips and passes the batch when its worst pair passes. The run does not test that batch verdict. `speechIntelligibility` and `turnTakingNaturalness` did not show a signal on the development split of their sets, so no holdout ran for them, and their status is `uncalibrated`. Each set measures agreement with the people who rated or tagged it, not the speech of a voice agent. Three results:
+
+- **`voiceConsistency`: the holdout missed the bars of `calibrated`.** The cosines of ECAPA-TDNN rank one-speaker pairs above two-speaker pairs (AUC 0.808 on development, 0.804 on holdout). The cosine 0.37 gave 76.3% on development and 70.0% on the holdout. The lower bounds on the holdout are 63.3% and 0.27, and the bars are 70% and 0.40. The run covers one model at one revision.
+- **`speechIntelligibility`: word error rate did not separate the ratings.** `whisper-1` recognizes the agent about equally well in the calls rated 5 and in the calls rated 3 (median WER 2.1% and 1.3%). The AUC of a low WER for a call rated 5 is 0.464. No `maxWer` on the tested grid (0.00 to 0.95, step 0.05) gives a balanced accuracy above 51.7%.
+- **`turnTakingNaturalness`: the scorer raised no interruption on hosted speech times.** With the speech times of `whisper-1`, none of the 40 development cases had a `caller-interruption` event. Every case passed, so the agreement is the share of passes (50.0%). With speech times from the annotations, which need no transcription, it agrees on 34.5% of the 29 cases that it can measure. The numbers measure agreement with the interruptions and backchannels that people tagged, not whether turn-taking is natural.
+
+### Voice results by set
+
+| Set             | Scorer                                | Run                                                         | Cases | Agreement            | Kappa | TPR            | TNR            | Status       |
+| --------------- | ------------------------------------- | ----------------------------------------------------------- | ----- | -------------------- | ----- | -------------- | -------------- | ------------ |
+| `vcc2020`       | `voiceConsistency` (pair-cosine step) | holdout, cosine 0.37                                        | 200   | 70.0% (63.3 to 75.9) | 0.40  | 74.0% (74/100) | 66.0% (66/100) | indicative   |
+| `vcc2020`       | `voiceConsistency` (pair-cosine step) | development, cosine 0.37 (picked here)                      | 80    | 76.3% (65.9 to 84.2) | 0.53  | 85.0% (34/40)  | 67.5% (27/40)  | indicative   |
+| `harper-valley` | `speechIntelligibility`               | development, `maxWer` 0.20 (default)                        | 60    | 51.7% (39.3 to 63.8) | 0.03  | 96.7% (29/30)  | 6.7% (2/30)    | uncalibrated |
+| `harper-valley` | `speechIntelligibility`               | development, `maxWer` 0.15 (picked here)                    | 60    | 51.7% (39.3 to 63.8) | 0.03  | 93.3% (28/30)  | 10.0% (3/30)   | uncalibrated |
+| `icsi-mrda`     | `turnTakingNaturalness`               | development, speech times of `whisper-1`, caller-event rule | 40    | 50.0% (35.2 to 64.8) | 0.00  | 100.0% (20/20) | 0.0% (0/20)    | uncalibrated |
+
+`TPR` is the share of human passes that the scorer passed, and `TNR` the share of human failures that it failed. Each interval is a 95% Wilson interval, and no case of these rows is an error. The `icsi-mrda` row measures agreement with tagged interruptions and backchannels, not whether turn-taking is natural. Its verdict is the caller-event rule of [the set](../../../spec/calibration.md#icsi-and-mrda-icsi-mrda). The scorer ran at its default `threshold` of 0.5, the verdict does not use it, and it is no calibration cutoff. The status follows [the rules](../../../spec/calibration.md#audio-sets). `calibrated` needs a complete holdout with lower bounds of at least 0.7 for agreement and 0.4 for kappa. `indicative` is a set whose holdout misses them. `uncalibrated` is a set whose development run did not show a signal: the 95% intervals of its agreement and kappa hold 0.5 and 0, the values of a verdict that ignores the case. We wrote that rule after the development results, and it states what we saw.
+
+### Voice consistency on VCC 2020
+
+Listeners judged pairs of a converted utterance and a natural recording, so the run checks the pair-cosine step of `voiceConsistency`: the cosine of the two clips of a pair against a threshold. The scorer applies that step to each pair of a batch of at least three clips and passes the batch when its lowest cosine meets the threshold. The run does not call the scorer and does not test that batch verdict. The model is SpeechBrain ECAPA-TDNN (`speechbrain/spkrec-ecapa-voxceleb`, revision `0f99f2d`), run on a CPU in a scratch Python environment. It is no dependency of a package or an example. A pair passes when its cosine is at least the threshold, and a cosine below 0 counts as 0, as `voiceConsistency` counts it.
+
+Development swept the threshold from 0.00 to 1.00 in steps of 0.01. Each split has as many passes as fails, so agreement is the balanced accuracy that the pick maximizes. Two thresholds tie on the best value, 0.37 and 0.41, and the rule takes the lower one:
+
+| Cosine      | Agreement | TPR   | TNR   |
+| ----------- | --------- | ----- | ----- |
+| 0.30        | 67.5%     | 92.5% | 42.5% |
+| 0.35        | 71.3%     | 87.5% | 55.0% |
+| 0.37 (pick) | 76.3%     | 85.0% | 67.5% |
+| 0.40        | 75.0%     | 82.5% | 67.5% |
+| 0.45        | 68.8%     | 62.5% | 75.0% |
+| 0.50        | 68.8%     | 47.5% | 90.0% |
+| 0.60        | 61.3%     | 25.0% | 97.5% |
+
+The pick was frozen before the holdout was read. [`voice.json`](voice.json) records the threshold, the model, the revision and the hash of the development report at 2026-12-16T10:32:44Z (the hash names a local file that the repository does not hold). The holdout ran once at 0.37, and nothing was swept or picked on it.
+
+A first scoring run listed one pair as an error. A wrapper of the run returned a cosine of -0.0005, and the contract of a scorer needs a value from 0 to 1. The wrapper then clipped the cosine to 0, as `voiceConsistency` does, and the same embeddings scored all 200 pairs. The first run, with 199 pairs, gave 69.8% (63.1 to 75.8) and kappa 0.40, so the repair changed no conclusion.
+
+| Rate      | Development   | Holdout         | Holdout minus development (95%) |
+| --------- | ------------- | --------------- | ------------------------------- |
+| Agreement | 76.3% (61/80) | 70.0% (140/200) | -6.3 points (-16.7 to +5.7)     |
+| TPR       | 85.0% (34/40) | 74.0% (74/100)  | -11.0 points (-23.3 to +5.0)    |
+| TNR       | 67.5% (27/40) | 66.0% (66/100)  | -1.5 points (-17.3 to +16.2)    |
+
+The pairs of the two splits differ, so the difference compares two independent samples (Newcombe intervals), not paired cases. Each interval holds 0, so the data do not show a drop. They do not show its absence either: the lower bound of the holdout agreement, 63.3%, misses the bar of 70%, and the lower bound of kappa, 0.27, misses 0.40.
+
+| Task          | Development   | Holdout        |
+| ------------- | ------------- | -------------- |
+| intra-lingual | 85.0% (34/40) | 79.0% (79/100) |
+| cross-lingual | 67.5% (27/40) | 61.0% (61/100) |
+
+The task rows describe the data, and no interval compares the tasks. The mean cosine on the holdout is 0.507 for one-speaker pairs and 0.284 for two-speaker pairs.
+
+### Speech intelligibility on Harper Valley Bank
+
+`whisper-1` through OpenRouter transcribed the agent channel (8 kHz telephone speech) of the 60 development calls, and `speechIntelligibility` scored the text against the human transcript at its default `maxWer` 0.20. The prompt of the client asks for numbers as words and for "a m" and "p m", and keeps the fillers, as the human transcripts do. A small speller turns the digits that remain into words, because the scorer does not. Development swept `maxWer` over a grid from 0.00 to 0.95 in steps of 0.05. Two limits tie on the best balanced accuracy, 0.15 and 0.20, and the rule takes the lower one:
+
+| `maxWer`       | Agreement | TPR    | TNR   |
+| -------------- | --------- | ------ | ----- |
+| 0.00           | 45.0%     | 36.7%  | 53.3% |
+| 0.05           | 48.3%     | 66.7%  | 30.0% |
+| 0.10           | 50.0%     | 86.7%  | 13.3% |
+| 0.15 (pick)    | 51.7%     | 93.3%  | 10.0% |
+| 0.20 (default) | 51.7%     | 96.7%  | 6.7%  |
+| 0.25 to 0.35   | 48.3%     | 96.7%  | 0.0%  |
+| 0.40 to 0.95   | 50.0%     | 100.0% | 0.0%  |
+
+- **Both classes are recognized well.** 25 of the 60 calls have a WER of 0, and 3 are above 0.20 (1 rated 5 and 2 rated 3). The median WER is 2.1% for the calls rated 5 and 1.3% for the calls rated 3. The AUC of a low WER for a call rated 5 is 0.464, where 0.5 is chance.
+- **A rating may measure more than recognition.** The transcriptionists rated how well the agent could be understood. `whisper-1` recognizes these agents well at both ratings, and 3 is the lowest rating that the release keeps, so a fail here is a mild one. We did not measure what the raters heard.
+- **The sessions differ in their class mix.** At `maxWer` 0.20 the scorer passes 57 of the 60 calls. The share of calls rated 5 is 43.8%, 30.4% and 76.2% in sessions 1, 2 and 3, and the agreement is lowest in the session with the lowest share:
+
+| Session | Calls | Rated 5 | Rated 3 | Agreement     | TPR            | TNR         |
+| ------- | ----- | ------- | ------- | ------------- | -------------- | ----------- |
+| 1       | 16    | 7       | 9       | 56.3% (9/16)  | 100.0% (7/7)   | 22.2% (2/9) |
+| 2       | 23    | 7       | 16      | 26.1% (6/23)  | 85.7% (6/7)    | 0.0% (0/16) |
+| 3       | 21    | 16      | 5       | 76.2% (16/21) | 100.0% (16/16) | 0.0% (0/5)  |
+
+### Turn-taking naturalness on ICSI and MRDA
+
+The numbers measure agreement with the interruptions and backchannels that people tagged in meetings, not whether turn-taking is natural. For each case the scorer got the two channels of 7 s that the setup describes, and the speech times of one source. The verdict is the caller-event rule: a case fails on a `caller-interruption` event, and has no verdict when no reply is eligible. The scorer ran at its default `threshold` of 0.5, which the verdict does not use. Four sources of speech times ran on the 40 development cases:
+
+| Speech times                                       | Cases scored | No verdict | Agreement            | Kappa | TPR            | TNR          | Cases with a `caller-interruption` |
+| -------------------------------------------------- | ------------ | ---------- | -------------------- | ----- | -------------- | ------------ | ---------------------------------- |
+| `whisper-1` segments (the run of record)           | 40           | 0          | 50.0% (35.2 to 64.8) | 0.00  | 100.0% (20/20) | 0.0% (0/20)  | 0                                  |
+| Annotation spans, every act of each speaker        | 29           | 11         | 34.5% (19.9 to 52.7) | -0.01 | 88.9% (8/9)    | 10.0% (2/20) | 3                                  |
+| Annotation spans, the two acts of the overlap only | 24           | 16         | 37.5% (21.2 to 57.3) | -0.07 | 50.0% (2/4)    | 35.0% (7/20) | 9                                  |
+| Signal energy, a stand-in without a model          | 31           | 9          | 35.5% (21.1 to 53.1) | -0.03 | 90.9% (10/11)  | 5.0% (1/20)  | 2                                  |
+
+- **The scorer judges a reply only when a part of it applies.** A reply counts only when one part of the score judges it (`summarize` in [`turn-taking-naturalness.ts`](../../../packages/scorers/src/turn-taking-naturalness.ts)). These runs declare the assistant turn before the caller turn, so no wait follows a caller turn, and `late-response` and `delay-shift` never apply. `agent-interruption` judges a reply when a caller turn starts before it, or at most 500 ms after it unless the caller was silent for more than 4,000 ms before the reply (`COLLISION` and `LONG_SILENCE` in `checkInterruptions`). A start within the 500 ms is a collision, which `agent-interruption` flags only for an assistant turn of at most 1,500 ms (`BACKS_OFF`). `caller-interruption` judges a reply when a caller turn starts more than 500 ms after it and has at least 1,000 ms of speech (`CALLER_LINE`).
+- **Hosted times: both speakers start together.** `whisper-1` reported speech on both channels from 0 ms in all 40 cases, for a median of 7.0 s of the 7.0 s window, and for at least 5 s on both in 38 of 40 cases. Every start is a collision, and every assistant turn has more than 1,500 ms of speech, so `agent-interruption` judges the 40 cases and flags none, and `caller-interruption` never applies. We did not test whether the segment times, the sound of other speakers in each headset or both cause the common start.
+- **Annotation times test the rules apart from transcription.** The speech times and the labels come from the same annotations, so these rows check the rules of the scorer, not a voice agent or a transcription model. In the 11 cases of the first annotation row that have no verdict, the caller starts 2.2 s to 5.0 s after the assistant and has 0.14 s to 0.80 s of speech, so no part judges the reply. The second annotation row has 16 such cases. The scorer flags 2 of the 20 interruptions in the first row. The MRDA mark `%-` stands for any act that another speaker cut off, and we did not test whether the overlaps of the sample are shorter than the limits of the flags.
+- **The energy row is exploratory.** It takes 100 ms windows within 12 dB of the loud part of the channel as speech. We chose the 12 dB after the hosted run, on these development cases, so the row is no result. It also raised an event in only 2 of 40 cases.
+
+### Why no holdout ran for two sets
+
+The development runs of `harper-valley` and `icsi-mrda` did not show a signal, and we stopped there. No rule fixed that decision before the runs. A holdout would have cost about USD 0.90 for `harper-valley` (160 calls of 56 s) and USD 0.17 for `icsi-mrda` (120 cases of 14 s) at the average of the development runs. Those holdouts did not run, so this page says nothing about their results. Their development numbers stand as development numbers: both sets stay in the repository for a later scorer or a later label.
+
+### Voice costs
+
+Measured as the seconds of audio at the list price of `openai/whisper-1` on OpenRouter (USD 0.0001 per second). The runs reported no tokens. A pilot is a development run of the first 10 passes and 10 fails of the split in file order, and its replies are cached for the development run, so a development cost counts the other cases only. The local model costs nothing.
+
+| Set             | Pilot   | Development | Other                                                                      | Total   |
+| --------------- | ------- | ----------- | -------------------------------------------------------------------------- | ------- |
+| `harper-valley` | $0.1117 | $0.2259     | none                                                                       | $0.3376 |
+| `icsi-mrda`     | $0.0280 | $0.0280     | $0.0280 (first pilot with the shipped client), $0.0112 (probe of 16 clips) | $0.0952 |
+| `vcc2020`       | $0.0000 | $0.0000     | $0.0000 (holdout)                                                          | $0.0000 |
+| All sets        |         |             |                                                                            | $0.4328 |
+
+OpenRouter's usage counter for the key moved by USD 0.4317 over the same calls. The budget was USD 10.
+
+### Voice limits
+
+- **One model, one threshold.** The cosine 0.37 was picked for ECAPA-TDNN at one revision. The run says nothing about another model.
+- **A pair is not a batch.** The run checks the pair-cosine step: the cosine of two clips. `voiceConsistency` scores the lowest cosine of at least three clips, and the run does not test that batch verdict.
+- **Converted speech against natural speech.** Listeners compared a converted utterance with a natural recording of the target. That is not two replies of one call. The two splits share one target speaker (`TEF1`) through different natural recordings, so the holdout is not a test on unseen speakers only.
+- **Listeners.** The label is the majority of the valid answers of English-speaking listeners on a scale of 4, and a pair can have a vote of 2 against 1. The 685 ties are left out.
+- **Telephone agents are people.** `harper-valley` has people on 8 kHz lines, not synthesized voices, and the release does not say how many people rated a call.
+- **ICSI measures tags.** `icsi-mrda` is indicative at most. Its numbers measure agreement with the MRDA tags of interruptions and backchannels in meetings of several speakers whose channels hear each other, not whether turn-taking is natural.
+- **Small splits, one run.** The development splits have 60 and 40 cases, so their intervals are wide. Each run of record happened once, with no repeat of its calls.
+
+### Voice reproduction
+
+No command of the repository runs these fixtures: `calibrate.ts` refuses a folder of audio fixtures. The runs used scripts in `eval-results/voice/`, which Git ignores, so [`voice.json`](voice.json) is committed data that nothing regenerates. It holds the id, the label and the number that the scorer turned into a verdict for every case behind a number here, and no audio and no text. A test recomputes the numbers of this section and of the summary from it, compares them with the exact text of every file that quotes them, and checks its ids and labels against the committed manifests.
+
+1. **Sets.** Rebuild each set with `node examples/metric-recipes/real/<name>.ts`, and compare it with its manifest by `--check` ([the setup](#voice-sets-setup)).
+2. **Transcription.** `openai/whisper-1` through OpenRouter (`POST /api/v1/audio/transcriptions`) from a thin client with `language` `en`. For `harper-valley` it sends a prompt. For `icsi-mrda` it asks for `verbose_json` with segment timestamps and cuts each segment end to the clip. The shipped `openaiCompatible` client sends no `language` or prompt. It used to refuse a reply whose last segment ends after the clip: it rejected 9 of the 20 pilot cases, and a probe of 16 clips of 7 s found 5 whose last segment ends 0.2 s to 1.4 s after the clip. [#345](https://github.com/lzehrung/trialkit/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end.
+3. **Scorers.** `speechIntelligibility` and `turnTakingNaturalness` ran through `calibrate` of `@trialkit/judge` with 3 calls at a time. For `vcc2020` the run applied the pair-cosine step to the embeddings of the local script and did not call `voiceConsistency`.
+4. **Order.** `harper-valley` and `vcc2020`: a pilot, then development with the sweep and the pick. `icsi-mrda`: a pilot, then development with the scorer at its default `threshold` of 0.5, with no sweep and no pick, because its verdict is the caller-event rule. The one holdout (`vcc2020`) ran after the freeze of its pick. The OpenRouter key was only in the environment of the paid command.
+
 
 ## Removed experiments
 

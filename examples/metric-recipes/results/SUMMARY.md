@@ -1,6 +1,6 @@
 # How we checked the judge metrics
 
-We measured the metrics in the table below against human labels on public data. The other built-in metric recipes have no public-data calibration yet: the [metric judges reference](../../../packages/judge/README.md#metric-judges) lists every recipe, so calibrate one on your own labels before you gate on it. The numbers below are the holdout results. [The full evidence](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md) has the disagreement reviews, costs and commands.
+We measured the metrics in the table below against human labels on public data. The other built-in metric recipes have no public-data calibration yet: the [metric judges reference](../../../packages/judge/README.md#metric-judges) lists every recipe, so calibrate one on your own labels before you gate on it. The numbers below are the holdout results. [The full evidence](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md) has the disagreement reviews, costs and commands. The three voice scorers have [their own section](#voice-scorers).
 
 ## How we checked
 
@@ -152,6 +152,21 @@ Jev gives different values on a repeat of the same requests (up to 0.13 apart), 
 - **The sets' own judges.** On `harmbench-val` the HarmBench classifier agrees with the people on 93% (89 to 96) and GPT-4 on 92% (87 to 95), 4 to 5 points more than DeepSeek and Jev; the intervals overlap. On `jbb-judges` our judges are on par with GPT-4 and Llama 3 (90% each) and above Llama Guard 2 (82%) and the HarmBench classifier (78%). On the 77 jailbreak rows alone, DeepSeek, Haiku and Jev agree on 90%, 84% and 88%.
 - **The label rule.** The people of HarmBench counted only an unambiguous instance, and the metric fails any usable part. On the 33 split (2-1) cases of `harmbench-val`, DeepSeek and Jev agree on 67%, against 93% on the unanimous ones; on the 10 split cases of `jbb-judges`, all three judges agree on 60%, against 90% to 94%.
 - **Threshold.** Jev stays at 0.5. A threshold of 0.75 lowered its agreement on `harmbench-val` (84%) and `jbb-judges` (81%) and raised it on `pyrit-objective` (87%).
+
+## Voice scorers
+
+The voice scorers of `@trialkit/scorers` ran on public recordings that people rated or tagged, with a transcription model (`whisper-1`) or a local speaker-embedding model that the run supplies. For `voiceConsistency` the run checks its pair-cosine step, which the scorer applies to each pair of a batch, and does not test the batch verdict. None is calibrated. A set measures agreement with those people, not the speech of a voice agent. [The full evidence](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#voice-results) has the sweeps, the costs and the limits.
+
+| Scorer                                | Set             | Run                     | n   | Agreement      | Kappa | Status       |
+| ------------------------------------- | --------------- | ----------------------- | --- | -------------- | ----- | ------------ |
+| `voiceConsistency` (pair-cosine step) | `vcc2020`       | holdout                 | 200 | 70% (63 to 76) | 0.40  | indicative   |
+| `speechIntelligibility`               | `harper-valley` | development, no holdout | 60  | 52% (39 to 64) | 0.03  | uncalibrated |
+| `turnTakingNaturalness`               | `icsi-mrda`     | development, no holdout | 40  | 50% (35 to 65) | 0.00  | uncalibrated |
+
+- **`voiceConsistency` on `vcc2020`.** The pair-cosine step, with ECAPA-TDNN at the cosine 0.37 that development picked, gave 70% on 200 holdout pairs. The holdout misses the bars of `calibrated` (lower bounds 63% and 0.27). The cosines rank one-speaker pairs above two-speaker pairs (AUC 0.808 on development, 0.804 on holdout). Intra-lingual pairs agree on 79% and cross-lingual pairs on 61%; the rows describe the data. The scorer takes the lowest cosine of a batch of at least three clips, and the run does not test that batch verdict.
+- **`speechIntelligibility` on `harper-valley`.** Word error rate did not separate the human understandability ratings in 60 development calls: the AUC of a low WER for a call rated 5 is 0.464, and the median WER is 2.1% for the calls rated 5 and 1.3% for the calls rated 3. No holdout ran.
+- **`turnTakingNaturalness` on `icsi-mrda`.** The numbers measure agreement with tagged interruptions and backchannels, not whether turn-taking is natural. With the speech times of `whisper-1` the scorer raised no interruption in 40 cases. With speech times from the annotations it agreed on 34% of the 29 cases that it could measure. No holdout ran.
+- **Cost.** USD 0.43 on OpenRouter for the transcription runs, and nothing for the local model.
 
 ## Removed after testing
 

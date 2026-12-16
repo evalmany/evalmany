@@ -2789,14 +2789,15 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`speechIntelligibility` (`speech_intelligibility`) is an experimental, uncalibrated word error rate proxy. An app-supplied transcription client hears one reply and trialkit scores the result against the intended text. There is no acoustic composite, background-noise check or loudness check. Clipping and dropout are available separately",
+          "value": "`speechIntelligibility` (`speech_intelligibility`) is an experimental, uncalibrated word error rate proxy: on 60 development calls of HarperValleyBank, word error rate did not follow the human understandability rating (AUC 0.464). An app-supplied transcription client hears one reply and trialkit scores the result against the intended text. There is no acoustic composite, background-noise check or loudness check. Clipping and dropout are available separately",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#speech-intelligibility",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#clipping",
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#speech-intelligibility-on-harper-valley-bank"
           ],
-          "retrieved": "2026-12-15",
-          "method": "Shared word error and PCM fixtures in TypeScript and Python with an app-supplied fake transcription client; no listener calibration",
+          "retrieved": "2026-12-16",
+          "method": "Shared word error and PCM fixtures in TypeScript and Python with an app-supplied fake transcription client; one paid development run on public calls (2026-12-16), no holdout",
           "verified": true
         }
       },
@@ -2816,13 +2817,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python use an app-supplied audio embedding client and the least similar pair among three or more assistant speech clips, not pitch or loudness. The threshold depends on the embedding model. Experimental and uncalibrated",
+          "value": "TypeScript and Python use an app-supplied audio embedding client and the least similar pair among three or more assistant speech clips, not pitch or loudness. The threshold depends on the embedding model. Experimental; indicative on public recordings: its pair-cosine step (the cosine of one pair of a batch) agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37), and that run does not test the verdict of a batch of three or more clips",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#voice-consistency",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#voice-consistency-on-vcc-2020"
           ],
-          "retrieved": "2026-12-15",
-          "method": "Shared vector and PCM fixtures in both languages with an app-supplied fake embedding client; no listener calibration",
+          "retrieved": "2026-12-16",
+          "method": "Shared vector and PCM fixtures in both languages with an app-supplied fake embedding client; one holdout run of the pair-cosine step on VCC 2020 pairs with a local model (2026-12-16)",
           "verified": true
         }
       },
@@ -2842,13 +2844,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python score the share of eligible replies with no long wait, delay shift or interruption by either speaker. The app supplies speech intervals or a transcription client. The checks use both speakers' speech across the call and attribute flags to declared turns. Experimental and uncalibrated",
+          "value": "TypeScript and Python score the share of eligible replies with no long wait, delay shift or interruption by either speaker. The app supplies speech intervals or a transcription client. The checks use both speakers' speech across the call and attribute flags to declared turns. Experimental and uncalibrated: on ICSI meetings its verdicts did not follow the interruptions and backchannels that people tagged (agreement with tags, not natural turn-taking)",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#turn-taking-naturalness",
           "also": [
-            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
+            "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#turn-taking-naturalness-on-icsi-and-mrda"
           ],
           "retrieved": "2026-12-16",
-          "method": "Shared fixtures verify wait boundaries, whole-call speech overlap, reply attribution and model timings in both languages; no listener calibration",
+          "method": "Shared fixtures verify wait boundaries, whole-call speech overlap, reply attribution and model timings in both languages; one paid development run on ICSI and MRDA tags (2026-12-16), no holdout",
           "verified": true
         }
       },

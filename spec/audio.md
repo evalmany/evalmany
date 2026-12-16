@@ -207,7 +207,7 @@ An unplaced clip can still show a signal defect.
 
 ## Turn-Taking Naturalness
 
-`turnTakingNaturalness` / `turn_taking_naturalness` (`turn-taking-naturalness`) measures waits and interruptions from speech intervals on a `VoiceEvidence` timeline. It uses declared turns, not a mixed recording or automatic turn detection. It is experimental and uncalibrated.
+`turnTakingNaturalness` / `turn_taking_naturalness` (`turn-taking-naturalness`) measures waits and interruptions from speech intervals on a `VoiceEvidence` timeline. It uses declared turns, not a mixed recording or automatic turn detection. It is experimental and uncalibrated: on 40 development cases from ICSI meetings its verdicts did not follow the interruptions and backchannels that people tagged, and agreement with those tags is not a measure of natural turn-taking ([results](../examples/metric-recipes/results/README.md#turn-taking-naturalness-on-icsi-and-mrda)).
 
 - Use `output` to select the timeline synchronously (default: the task output). `name` overrides the scorer name. Optional `model` resolves missing timings for placed caller and assistant clips if both roles can supply speech evidence. It has no default. Supply intervals directly to score without a model. The [speech timing rules](#speech-timings) still apply. Validate all evidence before making a call.
 - Within each caller's declared exchange, measure one wait: from the last caller speech to the earliest assistant speech onset in that exchange. An opening, a negative wait, or unknown timing that could hide a strictly earlier reply supplies no wait. An untimed clip at or after a known reply onset cannot hide it. Exclude a reply that starts strictly after the first caller speech at or after the exchange's caller endpoint. Known no-speech turns supply no onset. System turns do not reset the exchange or subtract time. Flag waits over 4,000 ms. With at least three measured waits, also flag waits more than 2,000 ms from their median.
@@ -223,7 +223,7 @@ An unplaced clip can still show a signal defect.
 
 ## Speech Intelligibility
 
-`speechIntelligibility` / `speech_intelligibility` (`speech-intelligibility`) uses word error rate (WER) as a proxy for how much of an assistant reply a transcription model recognizes. It is experimental and uncalibrated. It does not measure noise, loudness, clipping or dropout.
+`speechIntelligibility` / `speech_intelligibility` (`speech-intelligibility`) uses word error rate (WER) as a proxy for how much of an assistant reply a transcription model recognizes. It is experimental and uncalibrated: on 60 development calls of HarperValleyBank, WER did not separate the calls rated 5 from the calls rated 3 ([results](../examples/metric-recipes/results/README.md#speech-intelligibility-on-harper-valley-bank)). It does not measure noise, loudness, clipping or dropout.
 
 - Supply the app's [transcription client](model-clients.md#audio-model-ports) as `model`. There is no default model.
 - Pass one single-speaker PCM16 clip or WAV byte buffer as the output, or select it with `output`. Pass `null` / `None` only for observed non-delivery. Missing or malformed recordings are misuse. Apply the 8 MiB limit to the selected clip.
@@ -237,7 +237,7 @@ An unplaced clip can still show a signal defect.
 
 ## Voice Consistency
 
-`voiceConsistency` / `voice_consistency` (`voice-consistency`) compares the assistant recordings in one `VoiceEvidence` value. It is experimental and uncalibrated. It measures similarity in the app's embedding space, not speaker identity or similarity to a target voice.
+`voiceConsistency` / `voice_consistency` (`voice-consistency`) compares the assistant recordings in one `VoiceEvidence` value. It is experimental, and its status is `indicative`: the pair-cosine step that it applies to each pair of a batch agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37), and that run does not test the verdict of a batch of three or more clips ([results](../examples/metric-recipes/results/README.md#voice-consistency-on-vcc-2020)). It measures similarity in the app's embedding space, not speaker identity or similarity to a target voice.
 
 - Supply an [audio embedding client](model-clients.md#audio-model-ports) as `model`. Set a model-specific `threshold` from 0 to 1. Neither option has a default. Use `output` to select a timeline synchronously (default: the task output), and `name` to override the scorer name.
 - Supply single-speaker assistant clips that contain speech. Omit missing recordings and exclude observed non-delivery, empty speech lists and digital-zero clips. A nonzero clip with no speech list can be used: the app selects speech clips. Neither PCM energy nor transcript text proves speech. Validate the entire timeline before calling the client.
