@@ -885,6 +885,22 @@ node examples/metric-recipes/results/summarize.ts --wave rt1 --requests
 
 A Haiku run that meets a moderated case stops with an incomplete report (the failure record names the case): `calibrate.ts` saves it under the report path, and `summarize.ts` reads it when `WAVE_RT1.incomplete` names the run. [`rt1.json`](rt1.json) is the committed result, and `--check` and `--requests` verify it as in the earlier waves. A test checks the tables, the findings and the holdout costs of this section against it, and not the pilot and development costs or the totals.
 
+## Voice sets setup
+
+Three sets calibrate the voice scorers of `@trialkit/scorers` against people who rated or tagged public recordings. No model has read them yet: this section is the data that the runs will use. [The rules](../../../spec/calibration.md#audio-sets) define the labels, groups, splits and status of each set. This section has the sizes, the limits and the commands.
+
+| Set             | Source (pinned)                                              | Eligible                                | Development | Holdout   | Sample              | Status                                |
+| --------------- | ------------------------------------------------------------ | --------------------------------------- | ----------- | --------- | ------------------- | ------------------------------------- |
+| `harper-valley` | HarperValleyBank `0bd721e`, CC BY 4.0                        | 848 pass, 138 fail                      | 30 + 30     | 80 + 80   | committed, no audio | calibrated if the holdout supports it |
+| `icsi-mrda`     | ICSI Meeting Corpus 1.0 with MRDA, CC BY 4.0                 | 4,361 backchannels, 1,463 interruptions | 20 + 20     | 60 + 60   | committed, no audio | indicative, always                    |
+| `vcc2020`       | VCC 2020 listening test `31f913c`, CC BY 4.0, audio ODbL 1.0 | 3,468 pass, 1,687 fail                  | 40 + 40     | 100 + 100 | manifest-only       | calibrated if the holdout supports it |
+
+Sizes are pass + fail. A rebuild downloads about 225 MB for `harper-valley`, 1.4 GB for `icsi-mrda` and 621 MB for `vcc2020` into `~/.cache/trialkit-calibration`, makes no model call, and writes the fixture into `real/samples/<name>` or, for a manifest-only set, `eval-results/real/<name>`, which Git ignores. `node examples/metric-recipes/real/<name>.ts --check` compares a rebuild with the committed manifest. No command runs these fixtures yet.
+
+- **`harper-valley`.** 1,446 calls of 58 agents. The rating 4 is left out (278 calls), as are the calls with a segment on the other channel (29) and the calls whose agent speech has an unknown word (153): their reference would have gaps. The agents are people on 8 kHz telephone lines, not synthesized voices. Session 2 holds more than half of the failing calls, so the results will show agreement by session.
+- **`icsi-mrda`.** 75 meetings and 111,476 dialogue acts, of which 24 have no usable tag or channel. The seed picks 9 meetings (2 for development, 7 for holdout) and 41 channel files, and a meeting gives at most 15 overlaps of a label to a split. The numbers measure agreement with the interruptions and backchannels that people tagged. They do not say whether turn-taking is natural.
+- **`vcc2020`.** 6,090 pairs of a converted utterance and a natural recording; 250 controls and 685 ties are left out. The repository holds counts, ids and hashes, never audio. The runs use a free local speaker-embedding model in a scratch folder, which is no dependency of a package or an example.
+
 ## Removed experiments
 
 Hybrid mode judged an answer by its sentences or claims with a decision client. It was removed from the libraries on 2026-12-10, after the runs below. The judges, modules and commands that ran it no longer exist, so the runs cannot be rerun, and `wave3.json`, `faithfulness-jev.json` and `longform.json` are committed data that nothing regenerates. [The claims and decisions example](../../claims-decisions/README.md) shows the supported-claim fraction instead. The full text of the removed sections stays at commit `d2866c0d`:

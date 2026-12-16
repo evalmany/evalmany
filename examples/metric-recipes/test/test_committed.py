@@ -15,14 +15,25 @@ from typing import Any
 
 import pytest
 from calibrate import snapshot_of
-from recipes import check_fixture, read_fixtures
+from recipes import RECIPES, check_fixture, read_fixtures
 
 from trialkit.judge import ModelReply, ModelRequest, from_function
 
 HERE = Path(__file__).resolve().parents[1]
 SAMPLES = HERE / "real" / "samples"
 MANIFESTS = HERE / "real" / "manifests"
-SETS = sorted(path.name for path in SAMPLES.iterdir() if path.is_dir())
+RECIPE_IDS = {recipe.id for recipe in RECIPES}
+
+
+def reads_in_python(name: str) -> bool:
+    """A voice set has another fixture format, and only TypeScript runs its scorers."""
+    manifest = json.loads((MANIFESTS / f"{name}.json").read_text(encoding="utf-8"))
+    return all(fixture["recipe"] in RECIPE_IDS for fixture in manifest["fixtures"])
+
+
+SETS = sorted(
+    path.name for path in SAMPLES.iterdir() if path.is_dir() and reads_in_python(path.name)
+)
 RESULTS: list[dict[str, Any]] = [
     json.loads((HERE / "results" / f"wave{wave}.json").read_text(encoding="utf-8"))
     for wave in (1, 2)

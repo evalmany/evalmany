@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { describeValue } from '@trialkit/core/util';
 import type { Split } from '../../recipes.ts';
 import { convert } from './convert.ts';
-import type { Converter, ConvertOptions } from './converter.ts';
+import type { AnyCase, Converter, ConvertOptions } from './converter.ts';
 
 /** The options of a converter command: `--cache DIR`, `--check` and `--rewrite-manifest`. */
 export function converterOptions(argv: readonly string[]): ConvertOptions {
@@ -34,7 +34,10 @@ export function converterOptions(argv: readonly string[]): ConvertOptions {
 }
 
 /** The `main` of a converter: parse the options, convert, and print what was made. */
-export async function runConverter(converter: Converter, argv: readonly string[]): Promise<void> {
+export async function runConverter<C extends AnyCase>(
+  converter: Converter<C>,
+  argv: readonly string[],
+): Promise<void> {
   const done = await convert(converter, converterOptions(argv));
   for (const { recipe, counts } of done.fixtures) {
     const show = (split: Split) =>

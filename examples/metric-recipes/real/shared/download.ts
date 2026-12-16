@@ -36,13 +36,18 @@ export function sourceUrl({ host, repo, revision }: Dataset, path: string): stri
     : `https://raw.githubusercontent.com/${repo}/${revision}/${encoded}`;
 }
 
-function checkRelativePath(path: string): void {
+/** True for a path below a root: no empty, `.` or `..` segment, no backslash. */
+export function isRelativeFilePath(path: string): boolean {
   const segments = path.split('/');
-  const clean =
+  return (
     path !== '' &&
     !path.includes('\\') &&
-    segments.every((s) => s !== '' && s !== '.' && s !== '..');
-  if (!clean) {
+    segments.every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+  );
+}
+
+function checkRelativePath(path: string): void {
+  if (!isRelativeFilePath(path)) {
     throw new TypeError(`download: path must be a relative file path, got ${describeValue(path)}`);
   }
 }

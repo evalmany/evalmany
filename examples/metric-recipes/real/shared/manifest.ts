@@ -1,15 +1,15 @@
 // The manifest and the notice of a conversion: which sources it read and what it made of them.
-import type { Converted, Converter } from './converter.ts';
+import type { AnyCase, Converted, ConverterIdentity } from './converter.ts';
 import type { Downloaded } from './download.ts';
 import { type BuiltFixture, textFields } from './fixture.ts';
 import { sha256 } from './hash.ts';
 import { SEED } from './selection.ts';
 
-export function buildManifest(
-  converter: Converter,
+export function buildManifest<C extends AnyCase>(
+  converter: ConverterIdentity,
   sample: Converted['sample'],
   files: ReadonlyMap<string, readonly Downloaded[]>,
-  built: readonly BuiltFixture[],
+  built: readonly BuiltFixture<C>[],
 ): unknown {
   return {
     name: converter.name,
@@ -47,7 +47,7 @@ export function buildManifest(
 }
 
 /** The notice of a folder of fixtures: who made the texts, and under which license. */
-export function noticeText(converter: Converter): string {
+export function noticeText(converter: ConverterIdentity): string {
   const lines = [
     'NOTICE',
     '',

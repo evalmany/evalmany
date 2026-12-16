@@ -7,10 +7,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { type AudioFixture, audioRecipeOf, checkAudioFixture } from '../../real/shared/audio.ts';
 import { allowsSample } from '../../real/shared/dataset.ts';
 import { textFields } from '../../real/shared/fixture.ts';
 import { SEED } from '../../real/shared/selection.ts';
-import { checkFixture, readFixtures, recipeOf } from '../../recipes.ts';
+import { checkFixture, type RecipeFixture, readFixtures, recipeOf } from '../../recipes.ts';
 
 const manifestsFolder = fileURLToPath(new URL('../../real/manifests/', import.meta.url));
 const samplesFolder = fileURLToPath(new URL('../../real/samples/', import.meta.url));
@@ -44,6 +45,18 @@ interface Manifest {
     }[];
   }[];
 }
+
+/** The voice fixtures of a folder, in the shape of `readFixtures`. */
+const readAudioFixtures = (folder: string, files: readonly string[]) =>
+  Promise.all(
+    files.map(async (file) => {
+      const bytes = await readFile(join(folder, file));
+      return {
+        fixture: JSON.parse(bytes.toString('utf8')) as AudioFixture,
+        fixtureHash: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      };
+    }),
+  );
 
 describe('the committed manifests', () => {
   it('has a manifest for each folder of samples', () => {
@@ -90,7 +103,10 @@ describe('the committed manifests', () => {
         .map(({ recipe }) => files.find((file) => file.startsWith(`${recipe}.v`)) ?? recipe)
         .sort(),
     );
-    const loaded = await readFixtures(new URL(`${pathToFileURL(folder).href}/`));
+    const audio = manifest.fixtures.every(({ recipe }) => audioRecipeOf(recipe) !== undefined);
+    const loaded = audio
+      ? await readAudioFixtures(folder, files)
+      : await readFixtures(new URL(`${pathToFileURL(folder).href}/`));
     expect(loaded.map(({ fixture }) => fixture.id).sort()).toEqual(
       manifest.fixtures.map(({ recipe }) => recipe).sort(),
     );
@@ -104,7 +120,8 @@ describe('the committed manifests', () => {
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(entry?.fixtureSha256);
       expect(bytes.includes(0x0d)).toBe(false);
       expect(bytes.at(-1)).toBe(0x0a);
-      await expect(checkFixture(fixture)).resolves.toBeDefined();
+      if (audio) checkAudioFixture(fixture as AudioFixture);
+      else await expect(checkFixture(fixture as RecipeFixture)).resolves.toBeDefined();
       expect(fixture.cases.map((item) => item.evalCase.id)).toEqual(
         entry?.cases.map(({ id }) => id),
       );

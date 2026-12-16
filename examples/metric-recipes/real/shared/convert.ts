@@ -6,7 +6,9 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describeValue } from '@trialkit/core/util';
+import type { RecipeCase } from '../../recipes.ts';
 import {
+  type AnyCase,
   type BuildContext,
   type Converted,
   type Converter,
@@ -30,7 +32,10 @@ const RESULTS = here('../../../../eval-results/real/');
  * with the manifest and the notice. With `check` it writes nothing and compares the rebuilt bytes
  * with the committed manifest and samples.
  */
-export async function convert(converter: Converter, options: ConvertOptions): Promise<Converted> {
+export async function convert<C extends AnyCase = RecipeCase>(
+  converter: Converter<C>,
+  options: ConvertOptions,
+): Promise<Converted> {
   checkConverter(converter);
   const files = new Map<string, Downloaded[]>();
   const context: BuildContext = {

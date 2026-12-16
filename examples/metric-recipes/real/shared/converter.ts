@@ -1,34 +1,45 @@
 // What a converter is, what it hands `convert`, and what `convert` returns.
 import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../../recipes.ts';
+import type { AudioCase } from './audio.ts';
 import { checkDataset, type Dataset, NAME } from './dataset.ts';
 import type { Downloaded } from './download.ts';
 
+/** The cases of a converter: those of a recipe of the text commands, or of an audio recipe. */
+export type AnyCase = RecipeCase | AudioCase;
+
 /** The fixture of one recipe that a converter makes. */
-export interface FixtureSpec {
-  /** The id of the recipe. The file is `<recipe>.v<version>.json`, with the version of its template. */
+export interface FixtureSpec<C extends AnyCase = RecipeCase> {
+  /**
+   * The id of the recipe, or of the audio recipe of a voice scorer. The file is
+   * `<recipe>.v<version>.json`, with the version of its template or of the audio fixture format.
+   */
   readonly recipe: string;
   readonly rubric: string;
   /** `<name>@<version>` of the conversion rule, as in `metadata.mapping` of each case. */
   readonly mapping: string;
   /** The filters, caps and counts of the selection, for the manifest. Any JSON value. */
   readonly rules: unknown;
-  readonly cases: readonly RecipeCase[];
+  readonly cases: readonly C[];
 }
 
 /** What a converter hands `convert`. */
-export interface Converter {
+export interface Converter<C extends AnyCase = RecipeCase> {
   /** The folder, the manifest and the notice: the id of its dataset, for a converter of one. */
   readonly name: string;
   readonly datasets: readonly Dataset[];
-  build(context: BuildContext): Promise<FixtureSpec[]>;
+  build(context: BuildContext): Promise<FixtureSpec<C>[]>;
 }
 
 export interface BuildContext {
   /** The folder of the cache, outside the repository: where a converter finds files that it made. */
   readonly cache: string;
-  /** Downloads a file of the dataset into the cache, and checks the SHA-256 that the converter pins. */
-  download(dataset: Dataset, path: string, sha256: string): Promise<Downloaded>;
+  /**
+   * Downloads a file of the dataset into the cache, and checks the SHA-256 that the converter pins.
+   * Omit the pin only for a recording that the seed selects ("Audio sets" in spec/calibration.md):
+   * the manifest records its SHA-256, and a rebuild with other bytes fails `--check`.
+   */
+  download(dataset: Dataset, path: string, sha256?: string): Promise<Downloaded>;
 }
 
 export interface ConvertOptions {
@@ -59,7 +70,10 @@ export interface Converted {
   }[];
 }
 
-export function checkConverter(converter: Converter): void {
+/** The name and the datasets of a converter: all that the checks of its identity and its notice read. */
+export type ConverterIdentity = Pick<Converter<AnyCase>, 'name' | 'datasets'>;
+
+export function checkConverter(converter: ConverterIdentity): void {
   if (!NAME.test(converter.name)) {
     throw new TypeError(
       `converter.name must be lowercase words joined by "-", got ${describeValue(converter.name)}`,

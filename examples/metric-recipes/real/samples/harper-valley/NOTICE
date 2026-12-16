@@ -1,0 +1,10 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+HarperValleyBank (harper-valley)
+  Source: https://github.com/cricketclub/gridspace-stanford-harper-valley/tree/0bd721e877c4a85d8c13ff837e68661ea6200a98
+  Revision: 0bd721e877c4a85d8c13ff837e68661ea6200a98
+  License: CC-BY-4.0 (https://github.com/cricketclub/gridspace-stanford-harper-valley/blob/0bd721e877c4a85d8c13ff837e68661ea6200a98/LICENSE)
+  Credit: Mike Wu, Jonathan Nafziger, Anthony Scodary and Andrew Maas, HarperValleyBank: A Domain-Specific Spoken Dialog Corpus (2020), Gridspace and Stanford University, CC BY 4.0; the recordings, the human transcripts and the ratings are unchanged

@@ -1,0 +1,10 @@
+NOTICE
+
+These fixtures were converted from public datasets for the metric recipe calibration of trialkit
+(examples/metric-recipes). The texts belong to their authors and keep the licenses below.
+
+ICSI Meeting Corpus with MRDA dialogue acts (icsi-mrda)
+  Source: https://groups.inf.ed.ac.uk/
+  Revision: icsi-release-1.0
+  License: CC-BY-4.0 (https://groups.inf.ed.ac.uk/ami/icsi/license.shtml)
+  Credit: Adam Janin et al., The ICSI Meeting Corpus (2003), International Computer Science Institute, and Elizabeth Shriberg et al., The ICSI Meeting Recorder Dialog Act (MRDA) Corpus (2004); the signals and annotations are released by the University of Edinburgh under CC BY 4.0, unchanged

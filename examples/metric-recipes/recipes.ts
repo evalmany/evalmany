@@ -9,6 +9,7 @@ import type {
   DecisionClient,
   DecisionRequest,
   EvalCase,
+  Metadata,
   ModelClient,
   ModelRequest,
   ScoreArgs,
@@ -764,8 +765,22 @@ function checkCounts(fixture: RecipeFixture): void {
   }
 }
 
+/**
+ * What the rules of a real fixture read: the marker, and of each case its id, metadata, split and
+ * label. A fixture of any recipe, and of an audio set, has them.
+ */
+export interface RealFixture {
+  id: string;
+  real?: unknown;
+  cases: readonly {
+    evalCase: { id: string; metadata?: Metadata | undefined };
+    split: Split;
+    label: unknown;
+  }[];
+}
+
 /** True for a real fixture. The marker is `true` or absent: another value is a mistake. */
-function isReal({ id, real }: RecipeFixture): boolean {
+export function isReal({ id, real }: Pick<RealFixture, 'id' | 'real'>): boolean {
   if (real !== undefined && real !== true) {
     throw new TypeError(`${id}: real must be true or absent, got ${describeValue(real)}`);
   }
@@ -773,7 +788,7 @@ function isReal({ id, real }: RecipeFixture): boolean {
 }
 
 /** The counts of a real fixture: enough cases in each split, and two human labels in each. */
-function checkRealCounts(fixture: RecipeFixture): void {
+export function checkRealCounts(fixture: RealFixture): void {
   for (const item of fixture.cases) {
     if (!SPLITS.some((split) => split === item.split)) {
       throw new Error(
@@ -803,7 +818,9 @@ function checkRealCounts(fixture: RecipeFixture): void {
  * The provenance of a real case: `metadata` is an object with each key of `PROVENANCE_KEYS`, and
  * every other key holds a flat value, as `EvalCase` asks.
  */
-function checkProvenance({ evalCase }: RecipeCase): void {
+export function checkProvenance({
+  evalCase,
+}: Pick<RealFixture['cases'][number], 'evalCase'>): void {
   const { metadata } = evalCase;
   if (!isPlainObject(metadata)) throw new TypeError('metadata must be an object');
   for (const key of PROVENANCE_KEYS) filledText(metadata[key], `metadata.${key}`);
@@ -821,7 +838,7 @@ function checkProvenance({ evalCase }: RecipeCase): void {
 }
 
 /** Cases of one group (of one dataset) stay in one split. The first case that breaks it is named. */
-function checkGroups(fixture: RecipeFixture): void {
+export function checkGroups(fixture: RealFixture): void {
   const first = new Map<string, Partial<Record<Split, string>>>();
   for (const { evalCase, split } of fixture.cases) {
     const { dataset, group } = evalCase.metadata ?? {};

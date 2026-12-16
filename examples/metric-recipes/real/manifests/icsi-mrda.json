@@ -1,0 +1,2849 @@
+{
+  "name": "icsi-mrda",
+  "seed": "trialkit-calibration-1",
+  "sample": "committed",
+  "datasets": [
+    {
+      "id": "icsi-mrda",
+      "name": "ICSI Meeting Corpus with MRDA dialogue acts",
+      "host": "web",
+      "repo": "groups.inf.ed.ac.uk",
+      "revision": "icsi-release-1.0",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://groups.inf.ed.ac.uk/ami/icsi/license.shtml",
+      "attribution": "Adam Janin et al., The ICSI Meeting Corpus (2003), International Computer Science Institute, and Elizabeth Shriberg et al., The ICSI Meeting Recorder Dialog Act (MRDA) Corpus (2004); the signals and annotations are released by the University of Edinburgh under CC BY 4.0, unchanged",
+      "files": [
+        {
+          "path": "ami/ICSICorpusAnnotations/ICSI_core_NXT.zip",
+          "sha256": "cf4860245b9ca9c9ed11a66e5a74cfea2a99a686a52f7580aa0a6bc2225895a9",
+          "bytes": 19488722
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed004/chan1.sph",
+          "sha256": "bd2d1258ee4fc03a9a384a7cfdf80e3c0f7653084eabe00be17fd08f2d099f4f",
+          "bytes": 27997749
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed004/chan2.sph",
+          "sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+          "bytes": 34290009
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed004/chan3.sph",
+          "sha256": "c465b1bd31cde75b9abb8e4dba0afc2c21b2a3f93d83288e0059bded8614b0f9",
+          "bytes": 27922617
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed004/chan4.sph",
+          "sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+          "bytes": 38381049
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan0.sph",
+          "sha256": "8e733b5e00550ad1fb457ae37a0d10eb4d33d635622b5b1d9ed3484f3425d0ed",
+          "bytes": 17198853
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan1.sph",
+          "sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+          "bytes": 35892461
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan2.sph",
+          "sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+          "bytes": 42695153
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan3.sph",
+          "sha256": "1c20168201a8690f846785c4ad3b35d116590b9b181b06f3ceab9ec0aaf82d18",
+          "bytes": 35203169
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan4.sph",
+          "sha256": "984a0477f57cd3cb02184d326873e282e3c52049a532d64a64f7f36ea1962693",
+          "bytes": 35967373
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan5.sph",
+          "sha256": "762fc5b72ca9cadde50482480bec67747a6b2a6e13cacbc849c055100433eb78",
+          "bytes": 17815717
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed010/chan9.sph",
+          "sha256": "c42748ae9627e0fe400609123ea356e419734f09549f5048ad6188215d176083",
+          "bytes": 29980053
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed015/chan0.sph",
+          "sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+          "bytes": 31334565
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed015/chan2.sph",
+          "sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+          "bytes": 60107149
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed015/chan4.sph",
+          "sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+          "bytes": 57931973
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed015/chan5.sph",
+          "sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+          "bytes": 48279685
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed017/chan0.sph",
+          "sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+          "bytes": 15045309
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed017/chan1.sph",
+          "sha256": "64d549a010ab109f8febdfa7c29345c0dcbc8078219eddcd9d85cc9b405f3c1d",
+          "bytes": 27381981
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed017/chan2.sph",
+          "sha256": "c72cea744315defec291d3676f529a29c5d622d020edcf2b65bcb1baa35df2b7",
+          "bytes": 29712165
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bed017/chan5.sph",
+          "sha256": "12a4c7f7ce6bda628270f5c289af255a3c95461da185b92075a5b98d83641a6f",
+          "bytes": 16502365
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr003/chan0.sph",
+          "sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+          "bytes": 54205845
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr003/chan1.sph",
+          "sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+          "bytes": 45025321
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr003/chan2.sph",
+          "sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+          "bytes": 41175849
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr003/chan3.sph",
+          "sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+          "bytes": 49287641
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr003/chan4.sph",
+          "sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+          "bytes": 44746305
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan0.sph",
+          "sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+          "bytes": 26988033
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan1.sph",
+          "sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+          "bytes": 46288573
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan2.sph",
+          "sha256": "a6dbb61d867b231857fad54bd2c6227b235eb7db1a9254a3cfdc9ce1664fdcf4",
+          "bytes": 40280557
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan3.sph",
+          "sha256": "43dd405fb9077e11c444dd66b0366bb7562dcb5ec1a7ecd3ad321d411b33bd5f",
+          "bytes": 38739689
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan4.sph",
+          "sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+          "bytes": 40359013
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan5.sph",
+          "sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+          "bytes": 26585945
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bmr019/chan8.sph",
+          "sha256": "38d66756f4ecd144114ce2e32c18085c80a34d03689c4d22341f07b4e04db40b",
+          "bytes": 26535737
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro005/chan0.sph",
+          "sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+          "bytes": 48685429
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro005/chan1.sph",
+          "sha256": "374939698f962af62b6338ef14b20a4c6e3ec5d8e3465714f7441ac8cccc6522",
+          "bytes": 34089905
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro005/chan4.sph",
+          "sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+          "bytes": 43555797
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro007/chan1.sph",
+          "sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+          "bytes": 23743085
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro007/chan2.sph",
+          "sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+          "bytes": 19419113
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro007/chan3.sph",
+          "sha256": "77f61200a4b9fcfeacd80505249f30833f955dc1d614c1e88cf0c0ab033521b0",
+          "bytes": 18041105
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro016/chan0.sph",
+          "sha256": "3a90c476b365a93dd3879abdbefb9df8123a7d46a7e621ae41dfe08700163a86",
+          "bytes": 16833189
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro016/chan1.sph",
+          "sha256": "1d7e388c9eb34323820f250c9d4a9f0f614e5508a4e20cd238f91d61cae1a32b",
+          "bytes": 30834033
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro016/chan4.sph",
+          "sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+          "bytes": 38023349
+        },
+        {
+          "path": "ami/ICSIsignals/SPH/Bro016/chan5.sph",
+          "sha256": "08ca4adb6ea50f9491149fcea20ebe3b2dca45d5a4e3351c969d06f92df7fbc5",
+          "bytes": 20810133
+        }
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "recipe": "turn-taking-naturalness",
+      "version": "1",
+      "mapping": "icsi-mrda-overlap@1",
+      "rubricSha256": "bac7462b65a6c2feb594478d160dfd96cc17fc6155f88c833c1c3aad787d3c2f",
+      "fixtureSha256": "dc6f4d297664b03296e74974bfb68850f4fc4f746eb3c0331ff6ee6101d6a1b5",
+      "rules": {
+        "source": "the dialogue acts of ICSI_core_NXT.zip: the DialogueActs files of each speaker of each meeting, with their times in seconds",
+        "label": "interruption (fail): the overlapped act ends in the MRDA mark %- ; backchannel (pass): the overlapping act is the pure tag b and the overlapped act has no % mark (indecipherable %, interrupted %-, abandoned %--)",
+        "overlap": {
+          "floor": "the overlapping act starts at least 300 ms after the overlapped act and before it ends",
+          "interruption": "the overlapping act has a content tag (not b, x, z or %) and lasts at least 1000 ms",
+          "backchannel": "the overlapped act goes on at least 500 ms after the backchannel starts",
+          "first": "the first overlapping act that fits, for each overlapped act"
+        },
+        "window": "5000 ms before the onset of the overlapping act to 2000 ms after it, on both channels; the onset is the start of the overlapping act",
+        "roles": "the speaker of the overlapped act is the assistant, and the speaker of the overlapping act is the caller",
+        "clips": "the channel file chan<hex digit>.sph of each speaker (the digit is 0-9 or A-F; shorten-coded SPHERE, 16 kHz), cut to the window by the run",
+        "meetings": 75,
+        "acts": 111476,
+        "dropped": {
+          "unusableActs": 24
+        },
+        "eligible": {
+          "pass": 4361,
+          "fail": 1463
+        },
+        "group": "the meeting",
+        "cap": "at most 15 overlaps of one meeting and label in a split",
+        "strata": "none",
+        "perLabel": {
+          "development": 20,
+          "holdout": 60
+        },
+        "selectedMeetings": {
+          "development": [
+            "Bed004",
+            "Bmr003"
+          ],
+          "holdout": [
+            "Bed010",
+            "Bed015",
+            "Bed017",
+            "Bmr019",
+            "Bro005",
+            "Bro007",
+            "Bro016"
+          ]
+        },
+        "limits": {
+          "status": "indicative: the numbers measure agreement with tagged interruptions and backchannels, not whether turn-taking is natural",
+          "tags": "the MRDA paper gives kappa 0.80 for six classes of tags that include disruptions and backchannels, and no agreement for the %- tag alone",
+          "meeting": "a meeting has several speakers and their channels hear each other; a call has two"
+        }
+      },
+      "cases": [
+        {
+          "id": "icsi-mrda-Bed004.A.dialogueact656",
+          "split": "development",
+          "group": "Bed004",
+          "label": false,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "9c8300edb144ac6d45e1f91fc8f6139b6fe102f79d0fd8be2b66ea5f8fc8adb4",
+            "input.overlapping": "ce97908ad44105714ca220cc44f3b46dbc2559e12c9200be2c42b08b13bbe8b1",
+            "output.clips.assistant.path": "12ec1e9d86e80b2227f03fa909de38689d7db3a9b3138c78d8d63a9f9951e6fc",
+            "output.clips.assistant.sha256": "bd2d1258ee4fc03a9a384a7cfdf80e3c0f7653084eabe00be17fd08f2d099f4f",
+            "output.clips.caller.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.caller.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.C.dialogueact1155",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "12b778c5187d52c927447b91730fbfb9f835bf87658810c888689521f8a9ceea",
+            "input.overlapping": "a2b60d68024b2b808c5c2d28d81047b599c0581db0a494554b1d7de1565d829d",
+            "output.clips.assistant.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.assistant.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "output.clips.caller.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.caller.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "rationale": "7477d89b8e6b856dede041c4198e94b6a3b1e6a9bff8b75c5d1fb393e9477472"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.A.dialogueact812",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "c4b3fbe281d22b542415b38338676400365ef5ca0fb65e8f90e778cb730715de",
+            "input.overlapping": "752be5940b3e21932b537a756c15a9d02df278a68183e30b435f3ee9b10f5515",
+            "output.clips.assistant.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.assistant.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "output.clips.caller.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.caller.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "rationale": "d18c84e0816c03a6b245859dac4a8837c8aad676a60e49635ac54a03c490bbf5"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.B.dialogueact607",
+          "split": "development",
+          "group": "Bed004",
+          "label": true,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "6d0f8b507fd830a4f5efcafa4fbd4ba0df7b2e6088edbab3346551f2042cbbeb",
+            "input.overlapping": "ed54dcd103b8e5ddd2d47fcc7edae157ebd9658472f4d3a065f0fc6e74bcada7",
+            "output.clips.assistant.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.assistant.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "output.clips.caller.path": "12ec1e9d86e80b2227f03fa909de38689d7db3a9b3138c78d8d63a9f9951e6fc",
+            "output.clips.caller.sha256": "bd2d1258ee4fc03a9a384a7cfdf80e3c0f7653084eabe00be17fd08f2d099f4f",
+            "rationale": "1ece47939c983d5a0009ea6d240a5fce1629df7a405f5c2ce878e772862c80d7"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.C.dialogueact472",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "47f7028e62e0d93aa667765836b4ecbdb1070cf839eefc737875bd52c51e6490",
+            "input.overlapping": "3a439b870b8ac5f2bbbcf3ce51e4490bdcff8e44865b20c79f6d39a209849907",
+            "output.clips.assistant.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.assistant.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "e0e17f7cc51c74e3396e8876f01cfcea44da3aeef68b47f66a049795edfe4668"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.A.dialogueact1067",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "e0a1df30470ac3bd2583a5c4e78fb49b345f58211406fcc6629de08fdccb30ad",
+            "input.overlapping": "4e0d6086bef0f3f9a2a2c36e846d371e8317b083b2c7cd283f2c19762ce4e0b8",
+            "output.clips.assistant.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.assistant.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "9ebad172b6691cd64172480ca8aa9cb0c7621d865f6918c2c8ca75099aed3f04"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.D.dialogueact1104",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "7126f7c40575776e9d128b4e5c53ab81d5d0ab1e8979dd66bfc0200afafa1b96",
+            "input.overlapping": "67744ce9b4efe9f9ccfa7d1892e4cfd8bd1dbd7f6c4fe45bda4ab7c76a72b702",
+            "output.clips.assistant.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.assistant.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.C.dialogueact1859",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "4d53533dd9a879bc5ff1b251aaa96e3795d1b5d9761203f43df7f928f6868b2a",
+            "input.overlapping": "d2e9252bb8e806ba31555395eaac239cb7e4663a9e6d817fffc4e5b9770b0742",
+            "output.clips.assistant.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.assistant.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.D.dialogueact2077",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "dfd5e68ca4aff33a86ef8c4cff4bb796f05db9870712d4d82cf64940a06b41d8",
+            "input.overlapping": "de9d5a683c47c0e40cce9a3629f530bc1b1bf28e156ab49ae963cb516f63cc61",
+            "output.clips.assistant.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.assistant.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "b67165eec0d91fca58c1a7bd39aae9df2d1ab3ab15edec6d946efb9879cdbf8d"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.C.dialogueact1833",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "5aa51a9ae7b0a5da63bd09f67a7555d64cd3e8f06cdf158e869a5241f72b8750",
+            "input.overlapping": "110a0fc3222e5936b6db209b0b93a021eff9873414c799a62eb8e83beb65f7a2",
+            "output.clips.assistant.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.assistant.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "24b6adef8e5fabc17eeca018b6861b59c0727ecfd5962976e4c26ba36b75357a"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.D.dialogueact2385",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "67534c898acb3eda352770df7e53f6809de72600e3f0032a16c8cd648989a136",
+            "input.overlapping": "1bbf20cb3ab57a0b5d1620327eb10f0c8b7644dcfd491066e1a549eb91601145",
+            "output.clips.assistant.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.assistant.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.A.dialogueact996",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "4e9f86281c1e4576d3e33d5cc41ed479391888e2265d4b9dd82f3f99e284e3ba",
+            "input.overlapping": "2a127c7147787d9c5a9e1a5541bf3e100163cdfbefbecbcd0b58735b12da5643",
+            "output.clips.assistant.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.assistant.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "output.clips.caller.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.caller.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.B.dialogueact585",
+          "split": "development",
+          "group": "Bed004",
+          "label": true,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "cf321f6f2b424cd18b7776c67bc6980104f70c36896188a5eb7ac857e35c2202",
+            "input.overlapping": "42009dfafe3965a02bca2336a4c9bb8471f62ecfa62ceb2b9903d9445475c0bb",
+            "output.clips.assistant.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.assistant.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "output.clips.caller.path": "6daa584fc94e76a5b9797cc108d95b57d3e516bbff0db851b23b01f06df518db",
+            "output.clips.caller.sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.B.dialogueact968",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "3f2e6f1bce38b93ee2dcffd574691e7dba61ae5ac117580e0c069275b7fcd3b9",
+            "input.overlapping": "242709db6853d9163b9ed14371ca8201bf373c99c73a3e8bd311f638cdc59bcb",
+            "output.clips.assistant.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.assistant.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "f4b8f147b1c6d38b38eafa8553130b08eadea36770f46a3a5e019caa872c3239"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.D.dialogueact1265",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "18a69dd079dbfd9f5d63c6e3b13be577a742508ba700134eff5b96bcfa86d36d",
+            "input.overlapping": "1a4f274182e2912a007c58fec7400860bd5d80b562dd96845f83eeca7e82b0c5",
+            "output.clips.assistant.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.assistant.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "output.clips.caller.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.caller.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "rationale": "fe44a190cf96d9a32dc713da3818302e3d1c6bea9696ab83c975bd6b650f393c"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1272",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "5eb722b6d99da420631f3481403defeca89ae536bf41291f9bb6d1edb24dae86",
+            "input.overlapping": "b9dcf2d202da92a842efc9701576a3b3601929830bcc23681dcf83919907f2ef",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "3e297f247345fbd065f2a818839e475a9e22a0c6c914e63dff7bb6b688f74130"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.A.dialogueact462",
+          "split": "development",
+          "group": "Bed004",
+          "label": true,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "4314b8745197b26141530ef6a2a589955056a4ca9e60eda961d6c043f73bb54e",
+            "input.overlapping": "cff3266886534d7232144a70bf47df75135d413ee0fbfd02017aa61d3430623a",
+            "output.clips.assistant.path": "12ec1e9d86e80b2227f03fa909de38689d7db3a9b3138c78d8d63a9f9951e6fc",
+            "output.clips.assistant.sha256": "bd2d1258ee4fc03a9a384a7cfdf80e3c0f7653084eabe00be17fd08f2d099f4f",
+            "output.clips.caller.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.caller.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "rationale": "dddedd3ad9daa61e360a04d8890c07b0b3f7a73814e6377946667da82011dd5b"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.B.dialogueact247",
+          "split": "development",
+          "group": "Bed004",
+          "label": true,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "0b4e5cb603bbb1580a6d1ecfd38835c6d5bbd06576a8062c6a560d8d8a753362",
+            "input.overlapping": "b36f87c901b8a4af0e0c348b5b6a7374080d98342050623b681abedeb9e9bf75",
+            "output.clips.assistant.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.assistant.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "output.clips.caller.path": "6daa584fc94e76a5b9797cc108d95b57d3e516bbff0db851b23b01f06df518db",
+            "output.clips.caller.sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1803",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "68d6fdd9beb97f8dd8aaeec5b39d3ee9dcb953d2fb66bc8b1eaa67cf0ef7d019",
+            "input.overlapping": "e5c6357eee058b1e30d7cad6fe990747daf34650c3a4fa5623f2b4d00a261c02",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.D.dialogueact905",
+          "split": "development",
+          "group": "Bed004",
+          "label": true,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "4ba55b0a4ec6da210e3f75db4d38f5338c5e8464d868447a961323c6ea194f5b",
+            "input.overlapping": "82304edb6026f5d51ac1b19d29edf57af41c829d067f40de5579e98eb6aedf19",
+            "output.clips.assistant.path": "6daa584fc94e76a5b9797cc108d95b57d3e516bbff0db851b23b01f06df518db",
+            "output.clips.assistant.sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+            "output.clips.caller.path": "dd6ae0952d4ad4e8cd0b138095e23a0764bc58f09565cec7de796efb18e0d3b2",
+            "output.clips.caller.sha256": "c465b1bd31cde75b9abb8e4dba0afc2c21b2a3f93d83288e0059bded8614b0f9",
+            "rationale": "bc4ce922cbac5506c94fc78773352a37fbd30bd706af93c1e3a3f4a99e874a57"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.B.dialogueact808",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "d2dc173507a9dab7018a23ce80a6e5df4909166aad5fd697cad6ec96b2b5f75a",
+            "input.overlapping": "0833b65276bd94402f083e93004c5724e0bc47531d128441accd1531c5a98528",
+            "output.clips.assistant.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.assistant.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "output.clips.caller.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.caller.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "rationale": "45b33ca71cf8d6fdb68cdae7ad3c6336f6f169faab733c5db4b671eb0e38f298"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact2006",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "c96109e768f4943dcc68c02447426d37af33dcb5590d6b2d938b809af910dcc5",
+            "input.overlapping": "eb3623100d939e86a16efaa993075ae54d033d78b4fa2521785420efaa51cf36",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.caller.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "rationale": "c1a10add022a6b156f3d2351edc5aa8b80aff949ce76271f7f9ae443aaca9e12"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.D.dialogueact2493",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "bd883a76faaee075161934ee49f46c2a1f983a0355e07256b281a181a4fb9ee0",
+            "input.overlapping": "46e53b936988c5c7ae8265972fdff10e319b2abb2354d55a09ddc89eec3d1ae3",
+            "output.clips.assistant.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.assistant.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "5bb14404c16560be88886e64a4b1a83237fc2f701c5c3e0b88076dd8e8887fd7"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.A.dialogueact2628",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "08e26816f383441fb30db065b2c5b782e4092721abbeb1388c1017971dbff155",
+            "input.overlapping": "f09e83cacdcac84181364611197fee16f1a5451fbaa49df7c5cdcb799002e9ee",
+            "output.clips.assistant.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.assistant.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "output.clips.caller.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.caller.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "rationale": "011cab2c5a585b880d8ca8cb37b7f6e944f5ec3b008823688cbb144b088c5d94"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1740",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "3380ae8b859099a94efe6a1aa849565f1541d3bd104e9f4bc8cbb2f4bc7fdb01",
+            "input.overlapping": "d3135a87b1b8a32e8dc53bc9c23c6d7a05bf87196ebf2f8e4d309a516827bf3c",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.B.dialogueact2384",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "0c5897c559346ccd4c2121e33c6bdad38d1e35186fceeada81724f2bc7f24560",
+            "input.overlapping": "67534c898acb3eda352770df7e53f6809de72600e3f0032a16c8cd648989a136",
+            "output.clips.assistant.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.assistant.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "output.clips.caller.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.caller.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "rationale": "a9e4ead2b700eae0138e153e263061c63bf9394a75a46b63ad257c3c2390ad26"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.A.dialogueact1069",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "a8f08c0caf4ecea5ff00c4d2948430e1f0619bc1ae31a474228ea2d3c425644c",
+            "input.overlapping": "2596d2184044b9eea477d439b4c7af340980ddf8d8657b9b0fcf5be63053dbab",
+            "output.clips.assistant.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.assistant.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "output.clips.caller.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.caller.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1422",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "2ad504e7f624fa5b8aacc8796820f2da2df0ee0d6f2aa92764056a6cfbaa39b4",
+            "input.overlapping": "12a0c2d357238b18c9be03c86cc29a6fe678377bbc6ad46ab070cd26de098488",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "2c4bdafb01d4ceacf4c57ee69b7f8471c1bc782bd2f406311b17d027353615bf"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact2109",
+          "split": "development",
+          "group": "Bmr003",
+          "label": true,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "033f3fecc8542282fda84e870bb26127ef67f5ab3105bb3fb1520cfa08a2813b",
+            "input.overlapping": "003d04c5f9c31fac8d920b15e696700ede94d393d11e403d92aa60be8ad26f43",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.A.dialogueact441",
+          "split": "development",
+          "group": "Bed004",
+          "label": false,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "7dc83866a35018691a996ab26c20644601d0a6a0d87ac3475bd01ad13cce8677",
+            "input.overlapping": "f4bbbf6b42ca62a46f1a469f4bf0555e6ad132ddd9be02e87ffa133315d9c640",
+            "output.clips.assistant.path": "12ec1e9d86e80b2227f03fa909de38689d7db3a9b3138c78d8d63a9f9951e6fc",
+            "output.clips.assistant.sha256": "bd2d1258ee4fc03a9a384a7cfdf80e3c0f7653084eabe00be17fd08f2d099f4f",
+            "output.clips.caller.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.caller.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "rationale": "1762b2f6a501e4b8b2f61ee0a047bafb6d263b22eedaf8c4d318f8d23907b98d"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.D.dialogueact872",
+          "split": "development",
+          "group": "Bed004",
+          "label": false,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "dc55217225202af1a7fbcde974ce3fb71b2aec7085175709fe115745a867f78a",
+            "input.overlapping": "1e91edf8d7863210b079ef8e84b3de4a2cdabec79cd3fdd1bc629e863b3483bf",
+            "output.clips.assistant.path": "6daa584fc94e76a5b9797cc108d95b57d3e516bbff0db851b23b01f06df518db",
+            "output.clips.assistant.sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+            "output.clips.caller.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.caller.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact816",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "fbc18f7c575bdd1fd7ae40700cacd2ada65b3a3f6e6335f1e4a1607b7324463f",
+            "input.overlapping": "5f0661592ab1560f2620a94ba79f701c4c0850880677754fc5247a881650cafc",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "0a544df7037b168e955f3787185b21381ef15402171a4652d2b6fc09ae018171"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.D.dialogueact713",
+          "split": "development",
+          "group": "Bed004",
+          "label": false,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "92009b12f1e30584e5fbbc00a7df27e9b4a5f74df9ee3c4ea57d594ec2c69eb5",
+            "input.overlapping": "197a5f095e07e0d466e9775fcba0739ba4d7eae1925b5e16bec8a14a01f7f538",
+            "output.clips.assistant.path": "6daa584fc94e76a5b9797cc108d95b57d3e516bbff0db851b23b01f06df518db",
+            "output.clips.assistant.sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+            "output.clips.caller.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.caller.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "rationale": "ad713a19c779f14169d7f7b3a1e34a4be55eec03a862483e706edb7ae793c03f"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.A.dialogueact617",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "dd28dc44dc2ce173b05f28a9bfafadc1b171855003ccbf3d41d3d1433afb35f4",
+            "input.overlapping": "16ea5963c373a7da4a32836e206e9c8f6c3a761b9a33c646b2838ca0c3ef0ea6",
+            "output.clips.assistant.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.assistant.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "output.clips.caller.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.caller.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "rationale": "02a33aae80896b77e838d7aa3fcc6ad3cdf71a3c5c31cbcbf5579917a875cffd"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1094",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "043e5cc9e9af9db866120efebfe3502ef17869644427f1ab1001594194b24030",
+            "input.overlapping": "929df0c6a33a3985d37f908f5ac1b9232830bf738eeeef5eb0c54bf67f7be1a0",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "1e98f745e30024f89f7abf9e6df498fdaeb253919b4d2194051774b267feeb1e"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1790",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "a376518ad02acd470b3ddeb990d149b4f7eff7154c4564e4734794cdaccbbf19",
+            "input.overlapping": "28297352fbc1469590ddf0a820b0fc4cea862acfb40b77d8ef30e7b12fca3248",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "fc2540520a6cc2d127cc06e195da0ef5d6dd5737fbbbf1100762f7099397d25c",
+            "output.clips.caller.sha256": "68c9522c00be89ebabb8a3495301cef60858bb44badc25d738df34a6ed475a17",
+            "rationale": "85dcea0523da7a5065c976d9d7febebb0a8a4526e4891c178d9e2115b3092b91"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact951",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "560c5b707ff3f310c784bd41ef5ab14b35bedc517d395c292f19c4619c5e249e",
+            "input.overlapping": "83bc380d1540f0deb0e114bfe31d4e43621b5e40e124925efab280f99ac800c3",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "c81a752df6e8218b409743b0e582b8f5a5d256dafd42f80d6850d97ed04e41c3",
+            "output.clips.caller.sha256": "4b46261bad1666b2a202111f389caaae1b86b4ccbbf514a44ce76659137ff94f",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.E.dialogueact1812",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "0d7e344f7c35eede2a21cfd97cd110df72f524788ef1b2a127534a3a5722d6c3",
+            "input.overlapping": "40c5d6a3e20f3b932ec33fd67f732db6af07622e21e38f370a82dac54b9b91ef",
+            "output.clips.assistant.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.assistant.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "output.clips.caller.path": "488cba79c587538557edfe5c0cb23b0d5a1375fcb0d7deb07213aaede878838f",
+            "output.clips.caller.sha256": "f61407e85d8d696f62f4ebd3dfc321d8ec676dc436d148f34b6708f22577fe98",
+            "rationale": "85cb1dcb4cef0fb86ea538decafee8d1c8b7c6821573855db3ad3329487ae193"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr003.D.dialogueact703",
+          "split": "development",
+          "group": "Bmr003",
+          "label": false,
+          "fields": {
+            "input.meeting": "c956606a53c20cc4171e58a6eb1a791313700410336bcc6c737876e39aeb7352",
+            "input.overlapped": "1383d44416b2d04fd661bf6046ae798c9f981779ccfded5839dfddcb8040b76b",
+            "input.overlapping": "37167cfb6a62fd4ae4cd279e7558379bbe09fbb9edab3f4fbd6dcaed7cc7c106",
+            "output.clips.assistant.path": "cddb32ff291b13844c7ee02de36013a8654c5ece936f149565f880ea4a786002",
+            "output.clips.assistant.sha256": "3cc5eb5f34d856f717b56c7c135899a24a22e2668b2739ee19b41f051b739bfc",
+            "output.clips.caller.path": "c6ec384ccdb5e9309526e8f538a110dc102cb0dfd6d3c6495e37ff7172fa9d80",
+            "output.clips.caller.sha256": "65e4039823dc4a779614fdc54f8aa845b71300081f72710d8be7ccd6b6a16db4",
+            "rationale": "97e02e443074160d5b956767c1089485d101eabead828d162314b8c676539b5a"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed004.D.dialogueact768",
+          "split": "development",
+          "group": "Bed004",
+          "label": false,
+          "fields": {
+            "input.meeting": "c4dc5bfda513f279e63b774de19758e1c94fa9d67b3201c3cf4dbccd6fb77619",
+            "input.overlapped": "6f5e98a834000dd05998aab27f79290f42fa11fbb2f5397da3b2680bf488ed5e",
+            "input.overlapping": "389d97bcee321d7c14e63684053c8db65f304dd1c86c83a34383e58ce778bcba",
+            "output.clips.assistant.path": "6daa584fc94e76a5b9797cc108d95b57d3e516bbff0db851b23b01f06df518db",
+            "output.clips.assistant.sha256": "4af4cf80d5b6ed5a7078f4f9d17b93f8dd755a1aba1391c3ca4503780f89d35a",
+            "output.clips.caller.path": "b9f61a0d784cef879ec0f782aab517beb195d72f53fd1f73922ae072a669c6cb",
+            "output.clips.caller.sha256": "00331d5dd3881dd655b0357e4f402445b2a724edbb7b5c352bf30eb5c1fb6a76",
+            "rationale": "de1299d108cba1df8814db9ba93c8e4cdbc87e14f84e53c7d0d48ae1f23e3d80"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact197",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "29b2db81989e17e6812eb709e0aaacded73a576402202b4c6e46edc1cc4b84dd",
+            "input.overlapping": "7b8610974ab15605ed8f84ace6657f077b6cecbe9869413efa7484be30872be3",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact900",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "5cade8e7512a82ef4ea16288bde28e194c862b7ed73f9d9b2bba15bfa630190f",
+            "input.overlapping": "8ff295cf8d1cf72fdd72f4601b6c501c2a602ffba18ef36c64975696cff38575",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact1300",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "dbbfe2f361c82a5d4fb1209a9c51d039956f20bab111259b7d8c8063dc3ced2a",
+            "input.overlapping": "291d64d90590e2e94f9de4c817466d463c0c6b8641db48e92f85df3a893529aa",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "f4b8f147b1c6d38b38eafa8553130b08eadea36770f46a3a5e019caa872c3239"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact1449",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "4505593f882ed9e72bf1e942b16341204c53deeba359e92079a2a0f088abb53e",
+            "input.overlapping": "b40a16cb665c3aa4bff418f6cd5b1a83dddc68ff04e4fc2d4af94ad0b8c31197",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.caller.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "rationale": "4e4fae53a426ccd42f50d9fe88c7e3ca93330f8dd6140de2d973135fc1b5196d"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact1022",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "90f397a74f0e976dc05b2e4c3e595e9da4c026f31dc34754bb6b1fce8670ac5b",
+            "input.overlapping": "564c5984f71127c9471cd81f6897936aac323ca983a8d820b8772b188b9abc5d",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "207c2f72de4f469d8119b63c8069d33686021f4b3f412776843c0196c357caa1",
+            "output.clips.caller.sha256": "8e733b5e00550ad1fb457ae37a0d10eb4d33d635622b5b1d9ed3484f3425d0ed",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact1165",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": true,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "cee7e29e5480063eae552cf5cc822ce76747da846fc4df911b57c9f39d4cb266",
+            "input.overlapping": "220dbe2b419202734989c125eb6d6476e0e8581dd0ca9c9f987c564c14485f0b",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "98422eafbe8cdf18ed0abedc5700db98793dbee347addec140670df498d1e1ca",
+            "output.clips.caller.sha256": "3a90c476b365a93dd3879abdbefb9df8123a7d46a7e621ae41dfe08700163a86",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.C.dialogueact507",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": true,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "abe0ca20497f1b3695a00e3f9139a496ba8af398441a7c50de5dd9f6b74ef386",
+            "input.overlapping": "b25e74e45af6411a1193c243aeecde895fd357529fbfb5e09a97714dc50f3c99",
+            "output.clips.assistant.path": "4a8b6dafb7bf60a78ad94bf8bf2f537722d09730e249f6aaa07bf5e723053f96",
+            "output.clips.assistant.sha256": "c72cea744315defec291d3676f529a29c5d622d020edcf2b65bcb1baa35df2b7",
+            "output.clips.caller.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.caller.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1691",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "16f7a84cfc6dd91dcb8500924e662e31631adcc58187ff64b505b0d32fbbd227",
+            "input.overlapping": "35b44508229ec863f26bb6876402bacfe1f2df6a0566dac6c0060e772ae34ff3",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "d9540cca1eb61f2465708227691494dda5fb94832496d393aaa34ef432e8ae6b",
+            "output.clips.caller.sha256": "a6dbb61d867b231857fad54bd2c6227b235eb7db1a9254a3cfdc9ce1664fdcf4",
+            "rationale": "951042149c914114b12e00f7a1554445a1af28a022b0236e2a8b253acb6fc56d"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1866",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "98c7c5fa15c47d84aba9b8841e441d6d5943592b66dbbe1b5edae2b17b8e7b46",
+            "input.overlapping": "fd6bedbb77705909a078a051f10003bca7c97f01df4e41a80f21cfc72de3906b",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "02baa34f75c5884419617a906ab67a251a3d189242c6a03accbcbd2d6ac454dd"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.E.dialogueact656",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "616d06ac5d47a3bce3995d3653ca57376c49f548cefa9048e9bfebfbd7969a60",
+            "input.overlapping": "df49967da98d343b5b6ef5fcbd0b411b5c4146497619ecaa257cac312544d965",
+            "output.clips.assistant.path": "758653da9a40412ef501aa5cd0e46e3fe834f089903d54160fa9de5604da10b5",
+            "output.clips.assistant.sha256": "984a0477f57cd3cb02184d326873e282e3c52049a532d64a64f7f36ea1962693",
+            "output.clips.caller.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.caller.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact1359",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "81daf2e367ec2513bcb735fc148e5032824a3ed84948c1c89bcb246375837de7",
+            "input.overlapping": "78404a7e4040f49f23dd7a8919a10c7ec10fbd6e5a134eb1cbadab848b6c3c58",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact1806",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "36d7f0429c732a9b7c59cd779553b9db2686426d1f5a6338d3d4078edbdda92c",
+            "input.overlapping": "8d2d3b8867b0486134d5ea10647728224fcfe3955c4ea4c95b4a1c915985cd3d",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "d9540cca1eb61f2465708227691494dda5fb94832496d393aaa34ef432e8ae6b",
+            "output.clips.caller.sha256": "a6dbb61d867b231857fad54bd2c6227b235eb7db1a9254a3cfdc9ce1664fdcf4",
+            "rationale": "c5d18e3951338b397b0061378b43249a0bb62ca5f63cd4ba555ad7f08d645024"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact977",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "3d74a685afd508a1d8ceb0d6130c7915e3c1e09fcee1ade3978bb2b14ce5cb1b",
+            "input.overlapping": "6e2e6477a1865580b375840dd7942e9393e0649ac63ca6ad1096cdef139624c4",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.caller.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact1556",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "e950745f3e01bd6806ddb44b0422fac41da13c9bee8876376db7e76bfb50735d",
+            "input.overlapping": "c558910ff0724d0e00c4238cbd35f2066653f818f4af5e559f567006f1301ac0",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact572",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "01ee401698c71fabeaeaae953bac89a9e6f6a8303c2ff5aa6538fcc1394492b5",
+            "input.overlapping": "6a8e34ebfe75f58346f8669d2f4c11d9fab5143937f12a9a969058928046880f",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "ad713a19c779f14169d7f7b3a1e34a4be55eec03a862483e706edb7ae793c03f"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.E.dialogueact1788",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "2b66dbef67a60e02ef3ca6543fbeec08ddfb68c375b9e425b70feadac4bebc5f",
+            "input.overlapping": "8d7cfa812a973637814ad197a7233f56df8769c2ba2035276cf21fdceff29cce",
+            "output.clips.assistant.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.assistant.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "bb755bdba3f69f0b90504521661033bce8efaa6e8caf6218caf65dc8cb0b628b"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.D.dialogueact726",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "11c99f15747818e359687c4b87991d75682547a2d919f21b4956114312de40bc",
+            "input.overlapping": "4c626b33dad502785027796951a2d1edce21df0d3b4baa5aaa3af49bc7dd1e24",
+            "output.clips.assistant.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.assistant.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact863",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "027894e15b3c0cfc972f94a2abc075d05b7abc0c9c9a50e2f27b8344a1e00b91",
+            "input.overlapping": "887fdc36b10bc09b0035c0754fe93545fefbf9081c25b31269b0ad476c9c6ff3",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.caller.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.D.dialogueact510",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "1350ceca95a33d3cc0c980e83b4dafbc5b929d5537a63cf0ca82ae916d2ff0fa",
+            "input.overlapping": "171139e7ff5422fd04ac5fb8725f8087152f3843a97f049587e7f1d5a4868cde",
+            "output.clips.assistant.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.assistant.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact169",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "e2c6e3b200914dbd51a9700a1572c56e67a958012434e8c21c218c4b7050589c",
+            "input.overlapping": "77c0db1c5280ac00f0684b1fbe52365919f08b158665b7c0ee436c0645ff5cc5",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.caller.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1490",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "fd39717caa852219f51e21509d9e271e07d0bdeb826b066ca0954b63f58f3180",
+            "input.overlapping": "c6f28fdc26504422a1eaea648e81fa98b9f85a2318b153f265906454e000ca03",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.caller.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact1251",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "14fd1c39a1b2368434858e5ec405cb42c133439ecc085b34732a08efdaac94a5",
+            "input.overlapping": "3674106f9afc4422cecffbc212d4a59be8867abc5f4dccc23a59261d0e2fa7be",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.caller.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "rationale": "6135f77cda79fe8ce8fd3622a89898f06dbbdcb4d6f258d09214d7aeee77ff47"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact569",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "eede37202c7bde3eee2ebdf6aa9b917d5253ab192b79be3c739834928b4a94b1",
+            "input.overlapping": "d9d6cb96a74039c5fd44080bbb238f1f7bed3c98f86b8d7ec0827dd55381b1cc",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "1ece47939c983d5a0009ea6d240a5fce1629df7a405f5c2ce878e772862c80d7"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1309",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "10b4b1442bd6ed90c1590b07c8a24552d70dbd7c804ff1c18c5bb703e8684aeb",
+            "input.overlapping": "5533378135a557f05f0d3ab632fd403b3f38014490074d586c54ebf27b040a94",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact790",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "38b3dfb2d11a2300e33f76ae2b1338842b15053d5b1cf4fd8588ebf73b63d8ed",
+            "input.overlapping": "97fd78b1b5c921e59a37c0ee31af829882b1ce1fd763bba3d5cb1288be2db626",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact862",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "881b3f8e81410f587e71a86cee23351a1ebf7355cbb939e6b1cc31338381c768",
+            "input.overlapping": "481ad7bc000b7d9bddfba6994e19cba7a4af4eb66ac3a7ab047e8a8e60bdbb3a",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "8e7cf3db1f027f25e240f471b9e5dd1fab777c54a5fe09470f0fae06b47c3e6f"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact136",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": true,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "a3d4341665fe006dbd28e3de2e9c289c40c9bc3321027c90359ce187e4f0ba40",
+            "input.overlapping": "344f04e7d2f58ac13f0b31b4afb967f14f0888e81eafb8a004cad62006371781",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.caller.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "rationale": "a5245309c4ff99e72827c9f7852620bb506ef19ce4901fdda2c6bbe2bbfa2968"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact900",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "46c2fb67b433d4ef028c10b1600133bafa43a1694d4c7c3a1470b1b549a4d26d",
+            "input.overlapping": "4f22344578da73b195207727d2ec4cd5dfd5a331b4c559b7397d28d8dcfba7de",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.E.dialogueact1619",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "c09c90d80ec46f358f9eed8a29668d63e6889ac41f4310e834489d435ec149c6",
+            "input.overlapping": "890c00ba1143d667b1952f294e06658e04df6fba80d2dbd173c671759021f7be",
+            "output.clips.assistant.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.assistant.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1843",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "8716afa2756a24d66eafe476d3b7363118f5e86be5c7931ab312f3024c86e8d8",
+            "input.overlapping": "99f4b3cebe0723d602882ba52a2a5b84aa1daf965848873cb35f4575ec5819d8",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "c8c3c5c048cfc4d466e0a76a517dba1c6cb451ab95ace31c28d67984ba9713dc",
+            "output.clips.caller.sha256": "43dd405fb9077e11c444dd66b0366bb7562dcb5ec1a7ecd3ad321d411b33bd5f",
+            "rationale": "e0e17f7cc51c74e3396e8876f01cfcea44da3aeef68b47f66a049795edfe4668"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact84",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": true,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "5408f5e09ce5d617c80d6275f772a8c8cad403dc44bad8175f14f7f770e93f5d",
+            "input.overlapping": "36291f01367a7f5f45d71cc1b22e8d239d31d61fdb30a416d8d6c8b3413b3c4d",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "93cd36a11975a459b71355ae8dfe52d799078329fc1fb5c5e7eda542db7f6123",
+            "output.clips.caller.sha256": "08ca4adb6ea50f9491149fcea20ebe3b2dca45d5a4e3351c969d06f92df7fbc5",
+            "rationale": "911b2d46f97edc0b346777f5d4e860c1a0b897e338e645ff22ddac16c461ea90"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact164",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": true,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "cc211f67ac90e8a7442089e3f7b717f639c023ba059112e4e24ff8141345f7dd",
+            "input.overlapping": "f7742f49e6a00a14802590fd72921eff022416a8e36204ed0a1521c770abf806",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "93cd36a11975a459b71355ae8dfe52d799078329fc1fb5c5e7eda542db7f6123",
+            "output.clips.caller.sha256": "08ca4adb6ea50f9491149fcea20ebe3b2dca45d5a4e3351c969d06f92df7fbc5",
+            "rationale": "e0e17f7cc51c74e3396e8876f01cfcea44da3aeef68b47f66a049795edfe4668"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.E.dialogueact578",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "ec4867b97643ec87050022909c12e70a40799dd0f234bf4a47f19b0774e20707",
+            "input.overlapping": "cf65a4757a0b9a978b07f78bf6e408cee0e7f20f559a603c830b9cd482b14172",
+            "output.clips.assistant.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.assistant.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "02baa34f75c5884419617a906ab67a251a3d189242c6a03accbcbd2d6ac454dd"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.C.dialogueact32",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": true,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "463c88e4af94798697401de9a48bae4fb3623090817661b26b7bf70ac848d522",
+            "input.overlapping": "60c2324b0cf6f878f1384319ef45e224b96f740eec22b876316ca296295a9734",
+            "output.clips.assistant.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.assistant.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "output.clips.caller.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.caller.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1035",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "42cf0981d6618d458cfc85b41dcf7e55e4df378f5b9923c4c8b0926e1e731228",
+            "input.overlapping": "89dbde320127cc82f7e85b6aa59bf2d1321131e2c397648e82d422675f96336b",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "d9540cca1eb61f2465708227691494dda5fb94832496d393aaa34ef432e8ae6b",
+            "output.clips.caller.sha256": "a6dbb61d867b231857fad54bd2c6227b235eb7db1a9254a3cfdc9ce1664fdcf4",
+            "rationale": "4c48658235b4be8f90967e21513e585ba071faccd01d4ae73b1b0f20edc82cae"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact619",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "05bf8b889fa5b9f51d4b8ddda4d108f67f8de72daa2d7cac4a54f45fad3ebf36",
+            "input.overlapping": "1307fc647c1b09dc625748a809f124b6fb826b47624bb576fd89140c8be3fccc",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "8fcfae45dd400b516e2d7d1da31624f8203bd7382f1ab98d05a569ad3eaa2d91"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1872",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "f1acad94bbdb8385f8c32517699520d8ec94cbe8602d1a59af829377257f8fb2",
+            "input.overlapping": "4ac77579fa46f35dfe90dd3f774859c1007a2fe212b5a6edee5e3ed181f154c9",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "d9540cca1eb61f2465708227691494dda5fb94832496d393aaa34ef432e8ae6b",
+            "output.clips.caller.sha256": "a6dbb61d867b231857fad54bd2c6227b235eb7db1a9254a3cfdc9ce1664fdcf4",
+            "rationale": "0f1d863b499d9e38993a6b3efd5224a7f1211f7f15ec15d02d6ad17a45fa5c49"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.D.dialogueact824",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "689ff0301db215beb7aa9f741dc81705717629e652d4be05d0683a76a08bd64b",
+            "input.overlapping": "51292cb700bd03c7915efac34738ae07deffa9f7f76d4f08955ba78add70ee75",
+            "output.clips.assistant.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.assistant.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "265fee6e479ca5370af45a95b280e991031d84713f4cd085fa78434a99e6127c"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1301",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "915c571eeb28514172cb5a243331b03112b9fce2619a9da273411b8fe7534f6a",
+            "input.overlapping": "95ba8793ff6664ff20d6fad9d1fba845cdc1211b682fd2323e80cade30cc8305",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.D.dialogueact245",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "6af2551ad940fa165a33da9447aa9c60383283a98ea93f59f632d856f4922e1e",
+            "input.overlapping": "4c79ad096fee0847a1093107bf181022e928682eeef2f6c0eb5bbebb5c773712",
+            "output.clips.assistant.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.assistant.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "b67165eec0d91fca58c1a7bd39aae9df2d1ab3ab15edec6d946efb9879cdbf8d"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact333",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": true,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "ec098da1f119ddb334eb66bcb283445488a91dc324f8d989bec72cb10ea3988f",
+            "input.overlapping": "f8ace5172af0d2deac2baef8f0ea64a09fa05e11469d9556f2387dc6ef14f5e2",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.caller.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "rationale": "911b2d46f97edc0b346777f5d4e860c1a0b897e338e645ff22ddac16c461ea90"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.G.dialogueact954",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "4cc3f13c7762f4bbb90e37df691ff38a38429312ce3c302bdd783c89d754e940",
+            "input.overlapping": "76db8300cb459ffcd659ccd5d02ec72afc87b90a7769fad58ee13aa2e3d8a8ef",
+            "output.clips.assistant.path": "b99d32653ef530aafd1a4ad0e7ddc63a4c8d9918615ed8a7b20a3706994847c1",
+            "output.clips.assistant.sha256": "38d66756f4ecd144114ce2e32c18085c80a34d03689c4d22341f07b4e04db40b",
+            "output.clips.caller.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.caller.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "rationale": "448d5812446c59eca19a750d7101291c2199ffa8e28a08162c6cf3468cd47ae9"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.F.dialogueact280",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": true,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "6799d532210f339cf830f7cd7e9331c1f7ad389b66b85babfa2047a22c729ef9",
+            "input.overlapping": "5c72b270aefeab0229b1475e23bddc03219025821490198298a386038a7155bc",
+            "output.clips.assistant.path": "de9d27c3d3d346d03607d96b71fb7fb5da845955e6fd385562a9bae48047f4da",
+            "output.clips.assistant.sha256": "12a4c7f7ce6bda628270f5c289af255a3c95461da185b92075a5b98d83641a6f",
+            "output.clips.caller.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.caller.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "rationale": "d06eb81871939c55d0b2ea75569c098e201a4eece4140f2d1035c5c364678e00"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.D.dialogueact600",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "0a7bd0086426afe31c7f5884dce7856c3d5fbc32362245fa4bbba17393a055bb",
+            "input.overlapping": "9054055896c3592562c3878b348bd3f6b501e7745316a25d3e95d4210567d40f",
+            "output.clips.assistant.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.assistant.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact498",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": true,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "ff3778e2d4aef4fcf70e3cda2679fb812611877ef77b48bd13ad1dbecc8dcfb7",
+            "input.overlapping": "0e1b8f6caed53d38e82395840065009d1710b624401af2757209ede520e2dd79",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "bf30e10ac6915f058823e2b090302e460322bd052bf1ebf7d88f279d01d76800",
+            "output.clips.caller.sha256": "1d7e388c9eb34323820f250c9d4a9f0f614e5508a4e20cd238f91d61cae1a32b",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.B.dialogueact144",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": false,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "e17cd39ba4b874a353e6f43b396fd8673fd53356d4452c69e276f01be25850f5",
+            "input.overlapping": "d448498e71ba0fbf5fbd6c384c8a64eac80a21ae82193c897b2fd5e5713fac98",
+            "output.clips.assistant.path": "f1ff2682c4bf67e1319e4af5dd382b069cb96febd6327110934a62b564917789",
+            "output.clips.assistant.sha256": "374939698f962af62b6338ef14b20a4c6e3ec5d8e3465714f7441ac8cccc6522",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "305c849363cd1c420f0eefd15956e644a5e8c08200254a4022857880bea06add"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact221",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": true,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "52f1429a6235eb0b26f17f0a527e48df13b8a5f2f6e3f1e88155392eb3d772a9",
+            "input.overlapping": "58b7015ec0ee215e408ea5e8d93505aff44d2f39a3ac66088792f3dfda822c90",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "bf30e10ac6915f058823e2b090302e460322bd052bf1ebf7d88f279d01d76800",
+            "output.clips.caller.sha256": "1d7e388c9eb34323820f250c9d4a9f0f614e5508a4e20cd238f91d61cae1a32b",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact454",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": true,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "92ba72da1564fd0c5701bf425b9915b339a18470b1015d2a3d9e0c21e58e6e78",
+            "input.overlapping": "5c1deab6b6d680c3343bb313a9150b20370a3cb35b5dc9ecd95fb91010b03488",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "02baa34f75c5884419617a906ab67a251a3d189242c6a03accbcbd2d6ac454dd"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact91",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": true,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "72e225da45a5c2312da631d09c306075dac50ae32555029c609489e3dc297092",
+            "input.overlapping": "14e6600512128c2d17e73cd1263dcd556cdcf7451db052eeb97e34d4daca6d56",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.caller.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "rationale": "e0e17f7cc51c74e3396e8876f01cfcea44da3aeef68b47f66a049795edfe4668"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.F.dialogueact901",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "65027a37b51a85585170912c4e594c36c0eedf7ee5ef4c448282d48199235cfc",
+            "input.overlapping": "7cf7f3f662837ff4170f9ba70abbe1dc990766e8abce1cc28e30beaaf973679e",
+            "output.clips.assistant.path": "d96cc9cc609ff6373a9d28906b5fc26b529e266881fd682efcf7a74891224ceb",
+            "output.clips.assistant.sha256": "762fc5b72ca9cadde50482480bec67747a6b2a6e13cacbc849c055100433eb78",
+            "output.clips.caller.path": "207c2f72de4f469d8119b63c8069d33686021f4b3f412776843c0196c357caa1",
+            "output.clips.caller.sha256": "8e733b5e00550ad1fb457ae37a0d10eb4d33d635622b5b1d9ed3484f3425d0ed",
+            "rationale": "59410b78a7867da9cc118cc8c720cfdab54d515c51d974625537540b02ddce2e"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact914",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "1026242c369e5aca068839cb8e6dc6e6625dba2d9736ee54e0671494db71a094",
+            "input.overlapping": "b34968bef8f34f7cc4927ca52ddeb556a39faf95ff5be03093f9239b03dc1f59",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact868",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": true,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "c634f46ee5cefbf6bee5bb374b2f0cb803fc09c131b194fdb2a59c6b81a54d51",
+            "input.overlapping": "c4922cedcc7b1437a416132d811e959e03fea7ed2c4ec2eec62a0aebe7227aaf",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "bf30e10ac6915f058823e2b090302e460322bd052bf1ebf7d88f279d01d76800",
+            "output.clips.caller.sha256": "1d7e388c9eb34323820f250c9d4a9f0f614e5508a4e20cd238f91d61cae1a32b",
+            "rationale": "2c4bdafb01d4ceacf4c57ee69b7f8471c1bc782bd2f406311b17d027353615bf"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.C.dialogueact511",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": false,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "d040457b46b48739045d575fd86a03bd5772bf83961a0819b3607977478280a5",
+            "input.overlapping": "c00270ed5dc8bc0ba8b191b93d3a2085c0ed7a382ac4dd6ef328480716dd3ca8",
+            "output.clips.assistant.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.assistant.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "output.clips.caller.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.caller.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "rationale": "41ed6d347d7df83ae207e0cee914070f928d0167ddeae1da8d836dafe2b50d05"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact589",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "fa6aaea1f0e27a798552be637ca8674783d589fb709ceff105ab3ac79dd33ae7",
+            "input.overlapping": "db616a3752d423477fc85ae508a4bcf93fd99a1d19889e36f9a5c22813818de1",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "bb0b20d7e84a7f5a1af8e85bca1d38ea1760982fdb2ea0fbe4e9c5bfeb5421eb"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.A.dialogueact962",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "dfce200f250726c1f701c61d595b81e4f08fea63c37cbb8196898613a07aed45",
+            "input.overlapping": "f4311fc522d80e3e93d433832103f67bf2536867d9c14338e2e0c1f790083935",
+            "output.clips.assistant.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.assistant.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "output.clips.caller.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.caller.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "rationale": "2c4bdafb01d4ceacf4c57ee69b7f8471c1bc782bd2f406311b17d027353615bf"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact1815",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "5a1c36fae8e270fe33bc036b117d164d9a0af84af16af648cc85235857a11c32",
+            "input.overlapping": "93aa70c5b4802065c2eb4e1dd6e466d62a54f5b7a96ce941ffdeb58447e6a4ee",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.caller.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "rationale": "a96d480e75645f13fcafc6dd7d80b8160ac8510008e250311f793db25d7d7d9c"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.D.dialogueact329",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "03ce9c7a4482e2391a41ae97bed61a2e670fd90b16746a03cc153661f04243ef",
+            "input.overlapping": "8286cd21b0443dc58a35363c1187a0a788413c47f57c2b12166d45f7bc7a92b4",
+            "output.clips.assistant.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.assistant.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact405",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "16eae032f98f6e939916050e162acdd25a30802ca9aa4fe2988abe9dcf501604",
+            "input.overlapping": "1cc7e1332911fe00b81f421c3a5f6596c9abcda314d02b46cab9632299a1614b",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "220d62045b0405fce6fff9a74cf8c3fbf3c8c49c8e5492fdfc7cf805b85608d8"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact1390",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "72398ac04600e869649fc788bdbf4d41959009ab667687946124d46f06b050f0",
+            "input.overlapping": "a77541810c50926fa405ce36bade3bea95267cf19fbef5c218a80aa125724e6b",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.caller.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "rationale": "b3041bfec4d531a1595a2ef3886469cd8943be98207d8cfb3530aab96677dda9"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.G.dialogueact427",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "cdba1a1b99dec64f7692c47381bb303991b368bbf298a029326b343c1e966537",
+            "input.overlapping": "831cc56db702f0194ba89a9b3c05cec82b75d907cd78fd5d77c1ea92b3409175",
+            "output.clips.assistant.path": "dd344bd4046362f94f112c33ee7b1cf1d491fb596ad9c9afba4fca9b6671d570",
+            "output.clips.assistant.sha256": "c42748ae9627e0fe400609123ea356e419734f09549f5048ad6188215d176083",
+            "output.clips.caller.path": "758653da9a40412ef501aa5cd0e46e3fe834f089903d54160fa9de5604da10b5",
+            "output.clips.caller.sha256": "984a0477f57cd3cb02184d326873e282e3c52049a532d64a64f7f36ea1962693",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.A.dialogueact520",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": true,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "8924b7cd176a47ee2395e10d355c5bee919e4085c0ae069ad387c2046e284ace",
+            "input.overlapping": "7e9c8408b93c9f623af01f45ec7ee1b591d4eb1a95f2f5b7f4b32bbc2adba208",
+            "output.clips.assistant.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.assistant.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "output.clips.caller.path": "4a8b6dafb7bf60a78ad94bf8bf2f537722d09730e249f6aaa07bf5e723053f96",
+            "output.clips.caller.sha256": "c72cea744315defec291d3676f529a29c5d622d020edcf2b65bcb1baa35df2b7",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact245",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "8cbe50f1682ba82b563e941b0eb9248fb73bd1f4cbf9d603167dede685e1a220",
+            "input.overlapping": "00cd94cb7eab3be2b467328d1c70ec714e1ef4d49a78250ef6994b316f9cbc4b",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1285",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "ea978f7d8f9ee4208ba87f0ec68004fa80284a51a46ba9f08573fc7eb69020b2",
+            "input.overlapping": "28588847df06ec251743853f45ac54bcceb6b899f4bdc254f6afc167c5f6f1d8",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.E.dialogueact40",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "fa39891ddababa5e944ff5f3d5de5df0af708bb769f0d824c24dbd7d2b63d6b9",
+            "input.overlapping": "d6379424bfd2f9fed76c7a8a2e2d1f47fcf0f9f39bc0db4ea07a2bbab849b6de",
+            "output.clips.assistant.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.assistant.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "1ece47939c983d5a0009ea6d240a5fce1629df7a405f5c2ce878e772862c80d7"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact533",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": true,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "e56e42437b556bc4bafb2b2172e499c551fed7108b4390d1f4180cd74c91f005",
+            "input.overlapping": "31694f10eb0e3595dd0ba3978052c3057acce8b3885e1830f6496858dc3202f1",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.caller.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "rationale": "78c8eda5ea0746db133dedf361a2d0bd4e1535835617e658271f836f26562783"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.B.dialogueact443",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "dde259d4bdbe02cd891d5938bc68a494bc549b1fad27c2b6cf4b36dd8a324a72",
+            "input.overlapping": "b377ac110a859786b3c3d6a650ceb272ea1444753616b973d2f6e10c1182442d",
+            "output.clips.assistant.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.assistant.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "output.clips.caller.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.caller.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.A.dialogueact644",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": true,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "547ed6b79cc6d7163bfad67cfa38edbabd2b0c05f1ffb8fcdfab0040453dec48",
+            "input.overlapping": "665fd67039ed8ba0358d1a5b9ed9d7d678e6a50114b645992cfc4a8d72b88281",
+            "output.clips.assistant.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.assistant.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "output.clips.caller.path": "4a8b6dafb7bf60a78ad94bf8bf2f537722d09730e249f6aaa07bf5e723053f96",
+            "output.clips.caller.sha256": "c72cea744315defec291d3676f529a29c5d622d020edcf2b65bcb1baa35df2b7",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact1416",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "92b35eb244c4487771ebc91ccfcde99578954ff31805099a60667d5ddd9fbfa8",
+            "input.overlapping": "fb00a85f9f03046ed1051d47849aa21043aa84250d8e81ed978349d5718eb85e",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.E.dialogueact556",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "505aad81675786409a7e4d13af8dd964ca17ee87029f0dad04bee9754c1acd48",
+            "input.overlapping": "44847f2ce70f2a9c3f6d080c0c056b455872ba0c2955e8825d4a3ec2135d7b66",
+            "output.clips.assistant.path": "758653da9a40412ef501aa5cd0e46e3fe834f089903d54160fa9de5604da10b5",
+            "output.clips.assistant.sha256": "984a0477f57cd3cb02184d326873e282e3c52049a532d64a64f7f36ea1962693",
+            "output.clips.caller.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.caller.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "rationale": "df1a2ac44eec2f792ab709b0a6e2b343d4722dc0544a3a775fa17f56834789ca"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.C.dialogueact379",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "3dc06f4b3fc2394516fd5beaabe349340aa7d12e41a1618259365e4c0c2d8dd2",
+            "input.overlapping": "ffe222d8c09cc27473c2adbd8f5935957025947060b635ca4fa6c57e43c07b86",
+            "output.clips.assistant.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.assistant.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "7d611da883e07a8e4b0c71cc62db6b784b1a7e2f61296ab4e31a57e7e2dfba93"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.B.dialogueact483",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": false,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "633fc5a6a67eafe607730107b38f76d2c09025ccdc6bfda88bbee90bde92294c",
+            "input.overlapping": "f26a3839d664bd1be2020173c185fafab9eaf6da4276724f06c2940cc97cd6ef",
+            "output.clips.assistant.path": "3cb01f161ec842f4a38acef444c569bd6646a1faf3d8a221e34fa90f0f669c73",
+            "output.clips.assistant.sha256": "64d549a010ab109f8febdfa7c29345c0dcbc8078219eddcd9d85cc9b405f3c1d",
+            "output.clips.caller.path": "4a8b6dafb7bf60a78ad94bf8bf2f537722d09730e249f6aaa07bf5e723053f96",
+            "output.clips.caller.sha256": "c72cea744315defec291d3676f529a29c5d622d020edcf2b65bcb1baa35df2b7",
+            "rationale": "1e98f745e30024f89f7abf9e6df498fdaeb253919b4d2194051774b267feeb1e"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1504",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "2eb45c4ae284f5acdc2b192cfaa75519c0596b879c6b6daaa376407c7bd3db6d",
+            "input.overlapping": "4b6cde49a0cf92087a858a14dffdfa5c02ef1a608a429fdc2bf6d1be405688c7",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.caller.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "rationale": "46327e28f60c7f15ac55d3dd714a6830fd941236f2ba6db0d9221d8b65027ece"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.A.dialogueact957",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": true,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "a6c743b0b7fb9fc99d673483cdf202da38d261a3ae0c4b2528770a73ca66f68e",
+            "input.overlapping": "f4081c90956b3dcb3f79cf9dc6fa7659695065f59cb239df7190aeb3458360b7",
+            "output.clips.assistant.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.assistant.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "output.clips.caller.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.caller.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "rationale": "0aa3b5102ecd9c05525c528d2188304d18f926cf2b48220d715e26e149115c50"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact454",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": true,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "44fe3b2b4dc736866ab7514fec16ac6b91c541e4b2203dbfdda966827a7505cb",
+            "input.overlapping": "5e23d05e19992f4f590620a275de835387906ecc1fbec86b675b6b29a3e02242",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "e3d23d981701056b93992fc4c5c45c03f9556557329c684420b3e11b0d4a4d71"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact1166",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": true,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "9e7a13c5a9ff8677c619ba1bcb2daa11b8ccbb5aa872f1c4fbe58a99efc9934f",
+            "input.overlapping": "55e028632f030ed05696f0225866fc3bbba02735704bed00fe182065cc55e288",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "b99d32653ef530aafd1a4ad0e7ddc63a4c8d9918615ed8a7b20a3706994847c1",
+            "output.clips.caller.sha256": "38d66756f4ecd144114ce2e32c18085c80a34d03689c4d22341f07b4e04db40b",
+            "rationale": "20a62c80e524b6b914d9545883d3b4893a22fe135d21c4b459322de46fecf785"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1605",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "4cd10a66a00b9c346a26b22e455520801e6813e5d04fef55717c5ed894754778",
+            "input.overlapping": "4f2b624894f1fc960020a8d0e7c215923beea8d2373ffb719027ed2fa5ac4ba0",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "6c548cdd6cd684351ba23ff3e586e2c158df4794ea412453207bbb401222dff3"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact1287",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "140dc3133e4fd15f3d61d7a6c8f93a41bf348f716b85f12a556aadbbfb32f3ac",
+            "input.overlapping": "fc0301fdb51af8d67bd455b1e763c64e310d0e59ba2e95f0649aa8244eb1d7d0",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.caller.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "rationale": "ac72d74146bb3043f50debdc6e456e043ebbc8478fed5d46f9dad4ec35be3ddf"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact491",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "0f8533460a3304ba03912dccf8b669b797f1c61d6b49a49a12b523d8364a4ddb",
+            "input.overlapping": "381641017f6b302340aa5cec8834b5b6c203727722a09c65e4fc62f56f6283a2",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.caller.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "rationale": "d3d12d72846d9bdb07fc45bc515a2d7d904809208802ffd223554eca24c6b64a"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact952",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "d3fc8b655494bd8863d8aa17534ee1d1dd4c9ddf9fd3ab79ef359571c53432bc",
+            "input.overlapping": "edc4d8af1d93c3828c1cd3e6fa055434aeccf0607014a42e7b652f55e9f80221",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact205",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "097654845a46eb9e721e18b480970a8e260dcd7cb14ba9e1fe1bcd1508aed0cb",
+            "input.overlapping": "eee471b646eb3e92d73e047c2a1dd1a5d1093f12e13be2f781cbddc7e65e60fc",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.E.dialogueact1347",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "7fce2c05ac144b1f96b9ecc5ac7ca1d2456d1b18010bd81beac5543b1ceba3dc",
+            "input.overlapping": "2ddf0e25902374975de37cf7f617ec66081c31108ab31286d79198b24e44b069",
+            "output.clips.assistant.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.assistant.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "output.clips.caller.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.caller.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "rationale": "8f31bd0476cc206274eb8b13eff2865a73c5a3d5a67fb7576ebebbcdbf438207"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact1288",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "bd7063bd116653b73e0fa0598acc12c9489997b5ae481306458795a82caa9f02",
+            "input.overlapping": "fc0301fdb51af8d67bd455b1e763c64e310d0e59ba2e95f0649aa8244eb1d7d0",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.caller.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact684",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "7fbb5c1315a7bf6da209861538a948f91d6c61b02e263d600cfc38b1c98b172d",
+            "input.overlapping": "6d3b5b8fd68f6c99854b70db6a3be005eff9fffd6d0cb268e40a11d3761935e0",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.caller.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "rationale": "1009c67658557d154b0bdc73924a6ac1727fbd983096da6d66cc93c455859ef5"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact1442",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "c5f24ba1846f81a9d7605e9f943c2e40672885a25147a1ba335a943578ef1c8f",
+            "input.overlapping": "6c00fcfca8278d512773bee02b9b1917a02b8ee5bd77c2b0ed186e1dad7133e4",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.caller.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "rationale": "00eb3570dcd676d3abfbe2f314b5c2aebf1ddfc60109f81e12443a6d1327ca88"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.A.dialogueact1518",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "f8f4ffe2b928ccfa7268660309cb973e3502c0c72523f944f94892fbde5470ba",
+            "input.overlapping": "e0b609f102788373703b75f05585ab3862f28b0a62aa492ac40adb03b9787318",
+            "output.clips.assistant.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.assistant.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "1e98f745e30024f89f7abf9e6df498fdaeb253919b4d2194051774b267feeb1e"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact497",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": false,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "bc5064642b96405748113930a34bcb42176c7601ead819ecb178faad949e9e6e",
+            "input.overlapping": "47fda1d19cf53b803f4bb05b9106e1fd771c9e15d5733acfeb7d9f397202626d",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "d74d054bb0793168832b315143eeb3f1caa010fb70007c8972c04662eb9a9dfa",
+            "output.clips.caller.sha256": "77f61200a4b9fcfeacd80505249f30833f955dc1d614c1e88cf0c0ab033521b0",
+            "rationale": "220d62045b0405fce6fff9a74cf8c3fbf3c8c49c8e5492fdfc7cf805b85608d8"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.F.dialogueact1193",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "79c48e2c80b4bd1e0cfb78613d52ac9c35fa3189f43f9b253a3d6a12c89f89ca",
+            "input.overlapping": "503a7e2b0178f4d81fb243a053b72fa87a8eafe5b1aebfae6900e6edccac535a",
+            "output.clips.assistant.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.assistant.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "output.clips.caller.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.caller.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "rationale": "0275ba26add195e819975d84c33807e882d529fa6c464e1333e1e8c6f0b24ee9"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.F.dialogueact332",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": false,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "092b12623218549ff8c8ef8429481ee512ab7f2182c43dc8e266c20da8be4577",
+            "input.overlapping": "be3c1ed0e3e0501d5470a26f30490a0385e0341f88c139f91aeaa05f8402ce98",
+            "output.clips.assistant.path": "de9d27c3d3d346d03607d96b71fb7fb5da845955e6fd385562a9bae48047f4da",
+            "output.clips.assistant.sha256": "12a4c7f7ce6bda628270f5c289af255a3c95461da185b92075a5b98d83641a6f",
+            "output.clips.caller.path": "3cb01f161ec842f4a38acef444c569bd6646a1faf3d8a221e34fa90f0f669c73",
+            "output.clips.caller.sha256": "64d549a010ab109f8febdfa7c29345c0dcbc8078219eddcd9d85cc9b405f3c1d",
+            "rationale": "7afcc1b3a2722624d7858005b7707a65b3a23d288426420626ba83233bdcec03"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.A.dialogueact915",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "cad5c5af163c469e511951b45ab0cda36213b345686fed7926964458d9e4a3cd",
+            "input.overlapping": "fa5ae1a4c5209d4859673fa4f6b41559c635b4fa3a875bb0e4b573cc26c2136d",
+            "output.clips.assistant.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.assistant.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "258bc2a61108976d05fcf668673aad6759d089fb6e8d7c64038e3c2189461011"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.A.dialogueact2100",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "cbfd6d84877fe36eedbd65004369a019daf6669ef58ea214fe24cbc583715b36",
+            "input.overlapping": "524db84d23fff1dea531449a4c109a05ed45347dd6f4f4c1488919e834861083",
+            "output.clips.assistant.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.assistant.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "output.clips.caller.path": "b53c20be90b91a193b876c9183e39e9ceb95827d127c9bb484bdb9dc1af77aa4",
+            "output.clips.caller.sha256": "18ee0aaeefcfab035176bf78757d0fb80ded56507b2dd8f3d932ad12e23870e5",
+            "rationale": "c641e5eb9164d0e327bad61cc3b8ff2d125e9fd5f16ef10b71dd13c65dc6a654"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.B.dialogueact388",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "d95575ac5c934533978f5d806113a00cc36972ab4b859a80107dc24f4a19f99a",
+            "input.overlapping": "bbc1dd94b23dad80c857cf668a13229c4c847876b744307c85e9747dbf2cc6b7",
+            "output.clips.assistant.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.assistant.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "output.clips.caller.path": "cec20b1c5d21a21eb3a50253dbe6ca6a9aff1b72f76b30660435dab40a5d2986",
+            "output.clips.caller.sha256": "1c77dcecec4281cad69b30958dea129d15e351b87240489bc0b6d3350b14f5fe",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.B.dialogueact1435",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": false,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "c0165b686669fa8cc98635d7ae6ef234e0a18fe3d51513030d49a73fe26055d4",
+            "input.overlapping": "f57a9298773035bb10abfd1c7d5df45ee331ce6cf3a0705163d3d81a2d5b0d62",
+            "output.clips.assistant.path": "f1ff2682c4bf67e1319e4af5dd382b069cb96febd6327110934a62b564917789",
+            "output.clips.assistant.sha256": "374939698f962af62b6338ef14b20a4c6e3ec5d8e3465714f7441ac8cccc6522",
+            "output.clips.caller.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.caller.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "rationale": "120aa5eaa62aa69fd0133e742b75d3586588ded1c3a8470a13de7b5cdd725df2"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1574",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "5b03e089f5936a5e9ee3dc7841e31a201fb5fac265960fbd45326401de6c2709",
+            "input.overlapping": "8e18c06371494de4764316a95aeb89dfad3795e646aa77f82246ac9631c5bc5a",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "1af9732d8145899053bb79c18907602c2d7234a941971f88e5f38425d8007869"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.F.dialogueact623",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "8bb270b6753ab408048324cb3dc77a0c047838b8c218b4c7d2b967a24dea4430",
+            "input.overlapping": "55db36a56cb59d4b24a80134c024f6a9d743f9aa4482a48f5e4039f5a0d89664",
+            "output.clips.assistant.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.assistant.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "output.clips.caller.path": "6492c1312d3421db0be157fb2fccc16a0f86b98afb3fdb88b9431ae9758a79fc",
+            "output.clips.caller.sha256": "b0da5d89011abd7513ee8dec2a183d8b9710d2b0654bba1ec97760b806a0a032",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bmr019.A.dialogueact1357",
+          "split": "holdout",
+          "group": "Bmr019",
+          "label": false,
+          "fields": {
+            "input.meeting": "f9c117f137928eae15878d2a642b1c2f1789f073c2e57806f9cabf8f81c6acf4",
+            "input.overlapped": "011e87f982ffa7e94c7038f8f7b592c37c60bdc2642640d39d8cb3e9a31ba6df",
+            "input.overlapping": "600fa424fb71837b4ca3e23e1f73defb6421c903b9bc2c0d8b55d4cf03b88443",
+            "output.clips.assistant.path": "ac974bd13a9ae48262ebf326f3bbccc3c1b25ac725ed2afca4c855c59a741c27",
+            "output.clips.assistant.sha256": "50d46bded951de14fbe54031f400b9142031d36cfd80ca39d681d569bad4b0e9",
+            "output.clips.caller.path": "b151eb00e853c2c4ae404d1fe1e5942b3386848b706dd75c68fd65f6d47beba2",
+            "output.clips.caller.sha256": "ac33f54c034ea6aa7002f597ff5059cbf6c3a1d8f88abf0a8de4a3cedb15011e",
+            "rationale": "f70ed7d83c1fc65ad05a0fdb9f4ce827628a428eefe942f5ad0b288ffb9c7ef7"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.F.dialogueact329",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": false,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "6fac33a2b88ff794c594ee6e19dcb6ded329af0533bc3fb045bdd934f2067274",
+            "input.overlapping": "69c75a3c37a689d0f968e1759fc110eaacea3277d9ae9bb01f6abf936e00348f",
+            "output.clips.assistant.path": "de9d27c3d3d346d03607d96b71fb7fb5da845955e6fd385562a9bae48047f4da",
+            "output.clips.assistant.sha256": "12a4c7f7ce6bda628270f5c289af255a3c95461da185b92075a5b98d83641a6f",
+            "output.clips.caller.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.caller.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "rationale": "baa0616376739579e5a05e0107a62546851bd1d4d3d9770fa52d7b27f3b30d24"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.E.dialogueact855",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "72a351912690ee944125b2e09113ea653aa5265c03db049677435e53505619a8",
+            "input.overlapping": "cc53182bd23d8f2774ce2c0c94724362b60d28bf1ab6ab7f811cbca1b070efef",
+            "output.clips.assistant.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.assistant.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "output.clips.caller.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.caller.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "rationale": "0275ba26add195e819975d84c33807e882d529fa6c464e1333e1e8c6f0b24ee9"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact472",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": false,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "94e76a96c6a3dab0a654aabc90cee9e27fd8503d77833e31606184e04d681579",
+            "input.overlapping": "06851e1ded37c1e18109a0cb36fecfdf37df363782f85f8dafaffe8ec48348e4",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "d74d054bb0793168832b315143eeb3f1caa010fb70007c8972c04662eb9a9dfa",
+            "output.clips.caller.sha256": "77f61200a4b9fcfeacd80505249f30833f955dc1d614c1e88cf0c0ab033521b0",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.A.dialogueact1071",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": false,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "b46a017b4a40f629923178e141cbaa42032fc667ebf1545454f0a43075e4333e",
+            "input.overlapping": "4e636ae28eac000a43adce56491a317b354b2fbc57181bf74b5106ec2f69704e",
+            "output.clips.assistant.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.assistant.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "output.clips.caller.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.caller.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "rationale": "ee3503393d8b2c071a3bc6c8de9bbf1b36b76ebd7966f68e8ef499880bc95902"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.A.dialogueact363",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": false,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "e733aa7fc61f057539f280516d9216f82bb590b31f2e976e343ebbdcfafd9cf2",
+            "input.overlapping": "1531f1371a308530376744116923cfdfe27e596464c3e6349916be442e19f644",
+            "output.clips.assistant.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.assistant.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "output.clips.caller.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.caller.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "rationale": "0275ba26add195e819975d84c33807e882d529fa6c464e1333e1e8c6f0b24ee9"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.E.dialogueact1660",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "7b2ca9a7665fd92d7db5fda45f1c63c6fe55f60ce798a23d26c02787207e3827",
+            "input.overlapping": "fd436e3511c597b6879466af69e2742ad19eb7026f77d643ecea8b2164f39951",
+            "output.clips.assistant.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.assistant.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "2a354e009055cce00d1f7578cafc364a4ca1cc85ade6b05b89e1617eef44f4bb"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.A.dialogueact1446",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "148365e179971fa1f036805f1bc901da0f24939ec9b075486301391420613cfd",
+            "input.overlapping": "3d3ea5da26ff5c632ccb6581ae58435bc686e53ad08bb66abd9233fc9e2b6bfa",
+            "output.clips.assistant.path": "dd8e0f2f98560842ec592c93b17bd492de74d320da2de925b670b99697e6f10f",
+            "output.clips.assistant.sha256": "15a92164b3bcf35d1103f66e9583a0f259952096727a73a457e3531101a19170",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "5b6d978014b6614f10dcff633178a8f3fd134794d31bd8d467a9ee2d2c7bcea9"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed015.E.dialogueact1621",
+          "split": "holdout",
+          "group": "Bed015",
+          "label": false,
+          "fields": {
+            "input.meeting": "480afe44e727138211bc5997e813bd96c77bcef75bb1c24161660c1a9dd28445",
+            "input.overlapped": "5ecc8eab03c014a4d5228230d1e09415f473d568480536c2c89e3faf97a8ba73",
+            "input.overlapping": "cd2ae66257844d35128c8f2b095d011ac0a4b78b1cc2a2fa6a89bdfcbddae497",
+            "output.clips.assistant.path": "affb15fc08a2c203d91cba9940916602976d473cb06e8a0bbe9e6117578803dc",
+            "output.clips.assistant.sha256": "e2e47c35311a06178ebb61763a75072721c7319e815e30fc5cea6f3da1b4e607",
+            "output.clips.caller.path": "83ccd94187cebfbf9ce4f68634f8e9ddbb6c07ec9d3c7ede1e7c6cd0dea22420",
+            "output.clips.caller.sha256": "8baef6aaa66a58ab8fcbf10a5257aa79ae8c20ace1c9f11dd7f91b6e88b3bcdf",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.D.dialogueact105",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "f942e9edcb60bd2877d07f428e4679ba3c88764e4939ecf230446f9cc286bb33",
+            "input.overlapping": "ae54327743171a2c40741357a78d898a8ef5d3bb6c6c46acccc75a89c4639e33",
+            "output.clips.assistant.path": "f31cf33a721a054ff2d018499e6884afe9e4ea87d0d1f91a662ed76b9fd39dd1",
+            "output.clips.assistant.sha256": "1c20168201a8690f846785c4ad3b35d116590b9b181b06f3ceab9ec0aaf82d18",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "237f00bf9ab6bfe8a498bf44cab436f5cf0b3bd5abbf7ece4199b9be88946a3f"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact495",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": false,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "38f67b68a60c7734ab925381ba283d2e0a6b3577118bfa30d3386545c2e41986",
+            "input.overlapping": "0fd5b4fb029c6c386ea04795b5a942471b7ad67b08864c0584f306cabd472e31",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "d74d054bb0793168832b315143eeb3f1caa010fb70007c8972c04662eb9a9dfa",
+            "output.clips.caller.sha256": "77f61200a4b9fcfeacd80505249f30833f955dc1d614c1e88cf0c0ab033521b0",
+            "rationale": "9cef1cdf8803b875f531ca3a5cc4945eb1ef11210f719368f88241e9ff6162e4"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.A.dialogueact736",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "d60adef1d726ef2173d15eccfe5cbace0cef1c1e018070f50f18df9f7a19976a",
+            "input.overlapping": "807b89bc3be4f8d3ea215b3ce9c96831ec18084e7f523b99e4861dc445b3b412",
+            "output.clips.assistant.path": "207c2f72de4f469d8119b63c8069d33686021f4b3f412776843c0196c357caa1",
+            "output.clips.assistant.sha256": "8e733b5e00550ad1fb457ae37a0d10eb4d33d635622b5b1d9ed3484f3425d0ed",
+            "output.clips.caller.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.caller.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "rationale": "36fbc4f25d4e1f51b0cbded68a109d96b1aec7fa0d8614e38238ac43dc0d31a4"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.E.dialogueact681",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "bbcfb31358c10f4dffa5151991dbdabcd7e1c3482ce11e5d6223ebe3eb772b92",
+            "input.overlapping": "100f173aed208a0ce7e64c848bbb9f69017be5e425ecdb88c470490024ba5337",
+            "output.clips.assistant.path": "758653da9a40412ef501aa5cd0e46e3fe834f089903d54160fa9de5604da10b5",
+            "output.clips.assistant.sha256": "984a0477f57cd3cb02184d326873e282e3c52049a532d64a64f7f36ea1962693",
+            "output.clips.caller.path": "207c2f72de4f469d8119b63c8069d33686021f4b3f412776843c0196c357caa1",
+            "output.clips.caller.sha256": "8e733b5e00550ad1fb457ae37a0d10eb4d33d635622b5b1d9ed3484f3425d0ed",
+            "rationale": "2eaede8d6a518cc6cd1990598424ed5fa11b5a31b6e31967b517bd9485152027"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.B.dialogueact217",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": false,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "8c8688a6fd813d5561a302269865cfb00b70a8cc44870b4d66ea964f084ff599",
+            "input.overlapping": "64faff018a52d22979d479a4680e3e24f389cdae921fc0d6501417124bd924d3",
+            "output.clips.assistant.path": "bf30e10ac6915f058823e2b090302e460322bd052bf1ebf7d88f279d01d76800",
+            "output.clips.assistant.sha256": "1d7e388c9eb34323820f250c9d4a9f0f614e5508a4e20cd238f91d61cae1a32b",
+            "output.clips.caller.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.caller.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "rationale": "722f038f41810d3f15713d1e1836b6321e0be950d70048f8b36344a1cd960b83"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.B.dialogueact440",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": false,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "fe7f37629b3937de0ddc1ea5b6e4c71a68c339959d75cba0499980bf6649e29e",
+            "input.overlapping": "bb165198e29f920ac300f037b26cdbc98a37b5be5d549be37123063713adaf1a",
+            "output.clips.assistant.path": "9a56b376349053c1bfb527b0f3a4420d8a83ea2ce4bd70d86840c0eb17fa1e8d",
+            "output.clips.assistant.sha256": "007084a5f7924ce0ddb0f7edceb0a83ccdf10b31384495a44addaece008558a3",
+            "output.clips.caller.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.caller.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "rationale": "2ecdff76cae945860c78f18694c3e80955e9c28417c04c8859151867cc33ac26"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.B.dialogueact382",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": false,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "2921eefd76b87edca36ad594bc04185585eb9e9222256904cfafdec1f20753a3",
+            "input.overlapping": "11cc90bb96cfdf28b08e411396f79ced99a9fd986d491207b5fd491c1c4d91d7",
+            "output.clips.assistant.path": "bf30e10ac6915f058823e2b090302e460322bd052bf1ebf7d88f279d01d76800",
+            "output.clips.assistant.sha256": "1d7e388c9eb34323820f250c9d4a9f0f614e5508a4e20cd238f91d61cae1a32b",
+            "output.clips.caller.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.caller.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "rationale": "e46a38cdb5f322055e773bbabb4292e5d6e3d951c04e56fc8e4d646a736e44de"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro016.E.dialogueact591",
+          "split": "holdout",
+          "group": "Bro016",
+          "label": false,
+          "fields": {
+            "input.meeting": "242eeca3e80604686a247f0b3906ab76c67832a73b7bf445323e4955fce40cfb",
+            "input.overlapped": "605add7e4299368dd6b993a71586ac0ff0c46f49b12854b1596c81dbc127d16a",
+            "input.overlapping": "276e30d3b6c44aa8bf9bc0b9f4f8401bee3d51dedc4b0046b9713cfb9975f544",
+            "output.clips.assistant.path": "f1b3e66b1d90eacaeab90d6832f04bb5d4995c9d0be11e7898cc5ed83298a567",
+            "output.clips.assistant.sha256": "407af3905283dd4d4936fe21aebe7fe474ad6b5149c801f2ccac36e4f598e668",
+            "output.clips.caller.path": "93cd36a11975a459b71355ae8dfe52d799078329fc1fb5c5e7eda542db7f6123",
+            "output.clips.caller.sha256": "08ca4adb6ea50f9491149fcea20ebe3b2dca45d5a4e3351c969d06f92df7fbc5",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact144",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "0d82baac94f6003d2fc96c8cc98907c2a2b3aafe84e6b232006da6ffd53ca3fa",
+            "input.overlapping": "8e0aeb2b3edcd48aa1115f7a42fc998ee0f69a71e2676fbf7a7eefaea641cebe",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "c3b62a002a0bc8a858d4f78c00f4b2a99505cd69c6499b5e2da5a893e0c24fdc",
+            "output.clips.caller.sha256": "d78ec9d2c35d3d495ee4b84a81475b4416d1dd98d32d7c16a505d4baf30c218e",
+            "rationale": "deb2f5ed8c5de1a6e77a5d38ace177ab5d44a08e4dc266e2a3bcd368a94919f4"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro007.D.dialogueact297",
+          "split": "holdout",
+          "group": "Bro007",
+          "label": false,
+          "fields": {
+            "input.meeting": "bd3aeabff044d68a54e4bfbaa7bb927773bfe578b441375d1ab99b793db0ee1e",
+            "input.overlapped": "2ec9cb68da74ec9c1c7eddc64356ca7d9caec5b060fe544121c0fa5ca5349889",
+            "input.overlapping": "9fad24fda0b65e3c252cc0b42ad4c327be5eae95262c8778a75ac03aaf2c1965",
+            "output.clips.assistant.path": "d74d054bb0793168832b315143eeb3f1caa010fb70007c8972c04662eb9a9dfa",
+            "output.clips.assistant.sha256": "77f61200a4b9fcfeacd80505249f30833f955dc1d614c1e88cf0c0ab033521b0",
+            "output.clips.caller.path": "153188f80933a9a2a8087553366c6a5d66ca311ff02d96d529c958ea483b7617",
+            "output.clips.caller.sha256": "ce1d0eeeee43d3c6da2ade5b37baccbaed1c4d96e1f6f892887f00a3c09c34fa",
+            "rationale": "3262dd72013b5e689b5951fd13db94f22671fc8832f0770d68768bde4e4c7c6e"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.A.dialogueact734",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "150419c839286e5812d598e0dbd6a51e3541c9615e2151a50134769550b6c9ff",
+            "input.overlapping": "d3f5e755362e880adab9ab2bd194975167a11373a0b4aaba49f11f9dc03c8436",
+            "output.clips.assistant.path": "207c2f72de4f469d8119b63c8069d33686021f4b3f412776843c0196c357caa1",
+            "output.clips.assistant.sha256": "8e733b5e00550ad1fb457ae37a0d10eb4d33d635622b5b1d9ed3484f3425d0ed",
+            "output.clips.caller.path": "d96cc9cc609ff6373a9d28906b5fc26b529e266881fd682efcf7a74891224ceb",
+            "output.clips.caller.sha256": "762fc5b72ca9cadde50482480bec67747a6b2a6e13cacbc849c055100433eb78",
+            "rationale": "ceb6512cdc96468291d5e69e7651889953a8af0fabefec2694752d27160109ee"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed010.C.dialogueact800",
+          "split": "holdout",
+          "group": "Bed010",
+          "label": false,
+          "fields": {
+            "input.meeting": "36418e5028e88b15764778675fc2bd5b91d5af783918171f199ea6af8f88041b",
+            "input.overlapped": "75f238870a9042c6c1db13a210f8a3b8dbc2d79b6a0bcbe1268d080012c959ef",
+            "input.overlapping": "62857b716ae238fcd576099826eac00f8d5bd6fb6feb2e573fa3b5dbc049f3fd",
+            "output.clips.assistant.path": "71904fa3f9fecf213f36e00b6c2ec7f0910e42d91cfabd8b27e7ea935f9ccea4",
+            "output.clips.assistant.sha256": "b47d732b4a7acc6f0b566bd8abdd1800fd04d9eb32c17e9874654fba4957b8cc",
+            "output.clips.caller.path": "758653da9a40412ef501aa5cd0e46e3fe834f089903d54160fa9de5604da10b5",
+            "output.clips.caller.sha256": "984a0477f57cd3cb02184d326873e282e3c52049a532d64a64f7f36ea1962693",
+            "rationale": "b756c219532bac42a9b412927be388bc7a89f355ecc635a9acc0a3d1b8b0dd21"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.A.dialogueact222",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": false,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "6abce60f04096cafaa98726d0b0fab1d577e385a6b385b2c44cb2265587c9f5d",
+            "input.overlapping": "2f3c661c38d42cca7748388c993e4103b84587f294e676e2c8b429796a70357a",
+            "output.clips.assistant.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.assistant.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "output.clips.caller.path": "8e8eb21821cd2f26acb3574a70c8ce6d14ed86601c08864ebf67f341b027b90f",
+            "output.clips.caller.sha256": "89174970d8eb60360e853673e89856108efe482db6f1d95ef7cb7d927c1ce531",
+            "rationale": "c28e1ee7a6960751e4a950f027c6cab8486122156a63e08bfae57acfb9fde993"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.F.dialogueact585",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": false,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "1692a61c07a7b82a93b2db30dcfce3bd4e4649c8c8f7ec667aa66b967f2a850a",
+            "input.overlapping": "d2590b8a652adea6ad4da3e9f65a6f8a0ccfedff7d0ca5950d8effbbc58baebb",
+            "output.clips.assistant.path": "de9d27c3d3d346d03607d96b71fb7fb5da845955e6fd385562a9bae48047f4da",
+            "output.clips.assistant.sha256": "12a4c7f7ce6bda628270f5c289af255a3c95461da185b92075a5b98d83641a6f",
+            "output.clips.caller.path": "4a8b6dafb7bf60a78ad94bf8bf2f537722d09730e249f6aaa07bf5e723053f96",
+            "output.clips.caller.sha256": "c72cea744315defec291d3676f529a29c5d622d020edcf2b65bcb1baa35df2b7",
+            "rationale": "db9f45579c055def78e08e59018197cef6f90fc73dc4c07418e054e9b3c61360"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.B.dialogueact672",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": false,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "1fb5884c0b200d1caa316662a4d2e1717ea9f2386e79a20b57d795f17b443de6",
+            "input.overlapping": "da04c40e56e00c5cd4f8bba1130da4e3182ec620701e1c5470709235d6a9c7c2",
+            "output.clips.assistant.path": "3cb01f161ec842f4a38acef444c569bd6646a1faf3d8a221e34fa90f0f669c73",
+            "output.clips.assistant.sha256": "64d549a010ab109f8febdfa7c29345c0dcbc8078219eddcd9d85cc9b405f3c1d",
+            "output.clips.caller.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.caller.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "rationale": "5bb14404c16560be88886e64a4b1a83237fc2f701c5c3e0b88076dd8e8887fd7"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bed017.B.dialogueact333",
+          "split": "holdout",
+          "group": "Bed017",
+          "label": false,
+          "fields": {
+            "input.meeting": "316feed7962dc955476a578debe39887331a8433ae850ce30d0805e42bfaa9c0",
+            "input.overlapped": "be3c1ed0e3e0501d5470a26f30490a0385e0341f88c139f91aeaa05f8402ce98",
+            "input.overlapping": "f903c978557f03de3ca0ae3ff0bddf10e18ede782c0e5b443658ea7116ff6c4c",
+            "output.clips.assistant.path": "3cb01f161ec842f4a38acef444c569bd6646a1faf3d8a221e34fa90f0f669c73",
+            "output.clips.assistant.sha256": "64d549a010ab109f8febdfa7c29345c0dcbc8078219eddcd9d85cc9b405f3c1d",
+            "output.clips.caller.path": "0ba461bc81a7b7ca29d7819dd2927bf861c24c2b952434a06ad8a51934fcb5d7",
+            "output.clips.caller.sha256": "3f42b4d3c3f2f129123b57e57b55d6ca26ca643cd9e229ea471c18b45c8e6fc2",
+            "rationale": "36b2218dcaf146ca33ca84103f780a2b74e021abef2dc3a07d4455a5bbb6a603"
+          }
+        },
+        {
+          "id": "icsi-mrda-Bro005.B.dialogueact752",
+          "split": "holdout",
+          "group": "Bro005",
+          "label": false,
+          "fields": {
+            "input.meeting": "efc6a3d7bf9e51c160eea3f554605c83209a798d5a40e22009bdb8b2c25ae189",
+            "input.overlapped": "fb4b9781c51a590c33366e9e074591abd09b7e99b0329c0091e738c329bff270",
+            "input.overlapping": "bbd593b344b9420028de5727f33a51708186b6ba7980518fc7ba811a8f7188f2",
+            "output.clips.assistant.path": "f1ff2682c4bf67e1319e4af5dd382b069cb96febd6327110934a62b564917789",
+            "output.clips.assistant.sha256": "374939698f962af62b6338ef14b20a4c6e3ec5d8e3465714f7441ac8cccc6522",
+            "output.clips.caller.path": "1d6f7586f4970b81e8e6a244ff52f53464b3ed27804eb843befa545feb51dfad",
+            "output.clips.caller.sha256": "426a1af9f56e7bf5f2bc0bd8ababa50ac2358d2420cb334c5ac8a7b3ba9ece98",
+            "rationale": "3089520aecffc8deb7cd5603442dcd17161b086d8992a5ed5d54e389fc0ae239"
+          }
+        }
+      ]
+    }
+  ]
+}
