@@ -83,6 +83,14 @@ Core captures case IDs, marks, task, and scorer and check lists at registration 
 
 `undefined` and `null` policy fields use defaults. Set `earlyStop: false` for fixed trial counts, including when comparing trial rates. Guard stops can still shorten a run.
 
+### Audio model ports
+
+Wrap an app's function with `fromTranscriptionFunction(id, transcribe)` or `fromAudioEmbeddingFunction(id, embed)`. The `id` is required and nonblank. Both functions can be synchronous or asynchronous and receive an optional abort signal.
+
+- `TranscriptionClient` takes one `Pcm16` clip. `TranscriptionReply` has `text`, optional `SpeechSegment` intervals relative to the clip, and optional `usage`.
+- `AudioEmbeddingClient` takes a list of `Pcm16` clips. `AudioEmbeddingReply` has one vector per clip in input order and optional `usage`.
+- `Pcm16` holds `pcm`, `sampleRateHz`, and `channels`. Use single-speaker clips. See the [audio port contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#audio-model-ports) for formats and timing rules.
+
 ### Running and options
 
 `runEval(definition, options?)` returns `Promise<RunResult>` after cases, checks and reporters finish. Each case's trials run in sequence.

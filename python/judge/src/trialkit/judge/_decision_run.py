@@ -17,9 +17,8 @@ from trialkit.core import (
     TrialContext,
 )
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import MeteredResponseError, finite_number, record_reply_usage
 from trialkit.core.util import describe_value, error_message
-
-from ._reply import MeteredResponseError, finite_number, record_reply_usage
 
 _DISTRIBUTION_SUM_TOLERANCE = 1e-6
 

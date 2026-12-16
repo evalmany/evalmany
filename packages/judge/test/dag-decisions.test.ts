@@ -11,6 +11,7 @@ import {
   type ScoreValue,
   type TokenUsage,
 } from '@trialkit/core';
+import { MeteredResponseError } from '@trialkit/core/internal';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { Conversation } from '../src/conversation.js';
 import {
@@ -21,7 +22,6 @@ import {
   type DagPathEntry,
   dagJudge,
 } from '../src/index.js';
-import { MeteredResponseError } from '../src/reply.js';
 import { aCase, fakeContext, fakeModel, judgeData, rejection } from './helpers.js';
 
 interface DecisionPath {

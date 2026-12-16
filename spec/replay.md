@@ -48,7 +48,7 @@ Python file helpers, including `cassette_saver`, require non-empty string paths 
 
 ## Request keys
 
-Each entry has a `request` and a non-empty `responses` array. A request has a non-empty `method` compared in uppercase and an absolute `url`. Optional `headers` map names to strings; names compare in lowercase and cannot differ only by case. A request may have either `body` (any JSON value, including `null`) or `text` (a string), or neither. No body matches only no body.
+Each entry has a `request` and a non-empty `responses` array. A request has a non-empty `method` compared in uppercase and an absolute `url`. Optional `headers` map names to strings; names compare in lowercase and cannot differ only by case. A request can have `body` (any JSON value, including `null`), `text` (a string), `bodySha256` (64 lowercase hexadecimal digits), or none of the three. No body matches only no body. `bodySha256` has the same spelling in both languages.
 
 Request and cassette URLs start with `http://` or `https://` and a host. Any other scheme, and a spelling without exactly two slashes (`http:host/x`, `http:///host/x`), is a misuse `TypeError`. URL keys omit user information, fragments, and default ports. They lowercase the host and sort query names in UTF-16 order, retaining the order of repeated values. Scheme, host, path, non-default ports (including explicit `0`), and non-redacted query values count. HTTP(S) keys follow WHATWG spelling for percent-decoded hosts and numeric IPv4 forms such as `127.1`, hexadecimal, octal, and one-component addresses. IPv6 uses compressed lowercase hexadecimal including for IPv4-mapped addresses. Equivalent host spellings cannot appear as separate entries.
 
@@ -68,13 +68,17 @@ TypeScript retains WHATWG behavior: `café.fr` maps to `xn--caf-dma.fr`, `faß.d
 
 Malformed URL diagnostics name the request or cassette field and failed rule: `must be an absolute URL`, `must use the http or https scheme`, `has an invalid host`, or `has an invalid port`. This includes invalid numeric hosts. Diagnostics never echo the raw URL, query, or user information, including when parsing fails before redaction. `invalidReasons` in `fixtures/replay/urls.json` pins the reasons in both languages.
 
-JSON request bodies use core's canonical JSON, ignoring object-key order and whitespace. The limit counts only body containers, not key or cassette envelopes. Bodies at 499 and 500 levels match canonically; at 501, or with lone surrogates or non-finite numbers, they match as exact text instead. An empty byte body means no body. Request bytes must be UTF-8; a BOM remains part of the text. `fixtures/replay/request-depths.json` pins the boundary through recording, file round trips, and replay. Name changing values in `redactBody` to keep them out of the key.
+JSON request bodies use core's canonical JSON, ignoring object-key order and whitespace. The limit counts only body containers, not key or cassette envelopes. Bodies at 499 and 500 levels match canonically; at 501, or with lone surrogates or non-finite numbers, they match as exact text instead. An empty byte body means no body. In UTF-8 text, a BOM remains part of the text. `fixtures/replay/request-depths.json` pins the boundary through recording, file round trips, and replay. Name changing values in `redactBody` to keep them out of the key.
 
 Fetch converts literal lone surrogate code units in `init.body` to U+FFFD before keying, just as it does before sending the body. An ASCII JSON escape such as `"\ud800"` still matches as exact text.
 
 Older Fetch recordings may have stored that JSON as `text`. If that queue is separate from a `body` queue, replay can miss or select a different reply. Readers, writers, and wrappers in both languages refuse a `text` key that contains U+FFFD and can be parsed as canonical JSON. Set an affected cassette aside before replay or `auto`. Re-record in a person-initiated run from `[]`, review the new cassette, then replace the old file. Do not merge the old queues; their combined order was not saved.
 
-Effective multipart headers are refused before reading bodies or accessing upstream. Python requires buffered bodies; both native families support buffered string, JSON, form, and UTF-8 byte bodies. TypeScript refuses `FormData`, `Blob`, streams, iterables, and non-text bodies passed directly as `init.body`. A native `Request` does not expose its original source type. Preflight reads a clone even when the source was a stream, with a fixed 16 MiB raw-request cap and 30-second deadline, shortened by the effective abort signal. Abort and limit failures precede matching and upstream access. Use buffered text or UTF-8 bytes in `init.body` to avoid clone buffering.
+A nonempty request body is binary if it is not valid UTF-8 or its effective `Content-Type` is not a text type. Without a `Content-Type`, use the UTF-8 check alone. Text types are `text/*`, `application/json`, `application/xml`, `application/x-www-form-urlencoded`, the JSON stream types below, and types that end in `+json` or `+xml`. Compare media types as for response capture. A present header with a malformed or conflicting media type selects binary handling.
+
+- For a binary body, save only `bodySha256`, the SHA-256 of the exact bytes sent. Do not decode or store multipart fields, file names, or body bytes. JSON replies still follow the response capture rules. `redactBody` does not change binary keys.
+- The boundary and part order count as bytes. Use the same buffered serialization when recording and replaying multipart; a new random boundary cannot match. Use a reader with binary-key support for these cassettes. Re-record a previously stored text key if its declared media type now selects binary.
+- Python requires buffered bodies. A stdlib `HttpRequest.body` must be `bytes`; another type is misuse. In Fetch `init.body`, use a string, `URLSearchParams`, or buffered bytes; send multipart as bytes with its boundary in the header. Direct `FormData`, `Blob`, streams, and iterables remain unsupported. A native `Request` does not expose its original source type. Preflight reads a clone even when the source was a stream, with a fixed 16 MiB raw-request cap and 30-second deadline, shortened by the effective abort signal. Abort and limit failures precede matching and upstream access.
 
 TypeScript snapshots the unredacted URL, effective Fetch fields (including inherited and accessor-backed members), headers, URLSearchParams, and byte bodies at invocation. It reads each init property once, capturing known Fetch fields before copying other enumerable own extensions. Extensions cannot overwrite captured Fetch fields and do not enter the key. Other getter side effects are not supported. An explicit null signal disables the source Request's signal; omission inherits it. Matching and forwarding use the same captured headers and effective signal. Redaction affects only the stored key.
 
@@ -90,7 +94,7 @@ Preflight raises misuse `TypeError` if it needs a used or locked Request body. T
 - Names must be HTTP tokens, compare in lowercase, and are deduplicated.
 - Use the same names for recording and replay.
 - Fetch and native Python use Latin-1 code points for selected octets and join repeats with `, ` in wire order.
-- Native Python selects raw names before decoding values and inspects `content-type` for multipart refusal.
+- Native Python selects raw names before decoding values and also reads `content-type` to identify binary bodies.
 - In a stdlib mapping, precombine each selected name and `content-type` into one value.
 - Case variants of those names raise misuse `TypeError` before upstream access or reply selection.
 - `fixtures/replay/request-header-octets.json` pins the portable values.
@@ -369,6 +373,8 @@ Replay validation errors for options, cassettes, file paths, credentials, and re
 `fixtures/replay/setup.json` pins the file-backed modes, including the missing-file behavior.
 
 `fixtures/replay/redact-body.json` pins `redactBody` / `redact_body`: the stored request, the replies that match or miss after redaction, invalid paths, and JSON bodies that are kept as text. Tests also check that the upstream receives the original body.
+
+`fixtures/replay/binary-requests.json` pins the digest, the text/JSON boundary, exact-byte misses and refusal of invalid or ambiguous saved keys.
 
 `fixtures/replay/manifest.json` lists accepted and rejected files, exact reader exception classes, and request/response byte checks.
 

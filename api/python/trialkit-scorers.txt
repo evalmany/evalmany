@@ -16,19 +16,12 @@ from trialkit.core import Scorer as Scorer
 __all__ = ['Scorer', 'conversation_tool_calls', 'json_similarity', 'bleu', 'membership', 'rouge', 'list_match', 'loop_check', 'numeric', 'set_match', 'schema', 'edit_distance', 'exact', 'includes', 'regex', 'tool_calls', 'tool_policy']
 
 === scorers/_audio_pcm.pyi ===
-from _typeshed import Incomplete
 from dataclasses import dataclass
-from typing import Literal
+from trialkit.core import Pcm16
+from trialkit.core.internal import MAX_PCM_BYTES
 
-MAX_BYTES: Incomplete
+MAX_BYTES = MAX_PCM_BYTES
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Pcm16:
-    pcm: bytes | memoryview
-    sample_rate_hz: int
-    channels: Literal[1, 2]
-
-def integer(value: object, minimum: int, maximum: int) -> int | None: ...
 def parse_wav(data: bytes | memoryview) -> Pcm16: ...
 
 @dataclass(slots=True)
@@ -235,20 +228,24 @@ from typing import Any
 def tool_policy(*, name: str = 'tool-policy', allowed: Sequence[str] | None = None, forbidden: Sequence[str] = (), max_calls: int | float | None = None, allow_repeated: bool = True, max_consecutive: int | float | None = None) -> Scorer[Any, Any, Any]: ...
 
 === scorers/_voice_evidence.pyi ===
-from ._audio_pcm import ByteBudget as ByteBudget, Pcm16 as Pcm16, integer as integer
+from ._audio_pcm import ByteBudget as ByteBudget
 from _typeshed import Incomplete
 from dataclasses import dataclass
+from trialkit.core import Pcm16 as Pcm16, SpeechSegment as SpeechSegment
 from typing import NotRequired, TypedDict
 
 MAX_SAFE_INTEGER: Incomplete
 
-class VoiceTurn(TypedDict):
+class TimedAudioReply(TypedDict, total=False):
+    start_ms: int
+    audio: Pcm16 | bytes | memoryview | None
+    speech_segments: list[SpeechSegment] | tuple[SpeechSegment, ...]
+
+class VoiceTurn(TimedAudioReply):
     id: str
     role: _Role
-    start_ms: NotRequired[int]
     end_ms: NotRequired[int]
     interrupted: NotRequired[bool]
-    audio: NotRequired[Pcm16 | bytes | memoryview | None]
     transcript: NotRequired[str]
 
 class VoiceEvidence(TypedDict):
@@ -257,15 +254,19 @@ class VoiceEvidence(TypedDict):
     call_end_reason: NotRequired[_EndReason]
 
 @dataclass(slots=True)
-class _PlacedTurn:
-    id: str
-    role: str
+class _PlacedAudio:
     start_ms: int | None
-    end_ms: int | None
     clip_end_ms: int | None
-    interrupted: bool
     audio: Pcm16 | None
     delivery_observed: bool
+    speech: list[SpeechSegment] | None
+
+@dataclass(slots=True)
+class _PlacedTurn(_PlacedAudio):
+    id: str
+    role: str
+    end_ms: int | None
+    interrupted: bool
     reprompt_key: str | None
 
 @dataclass(slots=True)
@@ -277,7 +278,7 @@ class _Timeline:
 def record(value: object, field: str) -> dict[str, object]: ...
 def id_of(value: object, seen: set[str]) -> str: ...
 def time_of(field: str, value: object) -> int: ...
-def placed_clip_end(start_ms: int, audio: Pcm16) -> int: ...
+def read_placed_audio(entry: dict[str, object], budget: ByteBudget) -> _PlacedAudio: ...
 def read_voice_evidence(value: object, *, check_reprompts: bool = False) -> _Timeline: ...
 
 @dataclass(slots=True)
@@ -291,52 +292,18 @@ class CallClock:
     def __init__(self, timeline: _Timeline) -> None: ...
     def idle_ms(self, start: int, end: int) -> int: ...
 
-=== scorers/_voice_signal.pyi ===
-from ._audio_pcm import Pcm16 as Pcm16
-from collections.abc import Iterator
-
-def energy_window_size(sample_rate_hz: int) -> int: ...
-def energy_windows(clip: Pcm16, *, start_frame: int = 0, end_frame: int | None = None, first_window_frames: int | None = None) -> Iterator[int]: ...
-FrameRange = tuple[int, int]
-
-def frame_count(clip: Pcm16) -> int: ...
-def inspect_activity(clip: Pcm16, *, seek_dropout: bool) -> tuple[int | None, FrameRange | None]: ...
-def active_onset_frame(clip: Pcm16, start: int, end: int) -> int | None: ...
-def active_tail(clip: Pcm16) -> FrameRange | None: ...
-
-class _CycleFeature:
-    def __init__(self) -> None: ...
-    def add(self, start: int, value: int) -> None: ...
-    def discard(self, start: int) -> None: ...
-    def fits(self, reference: int, *, is_peak: bool) -> bool: ...
-    def clear(self) -> None: ...
-
-class _ToneWindow:
-    def __init__(self) -> None: ...
-    def add(self, start: int, length: int, high: int, low: int) -> None: ...
-    def first_match(self, end: int, min_span: int) -> int | None: ...
-    def clear(self) -> None: ...
-
-def held_tone_range(clip: Pcm16) -> tuple[FrameRange, int] | None: ...
-def loop_range(clip: Pcm16) -> FrameRange | None: ...
-
 === scorers/audio.pyi ===
-from ._audio_pcm import Pcm16 as Pcm16, parse_wav as parse_wav
-from ._voice_evidence import VoiceEvidence as VoiceEvidence, VoiceTurn as VoiceTurn
-from ._voice_signal import FrameRange
+from ._audio_pcm import parse_wav as parse_wav
+from ._voice_evidence import TimedAudioReply as TimedAudioReply, VoiceEvidence as VoiceEvidence, VoiceTurn as VoiceTurn, _PlacedAudio
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from trialkit.core import Scorer as Scorer
-from typing import TypedDict
+from trialkit.core import Pcm16 as Pcm16, ScoreValue, Scorer as Scorer, SpeechSegment as SpeechSegment, TranscriptionClient
+from typing import Never, TypedDict
 
-__all__ = ['Scorer', 'Pcm16', 'parse_wav', 'VoiceEvidence', 'VoiceTurn', 'AudioReply', 'TimedAudioReply', 'VoiceExchange', 'audio_clipping', 'response_latency', 'dead_stream', 'audio_dropout', 'held_tone', 'abrupt_cutoff', 'audio_loop', 'audio_glitch', 'audio_integrity', 'agent_responsiveness', 'voice_reliability']
+__all__ = ['Pcm16', 'Scorer', 'SpeechSegment', 'parse_wav', 'TimedAudioReply', 'VoiceEvidence', 'VoiceTurn', 'AudioReply', 'VoiceExchange', 'audio_clipping', 'response_latency', 'dead_stream', 'audio_dropout', 'held_tone', 'abrupt_cutoff', 'audio_loop', 'audio_glitch', 'audio_integrity', 'agent_responsiveness', 'voice_reliability']
 
 class AudioReply(TypedDict):
     id: str
-    audio: Pcm16 | bytes | memoryview
-
-class TimedAudioReply(TypedDict):
-    start_ms: int
     audio: Pcm16 | bytes | memoryview
 
 class VoiceExchange(TypedDict):
@@ -345,21 +312,28 @@ class VoiceExchange(TypedDict):
     reply: TimedAudioReply
 
 @dataclass(slots=True)
-class _Activity:
-    onset: int | None
-    dropout: FrameRange | None = ...
-    frame_range: FrameRange | None = ...
+class _ClipScore:
+    eligible: int = ...
+    passed: int = ...
+    event_count: int = ...
+    events: list[_Event] = field(default_factory=list)
+    def result(self, limit: dict[str, int], reason_suffix: str) -> ScoreValue: ...
 
 def audio_clipping(*, output: Callable[[_Output], list[AudioReply] | tuple[AudioReply, ...]] | None = None, min_run_frames: float = ..., name: str = 'audio-clipping') -> Scorer[object, _Output, object]: ...
-def response_latency(*, output: Callable[[_Output], list[VoiceExchange] | tuple[VoiceExchange, ...]] | None = None, max_latency_ms: float = 1000, name: str = 'response-latency') -> Scorer[object, _Output, object]: ...
+def response_latency(*, output: Callable[[_Output], list[VoiceExchange] | tuple[VoiceExchange, ...]] | None = None, max_latency_ms: float = 1000, model: TranscriptionClient | None = None, name: str = 'response-latency') -> Scorer[object, _Output, object]: ...
+
+@dataclass(slots=True)
+class _LatencyExchange:
+    id: str
+    caller_end: int
+    reply: _PlacedAudio
 
 @dataclass(slots=True)
 class _VoiceScoreState:
     codes: tuple[_VoiceCode, ...]
     ending: str
     component_eligible: dict[str, int]
-    seek_dropout: bool
-    check_activity: bool
+    check_integrity: bool
     check_cutoff: bool
     events: list[_Event] = field(default_factory=list)
     measured: set[_VoiceCode | _ExchangeCode] = field(default_factory=set)
@@ -374,7 +348,7 @@ def held_tone(*, output: _VoicePicker[_Output] | None = None, name: str = 'held-
 def abrupt_cutoff(*, output: _VoicePicker[_Output] | None = None, name: str = 'abrupt-cutoff') -> Scorer[object, _Output, object]: ...
 def audio_loop(*, output: _VoicePicker[_Output] | None = None, name: str = 'audio-loop') -> Scorer[object, _Output, object]: ...
 def audio_glitch(*, output: _VoicePicker[_Output] | None = None, name: str = 'audio-glitch') -> Scorer[object, _Output, object]: ...
-def audio_integrity(*, output: _VoicePicker[_Output] | None = None, name: str = 'audio-integrity') -> Scorer[object, _Output, object]: ...
-def agent_responsiveness(*, output: _VoicePicker[_Output] | None = None, name: str = 'agent-responsiveness') -> Scorer[object, _Output, object]: ...
-def voice_reliability(*, output: _VoicePicker[_Output] | None = None, name: str = 'voice-reliability') -> Scorer[object, _Output, object]: ...
+def audio_integrity(*, output: _VoicePicker[_Output] | None = None, name: str = 'audio-integrity', **unknown: Never) -> Scorer[object, _Output, object]: ...
+def agent_responsiveness(*, output: _VoicePicker[_Output] | None = None, name: str = 'agent-responsiveness', model: TranscriptionClient | None = None) -> Scorer[object, _Output, object]: ...
+def voice_reliability(*, output: _VoicePicker[_Output] | None = None, name: str = 'voice-reliability', model: TranscriptionClient | None = None) -> Scorer[object, _Output, object]: ...
 

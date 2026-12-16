@@ -1,6 +1,6 @@
 """The HTTP transport that the model clients share.
 
-It sends one JSON request with the rules that `openai_model` always had. It follows no redirect,
+It sends one buffered request with the rules that `openai_model` always had. It follows no redirect,
 one deadline covers all attempts, and a connection error or a transient HTTP status is retried
 twice, as the OpenAI SDK does by default. An HTTP error that it gives up on becomes an
 `InfrastructureError` that carries the type and the message of the provider.
@@ -51,8 +51,8 @@ class Transport:
     # The key that the headers carry. Every diagnostic is redacted with it.
     api_key: str = field(default="", repr=False)
 
-    async def post(self, body: Mapping[str, Any]) -> Any:
-        """Sends `body` as JSON and returns the JSON of the reply.
+    async def post(self, body: Mapping[str, Any] | bytes) -> Any:
+        """Send JSON or an encoded body and return the JSON of the reply.
 
         An error that leaves this method has no spelling of the key in its message or its causes.
         """
@@ -68,7 +68,7 @@ class Transport:
         # Outside the handler, so the original is not the context of the copy.
         raise failure
 
-    async def _send(self, body: Mapping[str, Any]) -> Any:
+    async def _send(self, body: Mapping[str, Any] | bytes) -> Any:
         cancelled = threading.Event()
         failures: list[OSError] = []
         deadline = time.monotonic() + self.timeout
@@ -90,7 +90,7 @@ class Transport:
 
     async def _request(
         self,
-        body: Mapping[str, Any],
+        body: Mapping[str, Any] | bytes,
         cancelled: threading.Event,
         failures: list[OSError],
         deadline: float,
@@ -116,8 +116,14 @@ class Transport:
             except http.client.HTTPException as error:
                 raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
 
-    def _post(self, body: Mapping[str, Any], cancelled: threading.Event, deadline: float) -> Any:
-        outgoing = escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8")
+    def _post(
+        self, body: Mapping[str, Any] | bytes, cancelled: threading.Event, deadline: float
+    ) -> Any:
+        outgoing = (
+            body
+            if isinstance(body, bytes)
+            else escape_surrogates(json.dumps(body, ensure_ascii=False)).encode("utf-8")
+        )
         request = urllib.request.Request(
             self.url,
             data=outgoing,

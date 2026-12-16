@@ -22,7 +22,7 @@ import {
 import { visionRecipes } from './vision-recipes.js';
 
 export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from './reply.js';
+export { MeteredResponseError } from '@trialkit/core/internal';
 
 export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 

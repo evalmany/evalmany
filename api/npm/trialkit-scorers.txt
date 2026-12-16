@@ -8,12 +8,8 @@ exports:
 
 === dist/cjs/audio-pcm.d.ts ===
 export { MAX_BYTES, viewOf };
+import type { Pcm16 } from '@trialkit/core';
 declare const MAX_BYTES: number;
-export interface Pcm16 {
-    readonly pcm: Uint8Array;
-    readonly sampleRateHz: number;
-    readonly channels: 1 | 2;
-}
 export declare function audioOf(value: unknown, budget: {
     remaining: number;
 }): Pcm16;
@@ -22,12 +18,11 @@ export declare function recordOf(value: unknown, field: string): Record<string, 
 declare function viewOf(bytes: Uint8Array): DataView;
 
 === dist/cjs/audio.d.ts ===
-export type { Scorer } from '@trialkit/core';
-export type { VoiceEvidence, VoiceTurn } from './voice-evidence.js';
-export { type Pcm16, parseWav } from './audio-pcm.js';
-import type { Scorer } from '@trialkit/core';
-import { type Pcm16 } from './audio-pcm.js';
-import { type VoiceEvidence } from './voice-evidence.js';
+export type { Pcm16, Scorer, SpeechSegment } from '@trialkit/core';
+export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
+export { parseWav } from './audio-pcm.js';
+import type { Pcm16, Scorer, TranscriptionClient } from '@trialkit/core';
+import { type TimedAudioReply, type VoiceEvidence } from './voice-evidence.js';
 export interface AudioClippingOptions<O> {
     output?: ((output: O) => readonly AudioReply[]) | undefined;
     minRunFrames?: number | undefined;
@@ -40,22 +35,23 @@ export interface AudioReply {
 export interface ResponseLatencyOptions<O> {
     output?: ((output: O) => readonly VoiceExchange[]) | undefined;
     maxLatencyMs?: number | undefined;
+    model?: TranscriptionClient | undefined;
     name?: string | undefined;
 }
 export interface VoiceExchange {
     readonly id: string;
     readonly callerSpeechEndMs: number;
-    readonly reply: {
-        readonly startMs: number;
-        readonly audio: Pcm16 | Uint8Array;
-    };
+    readonly reply: TimedAudioReply;
 }
 export interface VoiceScorerOptions<O> {
     output?: ((output: O) => VoiceEvidence) | undefined;
     name?: string | undefined;
 }
+export interface VoiceTimingScorerOptions<O> extends VoiceScorerOptions<O> {
+    model?: TranscriptionClient | undefined;
+}
 export declare const abruptCutoff: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
-export declare const agentResponsiveness: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const agentResponsiveness: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
 export declare function audioClipping<O = unknown>(options?: AudioClippingOptions<O>): Scorer<unknown, O>;
 export declare const audioDropout: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 export declare const audioGlitch: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
@@ -64,7 +60,7 @@ export declare const audioLoop: <O = unknown>(options?: VoiceScorerOptions<O>) =
 export declare const deadStream: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 export declare const heldTone: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 export declare function responseLatency<O = unknown>(options?: ResponseLatencyOptions<O>): Scorer<unknown, O>;
-export declare const voiceReliability: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const voiceReliability: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
 
 === dist/cjs/conversation-tool-calls.d.ts ===
 export {};
@@ -374,54 +370,59 @@ export interface ToolPolicyOptions {
 export declare function toolPolicy(options?: ToolPolicyOptions): Scorer<unknown, unknown>;
 
 === dist/cjs/voice-evidence.d.ts ===
-import { type Pcm16 } from './audio-pcm.js';
+import type { Pcm16, SpeechSegment } from '@trialkit/core';
 export declare class CallClock {
     #private;
-    readonly endMs: number;
+    readonly endMs: number | undefined;
     constructor(turns: readonly PlacedTurn[], callEndMs: number | undefined);
     idleMs(start: number, end: number): number;
 }
-export interface PlacedTurn {
+export interface PlacedAudio {
+    startMs: number | undefined;
+    clipEndMs: number | undefined;
+    audio: Pcm16 | null | undefined;
+    speech: readonly SpeechSegment[] | undefined;
+}
+export interface PlacedTurn extends PlacedAudio {
     id: string;
     role: VoiceTurn['role'];
-    startMs: number | undefined;
     endMs: number | undefined;
-    clipEndMs: number | undefined;
     interrupted: boolean;
-    audio: Pcm16 | null | undefined;
     repromptKey: string | undefined;
+}
+export interface TimedAudioReply {
+    readonly startMs?: number;
+    readonly audio?: Pcm16 | Uint8Array | null;
+    readonly speechSegments?: readonly SpeechSegment[];
 }
 export interface VoiceEvidence {
     readonly turns: readonly VoiceTurn[];
     readonly callEndMs?: number;
     readonly callEndReason?: 'completed' | 'caller-hangup' | 'assistant-hangup' | 'unexpected' | 'unknown';
 }
-export interface VoiceTurn {
-    readonly id: string;
-    readonly role: 'caller' | 'assistant' | 'system';
-    readonly startMs?: number;
-    readonly endMs?: number;
-    readonly interrupted?: boolean;
-    readonly audio?: Pcm16 | Uint8Array | null;
-    readonly transcript?: string;
-}
-export declare function idOf(id: unknown, seen: Set<string>): string;
-export declare function placedClipEnd(startMs: number, { pcm, channels, sampleRateHz }: Pcm16): number;
-export declare function readVoiceEvidence(value: unknown, checkReprompts?: boolean): {
+export interface VoiceTimeline {
     turns: PlacedTurn[];
     callEndMs: number | undefined;
     callEndReason: VoiceEvidence['callEndReason'];
-};
+}
+export interface VoiceTurn extends TimedAudioReply {
+    readonly id: string;
+    readonly role: 'caller' | 'assistant' | 'system';
+    readonly endMs?: number;
+    readonly interrupted?: boolean;
+    readonly transcript?: string;
+}
+export declare function idOf(id: unknown, seen: Set<string>): string;
+export declare function readPlacedAudio(entry: Record<string, unknown>, budget: {
+    remaining: number;
+}): PlacedAudio;
+export declare function readVoiceEvidence(value: unknown, checkReprompts?: boolean): VoiceTimeline;
 export declare function timeOf(field: string, value: unknown): number;
 
 === dist/esm/audio-pcm.d.ts ===
 export { MAX_BYTES, viewOf };
+import type { Pcm16 } from '@trialkit/core';
 declare const MAX_BYTES: number;
-export interface Pcm16 {
-    readonly pcm: Uint8Array;
-    readonly sampleRateHz: number;
-    readonly channels: 1 | 2;
-}
 export declare function audioOf(value: unknown, budget: {
     remaining: number;
 }): Pcm16;
@@ -430,12 +431,11 @@ export declare function recordOf(value: unknown, field: string): Record<string, 
 declare function viewOf(bytes: Uint8Array): DataView;
 
 === dist/esm/audio.d.ts ===
-export type { Scorer } from '@trialkit/core';
-export type { VoiceEvidence, VoiceTurn } from './voice-evidence.js';
-export { type Pcm16, parseWav } from './audio-pcm.js';
-import type { Scorer } from '@trialkit/core';
-import { type Pcm16 } from './audio-pcm.js';
-import { type VoiceEvidence } from './voice-evidence.js';
+export type { Pcm16, Scorer, SpeechSegment } from '@trialkit/core';
+export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
+export { parseWav } from './audio-pcm.js';
+import type { Pcm16, Scorer, TranscriptionClient } from '@trialkit/core';
+import { type TimedAudioReply, type VoiceEvidence } from './voice-evidence.js';
 export interface AudioClippingOptions<O> {
     output?: ((output: O) => readonly AudioReply[]) | undefined;
     minRunFrames?: number | undefined;
@@ -448,22 +448,23 @@ export interface AudioReply {
 export interface ResponseLatencyOptions<O> {
     output?: ((output: O) => readonly VoiceExchange[]) | undefined;
     maxLatencyMs?: number | undefined;
+    model?: TranscriptionClient | undefined;
     name?: string | undefined;
 }
 export interface VoiceExchange {
     readonly id: string;
     readonly callerSpeechEndMs: number;
-    readonly reply: {
-        readonly startMs: number;
-        readonly audio: Pcm16 | Uint8Array;
-    };
+    readonly reply: TimedAudioReply;
 }
 export interface VoiceScorerOptions<O> {
     output?: ((output: O) => VoiceEvidence) | undefined;
     name?: string | undefined;
 }
+export interface VoiceTimingScorerOptions<O> extends VoiceScorerOptions<O> {
+    model?: TranscriptionClient | undefined;
+}
 export declare const abruptCutoff: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
-export declare const agentResponsiveness: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const agentResponsiveness: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
 export declare function audioClipping<O = unknown>(options?: AudioClippingOptions<O>): Scorer<unknown, O>;
 export declare const audioDropout: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 export declare const audioGlitch: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
@@ -472,7 +473,7 @@ export declare const audioLoop: <O = unknown>(options?: VoiceScorerOptions<O>) =
 export declare const deadStream: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 export declare const heldTone: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
 export declare function responseLatency<O = unknown>(options?: ResponseLatencyOptions<O>): Scorer<unknown, O>;
-export declare const voiceReliability: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const voiceReliability: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
 
 === dist/esm/conversation-tool-calls.d.ts ===
 export {};
@@ -782,42 +783,51 @@ export interface ToolPolicyOptions {
 export declare function toolPolicy(options?: ToolPolicyOptions): Scorer<unknown, unknown>;
 
 === dist/esm/voice-evidence.d.ts ===
-import { type Pcm16 } from './audio-pcm.js';
+import type { Pcm16, SpeechSegment } from '@trialkit/core';
 export declare class CallClock {
     #private;
-    readonly endMs: number;
+    readonly endMs: number | undefined;
     constructor(turns: readonly PlacedTurn[], callEndMs: number | undefined);
     idleMs(start: number, end: number): number;
 }
-export interface PlacedTurn {
+export interface PlacedAudio {
+    startMs: number | undefined;
+    clipEndMs: number | undefined;
+    audio: Pcm16 | null | undefined;
+    speech: readonly SpeechSegment[] | undefined;
+}
+export interface PlacedTurn extends PlacedAudio {
     id: string;
     role: VoiceTurn['role'];
-    startMs: number | undefined;
     endMs: number | undefined;
-    clipEndMs: number | undefined;
     interrupted: boolean;
-    audio: Pcm16 | null | undefined;
     repromptKey: string | undefined;
+}
+export interface TimedAudioReply {
+    readonly startMs?: number;
+    readonly audio?: Pcm16 | Uint8Array | null;
+    readonly speechSegments?: readonly SpeechSegment[];
 }
 export interface VoiceEvidence {
     readonly turns: readonly VoiceTurn[];
     readonly callEndMs?: number;
     readonly callEndReason?: 'completed' | 'caller-hangup' | 'assistant-hangup' | 'unexpected' | 'unknown';
 }
-export interface VoiceTurn {
-    readonly id: string;
-    readonly role: 'caller' | 'assistant' | 'system';
-    readonly startMs?: number;
-    readonly endMs?: number;
-    readonly interrupted?: boolean;
-    readonly audio?: Pcm16 | Uint8Array | null;
-    readonly transcript?: string;
-}
-export declare function idOf(id: unknown, seen: Set<string>): string;
-export declare function placedClipEnd(startMs: number, { pcm, channels, sampleRateHz }: Pcm16): number;
-export declare function readVoiceEvidence(value: unknown, checkReprompts?: boolean): {
+export interface VoiceTimeline {
     turns: PlacedTurn[];
     callEndMs: number | undefined;
     callEndReason: VoiceEvidence['callEndReason'];
-};
+}
+export interface VoiceTurn extends TimedAudioReply {
+    readonly id: string;
+    readonly role: 'caller' | 'assistant' | 'system';
+    readonly endMs?: number;
+    readonly interrupted?: boolean;
+    readonly transcript?: string;
+}
+export declare function idOf(id: unknown, seen: Set<string>): string;
+export declare function readPlacedAudio(entry: Record<string, unknown>, budget: {
+    remaining: number;
+}): PlacedAudio;
+export declare function readVoiceEvidence(value: unknown, checkReprompts?: boolean): VoiceTimeline;
 export declare function timeOf(field: string, value: unknown): number;

@@ -1,0 +1,107 @@
+{
+  "baseURL": "https://speech.test/v1",
+  "apiKey": "fictitious-credential",
+  "model": "whisper-1",
+  "pcmHex": "0001fffe000251ff",
+  "wavHex": "524946462c00000057415645666d74201000000001000100e8030000d00700000200100064617461080000000001fffe000251ff",
+  "boundary": "trialkit-72560e0792ac0be78042ed210366f111",
+  "bodySha256": "e185ab5a3bd3d95a42cc0ba59e3c8b8a1187730dc6ba9bf06aed83bafd847aef",
+  "replies": [
+    {
+      "id": "timestamped transcript and reported usage",
+      "wire": {
+        "text": "synthetic words",
+        "segments": [{ "start": 0.0004, "end": 0.0021 }, { "start": 0.0029, "end": 0.004 }],
+        "usage": { "type": "tokens", "input_tokens": 3, "output_tokens": 2, "cost": 0.001 }
+      },
+      "reply": {
+        "text": "synthetic words",
+        "segments": [{ "startMs": 0, "endMs": 4 }],
+        "usage": { "inputTokens": 3, "outputTokens": 2, "cost": 0.001 }
+      }
+    },
+    {
+      "id": "observed no speech and duration billing",
+      "wire": { "text": "", "segments": [], "usage": { "type": "duration", "seconds": 1 } },
+      "reply": { "text": "", "segments": [] }
+    },
+    {
+      "id": "ignore zero-length intervals",
+      "wire": { "text": "", "segments": [{ "start": 0.0004, "end": 0.0004 }] },
+      "reply": { "text": "", "segments": [] }
+    },
+    {
+      "id": "exact decimal milliseconds do not move the interval",
+      "clipMs": 2000,
+      "wire": { "text": "exact", "segments": [{ "start": 1.001, "end": 1.234 }] },
+      "reply": { "text": "exact", "segments": [{ "startMs": 1001, "endMs": 1234 }] }
+    },
+    {
+      "id": "snap within tolerance and round outside tolerance",
+      "clipMs": 2000,
+      "wire": {
+        "text": "precision",
+        "segments": [
+          { "start": 1.2339999995, "end": 1.2350000005 },
+          { "start": 1.236999998, "end": 1.238000002 }
+        ]
+      },
+      "reply": {
+        "text": "precision",
+        "segments": [{ "startMs": 1234, "endMs": 1235 }, { "startMs": 1236, "endMs": 1239 }]
+      }
+    },
+    {
+      "id": "exclusive end can equal the clip length",
+      "clipMs": 2007,
+      "wire": { "text": "end", "segments": [{ "start": 2.006, "end": 2.007 }] },
+      "reply": { "text": "end", "segments": [{ "startMs": 2006, "endMs": 2007 }] }
+    },
+    {
+      "id": "an endpoint past the clip outside tolerance is invalid",
+      "clipMs": 2007,
+      "wire": { "text": "over", "segments": [{ "start": 2.006, "end": 2.007000002 }] },
+      "error": "segments"
+    },
+    {
+      "id": "metered refusal even with text",
+      "wire": {
+        "text": "partial",
+        "segments": [],
+        "refusal": "blocked",
+        "usage": { "input_tokens": 7 }
+      },
+      "error": "refus",
+      "usage": { "inputTokens": 7 }
+    },
+    {
+      "id": "provider error even with text",
+      "wire": {
+        "text": "partial",
+        "segments": [],
+        "error": { "code": "blocked", "message": "fictitious-credential" }
+      },
+      "error": "provider error"
+    },
+    {
+      "id": "unfinished even with text",
+      "wire": { "text": "partial", "segments": [], "status": "incomplete" },
+      "error": "incomplete"
+    },
+    {
+      "id": "omitted timing is not silence",
+      "wire": { "text": "" },
+      "error": "segments"
+    },
+    {
+      "id": "late endpoint exceeds audio",
+      "wire": { "text": "partial", "segments": [{ "start": 0, "end": 0.005 }] },
+      "error": "segments"
+    },
+    {
+      "id": "negative timestamp cannot become zero",
+      "wire": { "text": "partial", "segments": [{ "start": -0.0001, "end": 0.001 }] },
+      "error": "segments"
+    }
+  ]
+}

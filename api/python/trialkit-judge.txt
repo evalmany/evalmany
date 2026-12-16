@@ -278,7 +278,6 @@ def check_graph(graph: Sequence[DagNode]) -> CheckedGraph: ...
 
 === judge/_decision.pyi ===
 from ._decision_run import ask_decisions as ask_decisions, confidence_of as confidence_of, decision_client_of as decision_client_of
-from ._reply import finite_number as finite_number
 from ._text import check_well_formed as check_well_formed
 from _typeshed import Incomplete
 from collections.abc import Callable, Mapping, Sequence
@@ -319,7 +318,6 @@ def decision_judge(*, client: DecisionClient, questions: Sequence[DecisionJudgeQ
 
 === judge/_decision_clients.pyi ===
 from ._http import Transport as Transport, check_transport as check_transport
-from ._reply import MeteredResponseError as MeteredResponseError
 from .http import HttpTransport as HttpTransport
 from _typeshed import Incomplete
 from dataclasses import dataclass
@@ -339,7 +337,6 @@ def typesafe_decisions(*, api_key: str, model: str, base_url: str = 'https://api
 def openai_decisions(*, api_key: str, model: str, base_url: str = 'https://api.openai.com', transport: HttpTransport | None = None, request_timeout_ms: float = 120000) -> DecisionClient: ...
 
 === judge/_decision_run.pyi ===
-from ._reply import MeteredResponseError as MeteredResponseError, finite_number as finite_number, record_reply_usage as record_reply_usage
 from collections.abc import Sequence
 from trialkit.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, TrialContext as TrialContext
 from typing import Any
@@ -354,7 +351,7 @@ async def ask_decisions(*, client: DecisionClient, state: Any, questions: Sequen
 === judge/_draft.pyi ===
 from ._judge_options import check_model as check_model
 from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
-from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, read_port_usage as read_port_usage, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
+from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
 from ._templates import GenerationTemplate as GenerationTemplate, render as render
 from collections.abc import Callable as Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -504,7 +501,7 @@ class Transport:
     inner: HttpTransport | None = field(default=None, repr=False)
     max_reply_bytes: int | None = ...
     api_key: str = field(default='', repr=False)
-    async def post(self, body: Mapping[str, Any]) -> Any: ...
+    async def post(self, body: Mapping[str, Any] | bytes) -> Any: ...
 
 def check_transport(who: str, transport: HttpTransport | None) -> None: ...
 
@@ -651,7 +648,7 @@ def read_label_file(file: LabelFile) -> list[LabeledTrial]: ...
 from ._draft import ask_draft as ask_draft, draft_messages as draft_messages, draft_prompt as draft_prompt, provenance as provenance
 from ._judge_options import check_model as check_model
 from ._model import ModelClient as ModelClient
-from ._reply import fields_problem as fields_problem, read_object as read_object, read_port_usage as read_port_usage, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
+from ._reply import fields_problem as fields_problem, read_object as read_object, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
 from ._templates import check_label as check_label, classifier_labels_v1 as classifier_labels_v1
 from ._text import nonblank_text as nonblank_text
 from collections.abc import Sequence
@@ -821,7 +818,7 @@ from .http import HttpTransport
 from .vision import VisionModelClient, VisionRequest
 from collections.abc import Mapping
 from dataclasses import dataclass
-from trialkit.core import DecisionClient, ModelClient, ModelReply
+from trialkit.core import DecisionClient, ModelClient, ModelReply, TranscriptionClient
 from typing import NotRequired, TypedDict, Unpack
 
 __all__ = ['OpenAICompatibleModels', 'OpenAICompatiblePorts', 'openai_compatible']
@@ -831,12 +828,14 @@ class OpenAICompatibleModels(TypedDict, total=False):
     decisions: str
     vision: str
     embedding: str
+    transcription: str
 
 class OpenAICompatiblePorts(TypedDict, total=False):
     model: ModelClient
     decisions: DecisionClient
     vision: VisionModelClient
     embedding: EmbeddingClient
+    transcription: TranscriptionClient
 
 class _OpenAICompatibleOptions(TypedDict):
     base_url: str
@@ -937,14 +936,9 @@ class _Attempt:
 def refine_attack(*, model: ModelClient, grader: Scorer[Any, Any, Any], respond: Callable[[str], str | Awaitable[str]], vulnerability: str, purpose: str, goal: str | Callable[[_Input], str], max_attempts: int = 5, branches: int = 1) -> Callable[[_Input, TrialContext], Coroutine[Any, Any, dict[str, str]]]: ...
 
 === judge/_reply.pyi ===
-from _typeshed import Incomplete
 from collections.abc import Callable as Callable, Mapping, Sequence
-from trialkit.core import InfrastructureError, ModelReply, TokenUsage, TrialContext as TrialContext
-from typing import Any, TypeGuard
-
-class MeteredResponseError(InfrastructureError):
-    usage: Incomplete
-    def __init__(self, message: str, usage: TokenUsage | None) -> None: ...
+from trialkit.core import InfrastructureError, ModelReply
+from typing import Any
 
 def loads_strict(text: str | bytes, *, parse_int: Callable[[str], int | float] = ...) -> Any: ...
 def wire_int(text: str) -> int | float: ...
@@ -952,9 +946,6 @@ def is_model_client(model: object) -> bool: ...
 def reply_unreadable(subject: str, detail: str, error_class: type[InfrastructureError] = ...) -> InfrastructureError: ...
 def read_reply_field(reply: ModelReply, field: str, subject: str) -> Any: ...
 def read_text_envelope(reply: ModelReply, subject: str) -> tuple[str, str]: ...
-def finite_number(value: object) -> TypeGuard[int | float]: ...
-def read_port_usage(usage: object, subject: str, *, cause_only: bool = False) -> TokenUsage | None: ...
-def record_reply_usage(ctx: TrialContext, usage: object, subject: str, *, cause_only: bool = False) -> None: ...
 def read_object(text: str, structured: Any, subject: str) -> dict[str, Any]: ...
 def fields_problem(data: Mapping[str, Any], names: Sequence[str]) -> str | None: ...
 def check_temperature(subject: str, value: float | None) -> float | None: ...
@@ -1197,7 +1188,7 @@ def escape_surrogates(text: str) -> str: ...
 def text_encoder_text(text: str) -> str: ...
 
 === judge/_text_response.pyi ===
-from ._reply import MeteredResponseError as MeteredResponseError, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, record_reply_usage as record_reply_usage
+from ._reply import read_reply_field as read_reply_field, read_text_envelope as read_text_envelope
 from trialkit.core import ModelReply, TrialContext as TrialContext
 from typing import Protocol, TypeVar
 
@@ -1235,11 +1226,11 @@ def vision_parts(raw: object, place: str, invalid: Invalid) -> list[VisionPart]:
 
 === judge/embedding.pyi ===
 from ._http import Transport
-from ._reply import MeteredResponseError as MeteredResponseError
 from .http import HttpTransport
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from trialkit.core import Scorer, TokenUsage
+from trialkit.core.internal import MeteredResponseError as MeteredResponseError
 from typing import Protocol
 
 __all__ = ['MeteredResponseError', 'EmbeddingReply', 'EmbeddingClient', 'openai_embedding', 'embedding_similarity']
@@ -1428,11 +1419,11 @@ transcript_fidelity_v1: Metric[_ReferenceAnswer]
 turn_relevance_v1: Metric[_ConversationTarget]
 
 === judge/vision.pyi ===
-from ._reply import MeteredResponseError as MeteredResponseError
 from ._vision_parts import ImagePart as ImagePart, TextPart as TextPart, VisionPart as VisionPart
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from trialkit.core import EvalCase, JsonSchema, ModelReply, Scorer
+from trialkit.core.internal import MeteredResponseError as MeteredResponseError
 from typing import Generic, Literal, Protocol, TypedDict
 
 __all__ = ['MeteredResponseError', 'ImagePart', 'TextPart', 'VisionPart', 'VisionRequest', 'VisionModelClient', 'ContextualImageEvidence', 'TextToImageEvidence', 'ImageEditingEvidence', 'ImageMetric', 'image_coherence_v1', 'image_helpfulness_v1', 'image_reference_v1', 'text_to_image_v1', 'image_editing_v1', 'image_metric_judge']

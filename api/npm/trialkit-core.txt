@@ -99,6 +99,45 @@ interface Step {
 }
 export declare function spansOfAiSdk(result: Result): Promise<Span[]>;
 
+=== dist/cjs/audio-model.d.ts ===
+import type { TokenUsage } from './types.js';
+export interface AudioEmbeddingClient {
+    readonly id: string;
+    embed(clips: readonly Pcm16[], signal?: AbortSignal): Promise<AudioEmbeddingReply>;
+}
+export interface AudioEmbeddingReply {
+    readonly vectors: readonly (readonly number[])[];
+    readonly usage?: TokenUsage | null;
+}
+export declare const MAX_PCM_BYTES: number;
+export declare const MAX_SPEECH_SEGMENTS = 4096;
+export interface Pcm16 {
+    readonly pcm: Uint8Array;
+    readonly sampleRateHz: number;
+    readonly channels: 1 | 2;
+}
+export interface SpeechSegment {
+    readonly startMs: number;
+    readonly endMs: number;
+}
+export interface TranscriptionClient {
+    readonly id: string;
+    transcribe(clip: Pcm16, signal?: AbortSignal): Promise<TranscriptionReply>;
+}
+export interface TranscriptionReply {
+    readonly text: string;
+    readonly segments?: readonly SpeechSegment[];
+    readonly usage?: TokenUsage | null;
+}
+export declare function checkPcmFrames(size: number, channels: 1 | 2): void;
+export declare function fromAudioEmbeddingFunction(id: string, embed: (clips: readonly Pcm16[], signal?: AbortSignal) => AudioEmbeddingReply | Promise<AudioEmbeddingReply>): AudioEmbeddingClient;
+export declare function fromTranscriptionFunction(id: string, transcribe: (clip: Pcm16, signal?: AbortSignal) => TranscriptionReply | Promise<TranscriptionReply>): TranscriptionClient;
+export declare function pcmByteView(value: unknown): Uint8Array | undefined;
+export declare function pcmDurationMs({ pcm, sampleRateHz, channels }: Pcm16): number;
+export declare function pcmFormat(channels: unknown, sampleRateHz: unknown): Omit<Pcm16, 'pcm'>;
+export declare function readPcm16(value: unknown): Pcm16;
+export declare function speechSegmentsOf(value: unknown, low: number, high: number, invalid: (detail: string) => Error): SpeechSegment[];
+
 === dist/cjs/cases.d.ts ===
 import type { EvalCase } from './types.js';
 export interface CaseRowsOptions {
@@ -365,6 +404,7 @@ export declare function hashedCases(dataset: Dataset<unknown, unknown>): {
     xfail: string | undefined;
 }[];
 export declare function recordedConfig(text: string): Promise<Required<Pick<RunStarted, 'config' | 'configHash'>>>;
+export declare function sha256BytesHex(bytes: Uint8Array): Promise<string>;
 export declare function sha256Hex(text: string): Promise<string>;
 
 === dist/cjs/html.d.ts ===
@@ -389,6 +429,7 @@ export { infrastructureError, isInfrastructureError } from './errors.js';
 export { jsonlSink, type LineSink } from './reporters/jsonl.js';
 export { omitPassingOutputs, type Redact, type RedactionRecord } from './redaction.js';
 export { type AttachmentAdded, type CaseCompleted, type CaseStarted, type CheckCompleted, type Reporter, type RunCompleted, type RunStarted, SCHEMA_VERSION, type TrialCompleted, type TrialkitEvent, type TrialStarted, } from './events.js';
+export { type AudioEmbeddingClient, type AudioEmbeddingReply, fromAudioEmbeddingFunction, fromTranscriptionFunction, type Pcm16, type SpeechSegment, type TranscriptionClient, type TranscriptionReply, } from './audio-model.js';
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
 export { type DecisionAnswer, type DecisionClient, type DecisionQuestion, type DecisionReply, type DecisionRequest, fromDecisionFunction, type JsonValue, } from './decision.js';
@@ -401,10 +442,12 @@ export { withUsage } from './with-usage.js';
 export { Html, html, raw } from './html.js';
 export { RUN_ATTACHMENT } from './recorder.js';
 export { addPassRateCase } from './stats.js';
-export { canonicalCases } from './hash.js';
+export { canonicalCases, sha256BytesHex } from './hash.js';
 export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep, parseJsonLine, plainJsonContainerKind, snapshotPlainEvent, } from './json.js';
+export { checkPcmFrames, MAX_PCM_BYTES, MAX_SPEECH_SEGMENTS, pcmByteView, pcmDurationMs, pcmFormat, readPcm16, speechSegmentsOf, } from './audio-model.js';
 export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
+export { isMeteredResponseError, MeteredResponseError, readPortUsage, recordReplyUsage, } from './model-usage.js';
 export { isSkipSignal } from './errors.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, plainResult, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
 export { observePromiseRejection } from './promises.js';
@@ -483,6 +526,22 @@ export declare function numberLog({ message, data }: LogSnapshot, sequence: numb
     bytes: number;
 };
 export declare function snapshotLog(message: unknown, data: unknown): LogSnapshot;
+
+=== dist/cjs/model-usage.d.ts ===
+import type { TokenUsage, TrialContext } from './types.js';
+export declare class MeteredResponseError extends Error {
+    readonly usage: TokenUsage | undefined;
+    constructor(cause: unknown, usage: TokenUsage | undefined);
+}
+export declare function isMeteredResponseError(value: unknown): value is {
+    readonly usage?: unknown;
+};
+export declare function readPortUsage(source: {
+    readonly usage?: unknown;
+} | null | undefined, subject: string, diagnostic?: 'detail' | 'cause'): TokenUsage | undefined;
+export declare function recordReplyUsage(source: {
+    readonly usage?: unknown;
+} | null | undefined, ctx: Pick<TrialContext, 'addUsage'>, subject: string): void;
 
 === dist/cjs/model.d.ts ===
 import type { TokenUsage } from './types.js';
@@ -1555,6 +1614,45 @@ interface Step {
 }
 export declare function spansOfAiSdk(result: Result): Promise<Span[]>;
 
+=== dist/esm/audio-model.d.ts ===
+import type { TokenUsage } from './types.js';
+export interface AudioEmbeddingClient {
+    readonly id: string;
+    embed(clips: readonly Pcm16[], signal?: AbortSignal): Promise<AudioEmbeddingReply>;
+}
+export interface AudioEmbeddingReply {
+    readonly vectors: readonly (readonly number[])[];
+    readonly usage?: TokenUsage | null;
+}
+export declare const MAX_PCM_BYTES: number;
+export declare const MAX_SPEECH_SEGMENTS = 4096;
+export interface Pcm16 {
+    readonly pcm: Uint8Array;
+    readonly sampleRateHz: number;
+    readonly channels: 1 | 2;
+}
+export interface SpeechSegment {
+    readonly startMs: number;
+    readonly endMs: number;
+}
+export interface TranscriptionClient {
+    readonly id: string;
+    transcribe(clip: Pcm16, signal?: AbortSignal): Promise<TranscriptionReply>;
+}
+export interface TranscriptionReply {
+    readonly text: string;
+    readonly segments?: readonly SpeechSegment[];
+    readonly usage?: TokenUsage | null;
+}
+export declare function checkPcmFrames(size: number, channels: 1 | 2): void;
+export declare function fromAudioEmbeddingFunction(id: string, embed: (clips: readonly Pcm16[], signal?: AbortSignal) => AudioEmbeddingReply | Promise<AudioEmbeddingReply>): AudioEmbeddingClient;
+export declare function fromTranscriptionFunction(id: string, transcribe: (clip: Pcm16, signal?: AbortSignal) => TranscriptionReply | Promise<TranscriptionReply>): TranscriptionClient;
+export declare function pcmByteView(value: unknown): Uint8Array | undefined;
+export declare function pcmDurationMs({ pcm, sampleRateHz, channels }: Pcm16): number;
+export declare function pcmFormat(channels: unknown, sampleRateHz: unknown): Omit<Pcm16, 'pcm'>;
+export declare function readPcm16(value: unknown): Pcm16;
+export declare function speechSegmentsOf(value: unknown, low: number, high: number, invalid: (detail: string) => Error): SpeechSegment[];
+
 === dist/esm/cases.d.ts ===
 import type { EvalCase } from './types.js';
 export interface CaseRowsOptions {
@@ -1821,6 +1919,7 @@ export declare function hashedCases(dataset: Dataset<unknown, unknown>): {
     xfail: string | undefined;
 }[];
 export declare function recordedConfig(text: string): Promise<Required<Pick<RunStarted, 'config' | 'configHash'>>>;
+export declare function sha256BytesHex(bytes: Uint8Array): Promise<string>;
 export declare function sha256Hex(text: string): Promise<string>;
 
 === dist/esm/html.d.ts ===
@@ -1845,6 +1944,7 @@ export { infrastructureError, isInfrastructureError } from './errors.js';
 export { jsonlSink, type LineSink } from './reporters/jsonl.js';
 export { omitPassingOutputs, type Redact, type RedactionRecord } from './redaction.js';
 export { type AttachmentAdded, type CaseCompleted, type CaseStarted, type CheckCompleted, type Reporter, type RunCompleted, type RunStarted, SCHEMA_VERSION, type TrialCompleted, type TrialkitEvent, type TrialStarted, } from './events.js';
+export { type AudioEmbeddingClient, type AudioEmbeddingReply, fromAudioEmbeddingFunction, fromTranscriptionFunction, type Pcm16, type SpeechSegment, type TranscriptionClient, type TranscriptionReply, } from './audio-model.js';
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type ConsoleReporterOptions, consoleReporter } from './reporters/console.js';
 export { type DecisionAnswer, type DecisionClient, type DecisionQuestion, type DecisionReply, type DecisionRequest, fromDecisionFunction, type JsonValue, } from './decision.js';
@@ -1857,10 +1957,12 @@ export { withUsage } from './with-usage.js';
 export { Html, html, raw } from './html.js';
 export { RUN_ATTACHMENT } from './recorder.js';
 export { addPassRateCase } from './stats.js';
-export { canonicalCases } from './hash.js';
+export { canonicalCases, sha256BytesHex } from './hash.js';
 export { caseRowTooDeep, configText, MAX_CASE_FILE_DEPTH, nestsTooDeep, parseJsonLine, plainJsonContainerKind, snapshotPlainEvent, } from './json.js';
+export { checkPcmFrames, MAX_PCM_BYTES, MAX_SPEECH_SEGMENTS, pcmByteView, pcmDurationMs, pcmFormat, readPcm16, speechSegmentsOf, } from './audio-model.js';
 export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
+export { isMeteredResponseError, MeteredResponseError, readPortUsage, recordReplyUsage, } from './model-usage.js';
 export { isSkipSignal } from './errors.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, plainResult, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
 export { observePromiseRejection } from './promises.js';
@@ -1939,6 +2041,22 @@ export declare function numberLog({ message, data }: LogSnapshot, sequence: numb
     bytes: number;
 };
 export declare function snapshotLog(message: unknown, data: unknown): LogSnapshot;
+
+=== dist/esm/model-usage.d.ts ===
+import type { TokenUsage, TrialContext } from './types.js';
+export declare class MeteredResponseError extends Error {
+    readonly usage: TokenUsage | undefined;
+    constructor(cause: unknown, usage: TokenUsage | undefined);
+}
+export declare function isMeteredResponseError(value: unknown): value is {
+    readonly usage?: unknown;
+};
+export declare function readPortUsage(source: {
+    readonly usage?: unknown;
+} | null | undefined, subject: string, diagnostic?: 'detail' | 'cause'): TokenUsage | undefined;
+export declare function recordReplyUsage(source: {
+    readonly usage?: unknown;
+} | null | undefined, ctx: Pick<TrialContext, 'addUsage'>, subject: string): void;
 
 === dist/esm/model.d.ts ===
 import type { TokenUsage } from './types.js';

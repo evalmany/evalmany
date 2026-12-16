@@ -1,4 +1,5 @@
-import { type Pcm16, viewOf } from './audio-pcm.js';
+import type { Pcm16 } from '@trialkit/core';
+import { viewOf } from './audio-pcm.js';
 
 const energyWindowSize = (sampleRateHz: number): number =>
   Math.max(1, Math.floor(sampleRateHz / 50));
@@ -8,15 +9,13 @@ export function* energyWindows(
   { pcm, channels, sampleRateHz }: Pcm16,
   startFrame = 0,
   endFrame = pcm.byteLength / (channels * 2),
-  firstWindowFrames?: number,
 ): Generator<0 | 1 | 2> {
   const view = viewOf(pcm);
   const stride = channels * 2;
   const windowBytes = energyWindowSize(sampleRateHz) * stride;
   const limit = endFrame * stride;
   let offset = startFrame * stride;
-  let boundary =
-    offset + (firstWindowFrames === undefined ? windowBytes : firstWindowFrames * stride);
+  let boundary = offset + windowBytes;
   while (offset < limit) {
     const end = Math.min(boundary, limit);
     const size = end - offset;
@@ -41,32 +40,24 @@ export type FrameRange = readonly [start: number, end: number];
 
 export const frameCount = (clip: Pcm16): number => clip.pcm.byteLength / (clip.channels * 2);
 
-export interface Activity {
-  onset: number | undefined;
-  dropout?: FrameRange;
-  frameRange?: FrameRange;
-}
-
 function nextZeroRun(energy: number, precedingActive: number, zeros: number): number {
   if (energy !== 0 || precedingActive === 1) return 0;
   if (precedingActive >= 2) return 1;
   return zeros === 0 ? 0 : zeros + 1;
 }
 
-export function inspectActivity(clip: Pcm16, seekDropout: boolean): Activity {
+export function dropoutRange(clip: Pcm16): FrameRange | undefined {
   const width = energyWindowSize(clip.sampleRateHz);
   const complete = Math.floor(frameCount(clip) / width);
-  let onset: number | undefined;
   let active = 0;
   let zeros = 0;
   let index = 0;
   for (const energy of energyWindows(clip)) {
-    if (energy === 2 && onset === undefined) onset = index * width;
-    if ((onset !== undefined && !seekDropout) || index === complete) break;
+    if (index === complete) break;
     if (energy === 2) {
       active++;
       if (active === 2 && zeros >= 2 && zeros <= 10) {
-        return { onset, dropout: [(index - 1 - zeros) * width, (index - 1) * width] };
+        return [(index - 1 - zeros) * width, (index - 1) * width];
       }
     } else {
       zeros = nextZeroRun(energy, active, zeros);
@@ -74,19 +65,15 @@ export function inspectActivity(clip: Pcm16, seekDropout: boolean): Activity {
     }
     index++;
   }
-  return { onset };
+  return undefined;
 }
 
-/** Scan a clip's original window grid without reading frames outside the range. */
-export function activeOnsetFrame(clip: Pcm16, start: number, end: number): number | undefined {
+export function firstActiveFrame(clip: Pcm16): number | undefined {
   const width = energyWindowSize(clip.sampleRateHz);
-  const firstWidth = width - (start % width);
-  let next = start + firstWidth;
-  let frame = start;
-  for (const energy of energyWindows(clip, start, end, firstWidth)) {
+  let frame = 0;
+  for (const energy of energyWindows(clip)) {
     if (energy === 2) return frame;
-    frame = next;
-    next += width;
+    frame += width;
   }
   return undefined;
 }

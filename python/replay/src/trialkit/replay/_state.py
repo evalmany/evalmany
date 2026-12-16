@@ -6,6 +6,7 @@ import re
 import threading
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Literal
 from urllib.parse import parse_qsl, urlsplit
 
@@ -72,12 +73,7 @@ def _media_fields(field: str) -> Iterator[str]:
     yield "" if quoted else field[start:].strip(" \t")
 
 
-def response_kind(
-    method: str, status: int, fields: Iterable[str]
-) -> tuple[ResponseKind, str] | None:
-    """How to record a reply, or None for a reply that no recorder keeps."""
-    if method == "HEAD" or not 200 <= status <= 299 or status in (204, 205):
-        return None
+def _content_type(fields: Iterable[str]) -> tuple[str, str] | None:
     content_type = media = ""
     for field in fields:
         for value in _media_fields(field):
@@ -86,6 +82,38 @@ def response_kind(
                 return None
             if not media:
                 content_type, media = value, candidate
+    return (content_type, media) if media else None
+
+
+def _request_text(content: bytes, content_type: str | None) -> str | None:
+    if content_type is not None:
+        parsed = _content_type((content_type,))
+        if parsed is None:
+            return None
+        _, media = parsed
+        if not (
+            media.startswith("text/")
+            or media in ("application/json", "application/xml", "application/x-www-form-urlencoded")
+            or media in STREAM_TYPES
+            or media.endswith(("+json", "+xml"))
+        ):
+            return None
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def response_kind(
+    method: str, status: int, fields: Iterable[str]
+) -> tuple[ResponseKind, str] | None:
+    """How to record a reply, or None for a reply that no recorder keeps."""
+    if method == "HEAD" or not 200 <= status <= 299 or status in (204, 205):
+        return None
+    parsed = _content_type(fields)
+    if parsed is None:
+        return None
+    content_type, media = parsed
     if media in STREAM_TYPES:
         return "stream", content_type
     if media == "application/json" or media.endswith("+json"):
@@ -181,19 +209,15 @@ class State:
                     f"{self.who}: the request URL has the query parameter {describe_value(name)}, "
                     "which can hold a credential. Send it in a header, or name it in redact_query."
                 )
-        if content_type is not None and (
-            content_type.split(";", 1)[0].strip().lower().startswith("multipart/")
-        ):
-            raise misuse_error(
-                f"{self.who}: cannot read a multipart request body. Send a text body."
-            )
-        try:
-            text = content.decode("utf-8")
-        except UnicodeError as error:
-            raise misuse_error(f"{self.who}: the request body is not UTF-8 text") from error
         value: CassetteRequest = {"method": method.upper(), "url": url}
         if headers:
             value["headers"] = headers
+        if not content:
+            return value, request_key(value, None)
+        text = _request_text(content, content_type)
+        if text is None:
+            value["bodySha256"] = sha256(content).hexdigest()
+            return value, request_key(value, None)
         body: object = None
         fragment = None
         if text:
@@ -234,6 +258,8 @@ class State:
             target += f" with the body {describe_value(request['body'])}"
         elif "text" in request:
             target += f" with the text {describe_value(request['text'])}"
+        elif "bodySha256" in request:
+            target += " with a binary body"
         if entry is not None:
             message = (
                 f"No recorded response is left for {target}. The recorded responses are used up: "

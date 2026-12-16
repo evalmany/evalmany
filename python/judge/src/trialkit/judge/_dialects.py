@@ -16,9 +16,10 @@ from typing import Any, TypeGuard
 
 from trialkit.core import InfrastructureError, JsonSchema, ModelReply, ModelRequest, TokenUsage
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import MeteredResponseError, finite_number
 from trialkit.core.util import canonical_json, describe_value, trim_text
 
-from ._reply import MeteredResponseError, finite_number, loads_strict
+from ._reply import loads_strict
 
 # Messages needs a version header. From this version on, the API refuses `temperature`.
 ANTHROPIC_VERSION = "2026-10-21"

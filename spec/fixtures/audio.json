@@ -132,11 +132,30 @@
         "id": "at-limit",
         "clip": "leadAndInternalZeros",
         "callerSpeechEndMs": 500,
-        "startMs": 1499
+        "startMs": 1499,
+        "speechSegments": [{ "startMs": 1500, "endMs": 1502 }]
       },
-      { "id": "late", "clip": "leadAndInternalZeros", "callerSpeechEndMs": 500, "startMs": 1500 },
-      { "id": "overlap", "wav": 0, "callerSpeechEndMs": 500, "startMs": 498 },
-      { "id": "silent", "clip": "silent", "callerSpeechEndMs": 500, "startMs": 2000 }
+      {
+        "id": "late",
+        "clip": "leadAndInternalZeros",
+        "callerSpeechEndMs": 500,
+        "startMs": 1500,
+        "speechSegments": [{ "startMs": 1501, "endMs": 1503 }]
+      },
+      {
+        "id": "overlap",
+        "wav": 0,
+        "callerSpeechEndMs": 500,
+        "startMs": 498,
+        "speechSegments": [{ "startMs": 498, "endMs": 499 }]
+      },
+      {
+        "id": "silent",
+        "clip": "silent",
+        "callerSpeechEndMs": 500,
+        "startMs": 2000,
+        "speechSegments": []
+      }
     ],
     "events": [
       { "code": "late-response", "id": "late", "startMs": 500, "endMs": 1501, "latencyMs": 1001 },

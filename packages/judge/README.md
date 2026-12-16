@@ -547,16 +547,18 @@ The app supplies credentials and settings. Trialkit libraries do not read enviro
 
 `openaiCompatible(options)` from `@trialkit/judge/openai` builds the ports for the named models, without a provider SDK.
 
-| `OpenaiCompatibleOptions` | Default         | Meaning                                                                                                                                                                                                    |
-| ------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `baseURL`                 | Required        | HTTP(S) URL including the API path, for example `https://api.openai.com/v1`.                                                                                                                               |
-| `apiKey`                  | Required        | Bearer key.                                                                                                                                                                                                |
-| `models`                  | Required        | At least one model id. Keys `text`, `decisions`, `vision`, `embedding` return ports `model`, `decisions`, `vision`, `embedding`, respectively. Unnamed ports are absent, including from the inferred type. |
-| `headers`                 | No extra fields | Add gateway fields here; the client owns `Authorization` and `Content-Type`.                                                                                                                               |
-| `fetch`                   | Global `fetch`  | Byte transport.                                                                                                                                                                                            |
-| `requestTimeoutMs`        | `120000`        | One deadline, including retries and reply body reads.                                                                                                                                                      |
+| `OpenaiCompatibleOptions` | Default         | Meaning                                                                                                                                                                                                                                      |
+| ------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `baseURL`                 | Required        | HTTP(S) URL including the API path, for example `https://api.openai.com/v1`.                                                                                                                                                                 |
+| `apiKey`                  | Required        | Bearer key.                                                                                                                                                                                                                                  |
+| `models`                  | Required        | At least one model id. Keys `text`, `decisions`, `vision`, `embedding`, `transcription` return ports `model`, `decisions`, `vision`, `embedding`, `transcription`, respectively. Unnamed ports are absent, including from the inferred type. |
+| `headers`                 | No extra fields | Add gateway fields here; the client owns `Authorization` and `Content-Type`.                                                                                                                                                                 |
+| `fetch`                   | Global `fetch`  | Byte transport.                                                                                                                                                                                                                              |
+| `requestTimeoutMs`        | `120000`        | One deadline, including retries and reply body reads.                                                                                                                                                                                        |
 
 Text and vision use Chat Completions. See [routing, deadlines and redaction](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#one-openai-compatible-endpoint).
+
+Set `models.transcription` to a model that accepts `verbose_json` and segment timestamps, such as `whisper-1`. The `transcription` port sends one PCM16 clip as WAV to `/audio/transcriptions`. To replay offline, pass a [replay Fetch](https://github.com/lzehrung/trialkit/blob/main/packages/replay/README.md) as `fetch`. The cassette stores the request digest and reply JSON, which can contain transcripts. See [the transcription contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#openai-compatible-transcription).
 
 ### Separate adapters
 

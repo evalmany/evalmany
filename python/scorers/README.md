@@ -157,7 +157,7 @@ Plain scorers run in worker threads. The `output` picker runs in a worker thread
 
 ### Local audio checks
 
-Experimental and uncalibrated; the API can change before 1.0. Import from `trialkit.scorers.audio`, which also exports `Scorer`. These checks detect delivery defects, not naturalness or intelligibility.
+Experimental and uncalibrated; the API can change before 1.0. Import from `trialkit.scorers.audio`, which also exports `Scorer`. These checks find delivery defects. Signal energy does not detect speech.
 
 Pass WAV bytes or `Pcm16` with `pcm`, `sample_rate_hz`, and `channels`. Use signed little-endian 16-bit samples, interleaved left then right for stereo. `parse_wav(data)` returns a view into the supplied bytes; the scorers snapshot mutable views and reuse immutable `bytes`.
 
@@ -177,22 +177,26 @@ def clipping_check(clips: Mapping[str, bytes]) -> Scorer[object, str, object]:
     return audio_clipping(output=output)
 ```
 
-`output` is synchronous and defaults to the whole task output. The first two scorers take a list or tuple of 1–1,000 observations with unique IDs. An `AudioReply` dict contains `id` and `audio`; a `VoiceExchange` dict contains `id`, `caller_speech_end_ms`, and a `TimedAudioReply` with `start_ms` and `audio`. Malformed evidence is misuse.
+`output` is synchronous and defaults to the whole task output. The first two scorers take a list or tuple of 1–1,000 observations with unique IDs. An `AudioReply` dict contains `id` and `audio`; a `VoiceExchange` dict contains `id`, `caller_speech_end_ms`, and a `TimedAudioReply` with optional `start_ms`, `audio`, and `speech_segments`. Malformed evidence is misuse.
 
-| Scorer                 | Default name           | Other options and defaults | What it checks                                                                                                     |
-| ---------------------- | ---------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `audio_clipping`       | `audio-clipping`       | `min_run_frames=3`         | Same-rail run at or above the frame limit in an `AudioReply`.                                                      |
-| `response_latency`     | `response-latency`     | `max_latency_ms=1000`      | Late first nonzero frame or wholly zero reply in a `VoiceExchange`. Noise counts as activity; overlap is not late. |
-| `dead_stream`          | `dead-stream`          | None                       | Digital silence on all channels.                                                                                   |
-| `audio_dropout`        | `audio-dropout`        | None                       | Short digital-zero gap between active windows.                                                                     |
-| `held_tone`            | `held-tone`            | None                       | Sustained periodic tone.                                                                                           |
-| `abrupt_cutoff`        | `abrupt-cutoff`        | None                       | Active tail with timing or end-of-call evidence.                                                                   |
-| `audio_loop`           | `audio-loop`           | None                       | Three adjacent byte-identical repeats of a modulated segment.                                                      |
-| `audio_glitch`         | `audio-glitch`         | None                       | Held tone, dead stream, cut-off, or clipping per reply.                                                            |
-| `audio_integrity`      | `audio-integrity`      | None                       | Cut-off, loop, dropout, clipping, or silent reply.                                                                 |
-| `agent_responsiveness` | `agent-responsiveness` | None                       | Missing or silent answer, unexpected end, or repeated caller text within 5 s.                                      |
-| `voice_reliability`    | `voice-reliability`    | None                       | Responsiveness and audio integrity defects per exchange.                                                           |
+| Scorer                 | Default name           | Other options and defaults          | What it checks                                                                |
+| ---------------------- | ---------------------- | ----------------------------------- | ----------------------------------------------------------------------------- |
+| `audio_clipping`       | `audio-clipping`       | `min_run_frames=3`                  | Same-rail run at or above the frame limit in an `AudioReply`.                 |
+| `response_latency`     | `response-latency`     | `max_latency_ms=1000`, `model=None` | Late speech or known silent reply in a `VoiceExchange`. Overlap is not late.  |
+| `dead_stream`          | `dead-stream`          | None                                | Digital silence on all channels.                                              |
+| `audio_dropout`        | `audio-dropout`        | None                                | Short digital-zero gap between active windows.                                |
+| `held_tone`            | `held-tone`            | None                                | Sustained periodic tone.                                                      |
+| `abrupt_cutoff`        | `abrupt-cutoff`        | None                                | Active tail with timing or end-of-call evidence.                              |
+| `audio_loop`           | `audio-loop`           | None                                | Three adjacent byte-identical repeats of a modulated segment.                 |
+| `audio_glitch`         | `audio-glitch`         | None                                | Held tone, dead stream, cut-off, or clipping per reply.                       |
+| `audio_integrity`      | `audio-integrity`      | None                                | Cut-off, loop, dropout, clipping, wholly digital silence or non-delivery.     |
+| `agent_responsiveness` | `agent-responsiveness` | `model=None`                        | Missing or silent answer, unexpected end, or repeated caller text within 5 s. |
+| `voice_reliability`    | `voice-reliability`    | `model=None`                        | Responsiveness and audio integrity defects per exchange.                      |
 
-The last nine scorers take a `VoiceEvidence` dict: ordered `turns` (built-in list or tuple), optional `call_end_ms`, and optional `call_end_reason`. Each `VoiceTurn` dict needs `id` and `role` (`caller`, `assistant`, or `system`). Optional fields are `start_ms`, `end_ms`, `interrupted`, `audio`, and `transcript`. Omit unavailable recordings; `audio=None` marks observed non-delivery.
+The last nine scorers take a `VoiceEvidence` dict: ordered `turns` (built-in list or tuple), optional `call_end_ms`, and optional `call_end_reason`. Each `VoiceTurn` dict needs `id` and `role` (`caller`, `assistant`, or `system`). Optional fields are `start_ms`, `end_ms`, `interrupted`, `audio`, `transcript`, and `speech_segments`. Omit unavailable recordings; `audio=None` marks observed non-delivery.
 
-The value is the share of eligible replies or exchanges that pass. Timeline scorers fail without eligible evidence and count each eligible reply or exchange once. `data` holds summary counts and up to 32 events, never samples or transcripts. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for format limits, detector versions, eligibility, hold turns, and call-end timing.
+For timing, supply `speech_segments` (`SpeechSegment` intervals on the call clock), including `[]` for known no speech. If the times are unknown, omit the field and pass a [transcription client](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#audio-model-ports) as `model`. Only placed clips that need timing go to the model. Without either source, speech timing is unmeasured.
+
+Audio Integrity does not use speech timing. It treats only digital zero or observed non-delivery as silent. It rejects `model` and `speech_segments` as scorer options.
+
+The value is the share of eligible replies or exchanges that pass. With no eligible evidence, the score fails. `data` holds summary counts and up to 32 events, never samples or transcripts. See the [audio contract](https://github.com/lzehrung/trialkit/blob/main/spec/audio.md) for limits and eligibility.

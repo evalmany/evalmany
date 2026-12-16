@@ -1,6 +1,7 @@
 # trialkit-core
 
 === core/__init__.pyi ===
+from trialkit.core._audio_model import AudioEmbeddingClient as AudioEmbeddingClient, AudioEmbeddingReply as AudioEmbeddingReply, Pcm16 as Pcm16, SpeechSegment as SpeechSegment, TranscriptionClient as TranscriptionClient, TranscriptionReply as TranscriptionReply, from_audio_embedding_function as from_audio_embedding_function, from_transcription_function as from_transcription_function
 from trialkit.core._cases import cases_from_rows as cases_from_rows, read_cases as read_cases
 from trialkit.core._checks import mean as mean, rate as rate, tag as tag
 from trialkit.core._context import TrialContext as TrialContext
@@ -22,7 +23,70 @@ from trialkit.core._stream import from_async_stream as from_async_stream, from_s
 from trialkit.core._with_usage import with_usage as with_usage
 from trialkit.core.stats import Interval as Interval, PassRates as PassRates, Rate as Rate, RateDifference as RateDifference, pass_at_k as pass_at_k, pass_hat_k as pass_hat_k, pass_rates as pass_rates, rate_difference as rate_difference, wilson as wilson
 
-__all__ = ['cases_from_rows', 'read_cases', 'mean', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'Redact', 'RedactionRecord', 'omit_passing_outputs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunError', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'SampleOptions', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
+__all__ = ['AudioEmbeddingClient', 'AudioEmbeddingReply', 'Pcm16', 'SpeechSegment', 'TranscriptionClient', 'TranscriptionReply', 'from_audio_embedding_function', 'from_transcription_function', 'cases_from_rows', 'read_cases', 'mean', 'rate', 'tag', 'TrialContext', 'DecisionAnswer', 'DecisionClient', 'DecisionQuestion', 'DecisionReply', 'DecisionRequest', 'from_decision_function', 'AtLeast', 'CasePredicate', 'Dataset', 'EvalCase', 'EvalDefinition', 'Metadata', 'PartialChecks', 'Scorer', 'ScoreValue', 'SetCheck', 'Task', 'Verdict', 'scorer', 'InfrastructureError', 'is_infrastructure_error', 'SCHEMA_VERSION', 'AttachmentAdded', 'CaseCompleted', 'CaseStarted', 'CheckCompleted', 'ErrorEvent', 'Event', 'Reporter', 'RunCompleted', 'RunStarted', 'ScoreEvent', 'TrialCompleted', 'TrialStarted', 'dataset_hash', 'junit_file', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'FileRuns', 'ReadEvent', 'ReadProblem', 'ReadRun', 'read_runs', 'Redact', 'RedactionRecord', 'omit_passing_outputs', 'console_reporter', 'jsonl_file', 'Attachment', 'CaseOutcome', 'CaseResult', 'CheckOutcome', 'CheckResult', 'ErrorInfo', 'RunError', 'RunResult', 'RunSummary', 'Score', 'TokenUsage', 'TrialOutcome', 'TrialResult', 'UsageBy', 'run_eval', 'SampleOptions', 'ModelCall', 'Span', 'SpanAttributes', 'ToolCall', 'model_calls_of', 'tool_calls_of', 'from_async_stream', 'from_stream', 'with_usage', 'Interval', 'PassRates', 'Rate', 'RateDifference', 'pass_at_k', 'pass_hat_k', 'pass_rates', 'rate_difference', 'wilson']
+
+=== core/_audio_model.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from trialkit.core._results import TokenUsage as TokenUsage
+from typing import Literal, Protocol, TypedDict
+
+MAX_PCM_BYTES: Incomplete
+MAX_SPEECH_SEGMENTS: int
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Pcm16:
+    pcm: bytes | memoryview
+    sample_rate_hz: int
+    channels: Literal[1, 2]
+
+class SpeechSegment(TypedDict):
+    start_ms: int
+    end_ms: int
+
+@dataclass(frozen=True, slots=True)
+class TranscriptionReply:
+    text: str
+    segments: list[SpeechSegment] | tuple[SpeechSegment, ...] | None = ...
+    usage: TokenUsage | None = ...
+
+class TranscriptionClient(Protocol):
+    @property
+    def id(self) -> str: ...
+    async def transcribe(self, clip: Pcm16, /) -> TranscriptionReply: ...
+
+@dataclass(frozen=True, slots=True)
+class AudioEmbeddingReply:
+    vectors: Sequence[Sequence[float]]
+    usage: TokenUsage | None = ...
+
+class AudioEmbeddingClient(Protocol):
+    @property
+    def id(self) -> str: ...
+    async def embed(self, clips: Sequence[Pcm16], /) -> AudioEmbeddingReply: ...
+
+@dataclass(frozen=True, slots=True)
+class _FunctionTranscription:
+    id: str
+    call: _Transcribe = field(repr=False)
+    async def transcribe(self, clip: Pcm16, /) -> TranscriptionReply: ...
+
+@dataclass(frozen=True, slots=True)
+class _FunctionAudioEmbedding:
+    id: str
+    call: _Embed = field(repr=False)
+    async def embed(self, clips: Sequence[Pcm16], /) -> AudioEmbeddingReply: ...
+
+def from_transcription_function(id: str, transcribe: _Transcribe) -> TranscriptionClient: ...
+def from_audio_embedding_function(id: str, embed: _Embed) -> AudioEmbeddingClient: ...
+def audio_integer(value: object, minimum: int, maximum: int) -> int | None: ...
+def pcm_byte_view(value: object) -> memoryview: ...
+def pcm_format(channels: object, sample_rate_hz: object) -> tuple[Literal[1, 2], int]: ...
+def check_pcm_frames(size: int, channels: int) -> None: ...
+def read_pcm16(value: object) -> Pcm16: ...
+def pcm_duration_ms(clip: Pcm16) -> int: ...
+def speech_segments_of(value: object, low: int, high: int, invalid: Callable[[str], Exception]) -> list[SpeechSegment]: ...
 
 === core/_cases.pyi ===
 import os
@@ -686,6 +750,21 @@ class _FunctionClient:
     async def generate(self, request: ModelRequest) -> ModelReply: ...
 
 def from_function(id: str, generate: Callable[[ModelRequest], ModelReply | Awaitable[ModelReply]]) -> ModelClient: ...
+
+=== core/_model_usage.pyi ===
+from _typeshed import Incomplete
+from trialkit.core._context import TrialContext as TrialContext
+from trialkit.core._errors import InfrastructureError
+from trialkit.core._results import TokenUsage
+from typing import TypeGuard
+
+class MeteredResponseError(InfrastructureError):
+    usage: Incomplete
+    def __init__(self, message: str, usage: TokenUsage | None) -> None: ...
+
+def finite_number(value: object) -> TypeGuard[int | float]: ...
+def read_port_usage(usage: object, subject: str, *, cause_only: bool = False) -> TokenUsage | None: ...
+def record_reply_usage(ctx: TrialContext, usage: object, subject: str, *, cause_only: bool = False) -> None: ...
 
 === core/_policy.pyi ===
 from dataclasses import dataclass
@@ -1413,6 +1492,7 @@ class _Once(Generic[T]):
     async def __call__(self) -> T: ...
 
 === core/internal.pyi ===
+from trialkit.core._audio_model import MAX_PCM_BYTES as MAX_PCM_BYTES, MAX_SPEECH_SEGMENTS as MAX_SPEECH_SEGMENTS, audio_integer as audio_integer, check_pcm_frames as check_pcm_frames, pcm_byte_view as pcm_byte_view, pcm_duration_ms as pcm_duration_ms, pcm_format as pcm_format, read_pcm16 as read_pcm16, speech_segments_of as speech_segments_of
 from trialkit.core._context import TrialContext
 from trialkit.core._diagnostic import redact_diagnostic as redact_diagnostic, redact_error as redact_error
 from trialkit.core._discover import discover_jsonl_files as discover_jsonl_files
@@ -1420,6 +1500,7 @@ from trialkit.core._json_syntax import valid_json_syntax as valid_json_syntax
 from trialkit.core._jsonl import parse_json_line as parse_json_line, read_json_int as read_json_int
 from trialkit.core._jsontext import is_well_formed as is_well_formed, javascript_items as javascript_items, join_surrogate_pairs as join_surrogate_pairs, js_number as js_number, json_problem as json_problem, json_text as json_text, nests_too_deep as nests_too_deep, utf16_order as utf16_order, whole_number as whole_number
 from trialkit.core._logs import MAX_LOG_BYTES as MAX_LOG_BYTES
+from trialkit.core._model_usage import MeteredResponseError as MeteredResponseError, finite_number as finite_number, read_port_usage as read_port_usage, record_reply_usage as record_reply_usage
 from trialkit.core._score import parse_score as parse_score
 from trialkit.core._spans import validate_spans as validate_spans
 from trialkit.core._time import parse_time as parse_time
@@ -1427,7 +1508,7 @@ from trialkit.core._trial import _copy_input as copy_input
 from trialkit.core._util import MAX_CASE_FILE_DEPTH as MAX_CASE_FILE_DEPTH, call_function as call_function, call_in_thread as call_in_thread, case_row as case_row, case_row_too_deep as case_row_too_deep, check_paths as check_paths, plain_result as plain_result, require_plain_function as require_plain_function, retrieve_exception as retrieve_exception
 from trialkit.core.stats import _PassRateCounts as PassRateCounts
 
-__all__ = ['redact_diagnostic', 'redact_error', 'discover_jsonl_files', 'valid_json_syntax', 'parse_json_line', 'read_json_int', 'is_well_formed', 'javascript_items', 'join_surrogate_pairs', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'parse_score', 'validate_spans', 'parse_time', 'copy_input', 'MAX_CASE_FILE_DEPTH', 'call_function', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'plain_result', 'require_plain_function', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
+__all__ = ['MAX_PCM_BYTES', 'MAX_SPEECH_SEGMENTS', 'audio_integer', 'check_pcm_frames', 'pcm_byte_view', 'pcm_duration_ms', 'pcm_format', 'read_pcm16', 'speech_segments_of', 'redact_diagnostic', 'redact_error', 'discover_jsonl_files', 'valid_json_syntax', 'parse_json_line', 'read_json_int', 'is_well_formed', 'javascript_items', 'join_surrogate_pairs', 'js_number', 'json_problem', 'json_text', 'nests_too_deep', 'utf16_order', 'whole_number', 'MAX_LOG_BYTES', 'MeteredResponseError', 'finite_number', 'read_port_usage', 'record_reply_usage', 'parse_score', 'validate_spans', 'parse_time', 'copy_input', 'MAX_CASE_FILE_DEPTH', 'call_function', 'call_in_thread', 'case_row', 'case_row_too_deep', 'check_paths', 'plain_result', 'require_plain_function', 'retrieve_exception', 'PassRateCounts', 'check_trial_dispatch']
 
 def check_trial_dispatch(ctx: TrialContext) -> None: ...
 

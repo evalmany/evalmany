@@ -2844,14 +2844,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "The uncalibrated `responseLatency` scores the wait from a caller endpoint that you supply to the first nonzero sample of the reply, against a 1,000 ms default. There is no check for interruptions or delay consistency, and no turn-taking composite; the `interrupted` flag of a turn only cancels a cut-off flag",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency-and-digital-silence",
+          "value": "The uncalibrated `responseLatency` scores the wait from a supplied caller endpoint to the first speech span, against a 1,000 ms default. The app supplies reply timing or a transcription client. No turn-taking composite, interruption check or delay consistency check",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#defect-detectors",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Shared synthetic PCM/WAV fixtures in both languages; no perceptual calibration",
+          "retrieved": "2026-12-15",
+          "method": "Shared audio and speech timing fixtures in both languages; no labeled-call calibration",
           "verified": true
         }
       },
@@ -2871,13 +2871,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python score eligible exchanges for missing answers, silent replies, unexpected call ends and exact-repeat reprompts. Composite definition parity only; uncalibrated local rules. Reprompt is a local exact-repeat rule with no decision client, where DeepEval finds repeats from timing and confirms them with a decision model",
+          "value": "TypeScript and Python score eligible exchanges for missing answers, silent replies, unexpected ends and exact-repeat reprompts. Speech timing comes from the app or its transcription client. Reprompt compares normalized text with no decision client. Composite definition parity only; uncalibrated",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Shared synthetic timelines and PCM fixtures verify eligibility and exact events in both languages; no labeled-call calibration",
+          "retrieved": "2026-12-15",
+          "method": "Shared speech timing, timeline and PCM fixtures verify eligibility and events in both languages; no labeled-call calibration",
           "verified": true
         }
       },
@@ -2897,12 +2897,12 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python score the share of eligible replies with no cut-off, loop, dropout, clipping or silent-reply flag. Composite definition parity only; uncalibrated local detectors",
+          "value": "TypeScript and Python score the share of eligible replies with no cut-off, loop, dropout, clipping, digital silence or observed non-delivery. The signal checks do not detect speech. Composite definition parity only; uncalibrated",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#audio-glitch-and-audio-integrity",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-15",
           "method": "Shared synthetic PCM fixtures verify the union of flags and eligible-reply scores in both languages; no labeled-call calibration",
           "verified": true
         }
@@ -2949,13 +2949,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python score the share of eligible exchanges without a responsiveness or integrity flag. This is a union of defects per exchange, not a mean of component rates. Composite definition parity only; uncalibrated local rules",
+          "value": "TypeScript and Python score the share of eligible exchanges without a responsiveness or integrity flag, not a mean of component rates. The app supplies speech timing or a transcription client; PCM defects are checked locally. Composite definition parity only; uncalibrated",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Shared synthetic timelines and PCM fixtures verify the union of flags and exchange scores in both languages; no labeled-call calibration",
+          "retrieved": "2026-12-15",
+          "method": "Shared speech timing and signal fixtures verify the union of flags and exchange scores in both languages; no labeled-call calibration",
           "verified": true
         }
       },
@@ -3098,13 +3098,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "Out of scope for now (owner decision 2026-12-11): DeepEval's newer voice catalog is beyond the local checks that trialkit offers today. The same four rules run inside `agentResponsiveness` and `voiceReliability`, as `missing-answer`, `silent-reply`, `unexpected-call-end` and `reprompt` events, but no scorer exists for one rule alone: a verdict covers every flag of an exchange. Reprompt is a local exact-repeat rule with no decision client",
+          "value": "Out of scope as standalone scorers. `agentResponsiveness` and `voiceReliability` check missing answers, silent replies, unexpected call ends and reprompts per exchange. The app supplies speech timing or a transcription client; the reprompt check compares normalized text and does not call a decision model",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#agent-responsiveness-and-voice-reliability",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/api/npm/trialkit-scorers.txt",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
+          "retrieved": "2026-12-15",
           "method": "Read the exports of api/npm/trialkit-scorers.txt and api/python/trialkit-scorers.txt and the cited sections; a missing check is not proof that no other tool has it",
           "verified": true
         }
@@ -3125,13 +3125,13 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`responseLatency` (`response_latency`) scores the wait from a caller speech endpoint that you supply to the first nonzero sample of the reply, and it fails a wait over `maxLatencyMs` (default 1,000 ms) and a wholly silent clip. It detects no speech, so noise before the reply ends the wait early, and the default limit is stricter. Uncalibrated; both languages share fixtures",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency-and-digital-silence",
+          "value": "`responseLatency` (`response_latency`) scores the wait from a supplied caller speech endpoint to the first assistant speech span. The app supplies reply timing or a transcription client. The default limit is 1,000 ms; known no speech fails. Uncalibrated",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"
           ],
-          "retrieved": "2026-12-11",
-          "method": "Shared synthetic PCM/WAV fixtures verify latency and silent-reply events in both languages; no labeled-call calibration",
+          "retrieved": "2026-12-15",
+          "method": "Shared audio and speech timing fixtures verify latency and silent-reply events in both languages; no labeled-call calibration",
           "verified": true
         }
       },
@@ -3157,7 +3157,7 @@
         },
         "trialkit": {
           "value": "Out of scope for now (owner decision 2026-12-11): DeepEval's newer voice catalog is beyond the local checks that trialkit offers today. No scorer for delay consistency, greeting wait or interruptions. `responseLatency` needs a caller endpoint for each exchange, and the `interrupted` flag of a turn only cancels a cut-off flag",
-          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency-and-digital-silence",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#response-latency",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/api/npm/trialkit-scorers.txt",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks"

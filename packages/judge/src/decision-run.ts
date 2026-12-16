@@ -6,9 +6,9 @@ import type {
   JsonValue,
   TokenUsage,
 } from '@trialkit/core';
+import { isMeteredResponseError, recordReplyUsage } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
-import { recordReplyUsage } from './model-reply.js';
-import { isMeteredResponseError, modelCallFailed, replyUnreadable } from './reply.js';
+import { modelCallFailed, replyUnreadable } from './reply.js';
 
 export function decisionClientOf(value: unknown, option: string): DecisionClient {
   const client = value as DecisionClient | undefined;

@@ -34,11 +34,13 @@ export interface CassetteRequest {
   headers?: Record<string, string>;
   /**
    * The body of a request whose body is JSON: the parsed value, with `REDACTED` at each path that
-   * the `redactBody` option names. A request has `body` or `text`.
+   * the `redactBody` option names. A request has at most one of `body`, `text` and `bodySha256`.
    */
   body?: unknown;
   /** The body of a request whose body is text but not JSON: the text. */
   text?: string;
+  /** The digest of a binary request body, without its bytes. */
+  bodySha256?: string;
 }
 
 /**
@@ -202,6 +204,7 @@ function normalizeMetadata(request: CassetteRequest, url: string): CassetteReque
   );
   if (headers.length > 0) normal.headers = Object.fromEntries(headers);
   if (request.text !== undefined) normal.text = request.text;
+  if (request.bodySha256 !== undefined) normal.bodySha256 = request.bodySha256;
   return normal;
 }
 
@@ -310,13 +313,14 @@ function checkRequest(value: unknown, path: string, who: string, jsonChecked: bo
   if (!isPlainObject(value)) {
     throw problem(who, `${path} must be an object, got ${describeValue(value)}`);
   }
-  const { method, url, headers, body, text } = value;
+  const { method, url, headers, body, text, bodySha256 } = value;
   if (!jsonChecked) {
     requireEnumerable(value, 'method', path, who, method !== undefined);
     requireEnumerable(value, 'url', path, who, url !== undefined);
     requireEnumerable(value, 'headers', path, who, headers !== undefined);
     requireEnumerable(value, 'body', path, who, body !== undefined);
     requireEnumerable(value, 'text', path, who, text !== undefined);
+    requireEnumerable(value, 'bodySha256', path, who, bodySha256 !== undefined);
   }
   if (typeof method !== 'string' || method.trim() === '') {
     throw problem(
@@ -338,8 +342,32 @@ function checkRequest(value: unknown, path: string, who: string, jsonChecked: bo
       `${path}.url may have a merged query key; set this cassette aside and re-record from an empty cassette`,
     );
   }
+  checkRequestBody(body, text, bodySha256, path, who);
+  if (headers !== undefined) checkHeaders(headers, `${path}.headers`, who);
+  return canonical;
+}
+
+function checkRequestBody(
+  body: unknown,
+  text: unknown,
+  bodySha256: unknown,
+  path: string,
+  who: string,
+): void {
   if (body !== undefined && text !== undefined) {
     throw problem(who, `${path} has a body and a text: it can have only one of them`);
+  }
+  if (bodySha256 !== undefined) {
+    if (
+      typeof bodySha256 !== 'string' ||
+      bodySha256.length !== 64 ||
+      /[^0-9a-f]/u.test(bodySha256)
+    ) {
+      throw problem(who, `${path}.bodySha256 must be 64 lowercase hexadecimal digits`);
+    }
+    if (body !== undefined || text !== undefined) {
+      throw problem(who, `${path}.bodySha256 cannot appear with body or text`);
+    }
   }
   if (text !== undefined && typeof text !== 'string') {
     throw problem(who, `${path}.text must be a string, got ${describeValue(text)}`);
@@ -350,8 +378,6 @@ function checkRequest(value: unknown, path: string, who: string, jsonChecked: bo
       `${path}.text may be an old Fetch key; set this cassette aside and re-record from an empty cassette`,
     );
   }
-  if (headers !== undefined) checkHeaders(headers, `${path}.headers`, who);
-  return canonical;
 }
 
 function isLegacyFetchText(text: string): boolean {

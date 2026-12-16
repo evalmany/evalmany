@@ -8,6 +8,17 @@ may change or remove any of them without notice, and the packages require the sa
 that are for custom scorers. TypeScript separates these helpers in `@trialkit/core/internal`.
 """
 
+from trialkit.core._audio_model import (
+    MAX_PCM_BYTES,
+    MAX_SPEECH_SEGMENTS,
+    audio_integer,
+    check_pcm_frames,
+    pcm_byte_view,
+    pcm_duration_ms,
+    pcm_format,
+    read_pcm16,
+    speech_segments_of,
+)
 from trialkit.core._context import TrialContext
 from trialkit.core._diagnostic import redact_diagnostic, redact_error
 from trialkit.core._discover import discover_jsonl_files
@@ -25,6 +36,12 @@ from trialkit.core._jsontext import (
     whole_number,
 )
 from trialkit.core._logs import MAX_LOG_BYTES
+from trialkit.core._model_usage import (
+    MeteredResponseError,
+    finite_number,
+    read_port_usage,
+    record_reply_usage,
+)
 from trialkit.core._score import parse_score
 from trialkit.core._spans import validate_spans
 from trialkit.core._time import parse_time
@@ -51,15 +68,21 @@ def check_trial_dispatch(ctx: TrialContext) -> None:
 __all__ = [
     "MAX_CASE_FILE_DEPTH",
     "MAX_LOG_BYTES",
+    "MAX_PCM_BYTES",
+    "MAX_SPEECH_SEGMENTS",
+    "MeteredResponseError",
     "PassRateCounts",
+    "audio_integer",
     "call_function",
     "call_in_thread",
     "case_row",
     "case_row_too_deep",
     "check_paths",
+    "check_pcm_frames",
     "check_trial_dispatch",
     "copy_input",
     "discover_jsonl_files",
+    "finite_number",
     "is_well_formed",
     "javascript_items",
     "join_surrogate_pairs",
@@ -70,12 +93,19 @@ __all__ = [
     "parse_json_line",
     "parse_score",
     "parse_time",
+    "pcm_byte_view",
+    "pcm_duration_ms",
+    "pcm_format",
     "plain_result",
     "read_json_int",
+    "read_pcm16",
+    "read_port_usage",
+    "record_reply_usage",
     "redact_diagnostic",
     "redact_error",
     "require_plain_function",
     "retrieve_exception",
+    "speech_segments_of",
     "utf16_order",
     "valid_json_syntax",
     "validate_spans",

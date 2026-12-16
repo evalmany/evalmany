@@ -5,7 +5,7 @@ import {
   type ModelRequest,
   type TokenUsage,
 } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, trimText } from '@trialkit/core/util';
 import {
   generateText,
@@ -16,7 +16,6 @@ import {
   Output,
 } from 'ai';
 import { tokenCount, tokenUsage } from './model-reply.js';
-import { MeteredResponseError } from './reply.js';
 
 /**
  * An AI SDK language model, or the id of a model that the AI SDK's default provider serves.

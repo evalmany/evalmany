@@ -1,14 +1,21 @@
+import type { Pcm16, SpeechSegment } from '@trialkit/core';
+import { pcmDurationMs, speechSegmentsOf } from '@trialkit/core/internal';
 import { describeValue, misuseError } from '@trialkit/core/util';
-import { audioOf, MAX_BYTES, type Pcm16, recordOf } from './audio-pcm.js';
+import { audioOf, MAX_BYTES, recordOf } from './audio-pcm.js';
+
+/** Optional recording and speech times on the call clock. */
+export interface TimedAudioReply {
+  readonly startMs?: number;
+  readonly audio?: Pcm16 | Uint8Array | null;
+  readonly speechSegments?: readonly SpeechSegment[];
+}
 
 /** One recorded speaker on the call-relative millisecond clock. */
-export interface VoiceTurn {
+export interface VoiceTurn extends TimedAudioReply {
   readonly id: string;
   readonly role: 'caller' | 'assistant' | 'system';
-  readonly startMs?: number;
   readonly endMs?: number;
   readonly interrupted?: boolean;
-  readonly audio?: Pcm16 | Uint8Array | null;
   readonly transcript?: string;
 }
 
@@ -24,15 +31,25 @@ export interface VoiceEvidence {
     | 'unknown';
 }
 
-export interface PlacedTurn {
+export interface PlacedAudio {
+  startMs: number | undefined;
+  clipEndMs: number | undefined;
+  audio: Pcm16 | null | undefined;
+  speech: readonly SpeechSegment[] | undefined;
+}
+
+export interface PlacedTurn extends PlacedAudio {
   id: string;
   role: VoiceTurn['role'];
-  startMs: number | undefined;
   endMs: number | undefined;
-  clipEndMs: number | undefined;
   interrupted: boolean;
-  audio: Pcm16 | null | undefined;
   repromptKey: string | undefined;
+}
+
+export interface VoiceTimeline {
+  turns: PlacedTurn[];
+  callEndMs: number | undefined;
+  callEndReason: VoiceEvidence['callEndReason'];
 }
 
 export function idOf(id: unknown, seen: Set<string>): string {
@@ -60,9 +77,30 @@ export function timeOf(field: string, value: unknown): number {
   return value;
 }
 
-export function placedClipEnd(startMs: number, { pcm, channels, sampleRateHz }: Pcm16): number {
-  const frames = pcm.byteLength / (channels * 2);
-  return timeOf('clip end', startMs + Math.ceil((frames * 1000) / sampleRateHz));
+export function readPlacedAudio(
+  entry: Record<string, unknown>,
+  budget: { remaining: number },
+): PlacedAudio {
+  const { startMs: rawStart, audio: rawAudio, speechSegments } = entry;
+  const startMs = rawStart === undefined ? undefined : timeOf('startMs', rawStart);
+  const audio = rawAudio == null ? rawAudio : audioOf(rawAudio, budget);
+  const clipEndMs =
+    startMs !== undefined && audio ? timeOf('clip end', startMs + pcmDurationMs(audio)) : undefined;
+  let speech: PlacedAudio['speech'];
+  if (speechSegments !== undefined) {
+    speech = speechSegmentsOf(
+      speechSegments,
+      clipEndMs === undefined ? 0 : (startMs ?? 0),
+      clipEndMs ?? Number.MAX_SAFE_INTEGER,
+      (detail) => misuseError(`audio: speechSegments: ${detail}`),
+    );
+  } else if (audio === null) {
+    speech = [];
+  }
+  if (audio === null && speech?.length) {
+    throw misuseError('audio: no delivery cannot have speechSegments');
+  }
+  return { audio, startMs, clipEndMs, speech };
 }
 
 function repromptKey(text: string | undefined): string | undefined {
@@ -95,34 +133,26 @@ function turnOf(
   if (transcript !== undefined && typeof transcript !== 'string') {
     throw misuseError('audio: transcript must be a string when supplied');
   }
-  const startMs = entry['startMs'] === undefined ? undefined : timeOf('startMs', entry['startMs']);
+  const placed = readPlacedAudio(entry, budget);
+  const { startMs, speech } = placed;
   const endMs = entry['endMs'] === undefined ? undefined : timeOf('endMs', entry['endMs']);
   if (startMs !== undefined && endMs !== undefined && endMs < startMs) {
     throw misuseError('audio: endMs cannot precede startMs');
   }
-  const rawAudio = entry['audio'];
-  const audio = rawAudio == null ? rawAudio : audioOf(rawAudio, budget);
-  const clipEndMs = startMs !== undefined && audio ? placedClipEnd(startMs, audio) : undefined;
+  if (role === 'system' && speech?.length) {
+    throw misuseError('audio: a system turn cannot have speechSegments');
+  }
   return {
     id: validId,
     role,
-    startMs,
+    ...placed,
     endMs,
-    clipEndMs,
     interrupted: interrupted === true,
-    audio,
     repromptKey: checkReprompts && role === 'caller' ? repromptKey(transcript) : undefined,
   };
 }
 
-export function readVoiceEvidence(
-  value: unknown,
-  checkReprompts = false,
-): {
-  turns: PlacedTurn[];
-  callEndMs: number | undefined;
-  callEndReason: VoiceEvidence['callEndReason'];
-} {
+export function readVoiceEvidence(value: unknown, checkReprompts = false): VoiceTimeline {
   const { turns, callEndReason, callEndMs } = recordOf(value, 'VoiceEvidence');
   const endMs = callEndMs === undefined ? undefined : timeOf('callEndMs', callEndMs);
   if (!Array.isArray(turns)) {
@@ -168,13 +198,19 @@ interface Hold {
 
 /** Union of placed holds, with prefix durations for arbitrary clock intervals. */
 export class CallClock {
-  readonly endMs: number;
+  readonly endMs: number | undefined;
   readonly #holds: Hold[] = [];
 
   constructor(turns: readonly PlacedTurn[], callEndMs: number | undefined) {
-    let lastTick = 0;
-    for (const { role, startMs, endMs, clipEndMs } of turns) {
-      lastTick = Math.max(lastTick, startMs ?? 0, endMs ?? 0, clipEndMs ?? 0);
+    let lastTick = -1;
+    for (const { role, startMs, endMs, clipEndMs, speech } of turns) {
+      lastTick = Math.max(
+        lastTick,
+        startMs ?? -1,
+        endMs ?? -1,
+        clipEndMs ?? -1,
+        speech?.at(-1)?.endMs ?? -1,
+      );
       if (role !== 'system' || startMs === undefined || endMs === undefined) continue;
       const previous = this.#holds.at(-1);
       if (previous === undefined) this.#holds.push({ start: startMs, end: endMs, before: 0 });
@@ -184,7 +220,7 @@ export class CallClock {
         this.#holds.push({ start: startMs, end: endMs, before });
       }
     }
-    this.endMs = callEndMs ?? lastTick;
+    this.endMs = callEndMs ?? (lastTick >= 0 ? lastTick : undefined);
   }
 
   idleMs(start: number, end: number): number {

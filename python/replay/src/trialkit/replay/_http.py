@@ -18,6 +18,9 @@ from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
 
 
 def _request(state: State, request: HttpRequest) -> tuple[CassetteRequest, str]:
+    body = request.body
+    if not isinstance(body, bytes):
+        raise misuse_error(f"{state.who}: the request body must be buffered bytes")
     values: dict[str, str] = {}
     for name in request.headers:
         lower = name.lower()
@@ -31,7 +34,7 @@ def _request(state: State, request: HttpRequest) -> tuple[CassetteRequest, str]:
         values[lower] = str.__str__(request.headers[name])
     selected = {name: values[name] for name in state.header_names if name in values}
     return state.request(
-        request.method, request.url, selected, request.body, content_type=values.get("content-type")
+        request.method, request.url, selected, body, content_type=values.get("content-type")
     )
 
 

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from trialkit.core import TokenUsage
+from trialkit.core.internal import read_port_usage
 from trialkit.core.util import canonical_json, describe_value, error_message
 
 from ._draft import ask_draft, draft_messages, draft_prompt, provenance
@@ -14,7 +15,6 @@ from ._model import ModelClient
 from ._reply import (
     fields_problem,
     read_object,
-    read_port_usage,
     read_reply_field,
     read_text_envelope,
     reply_unreadable,

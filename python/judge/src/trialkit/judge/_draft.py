@@ -21,6 +21,7 @@ from trialkit.core.internal import (
     case_row,
     case_row_too_deep,
     js_number,
+    read_port_usage,
     retrieve_exception,
     whole_number,
 )
@@ -32,7 +33,6 @@ from ._reply import (
     check_temperature,
     fields_problem,
     read_object,
-    read_port_usage,
     read_reply_field,
     read_text_envelope,
     reply_unreadable,

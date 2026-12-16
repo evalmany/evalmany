@@ -11,6 +11,7 @@ import {
   runEval,
   type Scorer,
 } from '@trialkit/core';
+import { MeteredResponseError } from '@trialkit/core/internal';
 import { canonicalJson, sha256Hex } from '@trialkit/core/util';
 import { expect, expectTypeOf, it } from 'vitest';
 import {
@@ -20,7 +21,6 @@ import {
   type ScoreBand,
   stepsJudge,
 } from '../src/index.js';
-import { MeteredResponseError } from '../src/reply.js';
 import { fakeContext, fakeModel, judgeData } from './helpers.js';
 
 interface WeightedRow {

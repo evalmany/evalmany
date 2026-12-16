@@ -35,7 +35,11 @@ test('reports audio detector limits as scorer version changes', async () => {
                     {
                       id,
                       callerSpeechEndMs: 100,
-                      reply: { startMs: 200, audio: clip },
+                      reply: {
+                        startMs: 200,
+                        audio: clip,
+                        speechSegments: [{ startMs: 200, endMs: 201 }],
+                      },
                     },
                   ]
                 : [];

@@ -4,11 +4,22 @@ from __future__ import annotations
 
 import asyncio
 import struct
+from collections.abc import Awaitable
 from typing import Any, cast
 
 import pytest
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    TokenUsage,
+    TranscriptionReply,
+    from_transcription_function,
+    run_eval,
+)
+from trialkit.core.internal import MeteredResponseError
+from trialkit.core.testing import trial_context
 from trialkit.scorers.audio import (
     AudioReply,
     Pcm16,
@@ -80,7 +91,14 @@ def test_latency_and_silence() -> None:
         VoiceExchange(
             id=row["id"],
             caller_speech_end_ms=row["callerSpeechEndMs"],
-            reply=TimedAudioReply(start_ms=row["startMs"], audio=_audio(row)),
+            reply=TimedAudioReply(
+                start_ms=row["startMs"],
+                audio=_audio(row),
+                speech_segments=[
+                    {"start_ms": span["startMs"], "end_ms": span["endMs"]}
+                    for span in row["speechSegments"]
+                ],
+            ),
         )
         for row in FIXTURE["latency"]["exchanges"]
     ]
@@ -100,6 +118,80 @@ def test_latency_and_silence() -> None:
     other: Scorer[object, list[VoiceExchange], object] = response_latency(max_latency_ms=1001)
     assert other.version == "1:maxLatencyMs=1001"
     assert score(other, exchanges).value == 0.75
+
+
+def test_latency_uses_the_model_not_signal_onset() -> None:
+    audio = Pcm16(pcm=b"\x00\x04" * 2000, sample_rate_hz=1000, channels=1)
+    exchanges = [
+        VoiceExchange(
+            id="reply", caller_speech_end_ms=100, reply=TimedAudioReply(start_ms=200, audio=audio)
+        )
+    ]
+    unknown = score(response_latency(), exchanges)
+    assert unknown.value == 0
+    assert not unknown.passed
+    assert unknown.data is not None
+    assert unknown.data["eligible"] == 0
+    model = from_transcription_function(
+        "local:timings",
+        lambda _: TranscriptionReply(
+            "not part of the report", [{"start_ms": 1000, "end_ms": 1500}]
+        ),
+    )
+    measured = score(response_latency(model=model), exchanges)
+    assert measured.value == 0
+    assert not measured.passed
+    assert measured.data is not None
+    assert measured.data["events"] == [
+        {"code": "late-response", "id": "reply", "startMs": 100, "endMs": 1200, "latencyMs": 1100}
+    ]
+
+
+@pytest.mark.parametrize("settles", read_fixture("voice-timing.json")["lateSettlements"])
+def test_cancelled_model_cannot_return_or_charge_a_verdict(settles: str) -> None:
+    async def scenario() -> None:
+        started = asyncio.Event()
+        usage = TokenUsage(input_tokens=7)
+        calls = 0
+
+        async def transcribe(_clip: Pcm16) -> TranscriptionReply:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                started.set()
+                try:
+                    await asyncio.Future[None]()
+                except asyncio.CancelledError:
+                    if settles == "reject":
+                        raise MeteredResponseError("late refusal", usage) from None
+            return TranscriptionReply("recognized", [{"start_ms": 0, "end_ms": 1}], usage)
+
+        clip = Pcm16(pcm=bytes(40), sample_rate_hz=1000, channels=1)
+        exchanges = [
+            VoiceExchange(
+                id=id_, caller_speech_end_ms=0, reply=TimedAudioReply(start_ms=1, audio=clip)
+            )
+            for id_ in ("first", "second")
+        ]
+        ctx = trial_context()
+        scorer: Scorer[object, list[VoiceExchange], object] = response_latency(
+            model=from_transcription_function("local:asr", transcribe)
+        )
+
+        async def score_trial() -> None:
+            pending = scorer.score(EvalCase("case", "call"), exchanges, ctx)
+            if isinstance(pending, Awaitable):
+                await pending
+
+        task = asyncio.create_task(score_trial())
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert ctx.usage is None
+        assert calls == 1
+
+    asyncio.run(scenario())
 
 
 def test_event_cap_and_later_validation() -> None:
@@ -195,7 +287,9 @@ def test_total_bytes_across_clips() -> None:
         VoiceExchange(
             id=f"exchange-{i}",
             caller_speech_end_ms=0,
-            reply=TimedAudioReply(start_ms=0, audio=audio),
+            reply=TimedAudioReply(
+                start_ms=0, audio=audio, speech_segments=[{"start_ms": 0, "end_ms": 1}]
+            ),
         )
         for i in range(3)
     ]
@@ -234,7 +328,13 @@ def test_clip_id_pickers_score_local_audio_without_recording_it() -> None:
             VoiceExchange(
                 id=clip_id,
                 caller_speech_end_ms=0,
-                reply=TimedAudioReply(start_ms=1001, audio=clips[clip_id]),
+                reply=TimedAudioReply(
+                    start_ms=1001,
+                    audio=clips[clip_id],
+                    speech_segments=[
+                        {"start_ms": 1001, "end_ms": 1002},
+                    ],
+                ),
             )
         ]
 

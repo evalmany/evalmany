@@ -1,45 +1,67 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
+import { readCassette, writeCassette } from '../src/node/index.js';
+import { tempFolder } from './helpers.js';
 
 const url = 'https://model.test/v1';
 afterEach(() => vi.useRealTimers());
 
-for (const mode of ['record', 'auto', 'replay'] as const) {
-  for (const bytes of [false, true]) {
-    it(`${mode} refuses effective multipart headers for explicit bytes=${bytes}`, async () => {
-      let calls = 0;
-      const cassette: Cassette = [];
-      const fetch =
-        mode === 'replay'
-          ? replayFetch(cassette)
-          : recordingFetch(
-              async () => {
-                calls++;
-                return Response.json('reply');
-              },
-              cassette,
-              { mode },
-            );
-      const body = bytes ? new TextEncoder().encode('multipart text') : 'multipart text';
-      await expect(
-        fetch(url, { method: 'POST', headers: { 'content-type': 'multipart/form-data' }, body }),
-      ).rejects.toThrow(/multipart/);
-      const source = new Request(url, { method: 'POST', body: 'original' });
-      await expect(
-        fetch(source, { headers: { 'content-type': 'multipart/form-data' }, body }),
-      ).rejects.toThrow(/multipart/);
-      expect(calls).toBe(0);
-      expect(cassette).toEqual([]);
-    });
-  }
-}
+const binary = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/replay/binary-requests.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  url: string;
+  requests: { id: string; contentType?: string; hex: string; key: Record<string, unknown> }[];
+  invalidKeys: Record<string, unknown>[];
+};
+
+it.each(binary.requests)('replays $id by its saved request key', async (row) => {
+  const { url: target } = binary;
+  const body = Uint8Array.from(Buffer.from(row.hex, 'hex'));
+  const headers = row.contentType === undefined ? {} : { 'content-type': row.contentType };
+  const init = { method: 'POST', headers, body };
+  const cassette: Cassette = [];
+  const record = recordingFetch(async (input, options) => {
+    expect(new Uint8Array(await new Request(input, options).arrayBuffer())).toEqual(body);
+    return Response.json({ answer: row.id });
+  }, cassette);
+  expect(await (await record(target, init)).json()).toEqual({ answer: row.id });
+  await record.close();
+  expect(cassette).toEqual([
+    {
+      request: { method: 'POST', url: target, ...row.key },
+      responses: [{ status: 200, body: { answer: row.id } }],
+    },
+  ]);
+  const path = join(tempFolder('binary-cassette-'), 'calls.json');
+  writeCassette(path, cassette);
+  const replay = replayFetch(readCassette(path));
+  expect((await replay(target, { ...init, body: Uint8Array.of(42) })).status).toBe(404);
+  const source = new Request(target, init);
+  expect(await (await replay(source)).json()).toEqual({ answer: row.id });
+  expect(source.bodyUsed).toBe(false);
+});
+
+it.each(binary.invalidKeys)('refuses invalid or ambiguous saved binary keys', (key) => {
+  const cassette: Cassette = [
+    {
+      request: { method: 'POST', url: binary.url, ...key },
+      responses: [{ status: 200, body: 'reply' }],
+    },
+  ];
+  expect(() => replayFetch(cassette)).toThrow(/bodySha256/);
+});
 
 function streamedRequest(stream: ReadableStream<Uint8Array>, signal?: AbortSignal): Request {
   return new Request(url, { method: 'POST', body: stream, signal, duplex: 'half' } as RequestInit);
 }
 
-it('leaves hits, refusals, and a caller-owned Request body unread', async () => {
+it('leaves a caller-owned Request body unread on a hit or miss', async () => {
   const cassette: Cassette = [];
   const source = streamedRequest(
     new ReadableStream({
@@ -70,14 +92,16 @@ it('leaves hits, refusals, and a caller-owned Request body unread', async () => 
   expect(await replayed.json()).toBe('reply');
   expect(source.bodyUsed).toBe(false);
 
-  const refused = new Request(url, {
+  const miss = new Request(url, {
     method: 'POST',
     body: 'not buffered',
     headers: { 'content-type': 'multipart/form-data' },
   });
-  await expect(replayer(refused)).rejects.toThrow(/multipart/);
-  expect(refused.bodyUsed).toBe(false);
-  expect(await refused.text()).toBe('not buffered');
+  const missed = await replayFetch(cassette)(miss);
+  expect(missed.status).toBe(404);
+  expect(await missed.text()).not.toContain('not buffered');
+  expect(miss.bodyUsed).toBe(false);
+  expect(await miss.text()).toBe('not buffered');
   expect(await source.text()).toBe('firstsecond');
   await replayer.close();
 });

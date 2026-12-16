@@ -2,16 +2,18 @@ import { infrastructureError, isInfrastructureError } from '@trialkit/core';
 import { redactDiagnostic, redactError } from '@trialkit/core/internal';
 import { errorMessage, isPlainObject } from '@trialkit/core/util';
 
-interface Options {
+interface RequestOptions {
   id: string;
   url: string;
   apiKey: string;
-  body: unknown;
   send: typeof fetch;
   timeoutMs: number;
   signal: AbortSignal | undefined;
   maxReplyBytes?: number;
 }
+
+type Options = RequestOptions &
+  ({ body: unknown; contentType?: undefined } | { body: Uint8Array; contentType: string });
 
 const CONNECTION_CODES: readonly string[] = [
   'ECONNRESET',
@@ -202,7 +204,12 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 /** One deadline includes all attempts, response reads and retry delays. */
 export async function decisionPost(options: Options): Promise<unknown> {
   const { id, url, apiKey, send, timeoutMs, signal } = options;
-  const body = JSON.stringify(options.body);
+  const { contentType } = options;
+  // Plain `Uint8Array` keeps the emitted declaration readable by TypeScript 5.4; fetch accepts it.
+  const body =
+    contentType === undefined
+      ? JSON.stringify(options.body)
+      : (options.body as Uint8Array<ArrayBuffer>);
   const controller = new AbortController();
   let lastConnection: unknown;
   const { promise: stopped, reject } = Promise.withResolvers<never>();
@@ -224,7 +231,10 @@ export async function decisionPost(options: Options): Promise<unknown> {
     try {
       return await send(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        headers: {
+          'Content-Type': contentType ?? 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
         body,
         signal: controller.signal,
         redirect: 'error',

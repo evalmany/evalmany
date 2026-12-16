@@ -18,11 +18,10 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import utf16_order
+from trialkit.core.internal import finite_number, utf16_order
 from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 from ._decision_run import _probability, ask_decisions, confidence_of, decision_client_of
-from ._reply import finite_number
 from ._text import check_well_formed
 
 

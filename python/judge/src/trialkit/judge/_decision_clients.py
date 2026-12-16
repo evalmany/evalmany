@@ -15,13 +15,12 @@ from trialkit.core import (
     InfrastructureError,
     TokenUsage,
 )
-from trialkit.core.internal import whole_number
+from trialkit.core.internal import MeteredResponseError, whole_number
 from trialkit.core.util import canonical_json
 
 from ._dialects import _is_count, _tokens
 from ._http import Transport, check_transport
 from ._model import _check_connection, _timeout_seconds
-from ._reply import MeteredResponseError
 from .http import HttpTransport
 
 Provider = Literal["typesafe", "openai"]

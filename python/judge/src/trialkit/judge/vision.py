@@ -12,13 +12,11 @@ from typing import Generic, Literal, Never, Protocol, TypedDict, TypeGuard, Type
 
 from trialkit.core import EvalCase, JsonSchema, ModelReply, Scorer, ScoreValue, TrialContext, scorer
 from trialkit.core.adapter import misuse
-from trialkit.core.internal import is_well_formed
+from trialkit.core.internal import MeteredResponseError, finite_number, is_well_formed
 from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 from ._reply import (
-    MeteredResponseError,
     fields_problem,
-    finite_number,
     is_model_client,
     read_object,
     reply_unreadable,

@@ -8,12 +8,11 @@ import {
   type JsonValue,
   type TokenUsage,
 } from '@trialkit/core';
-import { rejectUnknownKeys } from '@trialkit/core/internal';
+import { MeteredResponseError, rejectUnknownKeys } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
 import { describeRedacted } from './openai-connection.js';
-import { MeteredResponseError } from './reply.js';
 
 export interface DecisionHttpOptions {
   apiKey: string;

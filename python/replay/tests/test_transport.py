@@ -314,11 +314,10 @@ def test_validates_recording_options_at_creation(kwargs: dict[str, Any]) -> None
         recording_transport(httpx.MockTransport(lambda _: httpx.Response(200)), [], **kwargs)
 
 
-@pytest.mark.parametrize("kind", ["bytes", "stream", "multipart"])
+@pytest.mark.parametrize("kind", ["stream", "multipart"])
 def test_refuses_unrecordable_request_before_upstream(kind: str) -> None:
     upstream = httpx.MockTransport(lambda _: pytest.fail("request guard must run first"))
     requests: dict[str, dict[str, Any]] = {
-        "bytes": {"content": b"\xff"},
         "multipart": {"files": {"upload": ("a.txt", b"hello")}},
         "stream": {"content": iter([b"hello"])},
     }

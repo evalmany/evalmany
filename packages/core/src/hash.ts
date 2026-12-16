@@ -6,8 +6,16 @@ import type { Dataset } from './types.js';
 /** The SHA-256 of the UTF-8 bytes of the text: 64 lowercase hex digits, with no prefix. */
 export async function sha256Hex(text: string): Promise<string> {
   if (!text.isWellFormed()) throw new TypeError('sha256Hex: text has a lone surrogate');
-  const bytes = new TextEncoder().encode(text);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return sha256BytesHex(new TextEncoder().encode(text));
+}
+
+/** The SHA-256 of the given bytes, without text encoding or a prefix. */
+export async function sha256BytesHex(bytes: Uint8Array): Promise<string> {
+  // The declared type stays plain `Uint8Array` so TypeScript 5.4 consumers can read it; Web Crypto
+  // accepts any Uint8Array at runtime, and newer `lib` types only narrow the buffer kind.
+  const digest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>),
+  );
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 

@@ -6,66 +6,20 @@ import struct
 from dataclasses import dataclass
 from typing import Literal
 
+from trialkit.core import Pcm16
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import (
+    MAX_PCM_BYTES,
+    check_pcm_frames,
+    pcm_byte_view,
+    pcm_format,
+    read_pcm16,
+)
 
-MAX_BYTES = 8 * 1024 * 1024
-_MAX_SAMPLE_RATE_HZ = 192_000
+MAX_BYTES = MAX_PCM_BYTES
 _RIFF = struct.Struct("<4sI4s")
 _CHUNK = struct.Struct("<4sI")
 _FMT = struct.Struct("<HHIIHH")
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class Pcm16:
-    """Signed little-endian samples, interleaved left then right for stereo."""
-
-    pcm: bytes | memoryview
-    sample_rate_hz: int
-    channels: Literal[1, 2]
-
-
-def integer(value: object, minimum: int, maximum: int) -> int | None:
-    if type(value) is int and minimum <= value <= maximum:
-        return value
-    if type(value) is float and minimum <= value <= maximum and value.is_integer():
-        return int(value)
-    return None
-
-
-def _byte_view(value: object) -> memoryview:
-    if isinstance(value, bytes):
-        return memoryview(value)
-    if isinstance(value, memoryview):
-        try:
-            view = memoryview(value)
-            if view.ndim == 1 and view.c_contiguous and view.format == "B":
-                return view
-        except ValueError as error:
-            raise misuse(
-                ValueError("audio: use a memoryview that has not been released")
-            ) from error
-    raise misuse(ValueError("audio: use bytes or a contiguous unsigned-byte memoryview"))
-
-
-def _channels_of(value: object) -> Literal[1, 2]:
-    channels = integer(value, 1, 2)
-    if channels == 1:
-        return 1
-    if channels == 2:
-        return 2
-    raise misuse(ValueError("audio: channels must be 1 or 2"))
-
-
-def _rate_of(value: object) -> int:
-    rate = integer(value, 1, _MAX_SAMPLE_RATE_HZ)
-    if rate is None:
-        raise misuse(ValueError("audio: sample_rate_hz must be an integer from 1 to 192000"))
-    return rate
-
-
-def _check_frames(size: int, channels: int) -> None:
-    if not size or size % (channels * 2):
-        raise misuse(ValueError("audio: PCM must contain one or more complete frames"))
 
 
 def _wav_format(view: memoryview, offset: int, size: int) -> tuple[Literal[1, 2], int]:
@@ -74,8 +28,7 @@ def _wav_format(view: memoryview, offset: int, size: int) -> tuple[Literal[1, 2]
     tag, n_channels, rate, byte_rate, block_align, bits = _FMT.unpack_from(view, offset)
     if tag != 1 or bits != 16:
         raise misuse(ValueError("WAV: fmt must describe 16-bit PCM"))
-    channels = _channels_of(n_channels)
-    sample_rate_hz = _rate_of(rate)
+    channels, sample_rate_hz = pcm_format(n_channels, rate)
     frame_bytes = channels * 2
     if block_align != frame_bytes or byte_rate != sample_rate_hz * frame_bytes:
         raise misuse(ValueError("WAV: block alignment and byte rate must match the PCM format"))
@@ -84,7 +37,7 @@ def _wav_format(view: memoryview, offset: int, size: int) -> tuple[Literal[1, 2]
 
 def parse_wav(data: bytes | memoryview) -> Pcm16:
     """Decode an in-memory RIFF/WAVE PCM16 byte view without copying its audio."""
-    return _parse_wav(_byte_view(data))
+    return _parse_wav(pcm_byte_view(data))
 
 
 def _parse_wav(view: memoryview) -> Pcm16:
@@ -118,7 +71,7 @@ def _parse_wav(view: memoryview) -> Pcm16:
                 raise misuse(ValueError("WAV: fmt must precede data"))
             if pcm is not None:
                 raise misuse(ValueError("WAV: duplicate data chunk"))
-            _check_frames(size, fmt[0])
+            check_pcm_frames(size, fmt[0])
             pcm = view[start:end]
     if fmt is None or pcm is None:
         raise misuse(ValueError("WAV: expected one fmt chunk and one data chunk"))
@@ -129,24 +82,22 @@ def _parse_wav(view: memoryview) -> Pcm16:
 class ByteBudget:
     remaining: int = MAX_BYTES
 
-    def _reserve(self, view: memoryview) -> None:
-        self.remaining -= len(view)
+    def _reserve(self, size: int) -> None:
+        self.remaining -= size
         if self.remaining < 0:
             raise misuse(ValueError("audio: use at most 8 MiB of input bytes per score"))
 
     def decode(self, value: object) -> Pcm16:
         if not isinstance(value, Pcm16):
-            view = _byte_view(value)
-            self._reserve(view)
+            view = pcm_byte_view(value)
+            self._reserve(len(view))
             return _parse_wav(view if type(value) is bytes else memoryview(view.tobytes()))
-        channels = _channels_of(value.channels)
-        rate = _rate_of(value.sample_rate_hz)
-        pcm = value.pcm
-        view = _byte_view(pcm)
-        self._reserve(view)
-        _check_frames(len(view), channels)
+        clip = read_pcm16(value)
+        self._reserve(len(clip.pcm))
+        if isinstance(clip.pcm, bytes):
+            return clip
         return Pcm16(
-            pcm=pcm if type(pcm) is bytes else view.tobytes(),
-            channels=channels,
-            sample_rate_hz=rate,
+            pcm=clip.pcm.tobytes(),
+            channels=clip.channels,
+            sample_rate_hz=clip.sample_rate_hz,
         )

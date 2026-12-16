@@ -1,0 +1,259 @@
+{
+  "clips": {
+    "loud": { "sampleRateHz": 1000, "channels": 1, "runs": [[700, [[1024]]]] },
+    "quiet": { "sampleRateHz": 1000, "channels": 1, "runs": [[700, [[100]]]] },
+    "rail": { "sampleRateHz": 1000, "channels": 1, "runs": [[20, [[32767]]]] }
+  },
+  "integrityOptions": [
+    { "typescript": "model", "python": "model" },
+    { "typescript": "speechSegments", "python": "speech_segments" },
+    { "typescript": "unknown", "python": "unknown" }
+  ],
+  "lateSettlements": ["return", "reject"],
+  "invalidIntervals": [
+    {
+      "name": "starts decrease",
+      "segments": [{ "startMs": 20, "endMs": 30 }, { "startMs": 10, "endMs": 15 }]
+    },
+    { "name": "empty interval", "segments": [{ "startMs": 20, "endMs": 20 }] },
+    { "name": "past clip end", "segments": [{ "startMs": 20, "endMs": 701 }] },
+    {
+      "name": "one too many intervals",
+      "segments": [{ "startMs": 20, "endMs": 30 }],
+      "repeat": 4097
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "supplied speech overrides a loud prefix and the caller turn boundary",
+      "input": {
+        "callEndMs": 2200,
+        "turns": [
+          {
+            "id": "caller",
+            "role": "caller",
+            "startMs": 0,
+            "endMs": 999,
+            "speechSegments": [{ "startMs": 100, "endMs": 200 }]
+          },
+          {
+            "id": "reply",
+            "role": "assistant",
+            "startMs": 600,
+            "clip": "loud",
+            "speechSegments": [{ "startMs": 1210, "endMs": 1280 }]
+          }
+        ]
+      },
+      "pass": false,
+      "eligible": 1,
+      "events": [{ "code": "missing-answer", "id": "caller", "startMs": 200, "endMs": 1210 }]
+    },
+    {
+      "name": "an explicit empty list does not call the model or infer speech from noise",
+      "input": {
+        "callEndMs": 1100,
+        "turns": [
+          {
+            "id": "caller",
+            "role": "caller",
+            "startMs": 0,
+            "clip": "loud",
+            "speechSegments": [{ "startMs": 0, "endMs": 100 }]
+          },
+          {
+            "id": "reply",
+            "role": "assistant",
+            "startMs": 100,
+            "clip": "loud",
+            "speechSegments": []
+          }
+        ]
+      },
+      "model": [],
+      "pass": false,
+      "eligible": 1,
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "reply",
+          "exchangeId": "caller",
+          "startFrame": 0,
+          "endFrame": 700,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "the caller end and assistant onset both use clip-relative model times",
+      "input": {
+        "callEndMs": 1800,
+        "turns": [
+          { "id": "caller", "role": "caller", "startMs": 300, "clip": "loud" },
+          { "id": "reply", "role": "assistant", "startMs": 1100, "clip": "loud" }
+        ]
+      },
+      "model": [[{ "startMs": 1, "endMs": 99 }], [{ "startMs": 330, "endMs": 400 }]],
+      "pass": false,
+      "eligible": 1,
+      "events": [{ "code": "missing-answer", "id": "caller", "startMs": 399, "endMs": 1430 }]
+    },
+    {
+      "name": "a recording without speech timing does not prove a reply or a missing answer",
+      "input": {
+        "callEndMs": 3000,
+        "turns": [
+          { "id": "caller", "role": "caller", "speechSegments": [{ "startMs": 10, "endMs": 100 }] },
+          { "id": "reply", "role": "assistant", "startMs": 110, "clip": "loud" }
+        ]
+      },
+      "pass": false,
+      "eligible": 0,
+      "events": []
+    },
+    {
+      "name": "an unknown later onset does not erase a known timely reply",
+      "input": {
+        "callEndMs": 2400,
+        "turns": [
+          {
+            "id": "caller",
+            "role": "caller",
+            "speechSegments": [{ "startMs": 100, "endMs": 200 }]
+          },
+          {
+            "id": "spoken",
+            "role": "assistant",
+            "speechSegments": [{ "startMs": 400, "endMs": 450 }]
+          },
+          { "id": "unknown", "role": "assistant", "startMs": 1400, "clip": "loud" }
+        ]
+      },
+      "pass": true,
+      "eligible": 1,
+      "events": [],
+      "measuredWaits": 1
+    },
+    {
+      "name": "a later caller without placement cannot erase a measured late answer",
+      "input": {
+        "turns": [
+          { "id": "caller", "role": "caller", "speechSegments": [{ "startMs": 0, "endMs": 200 }] },
+          {
+            "id": "reply",
+            "role": "assistant",
+            "speechSegments": [{ "startMs": 1500, "endMs": 1800 }]
+          },
+          { "id": "next", "role": "caller", "speechSegments": [{ "startMs": 2000, "endMs": 2200 }] }
+        ]
+      },
+      "pass": false,
+      "eligible": 1,
+      "events": [{ "code": "missing-answer", "id": "caller", "startMs": 200, "endMs": 1500 }]
+    },
+    {
+      "name": "an unknown exchange end does not invent a wait without a reply",
+      "input": {
+        "callEndMs": 4000,
+        "turns": [
+          { "id": "caller", "role": "caller", "speechSegments": [{ "startMs": 0, "endMs": 100 }] },
+          { "id": "next", "role": "caller" }
+        ]
+      },
+      "pass": false,
+      "eligible": 0,
+      "events": []
+    },
+    {
+      "name": "an inferred zero-length final window keeps known silence",
+      "input": {
+        "turns": [
+          { "id": "first", "role": "caller", "speechSegments": [{ "startMs": 0, "endMs": 100 }] },
+          {
+            "id": "answer",
+            "role": "assistant",
+            "speechSegments": [{ "startMs": 200, "endMs": 300 }]
+          },
+          {
+            "id": "last",
+            "role": "caller",
+            "speechSegments": [{ "startMs": 1000, "endMs": 1100 }]
+          },
+          { "id": "silent", "role": "assistant", "speechSegments": [] }
+        ]
+      },
+      "pass": false,
+      "eligible": 2,
+      "events": [{ "code": "silent-reply", "id": "silent", "exchangeId": "last" }]
+    },
+    {
+      "name": "barge-in cannot erase no speech reported by the model",
+      "input": {
+        "turns": [
+          { "id": "caller", "role": "caller", "speechSegments": [{ "startMs": 0, "endMs": 100 }] },
+          { "id": "silent", "role": "assistant", "startMs": 200, "clip": "quiet" },
+          { "id": "next", "role": "caller", "startMs": 300 }
+        ]
+      },
+      "model": [[]],
+      "pass": false,
+      "eligible": 1,
+      "events": [
+        {
+          "code": "silent-reply",
+          "id": "silent",
+          "exchangeId": "caller",
+          "startFrame": 0,
+          "endFrame": 700,
+          "sampleRateHz": 1000
+        }
+      ]
+    },
+    {
+      "name": "only the caller and the overlapping reply are sent once each",
+      "input": {
+        "callEndMs": 2100,
+        "turns": [
+          { "id": "opening", "role": "assistant", "startMs": 0, "clip": "loud" },
+          { "id": "caller", "role": "caller", "startMs": 100, "clip": "loud" },
+          { "id": "early", "role": "assistant", "startMs": 200, "clip": "rail" },
+          { "id": "hold", "role": "system", "startMs": 210, "clip": "loud" },
+          { "id": "answer", "role": "assistant", "startMs": 900, "clip": "loud" },
+          { "id": "past-end", "role": "assistant", "startMs": 2100, "clip": "rail" }
+        ]
+      },
+      "model": [[{ "startMs": 0, "endMs": 650 }], [{ "startMs": 100, "endMs": 180 }]],
+      "pass": true,
+      "eligible": 1,
+      "events": [],
+      "measuredWaits": 1
+    },
+    {
+      "name": "reliability finds an unplaced signal defect even with a zero-length window",
+      "input": {
+        "turns": [
+          { "id": "caller", "role": "caller", "speechSegments": [{ "startMs": 0, "endMs": 100 }] },
+          { "id": "reply", "role": "assistant", "clip": "rail" }
+        ]
+      },
+      "pass": false,
+      "eligible": 0,
+      "events": [],
+      "reliability": {
+        "eligible": 1,
+        "events": [
+          {
+            "code": "clipping",
+            "id": "reply",
+            "exchangeId": "caller",
+            "channel": 0,
+            "rail": 32767,
+            "startFrame": 0,
+            "endFrame": 20,
+            "sampleRateHz": 1000
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -12,8 +12,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Never, NotRequired, TypedDict, Unpack
 
-from trialkit.core import DecisionClient, ModelClient, ModelReply
+from trialkit.core import DecisionClient, ModelClient, ModelReply, TranscriptionClient
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import MAX_PCM_BYTES
 from trialkit.core.util import describe_value, trim_text
 
 from ._decision_clients import _client as _decision_client
@@ -21,6 +22,7 @@ from ._dialects import chat_format, chat_reply
 from ._http import Transport, check_transport
 from ._model import _check_connection, _openai_model, _provider, _timeout_seconds
 from ._openai_connection import check_openai_key, openai_base_url
+from ._transcription import OpenAITranscription
 from ._vision_parts import ImagePart, vision_parts
 from .embedding import EmbeddingClient, _embedding_client
 from .http import HttpTransport
@@ -29,7 +31,7 @@ from .vision import VisionModelClient, VisionRequest
 __all__ = ["OpenAICompatibleModels", "OpenAICompatiblePorts", "openai_compatible"]
 
 _WHO = "openai_compatible"
-_MODEL_KEYS = ("text", "decisions", "vision", "embedding")
+_MODEL_KEYS = ("text", "decisions", "vision", "embedding", "transcription")
 _FIELD_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 _NOT_FIELD_VALUE = re.compile(r"[^\t -~]")
 _MAX_TIMEOUT_MS = 2_147_483_647
@@ -42,6 +44,7 @@ class OpenAICompatibleModels(TypedDict, total=False):
     decisions: str
     vision: str
     embedding: str
+    transcription: str
 
 
 class OpenAICompatiblePorts(TypedDict, total=False):
@@ -51,6 +54,7 @@ class OpenAICompatiblePorts(TypedDict, total=False):
     decisions: DecisionClient
     vision: VisionModelClient
     embedding: EmbeddingClient
+    transcription: TranscriptionClient
 
 
 class _OpenAICompatibleOptions(TypedDict):
@@ -159,9 +163,9 @@ class _VisionChat:
 def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAICompatiblePorts:
     """Builds the model ports of one OpenAI-compatible endpoint, on the standard library.
 
-    `models` names the model of each port: `text` becomes `model`, and `decisions`, `vision` and
-    `embedding` keep their names. The result holds a port for each model that you name and no
-    other key. `base_url` includes the API path, for example `https://api.openai.com/v1`.
+    `models` names the model of each port. `text` becomes `model`; the other keys keep their
+    names. The result holds a port for each model that you name and no other key.
+    `base_url` includes the API path, for example `https://api.openai.com/v1`.
     `headers` are extra HTTP fields for every request. The call makes no request, and you pass
     the key: the library does not read the environment. An unknown option raises a misuse
     `TypeError` that names it.
@@ -224,5 +228,21 @@ def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAIComp
     if "embedding" in ids:
         ports["embedding"] = _embedding_client(
             url + "/embeddings", ids["embedding"], api_key, transport, timeout, extra
+        )
+    if "transcription" in ids:
+        model = ids["transcription"]
+        transcription_id = f"openai:{model}"
+        ports["transcription"] = OpenAITranscription(
+            transcription_id,
+            model,
+            Transport(
+                transcription_id,
+                url + "/audio/transcriptions",
+                {**extra, "Authorization": f"Bearer {api_key}"},
+                timeout,
+                transport,
+                max_reply_bytes=MAX_PCM_BYTES,
+                api_key=api_key,
+            ),
         )
     return ports

@@ -1,44 +1,65 @@
-"""Deterministic checks for recorded PCM16 assistant audio and reply timing."""
+"""Check recorded PCM16 delivery and app-supplied speech timing."""
 
 from __future__ import annotations
 
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict, TypeVar
+from typing import Literal, Never, TypedDict, TypeVar
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext, scorer
+from trialkit.core import (
+    EvalCase,
+    Pcm16,
+    Scorer,
+    ScoreValue,
+    SpeechSegment,
+    TranscriptionClient,
+    TrialContext,
+    scorer,
+)
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import audio_integer, call_in_thread
 from trialkit.core.util import describe_value
 
-from ._audio_pcm import MAX_BYTES, ByteBudget, Pcm16, integer, parse_wav
+from ._audio_pcm import MAX_BYTES, ByteBudget, parse_wav
 from ._common import check_name, pick
 from ._voice_evidence import (
     MAX_SAFE_INTEGER,
     CallClock,
+    TimedAudioReply,
     VoiceEvidence,
     VoiceTurn,
+    _PlacedAudio,
     _PlacedTurn,
+    _Timeline,
     id_of,
-    placed_clip_end,
+    read_placed_audio,
     read_voice_evidence,
     record,
     time_of,
 )
 from ._voice_signal import (
     FrameRange,
-    active_onset_frame,
     active_tail,
+    dropout_range,
+    first_active_frame,
     frame_count,
     held_tone_range,
-    inspect_activity,
     loop_range,
+)
+from ._voice_timing import (
+    check_speech_model,
+    next_caller_index,
+    reply_speech,
+    resolve_exchange_speech,
+    resolve_speech,
 )
 
 __all__ = [
     "AudioReply",
     "Pcm16",
     "Scorer",
+    "SpeechSegment",
     "TimedAudioReply",
     "VoiceEvidence",
     "VoiceExchange",
@@ -65,15 +86,8 @@ class AudioReply(TypedDict):
     audio: Pcm16 | bytes | memoryview
 
 
-class TimedAudioReply(TypedDict):
-    """An assistant clip placed on a call-relative millisecond clock."""
-
-    start_ms: int
-    audio: Pcm16 | bytes | memoryview
-
-
 class VoiceExchange(TypedDict):
-    """A caller endpoint and a placed assistant clip on the same clock."""
+    """A caller speech endpoint and an assistant reply on the same clock."""
 
     id: str
     caller_speech_end_ms: int
@@ -85,7 +99,6 @@ _VoiceCode = Literal[
     "dead-stream", "dropout", "held-tone", "abrupt-cutoff", "loop", "clipping", "silent-reply"
 ]
 _ExchangeCode = Literal["missing-answer", "unexpected-call-end", "reprompt"]
-_VoiceUnit = Literal["replies", "exchanges"]
 _EXCHANGE_CODES: tuple[_ExchangeCode, ...] = ("missing-answer", "unexpected-call-end", "reprompt")
 _INTEGRITY_CODES: tuple[_VoiceCode, ...] = (
     "abrupt-cutoff",
@@ -97,19 +110,11 @@ _INTEGRITY_CODES: tuple[_VoiceCode, ...] = (
 _VoicePicker = Callable[[_Output], VoiceEvidence]
 
 
-@dataclass(slots=True)
-class _Activity:
-    onset: int | None
-    dropout: FrameRange | None = None
-    frame_range: FrameRange | None = None
-
-
 _Event = dict[str, int | str]
 _Observe = Callable[[dict[str, object], str, ByteBudget, list[_Event]], int]
 _MAX_EVENTS = 32
 _DEFAULT_MIN_RUN_FRAMES = 3
 _SAMPLE = struct.Struct("<h")
-_FRAME = (struct.Struct("<H"), struct.Struct("<I"))
 
 
 def _check_options(factory: str, output: object, name: object) -> None:
@@ -119,7 +124,7 @@ def _check_options(factory: str, output: object, name: object) -> None:
 
 
 def _limit_of(name: str, field: str, value: object, minimum: int, maximum: int) -> int:
-    result = integer(value, minimum, maximum)
+    result = audio_integer(value, minimum, maximum)
     if result is None:
         raise ValueError(
             f"{name}: {field} must be an integer from {minimum} to {maximum}, "
@@ -128,9 +133,9 @@ def _limit_of(name: str, field: str, value: object, minimum: int, maximum: int) 
     return result
 
 
-def _score_audio(
-    evidence: object, limit: dict[str, int], reason_suffix: str, observe: _Observe
-) -> ScoreValue:
+def _visit_audio(
+    evidence: object, visit: Callable[[dict[str, object], str, ByteBudget], None]
+) -> int:
     if isinstance(evidence, list):
         eligible = list.__len__(evidence)
         entries = list.__iter__(evidence)
@@ -143,29 +148,49 @@ def _score_audio(
         raise misuse(ValueError("audio: evidence must contain 1 to 1000 observations"))
 
     ids: set[str] = set()
-    events: list[_Event] = []
     budget = ByteBudget()
-    event_count = 0
-    passed = 0
     for _ in range(eligible):
         entry = record(next(entries, None), "observation")
         id_ = id_of(dict.get(entry, "id"), ids)
-        count = observe(entry, id_, budget, events)
-        if count == 0:
-            passed += 1
-        event_count += count
-    return ScoreValue(
-        passed / eligible,
-        passed == eligible,
-        f"{passed}/{eligible} {reason_suffix}",
-        {
-            **limit,
-            "eligible": eligible,
-            "passed": passed,
-            "eventCount": event_count,
-            "events": events,
-        },
-    )
+        visit(entry, id_, budget)
+    return eligible
+
+
+@dataclass(slots=True)
+class _ClipScore:
+    eligible: int = 0
+    passed: int = 0
+    event_count: int = 0
+    events: list[_Event] = field(default_factory=list)
+
+    def result(self, limit: dict[str, int], reason_suffix: str) -> ScoreValue:
+        eligible, passed = self.eligible, self.passed
+        return ScoreValue(
+            passed / eligible if eligible else 0,
+            eligible > 0 and passed == eligible,
+            f"{passed}/{eligible} {reason_suffix}",
+            {
+                **limit,
+                "eligible": eligible,
+                "passed": passed,
+                "eventCount": self.event_count,
+                "events": self.events,
+            },
+        )
+
+
+def _score_audio(
+    evidence: object, limit: dict[str, int], reason_suffix: str, observe: _Observe
+) -> ScoreValue:
+    summary = _ClipScore()
+
+    def visit(entry: dict[str, object], id_: str, budget: ByteBudget) -> None:
+        count = observe(entry, id_, budget, summary.events)
+        summary.passed += count == 0
+        summary.event_count += count
+
+    summary.eligible = _visit_audio(evidence, visit)
+    return summary.result(limit, reason_suffix)
 
 
 def audio_clipping(
@@ -229,62 +254,85 @@ def response_latency(
     *,
     output: Callable[[_Output], list[VoiceExchange] | tuple[VoiceExchange, ...]] | None = None,
     max_latency_ms: float = 1000,
+    model: TranscriptionClient | None = None,
     name: str = "response-latency",
 ) -> Scorer[object, _Output, object]:
-    """Fail a late or wholly digitally silent reply on a caller-supplied clock."""
+    """Fail a late or known silent assistant reply using its speech times."""
     _check_options("response_latency", output, name)
+    check_speech_model(model, "response_latency")
     limit = _limit_of(name, "max_latency_ms", max_latency_ms, 0, MAX_SAFE_INTEGER)
-    settings = {"maxLatencyMs": limit}
+    version = f"1:maxLatencyMs={limit}"
+    if model is None:
 
-    def observe(
-        entry: dict[str, object], id_: str, budget: ByteBudget, events: list[_Event]
-    ) -> int:
-        return _latency(entry, id_, budget, limit, events)
+        @scorer(name=name, version=version)
+        def local(_case: EvalCase[object, object], raw: _Output, _ctx: TrialContext) -> ScoreValue:
+            return _score_latency(_read_exchanges(pick(raw, output)), limit)
 
-    @scorer(name=name, version=f"1:maxLatencyMs={limit}")
-    def check(_case: EvalCase[object, object], raw: _Output, _ctx: TrialContext) -> ScoreValue:
-        return _score_audio(
-            pick(raw, output), settings, "exchanges within latency limit and not silent", observe
-        )
+        return local
+
+    @scorer(name=name, version=version)
+    async def check(_case: EvalCase[object, object], raw: _Output, ctx: TrialContext) -> ScoreValue:
+        exchanges = await call_in_thread(lambda: _read_exchanges(pick(raw, output)))
+        for exchange in exchanges:
+            await resolve_speech(exchange.reply, model, ctx)
+        return _score_latency(exchanges, limit)
 
     return check
 
 
-def _latency(
-    entry: dict[str, object],
-    id_: str,
-    budget: ByteBudget,
-    max_latency_ms: int,
-    events: list[_Event],
-) -> int:
-    caller_end = time_of("caller_speech_end_ms", dict.get(entry, "caller_speech_end_ms"))
-    reply = record(dict.get(entry, "reply"), "reply")
-    start = time_of("reply.start_ms", dict.get(reply, "start_ms"))
-    clip = budget.decode(dict.get(reply, "audio"))
-    frame_format = _FRAME[clip.channels - 1]
-    rate = clip.sample_rate_hz
-    clip_end = placed_clip_end(start, clip)
-    for frame, (sample_bits,) in enumerate(frame_format.iter_unpack(clip.pcm)):
-        if not sample_bits:
+@dataclass(slots=True)
+class _LatencyExchange:
+    id: str
+    caller_end: int
+    reply: _PlacedAudio
+
+
+def _read_exchanges(evidence: object) -> list[_LatencyExchange]:
+    exchanges: list[_LatencyExchange] = []
+
+    def visit(entry: dict[str, object], id_: str, budget: ByteBudget) -> None:
+        caller_end = time_of("caller_speech_end_ms", dict.get(entry, "caller_speech_end_ms"))
+        reply = read_placed_audio(record(dict.get(entry, "reply"), "reply"), budget)
+        exchanges.append(_LatencyExchange(id_, caller_end, reply))
+
+    _visit_audio(evidence, visit)
+    return exchanges
+
+
+def _score_latency(exchanges: list[_LatencyExchange], max_latency_ms: int) -> ScoreValue:
+    summary = _ClipScore()
+    for exchange in exchanges:
+        reply = exchange.reply
+        if reply.speech is None:
             continue
-        onset = start + frame * 1000 // rate
-        latency_ms = onset - caller_end
+        summary.eligible += 1
+        if not reply.speech:
+            if len(summary.events) < _MAX_EVENTS:
+                event: _Event = {"code": "silent-reply", "id": exchange.id}
+                if reply.start_ms is not None:
+                    event["startMs"] = reply.start_ms
+                if reply.clip_end_ms is not None:
+                    event["endMs"] = reply.clip_end_ms
+                summary.events.append(event)
+            continue
+        onset = reply.speech[0]["start_ms"]
+        latency_ms = onset - exchange.caller_end
         if latency_ms <= max_latency_ms:
-            return 0
-        if len(events) < _MAX_EVENTS:
-            events.append(
+            summary.passed += 1
+        elif len(summary.events) < _MAX_EVENTS:
+            summary.events.append(
                 {
                     "code": "late-response",
-                    "id": id_,
-                    "startMs": caller_end,
+                    "id": exchange.id,
+                    "startMs": exchange.caller_end,
                     "endMs": onset,
                     "latencyMs": latency_ms,
                 }
             )
-        return 1
-    if len(events) < _MAX_EVENTS:
-        events.append({"code": "silent-reply", "id": id_, "startMs": start, "endMs": clip_end})
-    return 1
+    summary.event_count = summary.eligible - summary.passed
+    return summary.result(
+        {"maxLatencyMs": max_latency_ms}, "exchanges within latency limit and not silent"
+    )
 
 
 def _barge_in_or_resumption(following: _PlacedTurn | None, clip_end_ms: int) -> bool:
@@ -296,7 +344,7 @@ def _barge_in_or_resumption(following: _PlacedTurn | None, clip_end_ms: int) -> 
     clip = following.audio
     if clip is None or gap > 500:
         return False
-    onset, _ = inspect_activity(clip, seek_dropout=False)
+    onset = first_active_frame(clip)
     return onset is not None and 0 <= gap + onset * 1000 // clip.sample_rate_hz <= 500
 
 
@@ -317,7 +365,7 @@ def _cutoff_may_be_unexpected(
 
 
 def _find_voice_signal(
-    code: _VoiceCode, clip: Pcm16, activity: _Activity | None, *, cutoff: bool | None
+    code: _VoiceCode, clip: Pcm16, *, cutoff: bool | None
 ) -> tuple[FrameRange, int | None] | None:
     if code == "held-tone":
         return held_tone_range(clip)
@@ -325,12 +373,8 @@ def _find_voice_signal(
     if code == "dead-stream":
         if not any(clip.pcm):
             span = 0, frame_count(clip)
-    elif code == "dropout" and activity is not None:
-        span = (
-            activity.dropout
-            if activity.frame_range is None
-            else inspect_activity(clip, seek_dropout=True)[1]
-        )
+    elif code == "dropout":
+        span = dropout_range(clip)
     elif code == "abrupt-cutoff" and cutoff:
         span = active_tail(clip)
     elif code == "loop":
@@ -338,14 +382,13 @@ def _find_voice_signal(
     return (span, None) if span is not None else None
 
 
-def _record_silent_reply(turn: _PlacedTurn, events: list[_Event], span: FrameRange | None) -> int:
+def _record_silent_reply(turn: _PlacedTurn, events: list[_Event]) -> int:
     if len(events) >= _MAX_EVENTS:
         return 1
     event: _Event = {"code": "silent-reply", "id": turn.id}
     clip = turn.audio
     if clip is not None:
-        start, end = (0, frame_count(clip)) if span is None else span
-        event.update(startFrame=start, endFrame=end, sampleRateHz=clip.sample_rate_hz)
+        event.update(startFrame=0, endFrame=frame_count(clip), sampleRateHz=clip.sample_rate_hz)
     else:
         if turn.start_ms is not None:
             event["startMs"] = turn.start_ms
@@ -358,23 +401,21 @@ def _record_silent_reply(turn: _PlacedTurn, events: list[_Event], span: FrameRan
 def _observe_voice(
     code: _VoiceCode,
     turn: _PlacedTurn,
-    activity: _Activity | None,
     events: list[_Event],
     *,
+    silent: bool | None,
     cutoff: bool | None,
 ) -> int | None:
     clip = turn.audio
     if code == "silent-reply":
-        if not turn.delivery_observed:
+        if silent is None:
             return None
-        silent = clip is None or (activity is not None and activity.onset is None)
-        span = activity.frame_range if activity is not None else None
-        return _record_silent_reply(turn, events, span) if silent else 0
+        return _record_silent_reply(turn, events) if silent else 0
     if clip is None or (code == "abrupt-cutoff" and cutoff is None):
         return None
     if code == "clipping":
         return _clipping(clip, turn.id, _DEFAULT_MIN_RUN_FRAMES, events)
-    finding = _find_voice_signal(code, clip, activity, cutoff=cutoff)
+    finding = _find_voice_signal(code, clip, cutoff=cutoff)
     if finding is None:
         return 0
     span, channel = finding
@@ -397,8 +438,7 @@ class _VoiceScoreState:
     codes: tuple[_VoiceCode, ...]
     ending: str
     component_eligible: dict[str, int]
-    seek_dropout: bool
-    check_activity: bool
+    check_integrity: bool
     check_cutoff: bool
     events: list[_Event] = field(default_factory=list)
     measured: set[_VoiceCode | _ExchangeCode] = field(default_factory=set)
@@ -416,18 +456,18 @@ class _VoiceScoreState:
         self.measured.clear()
 
 
-def _reply_activity(turn: _PlacedTurn, state: _VoiceScoreState) -> _Activity | None:
-    if state.check_activity and turn.audio is not None:
-        onset, dropout = inspect_activity(turn.audio, seek_dropout=state.seek_dropout)
-        return _Activity(onset, dropout)
-    return None
+def _silent_signal(turn: _PlacedTurn) -> bool | None:
+    if turn.audio is not None:
+        return not any(turn.audio.pcm)
+    return True if turn.delivery_observed else None
 
 
 def _score_reply(
     turn: _PlacedTurn,
     following: _PlacedTurn | None,
     state: _VoiceScoreState,
-    activity: _Activity | None,
+    *,
+    silent: bool | None,
 ) -> int | None:
     cutoff = (
         _cutoff_may_be_unexpected(turn, following, state.ending)
@@ -436,7 +476,7 @@ def _score_reply(
     )
     count: int | None = None
     for code in state.codes:
-        observed = _observe_voice(code, turn, activity, state.events, cutoff=cutoff)
+        observed = _observe_voice(code, turn, state.events, silent=silent, cutoff=cutoff)
         if observed is not None:
             state.measured.add(code)
             count = (count or 0) + observed
@@ -475,53 +515,16 @@ def _observe_reprompt(caller: _PlacedTurn, following: _PlacedTurn | None, gap: i
     return key == next_key
 
 
-def _exchange_activity(
-    turn: _PlacedTurn, from_ms: int | None, until: int | None, state: _VoiceScoreState
-) -> _Activity | None:
-    clip, placed = turn.audio, turn.start_ms
-    if clip is None or placed is None:
-        return _reply_activity(turn, state)
-    frames = frame_count(clip)
-    rate = clip.sample_rate_hz
-    start = 0 if from_ms is None else max(0, -((placed - from_ms) * rate // 1000))
-    end = frames if until is None else min(frames, -((placed - until) * rate // 1000))
-    if start >= end:
-        return None
-    if start == 0 and end == frames:
-        return _reply_activity(turn, state)
-    return _Activity(active_onset_frame(clip, start, end), frame_range=(start, end))
-
-
-def _wait_through_reply(turn: _PlacedTurn, onset: int | None, stop: int | None) -> int | None:
-    clip, start = turn.audio, turn.start_ms
-    if stop is None or (start is not None and start >= stop):
-        return stop
-    if not turn.delivery_observed:
-        return None
-    if onset is None or clip is None:
-        return stop
-    if start is None:
-        return None
-    return min(stop, start + onset * 1000 // clip.sample_rate_hz)
-
-
-def _measured_reply(turn: _PlacedTurn, activity: _Activity | None, next_start: int | None) -> bool:
-    if turn.audio is None:
-        return turn.delivery_observed
-    return activity is not None and (
-        activity.onset is not None or next_start is None or next_start >= (turn.clip_end_ms or 0)
-    )
-
-
 def _observe_wait(
-    caller: _PlacedTurn, stop: int | None, clock: CallClock, events: list[_Event]
+    caller_id: str, start: int | None, stop: int | None, clock: CallClock, events: list[_Event]
 ) -> int | None:
-    start = caller.end_ms
     if start is None or stop is None or stop < start:
         return None
-    if clock.idle_ms(start, stop) > 1000:
-        return _record_exchange_event(events, "missing-answer", caller, stop)
-    return 0
+    if clock.idle_ms(start, stop) <= 1000:
+        return 0
+    if len(events) < _MAX_EVENTS:
+        events.append({"code": "missing-answer", "id": caller_id, "startMs": start, "endMs": stop})
+    return 1
 
 
 def _observe_exchange(
@@ -566,75 +569,97 @@ def _score_exchange(
     following = turns[next_caller] if next_caller < len(turns) else None
     next_start = following.start_ms if following is not None else None
     until = clock.end_ms if following is None else next_start
+    caller_end = caller.speech[-1]["end_ms"] if caller.speech else None
     stop = until
-    replies: int | None = None
+    unknown = float("inf")
+    observed = False
+    defects = 0
     first_event = len(state.events)
     index = _next_speaker(turns, start + 1)
     while index < next_caller:
         turn = turns[index]
         index = _next_speaker(turns, index + 1)
-        activity = _exchange_activity(turn, caller.end_ms, until, state)
-        onset = activity.onset if activity is not None else None
-        stop = _wait_through_reply(turn, onset, stop)
-        if not _measured_reply(turn, activity, next_start):
+        timing = reply_speech(
+            turn, caller_end or 0, float("inf") if until is None else until, next_start
+        )
+        if timing == "outside":
             continue
+        silent = None
+        if timing == "unknown":
+            unknown = min(unknown, turn.start_ms or 0)
+        else:
+            observed = True
+            silent = timing == "silent"
+            if isinstance(timing, int):
+                stop = timing if stop is None else min(stop, timing)
+        if state.check_integrity and silent is not True and _silent_signal(turn):
+            silent = True
         next_speaker = turns[index] if index < len(turns) else None
-        count = _score_reply(turn, next_speaker, state, activity)
-        if count is not None:
-            replies = (replies or 0) + count
+        defects += _score_reply(turn, next_speaker, state, silent=silent) or 0
     for index in range(first_event, len(state.events)):
         state.events[index]["exchangeId"] = caller.id
-    missing = _observe_wait(caller, stop, clock, state.events)
-    count = _observe_exchange(caller, following, replies, state, missing=missing)
+    missing = _observe_wait(
+        caller.id,
+        caller_end,
+        stop if stop is not None and unknown >= stop else None,
+        clock,
+        state.events,
+    )
+    count = _observe_exchange(
+        caller, following, defects if observed or defects else None, state, missing=missing
+    )
     if count is not None:
         state.finish_unit(count)
+    else:
+        state.measured.clear()
 
 
 def _score_exchanges(turns: list[_PlacedTurn], clock: CallClock, state: _VoiceScoreState) -> None:
-    index = next((i for i, turn in enumerate(turns) if turn.role == "caller"), len(turns))
+    index = next_caller_index(turns, 0)
     while index < len(turns):
-        end = index + 1
-        while end < len(turns) and turns[end].role != "caller":
-            end += 1
+        end = next_caller_index(turns, index + 1)
         _score_exchange(turns, index, end, clock, state)
         index = end
 
 
 def _score_replies(turns: list[_PlacedTurn], state: _VoiceScoreState) -> None:
+    check_silence = "silent-reply" in state.codes
     index = _next_speaker(turns, 0)
     while index < len(turns):
         turn = turns[index]
         index = _next_speaker(turns, index + 1)
         if turn.role == "assistant":
             following = turns[index] if index < len(turns) else None
-            count = _score_reply(turn, following, state, _reply_activity(turn, state))
+            count = _score_reply(
+                turn, following, state, silent=_silent_signal(turn) if check_silence else None
+            )
             if count is not None:
                 state.finish_unit(count)
 
 
 def _score_voice(
-    value: object, default_name: str, codes: tuple[_VoiceCode, ...], unit: _VoiceUnit
+    timeline: _Timeline,
+    default_name: str,
+    codes: tuple[_VoiceCode, ...],
+    clock: CallClock | None = None,
 ) -> ScoreValue:
-    exchanges = unit == "exchanges"
-    timeline = read_voice_evidence(value, check_reprompts=exchanges)
-    seek_dropout = "dropout" in codes
+    exchanges = clock is not None
     state = _VoiceScoreState(
         codes=codes,
         ending=timeline.call_end_reason,
         component_eligible=dict.fromkeys((*codes, *_EXCHANGE_CODES) if exchanges else codes, 0),
-        seek_dropout=seek_dropout,
-        check_activity=exchanges or seek_dropout or "silent-reply" in codes,
+        check_integrity=exchanges and "clipping" in codes,
         check_cutoff="abrupt-cutoff" in codes,
     )
-    if exchanges:
-        _score_exchanges(timeline.turns, CallClock(timeline), state)
+    if clock is not None:
+        _score_exchanges(timeline.turns, clock, state)
     else:
         _score_replies(timeline.turns, state)
     eligible, passed = state.eligible, state.passed
     return ScoreValue(
         passed / eligible if eligible else 0,
         eligible > 0 and passed == eligible,
-        f"{passed}/{eligible} {unit} clear of {default_name}",
+        f"{passed}/{eligible} {'exchanges' if exchanges else 'replies'} clear of {default_name}",
         {
             "eligible": eligible,
             "passed": passed,
@@ -650,14 +675,44 @@ def _voice_scorer(
     output: _VoicePicker[_Output] | None,
     name: str,
     codes: tuple[_VoiceCode, ...],
-    unit: _VoiceUnit = "replies",
 ) -> Scorer[object, _Output, object]:
     _check_options(factory, output, name)
     default_name = factory.replace("_", "-")
 
     @scorer(name=name, version="1")
     def check(_case: EvalCase[object, object], raw: _Output, _ctx: TrialContext) -> ScoreValue:
-        return _score_voice(pick(raw, output), default_name, codes, unit)
+        return _score_voice(read_voice_evidence(pick(raw, output)), default_name, codes)
+
+    return check
+
+
+def _voice_exchange_scorer(
+    factory: str,
+    output: _VoicePicker[_Output] | None,
+    name: str,
+    codes: tuple[_VoiceCode, ...],
+    model: TranscriptionClient | None,
+) -> Scorer[object, _Output, object]:
+    _check_options(factory, output, name)
+    check_speech_model(model, factory)
+    default_name = factory.replace("_", "-")
+    if model is None:
+
+        @scorer(name=name, version="1")
+        def local(_case: EvalCase[object, object], raw: _Output, _ctx: TrialContext) -> ScoreValue:
+            timeline = read_voice_evidence(pick(raw, output), check_reprompts=True)
+            return _score_voice(timeline, default_name, codes, CallClock(timeline))
+
+        return local
+
+    @scorer(name=name, version="1")
+    async def check(_case: EvalCase[object, object], raw: _Output, ctx: TrialContext) -> ScoreValue:
+        timeline = await call_in_thread(
+            lambda: read_voice_evidence(pick(raw, output), check_reprompts=True)
+        )
+        clock = CallClock(timeline)
+        await resolve_exchange_speech(timeline.turns, clock.end_ms, model, ctx)
+        return await call_in_thread(lambda: _score_voice(timeline, default_name, codes, clock))
 
     return check
 
@@ -710,21 +765,30 @@ def audio_glitch(
 
 
 def audio_integrity(
-    *, output: _VoicePicker[_Output] | None = None, name: str = "audio-integrity"
+    *, output: _VoicePicker[_Output] | None = None, name: str = "audio-integrity", **unknown: Never
 ) -> Scorer[object, _Output, object]:
-    """Score the share of eligible replies without a delivery defect."""
+    """Score local delivery defects, without a model or speech timing."""
+    if unknown:
+        option = describe_value(next(iter(unknown)))
+        raise misuse(TypeError(f"audio_integrity: {option} is not an option"))
     return _voice_scorer("audio_integrity", output, name, _INTEGRITY_CODES)
 
 
 def agent_responsiveness(
-    *, output: _VoicePicker[_Output] | None = None, name: str = "agent-responsiveness"
+    *,
+    output: _VoicePicker[_Output] | None = None,
+    name: str = "agent-responsiveness",
+    model: TranscriptionClient | None = None,
 ) -> Scorer[object, _Output, object]:
     """Score the share of eligible caller exchanges without a responsiveness defect."""
-    return _voice_scorer("agent_responsiveness", output, name, ("silent-reply",), "exchanges")
+    return _voice_exchange_scorer("agent_responsiveness", output, name, ("silent-reply",), model)
 
 
 def voice_reliability(
-    *, output: _VoicePicker[_Output] | None = None, name: str = "voice-reliability"
+    *,
+    output: _VoicePicker[_Output] | None = None,
+    name: str = "voice-reliability",
+    model: TranscriptionClient | None = None,
 ) -> Scorer[object, _Output, object]:
     """Score the share of eligible caller exchanges without a responsiveness or integrity defect."""
-    return _voice_scorer("voice_reliability", output, name, _INTEGRITY_CODES, "exchanges")
+    return _voice_exchange_scorer("voice_reliability", output, name, _INTEGRITY_CODES, model)

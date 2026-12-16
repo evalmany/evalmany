@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -76,7 +76,7 @@ def test_replay_refusals_are_misuse(kind: str) -> None:
                 if kind == "credential"
                 else "https://model.test/",
                 {},
-                b"\xff" if kind == "body" else b"",
+                cast(bytes, iter((b"unbuffered",))) if kind == "body" else b"",
             )
         )
         return ""

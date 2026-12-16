@@ -6,19 +6,20 @@ import {
   type ModelReply,
   type ModelRequest,
   type TokenUsage,
+  type TranscriptionClient,
 } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
 import { decisionHttp } from './decision-http.js';
 import { decisionPost } from './decision-transport.js';
 import { type EmbeddingClient, openaiEmbedding } from './embedding.js';
 import { addJson, tokenUsage } from './model-reply.js';
 import { checkOpenaiKey, describeRedacted, openaiBaseUrl } from './openai-connection.js';
-import { MeteredResponseError } from './reply.js';
+import { transcriptionClient } from './transcription.js';
 import type { VisionModelClient } from './vision.js';
 import { type TextPart, type VisionPart, visionPart } from './vision-parts.js';
 
-export type { DecisionClient } from '@trialkit/core';
+export type { DecisionClient, TranscriptionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
 
 /**
@@ -139,6 +140,7 @@ const MODEL_TO_PORT = {
   decisions: 'decisions',
   vision: 'vision',
   embedding: 'embedding',
+  transcription: 'transcription',
 } as const;
 type ModelKey = keyof typeof MODEL_TO_PORT;
 type CompatibleModels = Partial<Record<ModelKey, string>>;
@@ -158,6 +160,7 @@ interface CompatiblePorts {
   decisions: DecisionClient;
   vision: VisionModelClient;
   embedding: EmbeddingClient;
+  transcription: TranscriptionClient;
 }
 
 /** Only ports whose model ids are supplied. */
@@ -200,13 +203,11 @@ function readModelIds(raw: unknown): CompatibleModels {
   return models;
 }
 
-function fetchWithHeaders(send: typeof fetch, raw: unknown, apiKey: string): typeof fetch {
+function fetchWithHeaders(send: typeof fetch, raw: unknown): typeof fetch {
   if (raw === undefined) return send;
   if (!isPlainObject(raw))
     throw misuseError(`${COMPATIBLE}: headers must be an object of HTTP fields`);
   const headers: Record<string, string> = Object.create(null);
-  headers['authorization'] = `Bearer ${apiKey}`;
-  headers['content-type'] = 'application/json';
   for (const [key, value] of Object.entries(raw)) {
     const name = key.toLowerCase();
     if (
@@ -217,14 +218,18 @@ function fetchWithHeaders(send: typeof fetch, raw: unknown, apiKey: string): typ
       throw misuseError(
         `${COMPATIBLE}: headers field ${describeValue(key)} must be a valid HTTP field with an ASCII string value`,
       );
-    if (Object.hasOwn(headers, name))
+    if (name === 'authorization' || name === 'content-type' || Object.hasOwn(headers, name))
       throw misuseError(
         `${COMPATIBLE}: headers field ${describeValue(key)} is reserved or repeated`,
       );
     headers[name] = value.replace(/^[\t ]+|[\t ]+$/gu, '');
   }
   Object.freeze(headers);
-  return (input, init) => send(input, { ...init, headers });
+  return (input, init) => {
+    const effective = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(headers)) effective.set(name, value);
+    return send(input, { ...init, headers: effective });
+  };
 }
 
 type VisionChatPart = TextPart | { type: 'image_url'; image_url: { url: string } };
@@ -260,7 +265,7 @@ export function openaiCompatible(options: OpenaiCompatibleOptions): Partial<Comp
     if (cause instanceof TypeError) throw misuseError(cause.message);
     throw cause;
   }
-  const { text, decisions, vision, embedding } = readModelIds(options.models);
+  const { text, decisions, vision, embedding, transcription } = readModelIds(options.models);
   const {
     apiKey,
     headers,
@@ -279,13 +284,15 @@ export function openaiCompatible(options: OpenaiCompatibleOptions): Partial<Comp
     throw misuseError(
       `${COMPATIBLE}: requestTimeoutMs must be a finite number above 0 and at most 2147483647, got ${describeValue(requestTimeoutMs)}`,
     );
-  const send = fetchWithHeaders(fetchOption, headers, apiKey);
+  const send = fetchWithHeaders(fetchOption, headers);
   const connection = { apiKey, baseUrl, fetch: send, requestTimeoutMs };
   const ports: Partial<CompatiblePorts> = {};
   if (decisions !== undefined)
     ports.decisions = decisionHttp('openai', { ...connection, model: decisions }, '');
   if (embedding !== undefined)
     ports.embedding = openaiEmbedding({ ...connection, model: embedding });
+  if (transcription !== undefined)
+    ports.transcription = transcriptionClient({ ...connection, model: transcription });
   if (text === undefined && vision === undefined) return ports;
 
   const name = serverName(baseUrl);

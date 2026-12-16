@@ -5,10 +5,9 @@ import {
   type ModelRequest,
   type TokenUsage,
 } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, misuseError, trimText } from '@trialkit/core/util';
 import { addJson, tokenCount, tokenUsage } from './model-reply.js';
-import { MeteredResponseError } from './reply.js';
 
 // A consumer can export an inferred model client without importing the core peer directly.
 export type { ModelClient } from '@trialkit/core';

@@ -36,7 +36,7 @@ from trialkit.judge import (
     from_function,
     steps_judge,
 )
-from trialkit.judge._reply import MeteredResponseError
+from trialkit.judge.embedding import MeteredResponseError
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE: dict[str, Any] = json.loads((ROOT / "spec/fixtures/steps-judge.json").read_text("utf-8"))

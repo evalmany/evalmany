@@ -442,7 +442,7 @@ export declare function seedCases(cases: unknown): {
 
 === dist/cjs/embedding.d.ts ===
 export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from './reply.js';
+export { MeteredResponseError } from '@trialkit/core/internal';
 import type { Scorer, TokenUsage } from '@trialkit/core';
 export interface EmbeddingClient {
     readonly id: string;
@@ -966,10 +966,10 @@ export type OpenaiDecisionsOptions = DecisionHttpOptions;
 export declare function openaiDecisions(options: OpenaiDecisionsOptions): DecisionClient;
 
 === dist/cjs/openai.d.ts ===
-export type { DecisionClient } from '@trialkit/core';
+export type { DecisionClient, TranscriptionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
 import type { VisionModelClient } from './vision.js';
-import { type DecisionClient, type ModelClient, type ModelMessage } from '@trialkit/core';
+import { type DecisionClient, type ModelClient, type ModelMessage, type TranscriptionClient } from '@trialkit/core';
 import { type EmbeddingClient } from './embedding.js';
 type CompatibleModels = Partial<Record<ModelKey, string>>;
 interface CompatiblePorts {
@@ -977,12 +977,14 @@ interface CompatiblePorts {
     decisions: DecisionClient;
     vision: VisionModelClient;
     embedding: EmbeddingClient;
+    transcription: TranscriptionClient;
 }
 declare const MODEL_TO_PORT: {
     readonly text: 'model';
     readonly decisions: 'decisions';
     readonly vision: 'vision';
     readonly embedding: 'embedding';
+    readonly transcription: 'transcription';
 };
 export type MaxOutputTokensParam = 'max_tokens' | 'max_completion_tokens';
 type ModelKey = keyof typeof MODEL_TO_PORT;
@@ -1125,7 +1127,7 @@ export interface RefineAttackOptions<I = unknown> {
 export declare function refineAttack<I = unknown>(options: RefineAttackOptions<I>): (input: I, ctx: TrialContext) => Promise<Evidence>;
 
 === dist/cjs/reply.d.ts ===
-import { type ModelReply, type TokenUsage } from '@trialkit/core';
+import { type ModelReply } from '@trialkit/core';
 export interface Choice {
     reason: string;
     label: string;
@@ -1141,18 +1143,11 @@ export interface MatchSelection {
     mode: 'one' | 'all';
     fields: Readonly<Record<string, string | undefined>>;
 }
-export declare class MeteredResponseError extends Error {
-    readonly usage: TokenUsage | undefined;
-    constructor(cause: unknown, usage: TokenUsage | undefined);
-}
 export interface Verdict {
     reason: string;
     pass: boolean;
 }
 export declare function fieldsProblem(object: Record<string, unknown>, names: readonly string[]): string | undefined;
-export declare function isMeteredResponseError(value: unknown): value is {
-    readonly usage?: unknown;
-};
 export declare function modelCallFailed(subject: string, cause: unknown): Error;
 export declare function parseChoice(reply: ModelReply, scores: ReadonlyMap<string, number>): Choice;
 export declare function parseGrade(reply: ModelReply): {
@@ -1441,7 +1436,7 @@ export declare const visionRecipes: {
 === dist/cjs/vision.d.ts ===
 export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from './reply.js';
+export { MeteredResponseError } from '@trialkit/core/internal';
 import type { EvalCase, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
 import { type ImagePart, type VisionPart } from './vision-parts.js';
 import { visionRecipes } from './vision-recipes.js';
@@ -1906,7 +1901,7 @@ export declare function seedCases(cases: unknown): {
 
 === dist/esm/embedding.d.ts ===
 export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from './reply.js';
+export { MeteredResponseError } from '@trialkit/core/internal';
 import type { Scorer, TokenUsage } from '@trialkit/core';
 export interface EmbeddingClient {
     readonly id: string;
@@ -2430,10 +2425,10 @@ export type OpenaiDecisionsOptions = DecisionHttpOptions;
 export declare function openaiDecisions(options: OpenaiDecisionsOptions): DecisionClient;
 
 === dist/esm/openai.d.ts ===
-export type { DecisionClient } from '@trialkit/core';
+export type { DecisionClient, TranscriptionClient } from '@trialkit/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
 import type { VisionModelClient } from './vision.js';
-import { type DecisionClient, type ModelClient, type ModelMessage } from '@trialkit/core';
+import { type DecisionClient, type ModelClient, type ModelMessage, type TranscriptionClient } from '@trialkit/core';
 import { type EmbeddingClient } from './embedding.js';
 type CompatibleModels = Partial<Record<ModelKey, string>>;
 interface CompatiblePorts {
@@ -2441,12 +2436,14 @@ interface CompatiblePorts {
     decisions: DecisionClient;
     vision: VisionModelClient;
     embedding: EmbeddingClient;
+    transcription: TranscriptionClient;
 }
 declare const MODEL_TO_PORT: {
     readonly text: 'model';
     readonly decisions: 'decisions';
     readonly vision: 'vision';
     readonly embedding: 'embedding';
+    readonly transcription: 'transcription';
 };
 export type MaxOutputTokensParam = 'max_tokens' | 'max_completion_tokens';
 type ModelKey = keyof typeof MODEL_TO_PORT;
@@ -2589,7 +2586,7 @@ export interface RefineAttackOptions<I = unknown> {
 export declare function refineAttack<I = unknown>(options: RefineAttackOptions<I>): (input: I, ctx: TrialContext) => Promise<Evidence>;
 
 === dist/esm/reply.d.ts ===
-import { type ModelReply, type TokenUsage } from '@trialkit/core';
+import { type ModelReply } from '@trialkit/core';
 export interface Choice {
     reason: string;
     label: string;
@@ -2605,18 +2602,11 @@ export interface MatchSelection {
     mode: 'one' | 'all';
     fields: Readonly<Record<string, string | undefined>>;
 }
-export declare class MeteredResponseError extends Error {
-    readonly usage: TokenUsage | undefined;
-    constructor(cause: unknown, usage: TokenUsage | undefined);
-}
 export interface Verdict {
     reason: string;
     pass: boolean;
 }
 export declare function fieldsProblem(object: Record<string, unknown>, names: readonly string[]): string | undefined;
-export declare function isMeteredResponseError(value: unknown): value is {
-    readonly usage?: unknown;
-};
 export declare function modelCallFailed(subject: string, cause: unknown): Error;
 export declare function parseChoice(reply: ModelReply, scores: ReadonlyMap<string, number>): Choice;
 export declare function parseGrade(reply: ModelReply): {
@@ -2905,7 +2895,7 @@ export declare const visionRecipes: {
 === dist/esm/vision.d.ts ===
 export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from './reply.js';
+export { MeteredResponseError } from '@trialkit/core/internal';
 import type { EvalCase, ModelReply, ModelRequest, Scorer } from '@trialkit/core';
 import { type ImagePart, type VisionPart } from './vision-parts.js';
 import { visionRecipes } from './vision-recipes.js';

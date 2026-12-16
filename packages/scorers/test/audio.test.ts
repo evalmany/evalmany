@@ -1,5 +1,6 @@
-import { defineEval, runEval } from '@trialkit/core';
-import { expect, it } from 'vitest';
+import { defineEval, fromTranscriptionFunction, runEval, type SpeechSegment } from '@trialkit/core';
+import { MeteredResponseError } from '@trialkit/core/internal';
+import { expect, it, vi } from 'vitest';
 import {
   type AudioClippingOptions,
   type AudioReply,
@@ -24,7 +25,11 @@ const fixture = readFixture<{
   clipping: { version: string; replies: ClipRef[]; events: unknown[] };
   latency: {
     version: string;
-    exchanges: (ClipRef & { callerSpeechEndMs: number; startMs: number })[];
+    exchanges: (ClipRef & {
+      callerSpeechEndMs: number;
+      startMs: number;
+      speechSegments: SpeechSegment[];
+    })[];
     events: unknown[];
   };
 }>('audio.json');
@@ -97,13 +102,13 @@ it('scores clipping runs and near-rail controls', async () => {
   expect(await scoreOf(other, replies)).toMatchObject({ value: 1, pass: true });
 });
 
-it('scores latency from caller speech end to digital activity and reports a wholly silent reply', async () => {
+it('scores latency from speech timing and reports observed no speech', async () => {
   const scorer = responseLatency();
   expect(scorer.version).toBe(fixture.latency.version);
   const exchanges = fixture.latency.exchanges.map((row) => ({
     id: row.id,
     callerSpeechEndMs: row.callerSpeechEndMs,
-    reply: { startMs: row.startMs, audio: audioOf(row) },
+    reply: { startMs: row.startMs, audio: audioOf(row), speechSegments: row.speechSegments },
   }));
   expect(await scoreOf(scorer, exchanges)).toEqual({
     value: 0.5,
@@ -121,6 +126,79 @@ it('scores latency from caller speech end to digital activity and reports a whol
   expect(atNewLimit.version).toBe('1:maxLatencyMs=1001');
   expect(await scoreOf(atNewLimit, exchanges)).toMatchObject({ value: 0.75, pass: false });
 });
+
+it('uses the model instead of signal onset and omits unknown timings from eligibility', async () => {
+  const audio = fromRuns({ channels: 1, sampleRateHz: 1000, runs: [[2000, [1024]]] });
+  const observations = [{ id: 'reply', callerSpeechEndMs: 100, reply: { startMs: 200, audio } }];
+  expect(await scoreOf(responseLatency(), observations)).toMatchObject({
+    value: 0,
+    pass: false,
+    data: { eligible: 0, events: [] },
+  });
+  const model = fromTranscriptionFunction('local:timings', () => ({
+    text: 'not part of the report',
+    segments: [{ startMs: 1000, endMs: 1500 }],
+  }));
+  expect(await scoreOf(responseLatency({ model }), observations)).toMatchObject({
+    value: 0,
+    pass: false,
+    data: {
+      eligible: 1,
+      events: [{ code: 'late-response', id: 'reply', endMs: 1200, latencyMs: 1100 }],
+    },
+  });
+});
+
+const { lateSettlements } = readFixture<{ lateSettlements: ('return' | 'reject')[] }>(
+  'voice-timing.json',
+);
+
+it.each(['picker', ...lateSettlements])(
+  'does not dispatch or charge after the %s phase expires',
+  async (phase) => {
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const audio = fromRuns({ channels: 1, sampleRateHz: 1000, runs: [[20, [1024]]] });
+    let calls = 0;
+    const model = fromTranscriptionFunction('local:asr', () => {
+      calls++;
+      now = 51;
+      const usage = { inputTokens: 7 };
+      if (phase === 'reject') throw new MeteredResponseError(new Error('refused'), usage);
+      return { text: 'recognized', segments: [{ startMs: 0, endMs: 1 }], usage };
+    });
+    try {
+      const result = await runEval(
+        defineEval({
+          name: 'speech dispatch deadline',
+          dataset: { cases: [{ id: 'case', input: 'call' }] },
+          task: (id) => id,
+          scorers: [
+            responseLatency({
+              model,
+              output: () => {
+                if (phase === 'picker') now = 51;
+                return ['first', 'second'].map((id) => ({
+                  id,
+                  callerSpeechEndMs: 0,
+                  reply: { startMs: 1, audio },
+                }));
+              },
+            }),
+          ],
+        }),
+        { trialTimeoutMs: 50 },
+      );
+      const trial = result.cases[0]?.trials[0];
+      expect(trial).toMatchObject({ outcome: 'error', scores: [] });
+      expect(trial?.error?.message).toMatch(/timed out/);
+      expect(trial?.usage).toBeUndefined();
+      expect(calls).toBe(phase === 'picker' ? 0 : 1);
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);
 
 it('caps reported events without changing counts or failing to validate later evidence', async () => {
   const audio = fromRuns({ channels: 1, sampleRateHz: 1000, runs: [[3, [32767]]] });
@@ -266,7 +344,7 @@ it('caps total bytes across otherwise valid clips', async () => {
   const exchanges = Array.from({ length: 3 }, (_, i) => ({
     id: `exchange-${i}`,
     callerSpeechEndMs: 0,
-    reply: { startMs: 0, audio },
+    reply: { startMs: 0, audio, speechSegments: [{ startMs: 0, endMs: 1 }] },
   }));
   const scorer = responseLatency();
   expect(await scoreOf(scorer, exchanges.slice(0, 2))).toMatchObject({ pass: true });

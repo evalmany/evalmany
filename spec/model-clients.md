@@ -4,7 +4,7 @@ A model client sends messages to a provider and returns a finished answer.
 
 - Provider errors and replies that are not answers are infrastructure errors, not quality failures.
 - App-supplied SDKs own transport and retries for the TypeScript adapters that accept them.
-- The OpenAI-compatible factory, Python text clients and both languages' decision and embedding HTTP clients own the HTTP policy below.
+- The OpenAI-compatible factory, Python text clients and both languages' decision, embedding and transcription HTTP clients own the HTTP policy below.
 
 Trialkit does not know the key of an app-supplied SDK client or model port, so errors from those pass through as the SDK made them: redact them in the app.
 
@@ -20,7 +20,7 @@ TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Py
 | ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `baseURL`          | `base_url`           | Required HTTP(S) URL with a host and no credentials, query or fragment. The factory uses the result of WHATWG `URL` in TypeScript and `urllib.parse.urlsplit` (including its port check) in Python. Parser acceptance can differ. Include the API path, for example `https://api.openai.com/v1`. The factory removes trailing slashes before appending the port path; it does not insert another `/v1`. |
 | `apiKey`           | `api_key`            | Required nonempty string of visible ASCII characters. Sent as `Authorization: Bearer <key>` on each request. Do not include the key in validation errors.                                                                                                                                                                                                                                               |
-| `models`           | `models`             | Required nonempty object (mapping in Python) of model ids. Only `text`, `decisions`, `vision` and `embedding` are allowed. A present id must be a nonblank string. Pass it unchanged, without trimming.                                                                                                                                                                                                 |
+| `models`           | `models`             | Required nonempty object (mapping in Python) of model ids. Only `text`, `decisions`, `vision`, `embedding` and `transcription` are allowed. A present id must be a nonblank string. Pass it unchanged, without trimming.                                                                                                                                                                                |
 | `headers`          | `headers`            | No extra headers. A record or mapping of string names and values, copied at creation. Names are HTTP field-name tokens; values contain only tabs or printable ASCII. Trim leading and trailing spaces and tabs from values. Names are case-insensitive. Spell each name once. Do not set `Authorization` or `Content-Type`; the client sets them.                                                       |
 | `requestTimeoutMs` | `request_timeout_ms` | `120000`. One deadline per call, in milliseconds, finite and above 0 through 2147483647.                                                                                                                                                                                                                                                                                                                |
 | `fetch`            | `transport`          | Global `fetch` in TypeScript, `None` (urllib) in Python. See [HTTP transports](#app-owned-http-transports).                                                                                                                                                                                                                                                                                             |
@@ -33,12 +33,13 @@ The result is an object in TypeScript and a dictionary in Python.
 - TypeScript infers these keys from `models`.
 - For example, `{ text: 'judge' }` returns a required `model` and no `vision`, `decisions` or `embedding` property.
 
-| Model key   | Result key  | Port construction                                                                                                                 | Path under the API base |
-| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `text`      | `model`     | `openaiModel` with the built-in HTTP Chat client, or `openai_model` in chat mode                                                  | `/chat/completions`     |
-| `decisions` | `decisions` | Same constructor and wire rules as `openaiDecisions` / `openai_decisions`, using the explicit API base instead of appending `/v1` | `/decisions`            |
-| `vision`    | `vision`    | The [vision Chat client](#vision-chat-completions) below                                                                          | `/chat/completions`     |
-| `embedding` | `embedding` | `openaiEmbedding` / `openai_embedding`                                                                                            | `/embeddings`           |
+| Model key       | Result key      | Port construction                                                                                                                 | Path under the API base |
+| --------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `text`          | `model`         | `openaiModel` with the built-in HTTP Chat client, or `openai_model` in chat mode                                                  | `/chat/completions`     |
+| `decisions`     | `decisions`     | Same constructor and wire rules as `openaiDecisions` / `openai_decisions`, using the explicit API base instead of appending `/v1` | `/decisions`            |
+| `vision`        | `vision`        | The [vision Chat client](#vision-chat-completions) below                                                                          | `/chat/completions`     |
+| `embedding`     | `embedding`     | `openaiEmbedding` / `openai_embedding`                                                                                            | `/embeddings`           |
+| `transcription` | `transcription` | The [transcription client](#audio-model-ports) below                                                                              | `/audio/transcriptions` |
 
 Standalone factories keep their existing options, defaults and routes.
 
@@ -120,7 +121,7 @@ Both languages have a byte-transport seam.
 
 Python defines the stdlib-only protocol in `trialkit.judge.http`.
 
-- `HttpRequest` has `method`, absolute `url`, `headers`, UTF-8 `body` bytes, and `timeout` in seconds (default 120).
+- `HttpRequest` has `method`, absolute `url`, `headers`, buffered `body` bytes, and `timeout` in seconds (default 120).
 - The request's repr hides headers and body.
 - A synchronous `HttpTransport(request)` returns `HttpResponse(status, headers, body)`; its body is bytes.
 - These clients do not stream.
@@ -299,6 +300,25 @@ The scorer snapshots and validates the app client's reply once. A throw while re
 A picker must return a string synchronously. A returned promise is misuse and is never observed; its rejection belongs to the app.
 
 `fixtures/embeddings.json` pins the wire reply, usage, error classification and cosine in both languages with fake transports.
+
+## Audio model ports
+
+Use `TranscriptionClient` and `AudioEmbeddingClient` from `@trialkit/core` / `trialkit.core`. Each has a nonblank `id` and takes in-memory, single-speaker [`Pcm16`](audio.md#pcm16-and-wav) clips. `fromTranscriptionFunction` / `from_transcription_function` and `fromAudioEmbeddingFunction` / `from_audio_embedding_function` adapt an app's function to these ports. The function can be synchronous or asynchronous; Python runs a synchronous function in a worker thread. There is no bundled model or audio embedding HTTP adapter.
+
+- `transcribe(clip, signal?)` in TypeScript, `transcribe(clip)` in Python, returns `TranscriptionReply` with a string `text`, optional `segments` of `SpeechSegment`, and optional `usage`. A blank string is a valid transcription that recognized no words, not a provider refusal.
+- `embed(clips, signal?)` in TypeScript, `embed(clips)` in Python, returns `AudioEmbeddingReply` with `vectors` in input order and optional `usage`. The audio embedding port takes clips, not text.
+- `SpeechSegment` holds `startMs` and `endMs` (`start_ms`, `end_ms`) relative to the first frame of the clip. They are nonnegative, safe integer milliseconds. End is exclusive and greater than start. Starts are nondecreasing. Supply word or segment times, not both. Coalesce overlapping intervals before measuring their duration. An empty list means observed no speech. Omission means no timing report. Timing scorers require an array (list or tuple in Python) even for no speech. Reject intervals beyond the clip end, rounded up to a millisecond.
+- The port rules for [reported usage](#replies) apply. Invalid replies, refusals and missing requested timings are infrastructure errors. TypeScript audio function adapters check the signal before calling the app and after it settles. They keep the original abort reason. Scorers do not dispatch more work or use a late reply or its usage after the trial ends. Python timing scorers also discard a reply if the app catches cancellation and returns it.
+
+### OpenAI-compatible transcription
+
+Set `models.transcription` to a model that supports `verbose_json` and segment timestamps, for example `whisper-1`. No model is selected by default. The client's id is `openai:<model>`. POST multipart `file` (`clip.wav`, `audio/wav`), `model`, `response_format=verbose_json` and `timestamp_granularities[]=segment` to the configured `/audio/transcriptions` route. Validate the clip before sending it. Encode PCM16 as a WAV file without resampling or channel mixing. The same model and PCM format/bytes produce identical multipart bytes in both languages; choose a boundary that does not occur in any part.
+
+- The compatible connection's headers, transport, deadline, retry and redaction rules apply. The client controls the multipart Content-Type. Replay can match the [body digest](replay.md#request-keys); the cassette stores the reply JSON but not the WAV. Review transcripts in recordings before sharing them.
+- Parse a UTF-8 JSON envelope within 8 MiB. It must have string `text` and `segments` with finite, nonnegative `start` and `end` seconds. Convert to milliseconds. Snap a value within `1e-6` ms of a whole millisecond to that integer, then round the start down and the end up. An end at the clip length, rounded up to a millisecond, is valid. Ignore empty intervals. Reject reversed or out-of-bounds ranges. No provider-reported model is required.
+- Explicit refusals, error objects and incomplete answers take precedence over any text. Keep valid usage from an answer that is rejected. Map valid reported `input_tokens`, `output_tokens` and `cost` as for text clients; duration-only billing is not token usage. Do not infer token counts or price.
+
+`fixtures/transcription.json` pins the shared multipart body, reply fields, refused and malformed envelopes, and replay against the real factories on fake transports.
 
 ## Fixtures
 

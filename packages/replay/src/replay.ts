@@ -119,9 +119,10 @@ function usedUp(request: CassetteRequest, recorded: number, hint: string | undef
 }
 
 /** The start of the body of the request, for the message. */
-function shown({ body, text }: CassetteRequest): string {
+function shown({ body, text, bodySha256 }: CassetteRequest): string {
   if (body !== undefined) return ` with the body ${describeValue(body)}`;
   if (text !== undefined) return ` with the text ${describeValue(text)}`;
+  if (bodySha256 !== undefined) return ' with a binary body';
   return '';
 }
 

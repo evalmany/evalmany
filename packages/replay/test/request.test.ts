@@ -143,14 +143,6 @@ describe('the body of a request', () => {
       `replayFetch: cannot read a request body of type ${type}`,
     );
   });
-
-  it('cannot be bytes that are not UTF-8 text', async () => {
-    const call: Call = [CHAT, { method: 'POST', body: new Uint8Array([0xff, 0xfe, 0x00]) }];
-
-    await expect(replayFetch([])(...call)).rejects.toThrow(
-      'replayFetch: the request body is not UTF-8 text',
-    );
-  });
 });
 
 describe('the method and the URL of a request', () => {
@@ -269,16 +261,6 @@ describe('a Request as the input', () => {
         options,
       ),
     ).toBe(true);
-  });
-
-  it('cannot have a multipart body', async () => {
-    const body = new FormData();
-    body.set('field', 'value');
-    const request = new Request(CHAT, { method: 'POST', body });
-
-    await expect(replayFetch([])(request)).rejects.toThrow(
-      'replayFetch: cannot read a multipart request body',
-    );
   });
 });
 

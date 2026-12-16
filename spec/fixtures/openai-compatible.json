@@ -16,6 +16,7 @@
     { "id": "only-decisions", "models": { "decisions": "m" }, "ports": ["decisions"] },
     { "id": "only-vision", "models": { "vision": "m" }, "ports": ["vision"] },
     { "id": "only-embedding", "models": { "embedding": "m" }, "ports": ["embedding"] },
+    { "id": "only-transcription", "models": { "transcription": "m" }, "ports": ["transcription"] },
     {
       "id": "mixed-ports",
       "models": { "text": "m", "vision": "m" },

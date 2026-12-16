@@ -2,11 +2,20 @@
 
 import asyncio
 import struct
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    SpeechSegment,
+    TokenUsage,
+    TranscriptionReply,
+    from_transcription_function,
+    run_eval,
+)
 from trialkit.scorers._voice_evidence import read_voice_evidence
 from trialkit.scorers._voice_signal import energy_windows
 from trialkit.scorers.audio import (
@@ -39,6 +48,10 @@ def pcm_of(row: dict[str, Any]) -> Pcm16:
     return Pcm16(pcm=pcm, sample_rate_hz=row["sampleRateHz"], channels=channels)
 
 
+def speech_segments(rows: list[dict[str, int]]) -> list[SpeechSegment]:
+    return [SpeechSegment(start_ms=row["startMs"], end_ms=row["endMs"]) for row in rows]
+
+
 def timeline_input(raw: dict[str, Any], clips: dict[str, Any]) -> dict[str, Any]:
     result = dict(raw)
     for source, target in (("callEndReason", "call_end_reason"), ("callEndMs", "call_end_ms")):
@@ -51,6 +64,8 @@ def timeline_input(raw: dict[str, Any], clips: dict[str, Any]) -> dict[str, Any]
             for source, target in (("startMs", "start_ms"), ("endMs", "end_ms")):
                 if source in turn:
                     turn[target] = turn.pop(source)
+            if "speechSegments" in turn:
+                turn["speech_segments"] = speech_segments(turn.pop("speechSegments"))
             if "clip" in turn:
                 turn["audio"] = pcm_of(clips[turn.pop("clip")])
             result["turns"].append(turn)
@@ -296,12 +311,120 @@ def test_exchange_composites(row: dict[str, Any]) -> None:
         }
 
 
+TIMINGS = read_fixture("voice-timing.json")
+
+
+@pytest.mark.parametrize("row", TIMINGS["exchanges"], ids=lambda row: row["name"])
+def test_speech_evidence(row: dict[str, Any]) -> None:
+    evidence = timeline_input(row["input"], TIMINGS["clips"])
+    outcomes: list[list[dict[str, int]]] = row.get("model", [])
+    for factory in EXCHANGE_SCORERS:
+        calls = 0
+
+        def transcribe(_clip: Pcm16) -> TranscriptionReply:
+            nonlocal calls
+            segments = speech_segments(outcomes[calls])
+            calls += 1
+            return TranscriptionReply(text="not part of the report", segments=segments)
+
+        model = from_transcription_function("local:asr", transcribe) if "model" in row else None
+        wanted = row.get("reliability", row) if factory is voice_reliability else row
+        result = score(factory(model=model), evidence)
+        assert result.passed is row["pass"]
+        assert result.data is not None
+        assert result.data["eligible"] == wanted["eligible"]
+        assert result.data["events"] == wanted["events"]
+        if "measuredWaits" in row:
+            assert result.data["componentEligible"]["missing-answer"] == row["measuredWaits"]
+        assert calls == len(outcomes)
+
+
+@pytest.mark.parametrize("row", TIMINGS["integrityOptions"], ids=lambda row: row["python"])
+def test_integrity_refuses_timing_options_as_misuse(row: dict[str, str]) -> None:
+    option = row["python"]
+    value: object = (
+        from_transcription_function("local:asr", lambda _: TranscriptionReply("", []))
+        if option == "model"
+        else []
+    )
+
+    def task(key: str) -> VoiceEvidence:
+        audio_integrity(**cast(Any, {key: value}))
+        return VoiceEvidence(turns=[])
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="audio integrity options",
+                dataset=Dataset(cases=[EvalCase("case", option)]),
+                task=task,
+                scorers=[audio_integrity()],
+            )
+        )
+    )
+    trial = result.cases[0].trials[0]
+    assert (trial.outcome, trial.error_class) == ("error", "misuse")
+    assert trial.error is not None
+    assert option in trial.error.message
+
+
+@pytest.mark.parametrize("row", TIMINGS["invalidIntervals"], ids=lambda row: row["name"])
+@pytest.mark.parametrize("supplied", [True, False])
+def test_rejects_invalid_speech_intervals(row: dict[str, Any], *, supplied: bool) -> None:
+    spans = speech_segments(row["segments"]) * row.get("repeat", 1)
+    calls = 0
+
+    def transcribe(_clip: Pcm16) -> TranscriptionReply:
+        nonlocal calls
+        calls += 1
+        return TranscriptionReply("recognized", spans, TokenUsage(input_tokens=7))
+
+    audio = pcm_of(TIMINGS["clips"]["loud"])
+    caller = VoiceTurn(id="caller", role="caller", start_ms=0, audio=audio)
+    reply = VoiceTurn(id="reply", role="assistant", start_ms=100, audio=audio)
+    if supplied:
+        reply["speech_segments"] = [
+            SpeechSegment(start_ms=100 + span["start_ms"], end_ms=100 + span["end_ms"])
+            for span in spans
+        ]
+    else:
+        caller["speech_segments"] = [SpeechSegment(start_ms=0, end_ms=100)]
+    evidence = VoiceEvidence(turns=[caller, reply])
+    model = from_transcription_function("local:asr", transcribe)
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="invalid speech",
+                dataset=Dataset(cases=[EvalCase("case", "call")]),
+                task=lambda id_: id_,
+                scorers=[agent_responsiveness(model=model, output=lambda _: evidence)],
+            )
+        )
+    )
+    trial = result.cases[0].trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == (
+        "error",
+        "misuse" if supplied else "infrastructure",
+        (),
+    )
+    assert trial.error is not None
+    assert "segments" in trial.error.message
+    assert trial.usage == (None if supplied else TokenUsage(7, 0))
+    assert calls == (0 if supplied else 1)
+
+
 def test_exchange_cap_for_missing_answers() -> None:
     cap = EXCHANGES["eventCap"]
     count, max_events, gap_ms = cap["exchanges"], cap["maxEvents"], cap["gapMs"]
     evidence = VoiceEvidence(
         turns=[
-            VoiceTurn(id=f"c{i}", role="caller", start_ms=i * gap_ms, end_ms=i * gap_ms)
+            VoiceTurn(
+                id=f"c{i}",
+                role="caller",
+                start_ms=i * gap_ms,
+                end_ms=i * gap_ms + 1,
+                speech_segments=[SpeechSegment(start_ms=i * gap_ms, end_ms=i * gap_ms + 1)],
+            )
             for i in range(count + 1)
         ]
     )
@@ -322,7 +445,7 @@ def test_exchange_cap_for_missing_answers() -> None:
             {
                 "code": "missing-answer",
                 "id": f"c{i}",
-                "startMs": i * gap_ms,
+                "startMs": i * gap_ms + 1,
                 "endMs": (i + 1) * gap_ms,
             }
             for i in range(max_events)

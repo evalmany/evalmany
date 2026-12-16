@@ -16,7 +16,7 @@ from python.judge.tests.support import answering, server
 from trialkit.core import InfrastructureError, TokenUsage
 from trialkit.core._errors import error_class
 from trialkit.judge import ModelClient, ModelMessage, ModelRequest, anthropic_model, openai_model
-from trialkit.judge._reply import MeteredResponseError
+from trialkit.judge.embedding import MeteredResponseError
 
 ROOT = Path(__file__).resolve().parents[3]
 

@@ -1,9 +1,10 @@
 // Captures matching and forwarding inputs together before asynchronous normalization.
 import { infrastructureError } from '@trialkit/core';
-import { validateSignal } from '@trialkit/core/internal';
+import { sha256BytesHex, validateSignal } from '@trialkit/core/internal';
 import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
 import { type CassetteRequest, canonicalUrl, requestKey, urlProblem } from './cassette.js';
 import { isCredentialName, queryKey, redactBodyPaths } from './credentials.js';
+import { binaryRequestType } from './headers.js';
 
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_REQUEST_READ_MS = 30_000;
@@ -77,11 +78,13 @@ export function orderedRequests<T>(
         stopWaiting?.();
         throwIfAborted(signal, stop);
         const request: CassetteRequest = { method, url };
-        const picked = pickHeaders(headers, names, who);
+        const picked = pickHeaders(headers, names);
         if (picked !== undefined) request.headers = picked;
-        const key = keyWithBody(
+        const body = await requestBody(snapshot.body, inputSnapshot, signal, stop, who);
+        const key = await keyWithBody(
           request,
-          await bodyText(snapshot.body, inputSnapshot, signal, stop, who),
+          body,
+          headers.get('content-type'),
           redactedBody,
           who,
         );
@@ -312,11 +315,7 @@ function isRequest(input: string | URL | Request): input is Request {
 function pickHeaders(
   headers: Headers,
   names: readonly string[],
-  who: string,
 ): Record<string, string> | undefined {
-  if (headers.get('content-type')?.toLowerCase().startsWith('multipart/')) {
-    throw misuseError(`${who}: cannot read a multipart request body. Send a text body.`);
-  }
   if (names.length === 0) return undefined;
   const picked: [string, string][] = [];
   for (const name of names) {
@@ -326,26 +325,28 @@ function pickHeaders(
   return picked.length === 0 ? undefined : Object.fromEntries(picked);
 }
 
-/** The body of the call as text: `''` for no body. */
-async function bodyText(
+type Body = string | Uint8Array<ArrayBuffer>;
+
+/** The body after Fetch's text encoding rules and the recorder's byte snapshots. */
+async function requestBody(
   given: RequestInit['body'],
   source: Request | undefined,
   signal: AbortSignal | undefined,
   stop: AbortSignal | undefined,
   who: string,
-): Promise<string> {
-  if (given !== undefined && given !== null) return textOf(given, who);
+): Promise<Body> {
+  if (given !== undefined && given !== null) return suppliedBody(given, who);
   if (source === undefined || source.body === null) return '';
-  return bufferedRequestText(source, signal, stop, who);
+  return bufferedRequestBody(source, signal, stop, who);
 }
 
 /** Buffer an opaque Request body with finite memory and time, without consuming its original. */
-async function bufferedRequestText(
+async function bufferedRequestBody(
   source: Request,
   signal: AbortSignal | undefined,
   stop: AbortSignal | undefined,
   who: string,
-): Promise<string> {
+): Promise<Body> {
   const reader = cloneRequest(source, who).body?.getReader();
   if (reader === undefined) return '';
   let finished = false;
@@ -358,12 +359,11 @@ async function bufferedRequestText(
   let deadline: Error | undefined;
   const timer = setTimeout(() => {
     deadline = infrastructureError(
-      `${who}: Request body exceeded the 30 s preflight cap; upstream was not called. Pass a buffered text or UTF-8 byte init.body.`,
+      `${who}: Request body exceeded the 30 s preflight cap; upstream was not called. Pass a buffered init.body.`,
     );
     cancel(deadline);
   }, MAX_REQUEST_READ_MS);
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  const chunks: string[] = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
   try {
     throwIfAborted(signal, stop);
@@ -375,14 +375,21 @@ async function bufferedRequestText(
       size += next.value.byteLength;
       if (size > MAX_REQUEST_BYTES) {
         throw infrastructureError(
-          `${who}: Request body exceeded the 16 MiB preflight cap; upstream was not called. Pass a buffered text or UTF-8 byte init.body.`,
+          `${who}: Request body exceeded the 16 MiB preflight cap; upstream was not called. Pass a buffered init.body.`,
         );
       }
-      chunks.push(decode(next.value, who, decoder, true));
+      chunks.push(new Uint8Array(next.value));
     }
-    chunks.push(decode(undefined, who, decoder));
     finished = true;
-    return chunks.join('');
+    if (size === 0) return '';
+    if (chunks.length === 1) return chunks[0] as Uint8Array<ArrayBuffer>;
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
   } finally {
     clearTimeout(timer);
     detach?.();
@@ -391,44 +398,44 @@ async function bufferedRequestText(
   }
 }
 
-/** The text of a body that `init.body` holds. */
-function textOf(body: unknown, who: string): string {
+function suppliedBody(body: unknown, who: string): Body {
   if (typeof body === 'string') return body.toWellFormed();
+  // snapshotHeaders already copies every ArrayBuffer and byte view into this realm.
+  if (body instanceof Uint8Array) return body as Uint8Array<ArrayBuffer>;
   const kind = Object.prototype.toString.call(body).slice(8, -1);
   if (kind === 'URLSearchParams') return String(body);
-  if (ArrayBuffer.isView(body)) {
-    return decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength), who);
-  }
-  if (kind === 'ArrayBuffer') return decode(new Uint8Array(body as ArrayBuffer), who);
   throw misuseError(
-    `${who}: cannot read a request body of type ${kind}. Send a string, a URLSearchParams, or bytes of UTF-8 text.`,
+    `${who}: cannot read a request body of type ${kind}. Send a string, a URLSearchParams, or buffered bytes.`,
   );
 }
 
-/** Decodes UTF-8 text. The BOM stays in the text, so that two bodies are the same only when their bytes are. */
-function decode(
-  bytes: Uint8Array | undefined,
-  who: string,
-  decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }),
-  stream = false,
-): string {
+/** Do not turn arbitrary bytes into replacement characters or discard a UTF-8 BOM. */
+function textBody(body: Body, contentType: string | null): string | undefined {
+  if (binaryRequestType(contentType)) return;
+  if (typeof body === 'string') return body;
   try {
-    return decoder.decode(bytes, { stream });
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);
   } catch {
-    throw misuseError(
-      `${who}: the request body is not UTF-8 text. A cassette keeps text bodies only.`,
-    );
+    return undefined;
   }
 }
 
-/** Retain either the redacted parsed body with its canonical key or the exact Fetch text. */
-function keyWithBody(
+/** Retain parsed JSON, exact text, or a digest, depending on the body as sent. */
+async function keyWithBody(
   request: CassetteRequest,
-  text: string,
+  content: Body,
+  contentType: string | null,
   redactedBody: readonly (readonly string[])[],
   who: string,
-): string {
-  if (text === '') return requestKey(request, undefined);
+): Promise<string> {
+  if (content.length === 0) return requestKey(request, undefined);
+  const text = textBody(content, contentType);
+  if (text === undefined) {
+    request.bodySha256 = await sha256BytesHex(
+      typeof content === 'string' ? new TextEncoder().encode(content) : content,
+    );
+    return requestKey(request, undefined);
+  }
   const parsed = parseBody(text);
   if (parsed?.fragment === undefined) {
     if (parsed !== undefined && redactedBody.length > 0) {

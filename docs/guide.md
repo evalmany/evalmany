@@ -321,13 +321,15 @@ export const category = exact({ output: (answer: { category: string }) => answer
 - Await `score` or the optional `toPass` matcher in a runner test. Give a custom scorer a name and version; change the version when its released logic changes. See the [scorer contract](../spec/scorers.md) for result types and dataset misuse.
 - For a whole-string match or JSON shape, see the [TypeScript](../packages/scorers/README.md#whole-string-and-json-checks) and [Python](../python/scorers/README.md#whole-string-and-json-checks) recipes.
 
-### Check recorded voice locally
+### Check recorded voice
 
-Use [local audio checks](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) to find delivery defects, not to rate how natural or intelligible a voice sounds.
+Use the [audio checks](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) to find delivery defects in a recording.
 
 1. Keep audio and transcripts outside the run. Return a safe call ID and resolve it to `VoiceEvidence` in a synchronous output picker.
 2. Record times on one call-relative millisecond clock. Follow the [call timeline](../spec/audio.md#call-timeline) for turns, clips, holds and interruptions. Use null audio only when the app observed that no audio arrived.
-3. Read `componentEligible` and the event ranges. Zero eligible observations fail the score; malformed evidence ends the trial in `error`.
+3. Supply [speech intervals](../spec/audio.md#speech-timings) for timing checks, or pass your own transcription client. Signal energy detects PCM defects, not speech.
+
+Read `componentEligible` and the events. Zero eligible observations fail the score; malformed evidence ends the trial in `error`.
 
 These checks are experimental and uncalibrated. Compare recordings with the same placement rules and check results against human labels before gating. The [audio contract](../spec/audio.md) defines what each scorer counts.
 
@@ -796,6 +798,8 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
 1. For file-backed replay, use [`cassetteFetch`](../packages/replay/README.md#file-backed-sdk-example) in Node.js or [`cassette_transport`](../python/replay/README.md#current-openai-and-anthropic-sdks-httpx2) in Python. The [pytest recipe](../python/pytest/README.md#record-and-replay) shows the whole setup. Choose the transport for your SDK.
 2. Your app code chooses between replay and record: trialkit reads no environment variable. The eval that `trialkit init --model` writes switches on `TRIALKIT_RECORD=1`, and the pytest recipe does the same. In TypeScript, close the recorder after the last reply is read: in `auto` mode it serves saved replies, records misses and saves on close. The Python example starts from an empty cassette, so a recording calls the provider for every request and replaces the file. Use one writer per file.
 3. Run replay first after an edit. Have a person record an intended request only when it misses or needs more replies. Otherwise, rescore the recording. Review new cassettes for private data before committing.
+
+For [OpenAI-compatible transcription](../spec/model-clients.md#openai-compatible-transcription), replay matches the exact multipart bytes by digest. The client builds the same body for the same clip and model. The cassette contains no recording bytes, but its JSON replies can contain transcripts.
 
 A miss or exhausted reply list returns HTTP 404. With bare Fetch, check the status and throw `infrastructureError`; with bare HTTPX, call `raise_for_status` so a miss does not count as bad output.
 

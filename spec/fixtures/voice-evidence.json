@@ -19,6 +19,27 @@
       },
       "ids": ["one", "hold", "two"]
     },
+    {
+      "name": "system turn with speech",
+      "input": {
+        "turns": [{ "id": "t", "role": "system", "speechSegments": [{ "startMs": 1, "endMs": 2 }] }]
+      },
+      "error": "system turn"
+    },
+    {
+      "name": "explicit non-delivery with speech",
+      "input": {
+        "turns": [
+          {
+            "id": "t",
+            "role": "assistant",
+            "audio": null,
+            "speechSegments": [{ "startMs": 1, "endMs": 2 }]
+          }
+        ]
+      },
+      "error": "no delivery"
+    },
     { "name": "no turns", "input": {}, "error": "turns" },
     { "name": "bad role", "input": { "turns": [{ "id": "t", "role": "user" }] }, "error": "role" },
     {

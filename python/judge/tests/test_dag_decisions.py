@@ -41,7 +41,7 @@ from trialkit.judge import (
     dag_judge,
     from_function,
 )
-from trialkit.judge._reply import MeteredResponseError
+from trialkit.judge.embedding import MeteredResponseError
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/dag.json").read_text(encoding="utf-8")

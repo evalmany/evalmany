@@ -1,6 +1,6 @@
 # Local audio scorers
 
-`audioClipping` / `audio_clipping` and `responseLatency` / `response_latency` score recorded assistant audio locally. The audio checks are uncalibrated. They do not recognize words, use a model or load files.
+Audio scorers check recorded calls. Signal checks run locally without a model. Speech timing comes from the app's timings or transcription client. Both are experimental and uncalibrated. No scorer loads an audio file or a model.
 
 ## PCM16 and WAV
 
@@ -33,7 +33,7 @@ A scorer accepts `Pcm16` or WAV bytes wherever it needs audio.
 
 The scorer reads the task output unless you set the optional `output` picker.
 
-- The selected value must contain 1 to 1,000 eligible observations in report order (a TypeScript array or a Python list or tuple of dicts).
+- The selected value must contain 1 to 1,000 observations in report order (a TypeScript array or a Python list or tuple of dicts).
 - Observations have unique `id` values of 1 to 64 printable ASCII characters other than space.
 - Use only channels that record the assistant, not mixed caller and assistant audio.
 - Exclude inapplicable turns before scoring.
@@ -49,7 +49,7 @@ Like other [scorer output pickers](scorers.md#selection), `output` is synchronou
 - Keep samples out of both: return a safe clip ID and look up the bytes from `output` in an app-owned store.
 - Do not attach the bytes yourself.
 
-The score value is `passed / eligible`, and the score passes only when all observations pass.
+The score value is `passed / eligible`, or 0 with no eligible observations. The score passes only when it has at least one eligible observation and all eligible observations pass.
 
 - `data` contains `eligible`, `passed`, `eventCount`, `events` (the first 32 events in report order), and the detector's limit. The event count includes omitted events.
 - Reasons are `<passed>/<eligible> replies without clipping` or `<passed>/<eligible> exchanges within latency limit and not silent`.
@@ -76,27 +76,16 @@ A `clipping` event marks a maximal run of equal samples at either digital rail (
 - Events are ordered by reply, channel, then frame.
 - Digital rails do not prove that the analogue signal clipped; near-rail samples and isolated peaks shorter than the limit do not trigger the check.
 
-### Response latency and digital silence
+### Response latency
 
-`responseLatency` / `response_latency` scores `VoiceExchange` observations with `id`, a caller speech endpoint `callerSpeechEndMs` / `caller_speech_end_ms`, and a `reply` with the assistant audio and its first-frame timestamp `startMs` / `start_ms`.
+`responseLatency` / `response_latency` scores `VoiceExchange` observations with `id`, a caller speech endpoint `callerSpeechEndMs` / `caller_speech_end_ms`, and a `reply`. The reply uses the optional `audio`, `startMs` / `start_ms`, and `speechSegments` / `speech_segments` fields from the [call timeline](#call-timeline). A `model` option, absent by default, lets the app supply a transcription client.
 
-- Both timestamps are non-negative, safe integer milliseconds on the same call-relative clock.
-- The caller supplies exchange alignment and the speech endpoint.
-- `maxLatencyMs` / `max_latency_ms` is a non-negative safe integer (default 1,000).
+- The caller supplies the speech endpoint on the call clock. `maxLatencyMs` / `max_latency_ms` is a nonnegative safe integer (default 1,000).
 - The default name is `response-latency`; version is `1:maxLatencyMs=<limit>`.
-
-The response starts at the first frame with a nonzero sample on any channel.
-
-- Its timestamp is the clip start plus `floor(frameIndex * 1000 / sampleRateHz)`.
-- Latency is the difference from the caller's speech endpoint. A negative difference is an overlap, not a late reply.
-- A `late-response` event records `id`, `startMs` (caller endpoint), `endMs` (first signal) and `latencyMs` only when latency exceeds the limit.
-- A wholly zero clip fails with one `silent-reply` event instead, with `id`, `startMs` (clip start), and `endMs` (clip start plus `ceil(frameCount * 1000 / sampleRateHz)`).
-- The clip end must be a safe integer for every reply.
-- Events are ordered by exchange.
-- Trailing and internal silence do not change onset.
-- A missing recording is not an observed silent reply.
-
-This is time to digital activity, not speech-to-speech or time to a network response. An app with an explicit assistant speech interval can use its start and the corresponding audio slice; otherwise noise or music can end the measured wait. This version does not infer turn order, interruptions, unexpected endings, or internal dropouts.
+- Measure from the endpoint to the first placed assistant speech span. A negative difference is an overlap, not a late reply.
+- A delay above the limit emits `late-response` with `id`, `startMs` (caller endpoint), `endMs` (speech onset), and `latencyMs`.
+- Known no speech, including explicit no delivery, fails with `silent-reply`. It records `id`, the clip start if known, and the placed clip end if known.
+- Unknown assistant timing is unmeasured, not silence or a clean reply. Noise or music does not count as speech. Events are ordered by exchange.
 
 ## Call timeline
 
@@ -106,16 +95,24 @@ This is time to digital activity, not speech-to-speech or time to a network resp
 
 `audio` may be PCM16 or WAV bytes. Omit it if the recording is unavailable. An explicit `null` / `None` means the app observed that no audio was delivered for this turn. An optional `interrupted` is a boolean indicating an observed interruption. An optional `transcript` is a string used only for the exchange reprompt rule. Optional `callEndReason` / `call_end_reason` is `completed`, `caller-hangup`, `assistant-hangup`, `unexpected` or `unknown`; omission leaves the reason unknown. Malformed fields and clips are misuse, including clips on caller and system turns. The 8 MiB score budget covers every supplied clip.
 
-### Energy activity
+### Speech timings
 
-For a simple speech proxy, partition a clip from its first frame into nonoverlapping windows of `max(1, floor(sampleRateHz / 50))` frames (about 20 ms), including a short final window.
+Caller and assistant turns can have `speechSegments` / `speech_segments`: up to 4,096 `SpeechSegment` intervals per turn, on the call clock. The end is exclusive and greater than the start. Starts are nondecreasing, and overlapping intervals coalesce. Each interval must lie within its placed clip when one exists. With no placed clip, only the clock and interval rules apply. A system turn and a turn marked with no delivered audio cannot have nonempty speech spans.
+
+- Use the same field for the timestamps from a transcript. Put plain text in `transcript` only when you need the reprompt rule.
+- A supplied list takes precedence over the model. An empty list means the app observed no speech. Explicit no delivery also means no speech. Omit the field when speech is unknown.
+- When a timing scorer has a `model` and needs a turn's timing, send its placed clip to the app's [transcription port](model-clients.md#audio-model-ports). Add the clip start to the clip-relative times. A clip without placement supplies no timing. Do not send system turns, explicit non-delivery or turns with supplied spans to the model.
+- An exchange scorer resolves its caller first. It only sends a placed assistant clip if the clip can intersect the exchange window. Each turn needs at most one model call per scorer.
+- Validate the selected input before calling the port. Malformed evidence is misuse; invalid model replies and call failures are infrastructure errors.
+
+### Signal energy
+
+Partition a clip from its first frame into nonoverlapping windows of `max(1, floor(sampleRateHz / 50))` frames (about 20 ms), including a short final window.
 
 - A window is active when the sum of squared signed samples on **either** channel is at least `frameCount × 512²`.
 - A nonactive window is digitally zero only when both channel sums are zero.
 - No square root, channel mixing or floating point tolerance is needed.
-- This distinguishes quiet noise from activity, not speech from loud noise or music.
-
-`responseLatency` stays a first-nonzero check. It measures time to signal on an explicitly paired exchange, including clips shorter than a speech window; changing it to the energy proxy would turn some audible responses into silent replies and change the existing latency series.
+- These windows describe signal activity, not speech. This is not a voice activity detector.
 
 `fixtures/voice-evidence.json` pins timeline validation and energy windows in both languages. Its PCM cases repeat short sample patterns instead of storing audio files.
 
@@ -155,7 +152,9 @@ Each detector emits at most one event per reply.
 - **Audio Glitch:** held tone, dead stream, abrupt cut-off and clipping, in that event order within each reply.
 - **Audio Integrity:** abrupt cut-off, loop, dropout, clipping and silent reply, in that event order within each reply.
 
-Clipping uses the same three-frame rail limit as `audioClipping` / `audio_clipping`. Silent reply is eligible for a supplied assistant clip or explicit no delivery (`audio: null` / `audio=None`); missing recordings are not eligible. It flags a clip with no active energy window or an explicitly undelivered reply. For a clip the event spans the clip in frames; for no delivery it contains the ID and any supplied `startMs` and `endMs`. This is not the digital-zero rule of `responseLatency`.
+Clipping uses the same three-frame rail limit as `audioClipping` / `audio_clipping`. Silent reply is eligible for a supplied assistant clip or explicit no delivery (`audio: null` / `audio=None`); missing recordings are not eligible. It flags wholly digitally zero clips or explicit non-delivery. For a clip the event spans the clip in frames; for no delivery it contains the ID and any supplied `startMs` and `endMs`. Quiet nonzero signals are not digital silence.
+
+Audio Integrity does not use speech timing, including spans supplied in a timeline. Its only silent-reply evidence is digital zero or observed non-delivery. It rejects `model` and `speechSegments` / `speech_segments` as unknown scorer options.
 
 The denominator counts each assistant turn eligible for **any** listed detector once. The numerator counts those turns with **no** flags from any eligible detector. Multiple flags on one turn do not count as multiple failed replies or change the denominator. A well-formed timeline with no eligible replies scores `0` and does not pass. Read `componentEligible` to see where evidence was available. Counters cover all replies; `events` holds only the first 32. Scores contain no PCM, encoded audio or transcript data.
 
@@ -163,27 +162,28 @@ The denominator counts each assistant turn eligible for **any** listed detector 
 
 ### Agent Responsiveness and Voice Reliability
 
-`agentResponsiveness` / `agent_responsiveness` (`agent-responsiveness`) and `voiceReliability` / `voice_reliability` (`voice-reliability`) take the same `VoiceEvidence`, `output` and `name` options as Audio Integrity. Both have version `1`. They take no tuning options and are uncalibrated on labeled calls.
+`agentResponsiveness` / `agent_responsiveness` (`agent-responsiveness`) and `voiceReliability` / `voice_reliability` (`voice-reliability`) take `VoiceEvidence`, `output` and `name`, and can take an app's transcription client as `model` (default: absent). Both have version `1`. They take no tuning options and are uncalibrated on labeled calls.
 
 Each caller turn starts an exchange.
 
-- Its timing window is from the caller's `endMs` / `end_ms` to the next caller's `startMs` / `start_ms`.
+- Its timing window starts at the end of the caller's last speech span. It ends at the next caller turn's `startMs` / `start_ms`. The next caller's placement delimits the exchange; it does not assert when that caller spoke.
 - For the last caller, use the optional `VoiceEvidence.callEndMs` / `call_end_ms`, a nonnegative safe integer on the call clock.
-- If omitted, use the greatest known turn start, turn end or placed clip end.
+- If omitted, use the greatest known turn start, turn end, speech end or placed clip end. If none is known, leave the end unmeasured.
 - Assign each assistant turn to the most recent caller in input order.
 - Assistant turns before the first caller do not belong to an exchange.
 - Present caller turns that expect a response; the scorer does not infer intent.
 
 Agent Responsiveness checks:
 
-- **Missing answer (`missing-answer`):** measure from the caller's end to the first active energy window in the exchange, or to the exchange end if there is no active window. For a placed clip, use only samples whose frame start is at or after the caller's end and strictly before the exchange end. Keep the clip's energy-window grid and measure only the retained samples at each boundary. Place the first retained frame of an active window at `floor(frame × 1000 / sampleRateHz)` plus the clip start. Count the total elapsed time less the union of placed `system` turns that overlap it. A hold with either endpoint missing subtracts no time. Flag only when the remaining time exceeds 1,000 ms. Silence and canceled attempts do not stop the wait. A reply without a recording or with unplaced active audio makes the wait unmeasured only if it could precede the measured onset or exchange end.
-- **Silent answer (`silent-reply`):** flag a recorded reply with samples in the exchange but no active window, or explicit no delivery. If timing is unavailable, check the available clip. A placed clip entirely outside the exchange is unmeasured. An inactive clip is canceled if the next caller starts strictly before that clip's placed end. A caller starting at the clip end does not cancel it. A canceled inactive clip and an unavailable recording are unmeasured. A later audible or unrecorded reply does not erase a silent-reply flag.
+- **Missing answer (`missing-answer`):** measure from the caller's speech endpoint to the first assistant speech in the exchange, or to the known end of the exchange if the assistant did not speak. Intersect spans with any known bounds before taking the first start. An unknown end does not invalidate a known onset. Subtract the union of placed `system` holds over that interval. Flag only when the remaining time exceeds 1,000 ms. A reply whose unknown speech could precede the measured onset or end makes this wait unmeasured. An unavailable caller endpoint also leaves the wait unmeasured.
+- **Silent answer (`silent-reply`):** flag explicit non-delivery or a supplied or model-reported empty speech list, even when the exchange window has zero or unknown length. For nonempty speech lists, flag a placed recording with no speech in the exchange only if it intersects the window and the next caller did not cut it short. Unknown speech timing does not prove a silent answer. A later spoken reply does not erase a silent-answer flag.
 - **Unexpected call end (`unexpected-call-end`):** check the call-end reason on the final exchange only. `unexpected` flags, the other known reasons do not, and an unknown reason is unmeasured. No caller means no exchange to flag.
 - **Reprompt (`reprompt`):** compare the caller with the next caller in call order. Require both transcripts and a gap from this caller's turn end to the next caller's start in the inclusive range 0–5,000 ms. A transcript is usable if it has at most 1,024 UTF-16 code units and is nonempty after normalization. Trim and collapse ASCII whitespace (space, tab, LF, CR, FF and VT), fold ASCII `A`–`Z` to lowercase, and preserve punctuation and all other characters. Flag the earlier exchange when these texts match, even if it has a recorded reply. Different wording, different punctuation and assistant repetition do not match. This is a local exact-repeat heuristic, not a semantic or decision-client check.
 
-Voice Reliability adds the other Audio Integrity flags on the original clips of measured replies, not cropped copies.
+Voice Reliability also checks the local Audio Integrity defects on original clips in the exchange, not cropped copies. Count a silent-reply event once if both speech and digital-silence rules flag it.
+An unplaced clip can still show a signal defect.
 
-- Both scorers count an exchange once if at least one reply supplies measured delivery evidence or an exchange-level defect is present.
+- Count an exchange once if a reply supplies measured speech or observed non-delivery, or if any eligible component finds a defect. A clean signal without speech timing does not prove a response.
 - A short unanswered wait, a normal call end or dissimilar text alone does not qualify.
 - An eligible exchange passes if it has no flags.
 - The value is `passed / eligible`, not a mean of responsiveness and integrity rates.
@@ -193,6 +193,7 @@ Voice Reliability adds the other Audio Integrity flags on the original clips of 
 
 - Order events by exchange, then reply and detector as in Audio Integrity, then missing answer, unexpected call end and reprompt.
 - A reply event has the reply `id` and `exchangeId` (the caller's ID).
+- A recorded silent reply identifies the whole clip in frames, not a sample-level silence range. Without a clip, the event reports any supplied turn times.
 - Other events use the caller's ID as `id`.
 - Missing answers report `startMs` and `endMs` around the measured wait, before subtracting holds.
 - Unexpected call ends have no event timestamp.
@@ -201,6 +202,8 @@ Voice Reliability adds the other Audio Integrity flags on the original clips of 
 - No PCM, encoded audio or transcript text appears in `data`.
 
 `fixtures/voice-exchanges.json` pins exchange assignment, eligibility and exact events for both scorers.
+
+`fixtures/voice-timing.json` pins supplied and model timing, observed no speech, model calls, and invalid interval handling in both languages.
 
 ## Fixtures
 

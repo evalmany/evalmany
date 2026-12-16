@@ -1,39 +1,82 @@
-"""Multipart headers are refused independently of an already buffered body form."""
+"""Binary request keys through buffered native and stdlib transports."""
 
 from __future__ import annotations
 
 import importlib
+import json
+from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
-from trialkit.replay import Cassette
+from trialkit.judge.http import HttpRequest, HttpResponse
+from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+
+_BINARY = json.loads(
+    (Path(__file__).parents[3] / "spec/fixtures/replay/binary-requests.json").read_text("utf-8")
+)
+_URL = _BINARY["url"]
 
 
-@pytest.mark.parametrize("backend", ["httpx", "httpx2"])
-@pytest.mark.parametrize("content", ["multipart text", b"multipart text"])
-@pytest.mark.parametrize("mode", ["record", "auto", "replay"])
-def test_effective_multipart_headers_precede_body_and_upstream(
-    backend: str, content: str | bytes, mode: str
-) -> None:
-    http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+@pytest.mark.parametrize("backend", ["httpx", "httpx2", "stdlib"])
+@pytest.mark.parametrize("row", _BINARY["requests"], ids=lambda row: row["id"])
+def test_binary_request_keys(tmp_path: Path, backend: str, row: dict[str, Any]) -> None:
+    payload = bytes.fromhex(row["hex"])
+    headers = {"content-type": row["contentType"]} if "contentType" in row else {}
+    answer = {"answer": row["id"]}
     cassette: Cassette = []
-    transport = (
-        adapter.replay_transport(cassette)
-        if mode == "replay"
-        else adapter.recording_transport(
-            http.MockTransport(lambda _: pytest.fail("multipart preflight reached upstream")),
-            cassette,
-            mode=mode,
-        )
+    path = tmp_path / "calls.json"
+
+    if backend == "stdlib":
+
+        def send(request: HttpRequest) -> HttpResponse:
+            assert request.body == payload
+            return HttpResponse(
+                200, {"content-type": "application/json"}, json.dumps(answer).encode()
+            )
+
+        request = HttpRequest("POST", _URL, headers, payload)
+        assert recording_http(send, cassette)(request).status == 200
+        write_cassette(path, cassette)
+        replay = replay_http(read_cassette(path))
+        assert replay(HttpRequest("POST", _URL, headers, b"*")).status == 404
+        assert json.loads(replay(request).body) == answer
+    else:
+        http = importlib.import_module(backend)
+        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+
+        def upstream(request: Any) -> Any:
+            assert request.content == payload
+            return http.Response(200, json=answer)
+
+        transport = adapter.recording_transport(http.MockTransport(upstream), cassette)
+        with http.Client(transport=transport, trust_env=False) as client:
+            assert client.post(_URL, headers=headers, content=payload).json() == answer
+        write_cassette(path, cassette)
+        with http.Client(
+            transport=adapter.replay_transport(read_cassette(path)), trust_env=False
+        ) as client:
+            assert client.post(_URL, headers=headers, content=b"*").status_code == 404
+            assert client.post(_URL, headers=headers, content=payload).json() == answer
+
+    assert cassette == [
+        {
+            "request": {"method": "POST", "url": _URL, **row["key"]},
+            "responses": [{"status": 200, "body": answer}],
+        }
+    ]
+
+
+@pytest.mark.parametrize("key", _BINARY["invalidKeys"])
+def test_rejects_invalid_or_ambiguous_saved_binary_keys(key: dict[str, Any]) -> None:
+    cassette = cast(
+        Cassette,
+        [
+            {
+                "request": {"method": "POST", "url": _URL, **key},
+                "responses": [{"status": 200, "body": "reply"}],
+            }
+        ],
     )
-    with (
-        http.Client(transport=transport, trust_env=False) as client,
-        pytest.raises(TypeError, match="multipart"),
-    ):
-        client.post(
-            "https://model.test/v1",
-            headers={"content-type": "multipart/form-data; boundary=local"},
-            content=content,
-        )
-    assert cassette == []
+    with pytest.raises(TypeError, match="bodySha256"):
+        replay_http(cassette)

@@ -80,7 +80,12 @@ def test_refusal_cancels_work_before_a_paused_owner_resumes(kind: str) -> None:
 
 def _documented(module: Any) -> None:
     for name in module.__all__:
-        if name not in {"MAX_CASE_FILE_DEPTH", "MAX_LOG_BYTES"}:
+        if name not in {
+            "MAX_CASE_FILE_DEPTH",
+            "MAX_LOG_BYTES",
+            "MAX_PCM_BYTES",
+            "MAX_SPEECH_SEGMENTS",
+        }:
             assert callable(getattr(module, name))
             assert getattr(module, name).__doc__, f"{name} has no documentation"
 

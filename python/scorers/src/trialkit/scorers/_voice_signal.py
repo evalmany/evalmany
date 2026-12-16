@@ -8,7 +8,7 @@ from array import array
 from collections import deque
 from collections.abc import Iterator
 
-from ._audio_pcm import Pcm16
+from trialkit.core import Pcm16
 
 _FRAME = (struct.Struct("<h"), struct.Struct("<hh"))
 
@@ -22,7 +22,6 @@ def energy_windows(
     *,
     start_frame: int = 0,
     end_frame: int | None = None,
-    first_window_frames: int | None = None,
 ) -> Iterator[int]:
     """Classify windows as digital zero (0), quiet (1), or active (2)."""
     view = memoryview(clip.pcm)
@@ -30,9 +29,7 @@ def energy_windows(
     window_bytes = energy_window_size(clip.sample_rate_hz) * frame.size
     limit = len(view) if end_frame is None else end_frame * frame.size
     start = start_frame * frame.size
-    boundary = start + (
-        window_bytes if first_window_frames is None else first_window_frames * frame.size
-    )
+    boundary = start + window_bytes
     while start < limit:
         end = min(boundary, limit)
         data = view[start:end]
@@ -58,21 +55,18 @@ def frame_count(clip: Pcm16) -> int:
     return len(clip.pcm) // (clip.channels * 2)
 
 
-def inspect_activity(clip: Pcm16, *, seek_dropout: bool) -> tuple[int | None, FrameRange | None]:
+def dropout_range(clip: Pcm16) -> FrameRange | None:
     width = energy_window_size(clip.sample_rate_hz)
     complete = frame_count(clip) // width
-    onset = None
     active = 0
     zeros = 0
     for index, energy in enumerate(energy_windows(clip)):
-        if energy == 2 and onset is None:
-            onset = index * width
-        if (onset is not None and not seek_dropout) or index == complete:
+        if index == complete:
             break
         if energy == 2:
             active += 1
             if active == 2 and 2 <= zeros <= 10:
-                return onset, ((index - 1 - zeros) * width, (index - 1) * width)
+                return (index - 1 - zeros) * width, (index - 1) * width
         else:
             if energy != 0 or active == 1:
                 zeros = 0
@@ -81,22 +75,14 @@ def inspect_activity(clip: Pcm16, *, seek_dropout: bool) -> tuple[int | None, Fr
             elif zeros != 0:
                 zeros += 1
             active = 0
-    return onset, None
+    return None
 
 
-def active_onset_frame(clip: Pcm16, start: int, end: int) -> int | None:
-    """Scan a clip's original window grid without reading frames outside the range."""
+def first_active_frame(clip: Pcm16) -> int | None:
     width = energy_window_size(clip.sample_rate_hz)
-    first_width = width - start % width
-    following = start + first_width
-    frame = start
-    for energy in energy_windows(
-        clip, start_frame=start, end_frame=end, first_window_frames=first_width
-    ):
+    for index, energy in enumerate(energy_windows(clip)):
         if energy == 2:
-            return frame
-        frame = following
-        following += width
+            return index * width
     return None
 
 

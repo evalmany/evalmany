@@ -68,6 +68,22 @@ const STREAM_TYPES = new Set([
   'application/json-seq',
 ]);
 
+/** A declared media type outside the text formats must not put request bytes in the cassette. */
+export function binaryRequestType(field: string | null): boolean {
+  if (field === null) return false;
+  const media = responseContentType(field)?.media;
+  return !(
+    media !== undefined &&
+    (media.startsWith('text/') ||
+      media === 'application/json' ||
+      media === 'application/xml' ||
+      media === 'application/x-www-form-urlencoded' ||
+      STREAM_TYPES.has(media) ||
+      media.endsWith('+json') ||
+      media.endsWith('+xml'))
+  );
+}
+
 /**
  * How to record a reply to a request of this method and of this `Content-Type`, with the field that
  * a stream cassette keeps, or `undefined` for a reply that is not recordable. A HEAD reply has no

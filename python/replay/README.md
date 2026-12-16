@@ -162,7 +162,8 @@ In file-backed `record` mode, a missing file starts an empty cassette. In `repla
 
 - **Key:** Same method, normalized HTTP(S) URL, body, and selected headers. JSON matching ignores key order and whitespace when the body can be canonicalized. See [request keys](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#request-keys) for URL, UTF-8, depth, and legacy cassette rules. Set aside an affected cassette and re-record from empty rather than merging old queues.
 - **Secrets and changing values:** Keep credentials in unmatched headers. Credential-like header names cannot be matched, and credential-like query names require redaction. For changing or sensitive JSON values, give paths like `metadata.request_id` to `redact_body`. Changing redaction changes the key: record into a new cassette and review the diff. See [matching and credentials](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#matching-options-and-credentials).
-- **Transport inputs:** Use buffered UTF-8 bodies and no multipart. Use ASCII or valid WHATWG punycode hosts. In stdlib requests, precombine selected headers and `content-type` so each name occurs once. Use the HTTPX module that matches your client family and the upstream sync or async interface that matches your client.
+- **Binary bodies:** Match the exact buffered bytes by `CassetteRequest["bodySha256"]`. The cassette stores a SHA-256 digest, not the upload bytes. A new multipart boundary changes the digest. `redact_body` applies only to JSON. Replies can still contain private data.
+- **Transport inputs:** Use buffered bodies, including for multipart uploads. A stdlib `HttpRequest.body` must be `bytes`. Use ASCII or valid WHATWG punycode hosts. In stdlib requests, precombine selected headers and `content-type` so each name occurs once. Use the HTTPX module that matches your client family and the upstream sync or async interface that matches your client.
 
 ## Responses and saves
 

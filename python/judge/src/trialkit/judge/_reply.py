@@ -7,21 +7,13 @@ import json
 import math
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from typing import Any, TypeGuard, cast
+from typing import Any, cast
 
-from trialkit.core import InfrastructureError, ModelReply, TokenUsage, TrialContext
+from trialkit.core import InfrastructureError, ModelReply
 from trialkit.core.util import describe_value, error_message, trim_text
 
 # One surrounding fence, as models often write it. Nothing else around the JSON is accepted.
 _FENCE = re.compile(r"^```(?:json)?[ \t]*\r?\n([\s\S]*)\r?\n[ \t]*```$")
-
-
-class MeteredResponseError(InfrastructureError):
-    """A rejected provider response can still report the usage it consumed."""
-
-    def __init__(self, message: str, usage: TokenUsage | None) -> None:
-        super().__init__(message)
-        self.usage = usage
 
 
 def _bad_constant(value: str) -> Any:
@@ -79,75 +71,6 @@ def read_text_envelope(reply: ModelReply, subject: str) -> tuple[str, str]:
     if not issubclass(type(model), str) or str.__len__(model) == 0:
         raise reply_unreadable(subject, "model must be a nonempty string")
     return str.__str__(text), str.__str__(model)
-
-
-def finite_number(value: object) -> TypeGuard[int | float]:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return False
-    try:
-        return math.isfinite(value)
-    except OverflowError:
-        return False
-
-
-def read_port_usage(usage: object, subject: str, *, cause_only: bool = False) -> TokenUsage | None:
-    """Return the reported counts before ledger rounding and defaulting."""
-    if usage is None:
-        return None
-    try:
-        if not isinstance(usage, TokenUsage):
-            raise TypeError(f"expected TokenUsage or None, got {describe_value(usage)}")
-        input_tokens = usage.input_tokens
-        output_tokens = usage.output_tokens
-        cached_input_tokens = usage.cached_input_tokens
-        reasoning_tokens = usage.reasoning_tokens
-        cost = usage.cost
-        has_usage = False
-        for field, value in (
-            ("input_tokens", input_tokens),
-            ("output_tokens", output_tokens),
-            ("cached_input_tokens", cached_input_tokens),
-            ("reasoning_tokens", reasoning_tokens),
-            ("cost", cost),
-        ):
-            if value is None:
-                continue
-            has_usage = True
-            if not finite_number(value) or value < 0:
-                raise ValueError(
-                    f"{field} must be a finite, non-negative number, got {describe_value(value)}"
-                )
-        if not has_usage:
-            raise ValueError("report at least one token count or cost, or omit usage")
-        if not finite_number((input_tokens or 0) + (output_tokens or 0)):
-            raise ValueError(
-                "input_tokens plus output_tokens must be finite, got "
-                f"{describe_value(input_tokens)} and {describe_value(output_tokens)}"
-            )
-    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit) as error:
-        if not cause_only:
-            raise
-        raise reply_unreadable(subject, "invalid usage") from error
-    except BaseException as error:
-        detail = "invalid usage" if cause_only else f"invalid usage: {error_message(error)}"
-        raise reply_unreadable(subject, detail) from error
-    return TokenUsage(input_tokens, output_tokens, cached_input_tokens, reasoning_tokens, cost)
-
-
-def record_reply_usage(
-    ctx: TrialContext, usage: object, subject: str, *, cause_only: bool = False
-) -> None:
-    """Validate port data before recording it; core still owns cumulative usage errors."""
-    checked = read_port_usage(usage, subject, cause_only=cause_only)
-    if checked is None:
-        return
-    ctx.add_usage(
-        checked.input_tokens,
-        checked.output_tokens,
-        cached_input_tokens=checked.cached_input_tokens,
-        reasoning_tokens=checked.reasoning_tokens,
-        cost=checked.cost,
-    )
 
 
 def read_object(text: str, structured: Any, subject: str) -> dict[str, Any]:

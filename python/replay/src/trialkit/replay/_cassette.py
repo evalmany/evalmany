@@ -21,6 +21,7 @@ _INDEX = re.compile(r"(0|[1-9][0-9]{0,15})\Z")
 TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
 _HEADER = re.compile(TOKEN)
 _NONPORTABLE_HEADER = re.compile(r"[\x00\r\n\u0100-\U0010ffff]")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _NOT_HTTP = "must use the http or https scheme"
@@ -268,6 +269,8 @@ def _saved_metadata(request: CassetteRequest, url: str) -> CassetteRequest:
         result["headers"] = {key.lower(): value for key, value in request["headers"].items()}
     if "text" in request:
         result["text"] = request["text"]
+    if "bodySha256" in request:
+        result["bodySha256"] = request["bodySha256"]
     return result
 
 
@@ -325,6 +328,12 @@ def _request(value: object, path: str) -> str:
         )
     if "body" in value and "text" in value:
         raise misuse_error(f"{path} has a body and a text: it can have only one of them")
+    if "bodySha256" in value:
+        digest = value["bodySha256"]
+        if not isinstance(digest, str) or _SHA256.fullmatch(digest) is None:
+            raise misuse_error(f"{path}.bodySha256 must be 64 lowercase hexadecimal digits")
+        if "body" in value or "text" in value:
+            raise misuse_error(f"{path}.bodySha256 cannot appear with body or text")
     if "text" in value:
         text = value["text"]
         if not isinstance(text, str):

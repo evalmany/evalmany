@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from itertools import islice
 from typing import Literal, NotRequired, TypedDict
 
+from trialkit.core import Pcm16, SpeechSegment
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import audio_integer, pcm_duration_ms, speech_segments_of
 from trialkit.core.util import describe_value
 
-from ._audio_pcm import ByteBudget, Pcm16, integer
+from ._audio_pcm import ByteBudget
 
 _Role = Literal["caller", "assistant", "system"]
 _EndReason = Literal["completed", "caller-hangup", "assistant-hangup", "unexpected", "unknown"]
@@ -20,15 +22,21 @@ _ASCII_WHITESPACE = re.compile(r"[ \t\n\r\f\v]+")
 _ASCII_FOLD = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
-class VoiceTurn(TypedDict):
+class TimedAudioReply(TypedDict, total=False):
+    """Optional recording and speech times on the call clock."""
+
+    start_ms: int
+    audio: Pcm16 | bytes | memoryview | None
+    speech_segments: list[SpeechSegment] | tuple[SpeechSegment, ...]
+
+
+class VoiceTurn(TimedAudioReply):
     """One recorded speaker on the call-relative millisecond clock."""
 
     id: str
     role: _Role
-    start_ms: NotRequired[int]
     end_ms: NotRequired[int]
     interrupted: NotRequired[bool]
-    audio: NotRequired[Pcm16 | bytes | memoryview | None]
     transcript: NotRequired[str]
 
 
@@ -41,15 +49,20 @@ class VoiceEvidence(TypedDict):
 
 
 @dataclass(slots=True)
-class _PlacedTurn:
-    id: str
-    role: str
+class _PlacedAudio:
     start_ms: int | None
-    end_ms: int | None
     clip_end_ms: int | None
-    interrupted: bool
     audio: Pcm16 | None
     delivery_observed: bool
+    speech: list[SpeechSegment] | None
+
+
+@dataclass(slots=True)
+class _PlacedTurn(_PlacedAudio):
+    id: str
+    role: str
+    end_ms: int | None
+    interrupted: bool
     reprompt_key: str | None
 
 
@@ -79,7 +92,7 @@ def id_of(value: object, seen: set[str]) -> str:
 
 
 def time_of(field: str, value: object) -> int:
-    result = integer(value, 0, MAX_SAFE_INTEGER)
+    result = audio_integer(value, 0, MAX_SAFE_INTEGER)
     if result is None:
         raise misuse(
             ValueError(
@@ -90,14 +103,37 @@ def time_of(field: str, value: object) -> int:
     return result
 
 
-def placed_clip_end(start_ms: int, audio: Pcm16) -> int:
-    frames = len(audio.pcm) // (audio.channels * 2)
-    rate = audio.sample_rate_hz
-    return time_of("clip end", start_ms + (frames * 1000 + rate - 1) // rate)
-
-
 def _optional_time(entry: dict[str, object], name: str) -> int | None:
     return time_of(name, dict.get(entry, name)) if dict.__contains__(entry, name) else None
+
+
+def _invalid_speech(detail: str) -> ValueError:
+    return misuse(ValueError(f"audio: speech_segments: {detail}"))
+
+
+def read_placed_audio(entry: dict[str, object], budget: ByteBudget) -> _PlacedAudio:
+    start = _optional_time(entry, "start_ms")
+    raw_audio = dict.get(entry, "audio")
+    audio = None if raw_audio is None else budget.decode(raw_audio)
+    clip_end = (
+        time_of("clip end", start + pcm_duration_ms(audio))
+        if audio is not None and start is not None
+        else None
+    )
+    observed = dict.__contains__(entry, "audio")
+    speech: list[SpeechSegment] | None
+    if dict.__contains__(entry, "speech_segments"):
+        speech = speech_segments_of(
+            dict.get(entry, "speech_segments"),
+            (start or 0) if clip_end is not None else 0,
+            clip_end if clip_end is not None else MAX_SAFE_INTEGER,
+            _invalid_speech,
+        )
+    else:
+        speech = [] if observed and audio is None else None
+    if observed and audio is None and speech:
+        raise misuse(ValueError("audio: no delivery cannot have speech_segments"))
+    return _PlacedAudio(start, clip_end, audio, observed, speech)
 
 
 def _reprompt_key(text: str) -> str | None:
@@ -131,22 +167,30 @@ def _turn_of(
     transcript = dict.get(entry, "transcript")
     if dict.__contains__(entry, "transcript") and not isinstance(transcript, str):
         raise misuse(ValueError("audio: transcript must be a string when supplied"))
-    start_ms = _optional_time(entry, "start_ms")
+    placed = read_placed_audio(entry, budget)
+    start_ms = placed.start_ms
     end_ms = _optional_time(entry, "end_ms")
     if start_ms is not None and end_ms is not None and end_ms < start_ms:
         raise misuse(ValueError("audio: end_ms cannot precede start_ms"))
-    raw_audio = dict.get(entry, "audio")
-    audio = None if raw_audio is None else budget.decode(raw_audio)
-    clip_end_ms = (
-        placed_clip_end(start_ms, audio) if audio is not None and start_ms is not None else None
-    )
-    observed = dict.__contains__(entry, "audio")
+    if role == "system" and placed.speech:
+        raise misuse(ValueError("audio: a system turn cannot have speech_segments"))
     key = (
         _reprompt_key(transcript)
         if check_reprompts and role == "caller" and isinstance(transcript, str)
         else None
     )
-    return _PlacedTurn(id_, role, start_ms, end_ms, clip_end_ms, interrupted, audio, observed, key)
+    return _PlacedTurn(
+        start_ms,
+        placed.clip_end_ms,
+        placed.audio,
+        placed.delivery_observed,
+        placed.speech,
+        id_,
+        role,
+        end_ms,
+        interrupted,
+        key,
+    )
 
 
 def read_voice_evidence(value: object, *, check_reprompts: bool = False) -> _Timeline:
@@ -199,10 +243,18 @@ class CallClock:
 
     def __init__(self, timeline: _Timeline) -> None:
         self._holds: list[_Hold] = []
-        last_tick = 0
+        last_tick = -1
         for turn in timeline.turns:
             start, end = turn.start_ms, turn.end_ms
-            last_tick = max(last_tick, start or 0, end or 0, turn.clip_end_ms or 0)
+            speech_end = turn.speech[-1]["end_ms"] if turn.speech else -1
+            clip_end = turn.clip_end_ms
+            last_tick = max(
+                last_tick,
+                -1 if start is None else start,
+                -1 if end is None else end,
+                -1 if clip_end is None else clip_end,
+                speech_end,
+            )
             if turn.role != "system" or start is None or end is None:
                 continue
             if not self._holds:
@@ -214,7 +266,11 @@ class CallClock:
             else:
                 before = previous.before + (previous.end - previous.start)
                 self._holds.append(_Hold(start, end, before))
-        self.end_ms = timeline.call_end_ms if timeline.call_end_ms is not None else last_tick
+        self.end_ms = (
+            timeline.call_end_ms
+            if timeline.call_end_ms is not None
+            else (last_tick if last_tick >= 0 else None)
+        )
 
     def idle_ms(self, start: int, end: int) -> int:
         return end - start - (self._held_through(end) - self._held_through(start))

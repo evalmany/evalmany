@@ -20,18 +20,14 @@ from trialkit.core import (
     scorer,
 )
 from trialkit.core.adapter import misuse
+from trialkit.core.internal import MeteredResponseError, finite_number, record_reply_usage
 from trialkit.core.util import describe_value, error_message, trim_text
 
 from ._dialects import _is_count, _tokens
 from ._http import Transport, check_transport
 from ._model import _timeout_seconds
 from ._openai_connection import check_openai_key, shown
-from ._reply import (
-    MeteredResponseError,
-    finite_number,
-    record_reply_usage,
-    reply_unreadable,
-)
+from ._reply import reply_unreadable
 from .http import HttpTransport
 
 __all__ = [

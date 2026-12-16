@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, fromTranscriptionFunction, runEval, type SpeechSegment } from '@trialkit/core';
 import { expect, it } from 'vitest';
 import {
   abruptCutoff,
@@ -317,13 +317,130 @@ it.each(exchanges.cases)('scores exchanges: $name', async (row) => {
   }
 });
 
+const timings = readFixture<{
+  clips: Record<string, Clip>;
+  integrityOptions: { typescript: string }[];
+  invalidIntervals: { name: string; segments: SpeechSegment[]; repeat?: number }[];
+  exchanges: {
+    name: string;
+    input: { turns: FixtureTurn[]; callEndMs?: number };
+    model?: SpeechSegment[][];
+    pass: boolean;
+    eligible: number;
+    events: unknown[];
+    measuredWaits?: number;
+    reliability?: { eligible: number; events: unknown[] };
+  }[];
+}>('voice-timing.json');
+
+it.each(timings.exchanges)('scores speech evidence: $name', async (row) => {
+  const evidence = { ...row.input, turns: timelineTurns(row.input.turns, timings.clips) };
+  for (const factory of exchangeScorers) {
+    let calls = 0;
+    const outcomes = row.model;
+    const options =
+      outcomes === undefined
+        ? {}
+        : {
+            model: fromTranscriptionFunction('local:intervals', () => {
+              const segments = outcomes[calls++];
+              if (segments === undefined) throw new Error('unexpected transcription');
+              return { text: 'not part of the report', segments };
+            }),
+          };
+    const want = (factory === voiceReliability ? row.reliability : undefined) ?? row;
+    const result = await scoreOf(factory(options), evidence);
+    expect(result).toMatchObject({
+      pass: row.pass,
+      data: { eligible: want.eligible, events: want.events },
+    });
+    if (row.measuredWaits !== undefined) {
+      expect(result.data).toMatchObject({
+        componentEligible: { 'missing-answer': row.measuredWaits },
+      });
+    }
+    expect(calls).toBe(outcomes?.length ?? 0);
+  }
+});
+
+it.each(timings.integrityOptions)('rejects $typescript for Audio Integrity', async (row) => {
+  const option = row.typescript;
+  const value =
+    option === 'model'
+      ? fromTranscriptionFunction('local:asr', () => ({ text: '', segments: [] }))
+      : [];
+  const result = await runEval(
+    defineEval({
+      name: 'audio integrity options',
+      dataset: { cases: [{ id: 'case', input: option }] },
+      task: (key) => {
+        audioIntegrity({ [key]: value } as never);
+        return { turns: [] };
+      },
+      scorers: [audioIntegrity()],
+    }),
+  );
+  const trial = result.cases[0]?.trials[0];
+  expect(trial).toMatchObject({ outcome: 'error', errorClass: 'misuse' });
+  expect(trial?.error?.message).toContain(option);
+});
+
+it.each(timings.invalidIntervals)('rejects invalid speech: $name', async (row) => {
+  const segments =
+    row.repeat === undefined
+      ? row.segments
+      : Array.from({ length: row.repeat }, () => row.segments).flat();
+  const clip = timings.clips['loud'] as Clip;
+  for (const supplied of [true, false]) {
+    let calls = 0;
+    const model = fromTranscriptionFunction('local:asr', () => {
+      calls++;
+      return { text: 'recognized', segments, usage: { inputTokens: 7 } };
+    });
+    const audio = pcmOf(clip);
+    const caller = { id: 'caller', role: 'caller' as const, audio, startMs: 0 };
+    const reply = { id: 'reply', role: 'assistant' as const, audio, startMs: 100 };
+    const turns: VoiceTurn[] = supplied
+      ? [
+          caller,
+          {
+            ...reply,
+            speechSegments: segments.map(({ startMs, endMs }) => ({
+              startMs: 100 + startMs,
+              endMs: 100 + endMs,
+            })),
+          },
+        ]
+      : [{ ...caller, speechSegments: [{ startMs: 0, endMs: 100 }] }, reply];
+    const result = await runEval(
+      defineEval({
+        name: 'invalid speech',
+        dataset: { cases: [{ id: 'case', input: 'call' }] },
+        task: (id) => id,
+        scorers: [agentResponsiveness({ model, output: () => ({ turns }) })],
+      }),
+    );
+    const trial = result.cases[0]?.trials[0];
+    expect(trial).toMatchObject({
+      outcome: 'error',
+      errorClass: supplied ? 'misuse' : 'infrastructure',
+      scores: [],
+    });
+    expect(trial?.error?.message).toMatch(/segments/i);
+    if (supplied) expect(trial?.usage).toBeUndefined();
+    else expect(trial?.usage).toMatchObject({ inputTokens: 7 });
+    expect(calls).toBe(supplied ? 0 : 1);
+  }
+});
+
 it('caps missing-answer events without dropping exchanges', async () => {
   const { exchanges: count, maxEvents, gapMs } = exchanges.eventCap;
   const turns: VoiceTurn[] = Array.from({ length: count + 1 }, (_, i) => ({
     id: `c${i}`,
     role: 'caller',
     startMs: i * gapMs,
-    endMs: i * gapMs,
+    endMs: i * gapMs + 1,
+    speechSegments: [{ startMs: i * gapMs, endMs: i * gapMs + 1 }],
   }));
   for (const factory of exchangeScorers) {
     expect(await scoreOf(factory(), { turns })).toMatchObject({
@@ -337,7 +454,7 @@ it('caps missing-answer events without dropping exchanges', async () => {
         events: Array.from({ length: maxEvents }, (_, i) => ({
           code: 'missing-answer',
           id: `c${i}`,
-          startMs: i * gapMs,
+          startMs: i * gapMs + 1,
           endMs: (i + 1) * gapMs,
         })),
       },

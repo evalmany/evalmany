@@ -1,3 +1,13 @@
+export {
+  type AudioEmbeddingClient,
+  type AudioEmbeddingReply,
+  fromAudioEmbeddingFunction,
+  fromTranscriptionFunction,
+  type Pcm16,
+  type SpeechSegment,
+  type TranscriptionClient,
+  type TranscriptionReply,
+} from './audio-model.js';
 export { type CaseRowsOptions, casesFromRows } from './cases.js';
 export { type MeanOptions, mean, type RateOptions, rate, tag } from './checks.js';
 export { forConfigs } from './configs.js';

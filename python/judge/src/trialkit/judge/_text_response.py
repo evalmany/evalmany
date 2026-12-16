@@ -6,9 +6,10 @@ import asyncio
 from typing import Protocol, TypeVar
 
 from trialkit.core import InfrastructureError, ModelReply, TrialContext
+from trialkit.core.internal import MeteredResponseError, record_reply_usage
 from trialkit.core.util import error_message
 
-from ._reply import MeteredResponseError, read_reply_field, read_text_envelope, record_reply_usage
+from ._reply import read_reply_field, read_text_envelope
 
 Request = TypeVar("Request", contravariant=True)
 

@@ -4,7 +4,8 @@
       "sampleRateHz": 1000,
       "channels": 1,
       "runs": [[81, [[1000], [500], [-1000], [-500], [0]]], [3, [[32767]]]]
-    }
+    },
+    "quiet": { "sampleRateHz": 1000, "channels": 1, "runs": [[60, [[100]]]] }
   },
   "cases": [
     {
@@ -74,7 +75,7 @@
       },
       "integrity": {
         "eligible": 7,
-        "passed": 1,
+        "passed": 2,
         "componentEligible": {
           "abrupt-cutoff": 0,
           "loop": 6,
@@ -116,13 +117,6 @@
             "sampleRateHz": 1000
           },
           { "code": "silent-reply", "id": "undelivered", "startMs": 1000, "endMs": 1200 },
-          {
-            "code": "silent-reply",
-            "id": "quiet",
-            "startFrame": 0,
-            "endFrame": 60,
-            "sampleRateHz": 1000
-          },
           {
             "code": "loop",
             "id": "repeated",
@@ -247,8 +241,10 @@
       }
     },
     {
-      "name": "eligible clear clip passes",
-      "input": { "turns": [{ "id": "r", "role": "assistant", "clip": "voiced" }] },
+      "name": "quiet nonzero signal is not digital silence even with known no speech",
+      "input": {
+        "turns": [{ "id": "r", "role": "assistant", "clip": "quiet", "speechSegments": [] }]
+      },
       "glitch": {
         "eligible": 1,
         "passed": 1,

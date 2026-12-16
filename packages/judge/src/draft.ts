@@ -12,6 +12,7 @@ import {
   caseRowTooDeep,
   MAX_CASE_FILE_DEPTH,
   MAX_TIMER_MS,
+  readPortUsage,
   rejectUnknownKeys,
   validateSignal,
 } from '@trialkit/core/internal';
@@ -23,7 +24,6 @@ import {
   sha256Hex,
 } from '@trialkit/core/util';
 import { checkModel } from './engine.js';
-import { readPortUsage } from './model-reply.js';
 import { temperatureOption } from './options.js';
 import {
   fieldsProblem,

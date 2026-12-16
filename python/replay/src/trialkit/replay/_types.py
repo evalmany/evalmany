@@ -11,6 +11,7 @@ class CassetteRequest(TypedDict):
     headers: NotRequired[dict[str, str]]
     body: NotRequired[object]
     text: NotRequired[str]
+    bodySha256: NotRequired[str]
 
 
 class _JsonResponse(TypedDict):

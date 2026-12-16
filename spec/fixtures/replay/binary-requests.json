@@ -1,0 +1,49 @@
+{
+  "url": "https://model.test/v1/audio/transcriptions",
+  "requests": [
+    {
+      "id": "multipart-even-when-utf8",
+      "contentType": "multipart/form-data; boundary=demo",
+      "hex": "2d2d64656d6f0d0a436f6e74656e742d446973706f736974696f6e3a20666f726d2d646174613b206e616d653d2266696c65220d0a0d0a636c69702d610d0a2d2d64656d6f2d2d0d0a",
+      "key": { "bodySha256": "d179a43dd817d10d3ca0fba83fd19fc995da1b91b8970a70b518746285897d88" }
+    },
+    {
+      "id": "non-utf8-without-content-type",
+      "hex": "fffeb60100",
+      "key": { "bodySha256": "af3fa7b73c5e8f99d189415ed8fcd1ff15dedfed2e3c6d45f7ca1a18dc977462" }
+    },
+    {
+      "id": "binary-media-looks-like-json",
+      "contentType": "application/octet-stream",
+      "hex": "7b2273616d706c65223a317d",
+      "key": { "bodySha256": "820a466daef9ca8e876a17e665f95e9ae4e6b407f8a01d51ad2d6bbc6e642b7b" }
+    },
+    {
+      "id": "conflicting-content-types-protect-bytes",
+      "contentType": "application/json; label=\"a,b\", audio/wav",
+      "hex": "7b2273616d706c65223a317d",
+      "key": { "bodySha256": "820a466daef9ca8e876a17e665f95e9ae4e6b407f8a01d51ad2d6bbc6e642b7b" }
+    },
+    {
+      "id": "json-stays-canonical",
+      "contentType": "application/vnd.example+json; label=\"a,b\"",
+      "hex": "7b2273616d706c65223a317d",
+      "key": { "body": { "sample": 1 } }
+    },
+    {
+      "id": "empty-wav-body-remains-empty",
+      "contentType": "audio/wav",
+      "hex": "",
+      "key": {}
+    }
+  ],
+  "invalidKeys": [
+    { "bodySha256": "not-a-sha256" },
+    { "bodySha256": "D179A43DD817D10D3CA0FBA83FD19FC995DA1B91B8970A70B518746285897D88" },
+    {
+      "bodySha256": "d179a43dd817d10d3ca0fba83fd19fc995da1b91b8970a70b518746285897d88",
+      "body": null
+    },
+    { "bodySha256": "d179a43dd817d10d3ca0fba83fd19fc995da1b91b8970a70b518746285897d88", "text": "" }
+  ]
+}
