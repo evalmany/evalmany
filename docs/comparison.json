@@ -2,7 +2,7 @@
   "snapshot": "2026-12-17",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
-    "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
+    "The footprint counts describe the named package: the npm package of a tool that has one, the PyPI package of a Python-only tool, and both for trialkit; not every optional integration. Install counts include the target package, default optional packages and automatically resolved non-optional peers (npm) or required dependencies (PyPI); they vary with platform, registry state and npm or uv version.",
     "Evalite features and install counts use the 1.0 beta (1.0.0-beta.16), while npm latest remains 0.19.0. trialCount is in both, and the default storage differs: memory in the beta, SQLite in 0.19.0. Evalite is deprecated since 2026-11-09 and its repository is archived (see its facts below). Viteval advertises an rc on its site while npm latest remains 0.5.9; do not treat the website badge as registry availability.",
     "DeepEval ships a Python package (PyPI 4.3.7) and a TypeScript package (npm 0.9.26) whose documented features differ, so a fact or feature row names the package it describes. Confident AI is DeepEval's optional hosted platform. DeepEval 4.3.7 also contains red teaming (`deepeval.red_team`). DeepTeam (`deepteam` 1.0.10 on PyPI) has moved into DeepEval and will be deprecated on 2027-01-30.",
     "promptfoo is part of OpenAI since March 2026 and stays MIT-licensed (https://www.promptfoo.dev/blog/promptfoo-joining-openai). OpenAI shuts down its hosted Evals platform and points to promptfoo (https://developers.openai.com/api/docs/deprecations). The shutdown date is in the [migration notes](migrating.md#from-openai-evals)."
@@ -37,8 +37,9 @@
           "value": 610,
           "source": "https://registry.npmjs.org/promptfoo/0.125.1",
           "retrieved": "2026-12-17",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> promptfoo@0.125.1; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. promptfoo brings its own runner (its CLI), so the project was empty; with Vitest 5.1.2 installed first it added 592",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> promptfoo@0.125.1; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. promptfoo brings its own runner (its CLI); with Vitest 5.1.2 installed first it added 592",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": null
         },
         "runner": {
@@ -119,8 +120,9 @@
           "value": 129,
           "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> evalite@1.0.0-beta.16; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The package declares @vitest/runner and @vitest/utils but not vitest, its CLI runs Vitest, and its quickstart (https://v1.evalite.dev/guides/quickstart/) says to install evalite and vitest (registry metadata of this version, quickstart read 2026-12-07). The count is the same in an empty project.",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> evalite@1.0.0-beta.16; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The package declares @vitest/runner and @vitest/utils but not vitest, its CLI runs Vitest, and its quickstart (https://v1.evalite.dev/guides/quickstart/) says to install evalite and vitest (registry metadata of this version, quickstart read 2026-12-07). The count is the same in an empty project.",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@5.1.2"
         },
         "runner": {
@@ -224,8 +226,9 @@
           "value": 4,
           "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@4.1.12 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> vitest-evals@0.17.0; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The required peer vitest (>=4 <5) rejects Vitest 5.1.2 with ERESOLVE, so the latest 4.x release was preinstalled instead (it adds 45 packages by itself).",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> vitest-evals@0.17.0; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The required peer vitest (>=4 <5) rejects Vitest 5.1.2 with ERESOLVE, so the latest 4.x release was preinstalled instead (it adds 45 packages by itself).",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@4.1.12"
         },
         "runner": {
@@ -307,8 +310,9 @@
           "value": 449,
           "source": "https://registry.npmjs.org/viteval/0.5.9",
           "retrieved": "2026-12-17",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> viteval@0.5.9; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. viteval bundles Vitest as a dependency (vitest@4.1.12) and installs its own copy even when the project has one, so the project was empty. With Vitest 5.1.2 installed first it adds 424.",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> viteval@0.5.9; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. viteval bundles Vitest as a dependency (vitest@4.1.12) and installs its own copy even when the project has one. With Vitest 5.1.2 installed first it adds 424.",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": null
         },
         "runner": {
@@ -404,8 +408,9 @@
           "value": 116,
           "source": "https://registry.npmjs.org/braintrust/3.42.0",
           "retrieved": "2026-12-17",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> braintrust@3.42.0; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. braintrust brings its own runner (the Eval() SDK and bt eval CLI), so the project was empty; with Vitest 5.1.2 installed first it added 112",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> braintrust@3.42.0; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. braintrust brings its own runner (the Eval() SDK and bt eval CLI); with Vitest 5.1.2 installed first it added 112",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": null
         },
         "runner": {
@@ -487,8 +492,9 @@
           "value": 5,
           "source": "https://registry.npmjs.org/langsmith/0.11.8",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> langsmith@0.11.8; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The package declares no Vitest, Jest or pytest dependency or peer (registry metadata of this version, read 2026-12-07).",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> langsmith@0.11.8; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The package declares no Vitest, Jest or pytest dependency or peer (registry metadata of this version, read 2026-12-07).",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@5.1.2"
         },
         "runner": {
@@ -570,8 +576,9 @@
           "value": 56,
           "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest and jest are optional peers, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest and jest are optional peers, which npm does not install (registry metadata of this version, read 2026-12-07).",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@5.1.2"
         },
         "runner": {
@@ -653,8 +660,9 @@
           "value": 230,
           "source": "https://registry.npmjs.org/deepeval/0.9.26",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> deepeval@0.9.26; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-11).",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> deepeval@0.9.26; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-11).",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@5.1.2"
         },
         "runner": {
@@ -735,24 +743,24 @@
           "value": "Not applicable (Python distribution)",
           "source": "https://pypi.org/project/pydantic-evals/",
           "retrieved": "2026-11-03",
-          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "method": "peerDependencies.vitest is an npm field; a Python distribution has none",
           "verified": true
         },
-        "dependencies": {
-          "value": "Not applicable (Python distribution)",
-          "short": "—",
-          "source": "https://pypi.org/project/pydantic-evals/",
-          "retrieved": "2026-11-03",
-          "method": "npm-only measurement; not a Python dependency or install-tree count",
+        "pypiDependencies": {
+          "value": 7,
+          "source": "https://pypi.org/pypi/pydantic-evals/2.79.0/json",
+          "retrieved": "2026-12-17",
+          "method": "Count info.requires_dist entries of the version without an extra; the one entry with an extra (logfire) is excluded; no entry has an environment marker; requires Python >=3.11",
           "verified": true
         },
-        "installPackages": {
-          "value": "Not applicable (Python distribution)",
-          "short": "—",
-          "source": "https://pypi.org/project/pydantic-evals/",
-          "retrieved": "2026-11-03",
-          "method": "npm-only measurement; not a Python dependency or install-tree count",
-          "verified": true
+        "pypiInstallPackages": {
+          "value": 23,
+          "source": "https://pypi.org/pypi/pydantic-evals/2.79.0/json",
+          "retrieved": "2026-12-17",
+          "method": "uv venv --python 3.12 in a fresh temp directory, then uv pip install --dry-run pydantic-evals==2.79.0; Would install count; uv 0.12.5, CPython 3.12.8, Windows x64; default resolution, no lockfile. pydantic-evals brings its own runner (Dataset.evaluate); with pytest 9.2.0 installed first it added 22",
+          "verified": true,
+          "ecosystem": "pypi",
+          "preinstalled": null
         },
         "runner": {
           "value": "Dataset.evaluate() library/CLI",
@@ -807,34 +815,34 @@
       "name": "Inspect AI",
       "facts": {
         "version": {
-          "value": "0.3.287",
-          "source": "https://pypi.org/project/inspect-ai/",
-          "retrieved": "2026-11-02",
-          "method": "2026-11-02 market review snapshot; PyPI version not rechecked",
-          "verified": false
+          "value": "0.3.298",
+          "source": "https://pypi.org/pypi/inspect-ai/0.3.298/json",
+          "retrieved": "2026-12-17",
+          "method": "version from PyPI latest (info.version of https://pypi.org/pypi/inspect-ai/json), then pinned to this release URL (uploaded 2026-12-16)",
+          "verified": true
         },
         "vitestPeer": {
           "value": "Not applicable (Python distribution)",
           "source": "https://pypi.org/project/inspect-ai/",
           "retrieved": "2026-11-03",
-          "method": "npm-only measurement; not a Python dependency or install-tree count",
+          "method": "peerDependencies.vitest is an npm field; a Python distribution has none",
           "verified": true
         },
-        "dependencies": {
-          "value": "Not applicable (Python distribution)",
-          "short": "—",
-          "source": "https://pypi.org/project/inspect-ai/",
-          "retrieved": "2026-11-03",
-          "method": "npm-only measurement; not a Python dependency or install-tree count",
+        "pypiDependencies": {
+          "value": 40,
+          "source": "https://pypi.org/pypi/inspect-ai/0.3.298/json",
+          "retrieved": "2026-12-17",
+          "method": "Count info.requires_dist entries of the version without an extra; one entry (zipfile-zstd) has the marker python_version < \"3.14\", which holds for CPython 3.12, so it counts; the 76 entries of optional extras are excluded; requires Python >=3.11",
           "verified": true
         },
-        "installPackages": {
-          "value": "Not applicable (Python distribution)",
-          "short": "—",
-          "source": "https://pypi.org/project/inspect-ai/",
-          "retrieved": "2026-11-03",
-          "method": "npm-only measurement; not a Python dependency or install-tree count",
-          "verified": true
+        "pypiInstallPackages": {
+          "value": 80,
+          "source": "https://pypi.org/pypi/inspect-ai/0.3.298/json",
+          "retrieved": "2026-12-17",
+          "method": "uv venv --python 3.12 in a fresh temp directory, then uv pip install --dry-run inspect-ai==0.3.298; Would install count; uv 0.12.5, CPython 3.12.8, Windows x64; default resolution, no lockfile. inspect-ai brings its own runner (inspect eval); with pytest 9.2.0 installed first it added 79",
+          "verified": true,
+          "ecosystem": "pypi",
+          "preinstalled": null
         },
         "runner": {
           "value": "Own inspect eval runner and Inspect View",
@@ -914,8 +922,9 @@
           "value": 151,
           "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> @mastra/evals@1.10.11; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> @mastra/evals@1.10.11; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-07).",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@5.1.2"
         },
         "runner": {
@@ -997,9 +1006,27 @@
           "short": "2",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
           "retrieved": "2026-12-17",
-          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> <core tarball> <vitest adapter tarball>; added count for the pnpm-packed 0.1.0 packages (corepack pnpm --filter <package> pack); Windows x64, Node 22.23.4, npm 11.21.3; default peer and optional resolution, no lockfile. Vitest 5.1.2 alone adds 36 packages",
+          "method": "Fresh temp project (npm init -y), then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> <core tarball> <vitest adapter tarball>; added count for the pnpm-packed 0.1.0 packages (corepack pnpm --filter <package> pack); Windows x64, Node 22.23.4, npm 11.21.3; default peer and optional resolution, no lockfile. Vitest 5.1.2 alone adds 36 packages",
           "verified": true,
+          "ecosystem": "npm",
           "preinstalled": "vitest@5.1.2"
+        },
+        "pypiDependencies": {
+          "value": 0,
+          "source": "https://github.com/lzehrung/trialkit/blob/main/python/core/pyproject.toml",
+          "retrieved": "2026-12-17",
+          "method": "Count the dependencies entries in the local trialkit-core manifest (dependencies = []); pytest-trialkit requires trialkit-core and the runner, pytest; no registry release",
+          "verified": true
+        },
+        "pypiInstallPackages": {
+          "value": "2 packages (trialkit-core and pytest-trialkit), with pytest 9.2.0 preinstalled",
+          "short": "2",
+          "source": "https://github.com/lzehrung/trialkit/blob/main/python/pytest/pyproject.toml",
+          "retrieved": "2026-12-17",
+          "method": "uv venv --python 3.12 in a fresh temp directory, then uv pip install --dry-run <core wheel> <pytest plugin wheel>; Would install count for the uv-built 0.1.0 wheels (uv build --wheel python/core and python/pytest); uv 0.12.5, CPython 3.12.8, Windows x64; default resolution, no lockfile. pytest 9.2.0 alone adds 6 packages; without it the two wheels add 8",
+          "verified": true,
+          "ecosystem": "pypi",
+          "preinstalled": "pytest@9.2.0"
         },
         "runner": {
           "value": "Vitest, Jest, node:test and pytest adapters; standalone core",

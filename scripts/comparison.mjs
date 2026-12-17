@@ -24,10 +24,47 @@ const table = (head, rows) =>
 
 function dates(data, keys) {
   const values = [
-    ...new Set(data.tools.flatMap(({ facts }) => keys.map((key) => facts[key].retrieved))),
+    ...new Set(
+      data.tools.flatMap(({ facts }) => [
+        ...keys.map((key) => facts[key].retrieved),
+        ...measuredEcosystems(facts).map(
+          (ecosystem) => facts[ecosystems[ecosystem].install].retrieved,
+        ),
+      ]),
+    ),
   ].sort();
   return values.length === 1 ? values[0] : `${values[0]} to ${values.at(-1)}`;
 }
+
+/**
+ * How the counts of each package ecosystem are stored and measured: the facts of the direct
+ * dependencies and of the install, the runner that a project has before the install, and the name
+ * of a project without it. A tool has the facts of each ecosystem that it shows.
+ */
+const ecosystems = {
+  npm: {
+    dependencies: 'dependencies',
+    install: 'installPackages',
+    runner: 'vitest',
+    empty: 'empty project',
+  },
+  pypi: {
+    dependencies: 'pypiDependencies',
+    install: 'pypiInstallPackages',
+    runner: 'pytest',
+    empty: 'empty venv',
+  },
+};
+
+/** The basis of an install count, from its `preinstalled`: "empty venv" or "pytest 9.2.0 installed first". */
+const basisOf = ({ ecosystem, preinstalled }) => {
+  const { runner, empty } = ecosystems[ecosystem];
+  return preinstalled === null
+    ? empty
+    : `${runner} ${preinstalled.slice(runner.length + 1)} installed first`;
+};
+const measuredEcosystems = (facts) =>
+  Object.keys(ecosystems).filter((ecosystem) => facts[ecosystems[ecosystem].install] !== undefined);
 
 /** How a feature row compares trialkit with another tool. */
 export const featureStatuses = ['ahead', 'parity', 'gap', 'out of scope'];
@@ -38,7 +75,8 @@ const anchor = (heading) =>
     .toLowerCase()
     .replace(/[^a-z0-9 _-]/g, '')
     .replaceAll(' ', '-');
-const matrixTitle = (name) => `Feature matrix against ${name}`;
+const matrixTitle = (name) => `${name}: features`;
+const evidenceTitle = (name) => `${name}: evidence`;
 const checklistTitle = (name) => `${name} metric checklist`;
 
 // The routes of the pages on the site. The README links them by their public address, which
@@ -154,22 +192,36 @@ const legend = (name) => [
   '',
 ];
 
-/** The matrix of one tool in `features`, then the evidence of each row. */
+/** The matrix of one tool in `features`, then the evidence of each row, as sections of "Detailed comparison". */
 function matrixSection(name, entries) {
   const rows = Object.values(entries);
   return [
-    `## ${matrixTitle(name)}`,
+    `### ${matrixTitle(name)}`,
     '',
     `${rows.length} features with sources. ${statusSentences(rows, { detailed: true }).join(' ')}`,
     '',
     ...legend(name),
-    ...groupTables(name, rows, 3),
-    `### Evidence for the matrix against ${name}`,
+    ...groupTables(name, rows, 4),
+    `### ${evidenceTitle(name)}`,
     '',
     evidenceTable(name, rows),
     '',
   ];
 }
+
+/** The matrix and evidence sections of every tool in `features`, under one heading. */
+const detailedComparison = (features) =>
+  Object.keys(features).length === 0
+    ? []
+    : [
+        '## Detailed comparison',
+        '',
+        ...Object.entries(features).flatMap(([name, entries]) => matrixSection(name, entries)),
+      ];
+
+/** What a fact measured. An install count says first what the project had before the install. */
+const measurement = (fact) =>
+  fact.ecosystem === undefined ? fact.method : `Basis: ${basisOf(fact)}. ${fact.method}`;
 
 /** Every stored fact of a tool, including additional release notes, with its own evidence. */
 const toolSection = ({ name, facts }) => [
@@ -182,7 +234,7 @@ const toolSection = ({ name, facts }) => [
       show(fact),
       `[source](${fact.source})`,
       fact.retrieved,
-      cell(fact.method),
+      cell(measurement(fact)),
     ]),
   ),
   '',
@@ -199,13 +251,13 @@ const updatingTheEvidence = [
   '',
   'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
   '',
-  'An install count has one basis: the packages that the tool adds to a project that already has Vitest. Use npm 11. Set `preinstalled` on the `installPackages` fact to the Vitest that you installed first (`vitest@5.1.2`), or to `null` for an empty project. The generator rejects a count without it, and the `method` text must say the same (`vitest@<version> installed first` or `the project was empty`). Choose the basis by what the tool installs:',
+  'An install count has one basis: the packages that the tool adds to a project that already has its runner, Vitest for npm and pytest for PyPI. Set `ecosystem` on the `installPackages` fact (`npm`) or the `pypiInstallPackages` fact (`pypi`); each comes with the `dependencies` or `pypiDependencies` fact. Show npm for every tool that has an npm package, even if it also ships a Python package (DeepEval); show PyPI for a Python-only tool (pydantic-evals, Inspect AI); show both, npm first, for trialkit. Set `preinstalled` to the runner that you installed first (`vitest@5.1.2`, `pytest@9.2.0`), or to `null` for an empty project. The generator rejects a count with no `ecosystem` or `method`, or with a `preinstalled` of the other ecosystem. This page prints the basis from `ecosystem` and `preinstalled`, so `method` does not restate it: it holds the versions, the flags and the extra counts. Choose the basis by what the tool installs:',
   '',
-  '- The tool needs the project to have Vitest (a peer, an optional peer or no declaration at all, as with LangSmith, Phoenix, DeepEval, Mastra, evalite and trialkit): `preinstalled` is `vitest@5.1.2`. If the peer range excludes 5.1.2 (vitest-evals needs 4.x), install the newest release in range and say why in `method`.',
-  '- The tool has its own runner, an `Eval()` SDK or a CLI that runs the evals (promptfoo, braintrust): `preinstalled` is `null`. Give the count with Vitest installed first in `method` as extra evidence.',
+  '- The tool needs the project to have the runner (a peer, an optional peer or no declaration at all, as with LangSmith, Phoenix, DeepEval, Mastra, evalite and trialkit): `preinstalled` is the runner. If the peer range excludes the runner (vitest-evals needs Vitest 4.x), install the newest release in range and say why in `method`.',
+  '- The tool has its own runner, an `Eval()` SDK or a CLI that runs the evals (promptfoo, braintrust, pydantic-evals, Inspect AI): `preinstalled` is `null`. Give the count with the runner installed first in `method` as extra evidence.',
   '- The tool bundles Vitest as a dependency (viteval): `preinstalled` is `null`, because the install adds its own Vitest copy even when the project has one. Give the count with Vitest installed first in `method` as extra evidence.',
   '',
-  'Run these commands for each tool, in a new directory under the OS temporary directory:',
+  'For npm, run these commands for each tool, in a new directory under the OS temporary directory. Use npm 11.',
   '',
   '1. `mkdir <temp-dir>`, `cd <temp-dir>` and `npm init -y`. Check that `npm prefix` prints `<temp-dir>`.',
   '2. Unless `preinstalled` is `null`: `npm install --ignore-scripts --prefix <temp-dir> vitest@5.1.2`.',
@@ -214,9 +266,18 @@ const updatingTheEvidence = [
   '',
   'Record the npm and Node.js versions, the platform, the flags and the date in `method`.',
   '',
+  'For PyPI, read `https://pypi.org/pypi/<package>/<version>/json`. `pypiDependencies` counts the `info.requires_dist` entries that have no extra and no environment marker that excludes CPython 3.12 on the measuring platform; name the entries that this rule drops, such as optional extras, in `method`. Then run these commands for each tool, in a new directory under the OS temporary directory. Use uv.',
+  '',
+  '1. `uv venv --python 3.12 <temp-dir>/venv`. Never use a repository or user environment.',
+  '2. Unless `preinstalled` is `null`: `uv pip install --python <temp-dir>/venv pytest==9.2.0`.',
+  '3. `uv pip install --python <temp-dir>/venv --dry-run <package>==<version>`. Record the "Would install" count. For unpublished packages, pass the wheels of `uv build --wheel --out-dir <dir> python/<package>`.',
+  '4. Remove `<temp-dir>`.',
+  '',
+  'Record the uv and CPython versions, the platform and the date in `method`.',
+  '',
   'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
   '',
-  'Each section of `features` compares trialkit with one tool from `tools` and is a matrix on this page. Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `covers` is how many metrics of the other tool the row covers (default 1); give it to a row for a family of metrics, and the page and the README count rows and metrics apart. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
+  'Each section of `features` compares trialkit with one tool from `tools`. The page shows it under the heading "Detailed comparison", as the sections "<tool>: features" (the matrix) and "<tool>: evidence". Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `covers` is how many metrics of the other tool the row covers (default 1); give it to a row for a family of metrics, and the page and the README count rows and metrics apart. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
   '',
 ];
 
@@ -239,7 +300,7 @@ export function renderComparisonPage(data) {
     ...(data.notes.length === 0
       ? []
       : ['## Notes', '', ...data.notes.flatMap((note) => [note, ''])]),
-    ...Object.entries(data.features).flatMap(([name, entries]) => matrixSection(name, entries)),
+    ...detailedComparison(data.features),
     ...data.tools.flatMap(toolSection),
     ...updatingTheEvidence,
   ].join('\n');
@@ -301,17 +362,22 @@ export function renderComparison(data) {
       brief(facts.repeat),
       brief(facts.outcome),
       `${brief(facts.history)}; ${brief(facts.hosted)}`,
-      `${brief(facts.dependencies)} / ${brief(facts.installPackages)}`,
+      measuredEcosystems(facts)
+        .map((ecosystem) => {
+          const { dependencies, install } = ecosystems[ecosystem];
+          return `${brief(facts[dependencies])} / ${brief(facts[install])}`;
+        })
+        .join(' · '),
     ];
     return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
   });
-  const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
+  const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted'];
   return formatWithBiome(
     [
-      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds to a project that already has Vitest, including resolved peers. A tool that brings its own runner was measured in an empty project. — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
+      `Documented features and package footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. trialkit shows npm, then PyPI; a Python-only tool shows PyPI. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',
       table(
-        ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'npm deps / installed'],
+        ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'deps / installed'],
         rows,
       ),
       '',
@@ -339,35 +405,48 @@ export function renderComparison(data) {
 
 const isInstallCount = ({ value }) => typeof value === 'number' || /^\d+ packages/.test(value);
 
-/** What a method text says was installed first: `vitest@<version>`, `null` for an empty project. */
-function statedBasis(method) {
-  const version = /(vitest@\S+) installed first/.exec(method)?.[1];
-  if (version !== undefined) return version;
-  return /the project was empty/.test(method) ? null : undefined;
+/** The install fact of `ecosystem`: it names its ecosystem, a count, its basis and how it was measured. */
+function installBasisProblem(name, ecosystem, fact) {
+  const { install, runner } = ecosystems[ecosystem];
+  const where = `${name} ${install}`;
+  if (fact.ecosystem !== ecosystem) {
+    return `${where}: ecosystem must be ${ecosystem}, got ${fact.ecosystem}`;
+  }
+  if (!isInstallCount(fact)) return `${where}: value must be a count, got ${fact.value}`;
+  const { preinstalled } = fact;
+  if (preinstalled !== null && !new RegExp(`^${runner}@\\d+\\.\\d+\\.\\d+$`).test(preinstalled)) {
+    return `${where}: preinstalled must be ${runner}@<version> or null, got ${preinstalled}`;
+  }
+  if (typeof fact.method !== 'string' || fact.method === '') return `${where}: needs a method`;
+  return undefined;
 }
 
-function installBasisProblem(name, fact) {
-  const where = `${name} installPackages`;
-  if (!isInstallCount(fact)) {
-    return Object.hasOwn(fact, 'preinstalled')
-      ? `${where}: preinstalled is only for an npm count`
-      : undefined;
+/** An ecosystem has its install and dependencies facts together; trialkit has every ecosystem. */
+function ecosystemProblem(name, ecosystem, facts) {
+  const { install, dependencies } = ecosystems[ecosystem];
+  const missing = [install, dependencies].filter((key) => facts[key] === undefined);
+  if (missing.length === 0) return installBasisProblem(name, ecosystem, facts[install]);
+  if (missing.length === 1 || name === 'trialkit') {
+    return `${name}: needs ${install} and ${dependencies}; missing ${missing.join(' and ')}`;
   }
-  const { preinstalled, method } = fact;
-  if (preinstalled !== null && !/^vitest@\d+\.\d+\.\d+$/.test(preinstalled)) {
-    return `${where}: preinstalled must be vitest@<version> or null, got ${preinstalled}`;
-  }
-  if (statedBasis(method) === preinstalled) return undefined;
-  const wanted =
-    preinstalled === null ? 'the project was empty' : `${preinstalled} installed first`;
-  return `${where}: preinstalled is ${preinstalled}, so method must say "${wanted}"`;
+  return undefined;
 }
 
-/** The npm install counts whose basis is missing or contradicts their method text. */
+/** The install counts of a tool, or the missing pair of facts, that break the footprint rules. */
 export function installBasisProblems(data) {
   return data.tools
-    .filter(({ facts }) => facts.installPackages !== undefined)
-    .map(({ name, facts }) => installBasisProblem(name, facts.installPackages))
+    .flatMap(({ name, facts }) => {
+      const problems = Object.keys(ecosystems).map((ecosystem) =>
+        ecosystemProblem(name, ecosystem, facts),
+      );
+      if (
+        measuredEcosystems(facts).length === 0 &&
+        problems.every((problem) => problem === undefined)
+      ) {
+        return [`${name}: needs installPackages and dependencies, or the pypi pair`];
+      }
+      return problems;
+    })
     .filter((problem) => problem !== undefined);
 }
 

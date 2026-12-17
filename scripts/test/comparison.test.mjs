@@ -141,6 +141,7 @@ test('data with no tool and no row still makes the comparison page', () => {
     ['comparison'],
   );
   assert.match(renderComparisonPage(empty), /^# Tool comparison\n/);
+  assert.doesNotMatch(renderComparisonPage(empty), /^## Detailed comparison$/m);
 });
 
 test('every tool and fact has dated evidence, and the comparison page shows it', () => {
@@ -149,8 +150,6 @@ test('every tool and fact has dated evidence, and the comparison page shows it',
     for (const key of [
       'version',
       'vitestPeer',
-      'dependencies',
-      'installPackages',
       'runner',
       'repeat',
       'outcome',
@@ -177,16 +176,18 @@ const anchorOf = (heading) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N} _-]/gu, '')
     .replaceAll(' ', '-');
-function anchorsOfText(text) {
-  const anchors = new Set();
+const headingsOfText = (text) => {
+  const headings = [];
   let fenced = false;
   for (const line of text.split(/\r?\n/)) {
     if (line.startsWith('```')) fenced = !fenced;
-    const heading = fenced ? null : /^#{1,6} +(.+?) *$/.exec(line);
-    if (heading) anchors.add(anchorOf(heading[1]));
+    const heading = fenced ? null : /^(#{1,6}) +(.+?) *$/.exec(line);
+    if (heading) headings.push([heading[1].length, heading[2]]);
   }
-  return anchors;
-}
+  return headings;
+};
+const anchorsOfText = (text) =>
+  new Set(headingsOfText(text).map(([, heading]) => anchorOf(heading)));
 const headingAnchors = (path) => anchorsOfText(readFileSync(new URL(path, repoRoot), 'utf8'));
 
 test('every feature row has dated evidence on both sides, and its page shows it', () => {
@@ -298,9 +299,9 @@ const matrices = [
     render: renderComparisonPage,
     tables: (page, tool = 'DeepEval') =>
       tablesBetween(page, {
-        from: `\n## Feature matrix against ${tool}\n`,
-        to: `\n### Evidence for the matrix against ${tool}\n`,
-        mark: '### ',
+        from: `\n### ${tool}: features\n`,
+        to: `\n### ${tool}: evidence\n`,
+        mark: '#### ',
       }),
   },
   {
@@ -521,7 +522,7 @@ test('the README block links each page by its public address and counts the stat
     }
   };
   const base = `${publicUrl}/comparison/`;
-  assert.ok(matrixLine.includes(`](${base}#feature-matrix-against-deepeval)`));
+  assert.ok(matrixLine.includes(`](${base}#deepeval-features)`));
   assert.ok(matrixLine.includes(`${matrix.length} features`));
   assert.ok(
     matrixLine.includes(
@@ -674,8 +675,9 @@ test('other tools get their own matrix, checklist page and README line, linked b
   const page = renderComparisonPage(changed);
   const block = renderComparison(changed);
   for (const [name, anchor] of Object.entries(anchors)) {
-    assert.ok(page.includes(`\n## Feature matrix against ${name}\n`), name);
-    assert.ok(block.includes(`](${publicUrl}/comparison/#feature-matrix-against-${anchor})`), name);
+    assert.ok(page.includes(`\n### ${name}: features\n`), name);
+    assert.ok(page.includes(`\n### ${name}: evidence\n`), name);
+    assert.ok(block.includes(`](${publicUrl}/comparison/#${anchor}-features)`), name);
   }
   const pages = renderComparisonPages(changed);
   assert.deepEqual(
@@ -689,6 +691,42 @@ test('other tools get their own matrix, checklist page and README line, linked b
   assert.ok(pages[2].markdown.startsWith('# promptfoo metric checklist\n'));
   assert.ok(block.includes(`](${publicUrl}/comparison/promptfoo-checklist/)`));
   assert.ok(page.includes(`](${publicUrl}/comparison/promptfoo-checklist/)`));
+});
+
+test('the comparison page groups every matrix and its evidence under one "Detailed comparison"', () => {
+  const changed = structuredClone(data);
+  changed.features.promptfoo = { first: structuredClone(Object.values(data.features.DeepEval)[0]) };
+  for (const copy of [data, changed]) {
+    const page = renderComparisonPage(copy);
+    assert.doesNotMatch(page, /Feature matrix against|Evidence for the matrix against/);
+    const headings = headingsOfText(page);
+    const h2 = headings.filter(([level]) => level === 2).map(([, text]) => text);
+    assert.deepEqual(h2, [
+      'Notes',
+      'Detailed comparison',
+      ...copy.tools.map(({ name }) => name),
+      'Updating the evidence',
+    ]);
+    const from = headings.findIndex(([, text]) => text === 'Detailed comparison');
+    const to = headings.findIndex(([level], index) => index > from && level === 2);
+    const inside = headings.slice(from + 1, to);
+    const matrixHeadings = Object.keys(copy.features).flatMap((name) => [
+      `${name}: features`,
+      `${name}: evidence`,
+    ]);
+    assert.deepEqual(
+      inside.filter(([level]) => level === 3).map(([, text]) => text),
+      matrixHeadings,
+    );
+    assert.ok(
+      inside.every(([level]) => level >= 3),
+      'the group headings are below the matrices',
+    );
+    assert.ok(
+      inside.some(([level]) => level === 4),
+      'a matrix has group headings',
+    );
+  }
 });
 
 test('the footprint rows quote the versions and counts of the tool facts', () => {
@@ -715,64 +753,181 @@ const footprintRow = (summary, name) =>
     .split('\n')
     .find((line) => line.startsWith(`| ${name} `) || line.startsWith(`| **${name}** `));
 
-test('every npm install count is measured on one basis and the README says so', () => {
+test('every install count is measured on one basis and the README says so', () => {
   const summary = renderComparison(data);
-  assert.match(footprintRow(summary, 'trialkit'), /\*\*0 \/ 2\*\*/);
+  assert.match(summary, /\| deps \/ installed\s+\|/);
+  assert.match(footprintRow(summary, 'trialkit'), /\*\*0 \/ 2 · 0 \/ 2\*\*/);
   assert.match(footprintRow(summary, 'LangSmith'), /1 \/ 5\s+\|$/);
+  assert.match(footprintRow(summary, 'pydantic-evals'), /7 \/ 23\s+\|$/);
+  assert.match(footprintRow(summary, 'Inspect AI'), /40 \/ 80\s+\|$/);
   assert.doesNotMatch(summary, /runner\)/);
-  assert.match(summary, /adds to a project that already has Vitest/);
+  assert.match(summary, /already has its runner \(Vitest for npm, pytest for PyPI\)/);
   assert.match(summary, /brings its own runner was measured in an empty project/);
+  assert.match(summary, /trialkit shows npm, then PyPI/);
 
   const unverified = structuredClone(data);
   unverified.tools.find(({ name }) => name === 'LangSmith').facts.installPackages.verified = false;
+  unverified.tools.find(({ name }) => name === 'trialkit').facts.pypiInstallPackages.verified =
+    false;
   assert.match(footprintRow(renderComparison(unverified), 'LangSmith'), /1 \/ \?\s+\|$/);
+  assert.match(footprintRow(renderComparison(unverified), 'trialkit'), /\*\*0 \/ 2 · 0 \/ \?\*\*/);
 });
 
-const installFact = (copy, tool) =>
-  copy.tools.find(({ name }) => name === tool).facts.installPackages;
+const installFact = (copy, tool, key = 'installPackages') =>
+  copy.tools.find(({ name }) => name === tool).facts[key];
 
-test('every npm install count states its basis, and its method text agrees', () => {
+test('every install count states its ecosystem and basis', () => {
   assert.deepEqual(installBasisProblems(data), []);
+  const installKeys = { npm: 'installPackages', pypi: 'pypiInstallPackages' };
+  const pythonOnly = ['pydantic-evals', 'Inspect AI'];
+  const published = {
+    trialkit: ['npm', 'pypi'],
+    'pydantic-evals': ['pypi'],
+    'Inspect AI': ['pypi'],
+  };
   for (const { name, facts } of data.tools) {
-    const fact = facts.installPackages;
-    const isCount = typeof fact.value === 'number' || /^\d+ packages/.test(fact.value);
-    assert.equal(Object.hasOwn(fact, 'preinstalled'), isCount, name);
-    assert.ok(!('runnerCounted' in fact), name);
+    const ecosystems = Object.keys(installKeys).filter(
+      (ecosystem) => installKeys[ecosystem] in facts,
+    );
+    const expected = published[name] ?? ['npm'];
+    assert.deepEqual(ecosystems, expected, name);
+    for (const ecosystem of ecosystems) {
+      const fact = facts[installKeys[ecosystem]];
+      assert.equal(fact.ecosystem, ecosystem, name);
+      assert.ok(Object.hasOwn(fact, 'preinstalled'), name);
+      assert.ok(!('runnerCounted' in fact), name);
+    }
   }
   assert.equal(installFact(data, 'trialkit').preinstalled, 'vitest@5.1.2');
+  assert.equal(installFact(data, 'trialkit', 'pypiInstallPackages').preinstalled, 'pytest@9.2.0');
   assert.equal(installFact(data, 'promptfoo').preinstalled, null);
+  for (const tool of pythonOnly) {
+    assert.equal(installFact(data, tool, 'pypiInstallPackages').preinstalled, null, tool);
+  }
 });
 
-test('a missing, mixed or contradicted install basis is rejected', () => {
-  const mutate = (tool, change) => {
-    const copy = structuredClone(data);
-    change(installFact(copy, tool));
-    return copy;
-  };
+test('a missing or contradicted install basis, method or fact pair is rejected', () => {
+  const pypi = 'pypiInstallPackages';
   const cases = [
     [
       'LangSmith',
-      (fact) => delete fact.preinstalled,
+      (facts) => delete facts.installPackages.preinstalled,
       /LangSmith .* must be vitest@<version> or null/,
     ],
     [
       'LangSmith',
-      (fact) => (fact.preinstalled = 'vitest@4.1.12'),
-      /must say "vitest@4.1.12 installed first"/,
+      (facts) => delete facts.installPackages.ecosystem,
+      /LangSmith installPackages: ecosystem must be npm, got undefined/,
     ],
-    ['LangSmith', (fact) => (fact.preinstalled = null), /must say "the project was empty"/],
     [
-      'promptfoo',
-      (fact) => (fact.preinstalled = 'vitest@5.1.2'),
-      /promptfoo .* must say "vitest@5.1.2 installed first"/,
+      'LangSmith',
+      (facts) => (facts.installPackages.value = 'Not applicable'),
+      /LangSmith installPackages: value must be a count/,
     ],
-    ['pydantic-evals', (fact) => (fact.preinstalled = null), /only for an npm count/],
+    [
+      'LangSmith',
+      (facts) => delete facts.installPackages.method,
+      /LangSmith installPackages: needs a method/,
+    ],
+    [
+      'pydantic-evals',
+      (facts) => delete facts[pypi].preinstalled,
+      /pydantic-evals .* must be pytest@<version> or null/,
+    ],
+    [
+      'pydantic-evals',
+      (facts) => (facts[pypi].preinstalled = 'vitest@5.1.2'),
+      /pydantic-evals .* must be pytest@<version> or null, got vitest@5.1.2/,
+    ],
+    [
+      'trialkit',
+      (facts) => (facts[pypi].method = ''),
+      /trialkit pypiInstallPackages: needs a method/,
+    ],
+    [
+      'Inspect AI',
+      (facts) => (facts[pypi].ecosystem = 'npm'),
+      /Inspect AI pypiInstallPackages: ecosystem must be pypi, got npm/,
+    ],
+    [
+      'Inspect AI',
+      (facts) => delete facts.pypiDependencies,
+      /Inspect AI: needs pypiInstallPackages and pypiDependencies; missing pypiDependencies/,
+    ],
+    [
+      'Inspect AI',
+      (facts) => delete facts[pypi],
+      /Inspect AI: needs pypiInstallPackages and pypiDependencies; missing pypiInstallPackages/,
+    ],
+    [
+      'Inspect AI',
+      (facts) => {
+        delete facts[pypi];
+        delete facts.pypiDependencies;
+      },
+      /Inspect AI: needs installPackages and dependencies, or the pypi pair/,
+    ],
+    [
+      'DeepEval',
+      (facts) => (facts.pypiDependencies = structuredClone(facts.dependencies)),
+      /DeepEval: needs pypiInstallPackages and pypiDependencies; missing pypiInstallPackages/,
+    ],
+    [
+      'trialkit',
+      (facts) => delete facts.installPackages,
+      /trialkit: needs installPackages and dependencies; missing installPackages$/m,
+    ],
+    [
+      'trialkit',
+      (facts) => delete facts.pypiDependencies,
+      /trialkit: needs pypiInstallPackages and pypiDependencies; missing pypiDependencies/,
+    ],
+    [
+      'trialkit',
+      (facts) => {
+        delete facts[pypi];
+        delete facts.pypiDependencies;
+      },
+      /trialkit: needs pypiInstallPackages and pypiDependencies; missing pypiInstallPackages and pypiDependencies/,
+    ],
+    [
+      'trialkit',
+      (facts) => {
+        delete facts.installPackages;
+        delete facts.dependencies;
+      },
+      /trialkit: needs installPackages and dependencies; missing installPackages and dependencies/,
+    ],
   ];
   for (const [tool, change, expected] of cases) {
-    const copy = mutate(tool, change);
+    const copy = structuredClone(data);
+    change(copy.tools.find(({ name }) => name === tool).facts);
     assert.match(installBasisProblems(copy).join('\n'), expected, tool);
     assert.throws(() => updateComparison(`${start}\n\n${end}\n`, copy), expected, tool);
   }
+});
+
+test('the page prints the basis of an install count from its fields, not from its method text', () => {
+  const page = renderComparisonPage(data);
+  const installFacts = data.tools.flatMap(({ facts }) =>
+    Object.values(facts).filter(({ ecosystem }) => ecosystem !== undefined),
+  );
+  assert.equal(page.split('Basis: ').length - 1, installFacts.length);
+  assert.ok(page.includes('Basis: empty project. npm install --dry-run'));
+  assert.ok(page.includes('Basis: empty venv. uv venv --python 3.12'));
+  assert.ok(page.includes('Basis: vitest 5.1.2 installed first. Fresh temp project'));
+  assert.ok(page.includes('Basis: pytest 9.2.0 installed first. uv venv --python 3.12'));
+
+  const changed = structuredClone(data);
+  const fact = installFact(changed, 'LangSmith');
+  fact.preinstalled = 'vitest@4.1.12';
+  fact.method = 'the project was empty';
+  assert.deepEqual(installBasisProblems(changed), []);
+  assert.ok(
+    renderComparisonPage(changed).includes(
+      'Basis: vitest 4.1.12 installed first. the project was empty',
+    ),
+  );
 });
 
 test('the snapshot date is the newest retrieval date of the evidence', () => {
