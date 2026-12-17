@@ -6,6 +6,7 @@ import { BASE, SITE_URL } from '../../site/scripts/repo.mjs';
 import {
   comparisonProblems,
   featureStatuses,
+  installBasisProblems,
   renderChecklistPage,
   renderComparison,
   renderComparisonPage,
@@ -714,32 +715,71 @@ const footprintRow = (summary, name) =>
     .split('\n')
     .find((line) => line.startsWith(`| ${name} `) || line.startsWith(`| **${name}** `));
 
-test('a footprint says whether its install count includes the runner', () => {
+test('every npm install count is measured on one basis and the README says so', () => {
   const summary = renderComparison(data);
-  assert.match(footprintRow(summary, 'trialkit'), /\*\*0 \/ 37 \(incl\. runner\)\*\*/);
-  assert.match(footprintRow(summary, 'LangSmith'), /1 \/ 5 \(excl\. runner\)/);
-  assert.doesNotMatch(footprintRow(summary, 'promptfoo'), /runner\)/);
-  assert.match(footprintRow(summary, 'evalite'), /14 \/ 129 \(excl\. runner\)/);
-  assert.match(summary, /"incl\. runner" means the count includes the Vitest/);
+  assert.match(footprintRow(summary, 'trialkit'), /\*\*0 \/ 2\*\*/);
+  assert.match(footprintRow(summary, 'LangSmith'), /1 \/ 5\s+\|$/);
+  assert.doesNotMatch(summary, /runner\)/);
+  assert.match(summary, /adds to a project that already has Vitest/);
+  assert.match(summary, /brings its own runner was measured in an empty project/);
 
   const unverified = structuredClone(data);
   unverified.tools.find(({ name }) => name === 'LangSmith').facts.installPackages.verified = false;
-  assert.doesNotMatch(footprintRow(renderComparison(unverified), 'LangSmith'), /runner\)/);
-  assert.match(renderComparisonPage(data), /\| installPackages \| 5 \(excl\. runner\) \|/);
+  assert.match(footprintRow(renderComparison(unverified), 'LangSmith'), /1 \/ \?\s+\|$/);
 });
 
-test('the runner flag of an install count follows the Vitest peer of its tool', () => {
+const installFact = (copy, tool) =>
+  copy.tools.find(({ name }) => name === tool).facts.installPackages;
+
+test('every npm install count states its basis, and its method text agrees', () => {
+  assert.deepEqual(installBasisProblems(data), []);
   for (const { name, facts } of data.tools) {
-    const peer = facts.vitestPeer.value;
-    const { runnerCounted } = facts.installPackages;
-    if (name === 'evalite') continue; // Vitest is a separate install, but not a declared peer
-    if (/^(Not declared|Not applicable)/.test(peer)) continue;
-    assert.equal(runnerCounted, !peer.includes('(optional)'), `${name}: ${peer}`);
+    const fact = facts.installPackages;
+    const isCount = typeof fact.value === 'number' || /^\d+ packages/.test(fact.value);
+    assert.equal(Object.hasOwn(fact, 'preinstalled'), isCount, name);
+    assert.ok(!('runnerCounted' in fact), name);
   }
-  assert.equal(
-    data.tools.find(({ name }) => name === 'trialkit').facts.installPackages.runnerCounted,
-    true,
-  );
+  assert.equal(installFact(data, 'trialkit').preinstalled, 'vitest@5.1.2');
+  assert.equal(installFact(data, 'promptfoo').preinstalled, null);
+});
+
+test('a missing, mixed or contradicted install basis is rejected', () => {
+  const mutate = (tool, change) => {
+    const copy = structuredClone(data);
+    change(installFact(copy, tool));
+    return copy;
+  };
+  const cases = [
+    [
+      'LangSmith',
+      (fact) => delete fact.preinstalled,
+      /LangSmith .* must be vitest@<version> or null/,
+    ],
+    [
+      'LangSmith',
+      (fact) => (fact.preinstalled = 'vitest@4.1.12'),
+      /must say "vitest@4.1.12 installed first"/,
+    ],
+    ['LangSmith', (fact) => (fact.preinstalled = null), /must say "the project was empty"/],
+    [
+      'promptfoo',
+      (fact) => (fact.preinstalled = 'vitest@5.1.2'),
+      /promptfoo .* must say "vitest@5.1.2 installed first"/,
+    ],
+    ['pydantic-evals', (fact) => (fact.preinstalled = null), /only for an npm count/],
+  ];
+  for (const [tool, change, expected] of cases) {
+    const copy = mutate(tool, change);
+    assert.match(installBasisProblems(copy).join('\n'), expected, tool);
+    assert.throws(() => updateComparison(`${start}\n\n${end}\n`, copy), expected, tool);
+  }
+});
+
+test('the snapshot date is the newest retrieval date of the evidence', () => {
+  const dates = [...JSON.stringify(data).matchAll(/"retrieved":"(\d{4}-\d{2}-\d{2})"/g)]
+    .map((match) => match[1])
+    .sort();
+  assert.equal(data.snapshot, dates.at(-1));
 });
 
 test('a deprecated tool is marked in its footprint row with its date and a link to its source', () => {

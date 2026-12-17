@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-12-11",
+  "snapshot": "2026-12-17",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "npm counts describe only the named JavaScript package, not Python distributions or all optional integrations. Install counts include the target package, default optional packages and automatically resolved non-optional peers; they vary with platform, registry state and npm version.",
@@ -34,11 +34,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": 613,
+          "value": 610,
           "source": "https://registry.npmjs.org/promptfoo/0.125.1",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> promptfoo@0.125.1; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "retrieved": "2026-12-17",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> promptfoo@0.125.1; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. promptfoo brings its own runner (its CLI), so the project was empty; with Vitest 5.1.2 installed first it added 592",
+          "verified": true,
+          "preinstalled": null
         },
         "runner": {
           "value": "Own CLI/config runner",
@@ -117,10 +118,10 @@
         "installPackages": {
           "value": 129,
           "source": "https://registry.npmjs.org/evalite/1.0.0-beta.16",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> evalite@1.0.0-beta.16; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: the package declares @vitest/runner and @vitest/utils but not vitest, its CLI runs Vitest, and its quickstart (https://v1.evalite.dev/guides/quickstart/) says to install evalite and vitest (registry metadata of this version, install tree checked with npm 11.19.1 install --dry-run --json, quickstart read 2026-12-07).",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> evalite@1.0.0-beta.16; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The package declares @vitest/runner and @vitest/utils but not vitest, its CLI runs Vitest, and its quickstart (https://v1.evalite.dev/guides/quickstart/) says to install evalite and vitest (registry metadata of this version, quickstart read 2026-12-07). The count is the same in an empty project.",
           "verified": true,
-          "runnerCounted": false
+          "preinstalled": "vitest@5.1.2"
         },
         "runner": {
           "value": "Own CLI/UI, built on Vitest",
@@ -220,12 +221,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": 48,
+          "value": 4,
           "source": "https://registry.npmjs.org/vitest-evals/0.17.0",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> vitest-evals@0.17.0; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count includes the runner: vitest@4.1.12 is a required peer (>=4 <5), and the install tree has it; confirmed with npm 11.19.1 install --dry-run --json on 2026-12-07.",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@4.1.12 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> vitest-evals@0.17.0; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The required peer vitest (>=4 <5) rejects Vitest 5.1.2 with ERESOLVE, so the latest 4.x release was preinstalled instead (it adds 45 packages by itself).",
           "verified": true,
-          "runnerCounted": true
+          "preinstalled": "vitest@4.1.12"
         },
         "runner": {
           "value": "Vitest extension with harness/report CLI",
@@ -303,12 +304,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": 451,
+          "value": 449,
           "source": "https://registry.npmjs.org/viteval/0.5.9",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> viteval@0.5.9; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count includes the runner: vitest@4.1.12 is a dependency, and the install tree has it; confirmed with npm 11.19.1 install --dry-run --json on 2026-12-07.",
+          "retrieved": "2026-12-17",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> viteval@0.5.9; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. viteval bundles Vitest as a dependency (vitest@4.1.12) and installs its own copy even when the project has one, so the project was empty. With Vitest 5.1.2 installed first it adds 424.",
           "verified": true,
-          "runnerCounted": true
+          "preinstalled": null
         },
         "runner": {
           "value": "Own viteval CLI, powered by Vitest",
@@ -402,9 +403,10 @@
         "installPackages": {
           "value": 116,
           "source": "https://registry.npmjs.org/braintrust/3.42.0",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> braintrust@3.42.0; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile",
-          "verified": true
+          "retrieved": "2026-12-17",
+          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> braintrust@3.42.0; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no existing manifest or lockfile. braintrust brings its own runner (the Eval() SDK and bt eval CLI), so the project was empty; with Vitest 5.1.2 installed first it added 112",
+          "verified": true,
+          "preinstalled": null
         },
         "runner": {
           "value": "Eval() SDK and bt eval CLI",
@@ -484,10 +486,10 @@
         "installPackages": {
           "value": 5,
           "source": "https://registry.npmjs.org/langsmith/0.11.8",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> langsmith@0.11.8; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: the package declares no Vitest, Jest or pytest dependency or peer (registry metadata of this version, read 2026-12-07).",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> langsmith@0.11.8; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. The package declares no Vitest, Jest or pytest dependency or peer (registry metadata of this version, read 2026-12-07).",
           "verified": true,
-          "runnerCounted": false
+          "preinstalled": "vitest@5.1.2"
         },
         "runner": {
           "value": "Vitest/Jest and pytest integrations; evaluate() SDK",
@@ -565,12 +567,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": 57,
+          "value": 56,
           "source": "https://registry.npmjs.org/@arizeai%2fphoenix-client/7.18.2",
-          "retrieved": "2026-11-07",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: vitest and jest are optional peers, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> @arizeai/phoenix-client@7.18.2; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest and jest are optional peers, which npm does not install (registry metadata of this version, read 2026-12-07).",
           "verified": true,
-          "runnerCounted": false
+          "preinstalled": "vitest@5.1.2"
         },
         "runner": {
           "value": "pytest plugin; Vitest and Jest integrations (TypeScript beta)",
@@ -648,12 +650,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": 231,
+          "value": 230,
           "source": "https://registry.npmjs.org/deepeval/0.9.26",
-          "retrieved": "2026-12-11",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.26; added count; Windows x64, Node 22.23.4, npm 11.21.3 (npm 10.9.9 also added 231); default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-11).",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> deepeval@0.9.26; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-11).",
           "verified": true,
-          "runnerCounted": false
+          "preinstalled": "vitest@5.1.2"
         },
         "runner": {
           "value": "pytest/Vitest; deepeval test run advised",
@@ -909,12 +911,12 @@
           "verified": true
         },
         "installPackages": {
-          "value": 153,
+          "value": 151,
           "source": "https://registry.npmjs.org/@mastra%2fevals/1.10.11",
-          "retrieved": "2026-11-03",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> @mastra/evals@1.10.11; added count; Windows x64, Node 24.22.1, npm 11.19.1; default optional and peer resolution; no existing manifest or lockfile. The count leaves out the test runner of the project: vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-07).",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> @mastra/evals@1.10.11; added count; Windows x64, Node 22.23.4, npm 11.21.3; default optional and peer resolution; no lockfile. vitest is an optional peer, which npm does not install (registry metadata of this version, read 2026-12-07).",
           "verified": true,
-          "runnerCounted": false
+          "preinstalled": "vitest@5.1.2"
         },
         "runner": {
           "value": "Mastra framework scorers and Vitest helpers",
@@ -991,13 +993,13 @@
           "verified": true
         },
         "installPackages": {
-          "value": "37 packages, including @trialkit/core, @trialkit/vitest and Vitest 5.1.1",
-          "short": "37",
+          "value": "2 packages (@trialkit/core and @trialkit/vitest), with Vitest 5.1.2 preinstalled",
+          "short": "2",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json",
-          "retrieved": "2026-11-23",
-          "method": "npm install --dry-run --ignore-scripts --json --prefix <fresh project> <core tarball> <vitest adapter tarball>; added count for the packed 0.1.0 packages on Windows x64, Node 24.22.2, npm 11.19.1; default peer and optional resolution, no installed runner or lockfile. The count includes Vitest 5.1.1, which the adapter declares as a peer",
+          "retrieved": "2026-12-17",
+          "method": "Fresh temp project (npm init -y) with vitest@5.1.2 installed first, then npm install --dry-run --ignore-scripts --json --prefix <fresh temp project> <core tarball> <vitest adapter tarball>; added count for the pnpm-packed 0.1.0 packages (corepack pnpm --filter <package> pack); Windows x64, Node 22.23.4, npm 11.21.3; default peer and optional resolution, no lockfile. Vitest 5.1.2 alone adds 36 packages",
           "verified": true,
-          "runnerCounted": true
+          "preinstalled": "vitest@5.1.2"
         },
         "runner": {
           "value": "Vitest, Jest, node:test and pytest adapters; standalone core",
@@ -3913,18 +3915,18 @@
         "group": "Footprint",
         "status": "ahead",
         "tool": {
-          "value": "deepeval 0.9.26 lists 22 dependencies, 2 optional dependencies (ink, react) and 11 optional peers (including vitest). A dry-run install adds 231 packages",
+          "value": "deepeval 0.9.26 lists 22 dependencies, 2 optional dependencies (ink, react) and 11 optional peers (including vitest). A dry-run install into a project that already has Vitest 5.1.2 adds 230 packages",
           "source": "https://registry.npmjs.org/deepeval/0.9.26",
-          "retrieved": "2026-12-11",
-          "method": "Read dependencies, optionalDependencies, peerDependencies and peerDependenciesMeta of the version; install count with npm install --dry-run --ignore-scripts --json --prefix <new OS temp dir> deepeval@0.9.26 (Windows x64, Node 22.23.4, npm 11.21.3, and npm 10.9.9 added the same; default optional and peer resolution; no existing manifest or lockfile)",
+          "retrieved": "2026-12-17",
+          "method": "Read dependencies, optionalDependencies, peerDependencies and peerDependenciesMeta of the version; install count as described in deepeval's installPackages fact (Vitest 5.1.2 installed first; Windows x64, Node 22.23.4, npm 11.21.3)",
           "verified": true
         },
         "trialkit": {
-          "value": "@trialkit/core and @trialkit/vitest declare no dependencies. Installing both tarballs in a fresh project adds 37 packages, including the Vitest peer.",
+          "value": "@trialkit/core and @trialkit/vitest declare no dependencies. Installing both tarballs in a project that already has Vitest 5.1.2 adds 2 packages.",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/core/package.json",
           "also": ["https://github.com/lzehrung/trialkit/blob/main/packages/vitest/package.json"],
-          "retrieved": "2026-11-23",
-          "method": "Read dependencies in both manifests. Measured the packed 0.1.0 packages with npm 11.19.1, as described in trialkit's installPackages fact.",
+          "retrieved": "2026-12-17",
+          "method": "Read dependencies in both manifests. Measured the packed 0.1.0 packages with npm 11.21.3, as described in trialkit's installPackages fact.",
           "verified": true
         }
       },

@@ -14,10 +14,6 @@ const loadData = () => JSON.parse(read(dataFile));
 const cell = (value) => String(value).replaceAll('|', '\\|').replaceAll('<', '&lt;');
 const show = (fact) => `${cell(fact.value)}${fact.verified ? '' : ' (unverified)'}`;
 const brief = (fact) => (fact.verified ? cell(fact.short ?? fact.value) : '?');
-// An install count includes the test runner that the tool needs (Vitest), or leaves out the runner
-// of the project (an optional peer). A tool with its own runner has no `runnerCounted`.
-const runnerNote = ({ runnerCounted }) =>
-  runnerCounted === undefined ? '' : ` (${runnerCounted ? 'incl.' : 'excl.'} runner)`;
 // A deprecated tool is marked with its label (`short`, with the date) and links the source.
 const toolName = ({ name, facts: { deprecation } }) =>
   deprecation?.verified
@@ -183,7 +179,7 @@ const toolSection = ({ name, facts }) => [
     ['Fact', 'Value', 'Source', 'Retrieved', 'Measurement'],
     Object.entries(facts).map(([key, fact]) => [
       cell(key),
-      `${show(fact)}${runnerNote(fact)}`,
+      show(fact),
       `[source](${fact.source})`,
       fact.retrieved,
       cell(fact.method),
@@ -199,11 +195,24 @@ const updatingTheEvidence = [
   '',
   'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts trialkit first in bold.',
   '',
-  'On `installPackages`, `runnerCounted` is true when the count includes the Vitest that the tool needs and false when it leaves out the test runner of the project (an optional peer). Omit it for a tool with its own runner. A verified `deprecation` fact marks its tool in the README table with its `short` label, which holds the date, and links its source.',
+  'A verified `deprecation` fact marks its tool in the README table with its `short` label, which holds the date, and links its source.',
   '',
   'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
   '',
-  'For install counts, use npm 11. Create a fresh project in an OS temporary directory. Run `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>` there. For unpublished packages, use their packed tarballs. Leave the runner uninstalled so npm resolves peers. Record `added`, the npm and Node.js versions, the platform and the flags. Remove the temporary project afterwards.',
+  'An install count has one basis: the packages that the tool adds to a project that already has Vitest. Use npm 11. Set `preinstalled` on the `installPackages` fact to the Vitest that you installed first (`vitest@5.1.2`), or to `null` for an empty project. The generator rejects a count without it, and the `method` text must say the same (`vitest@<version> installed first` or `the project was empty`). Choose the basis by what the tool installs:',
+  '',
+  '- The tool needs the project to have Vitest (a peer, an optional peer or no declaration at all, as with LangSmith, Phoenix, DeepEval, Mastra, evalite and trialkit): `preinstalled` is `vitest@5.1.2`. If the peer range excludes 5.1.2 (vitest-evals needs 4.x), install the newest release in range and say why in `method`.',
+  '- The tool has its own runner, an `Eval()` SDK or a CLI that runs the evals (promptfoo, braintrust): `preinstalled` is `null`. Give the count with Vitest installed first in `method` as extra evidence.',
+  '- The tool bundles Vitest as a dependency (viteval): `preinstalled` is `null`, because the install adds its own Vitest copy even when the project has one. Give the count with Vitest installed first in `method` as extra evidence.',
+  '',
+  'Run these commands for each tool, in a new directory under the OS temporary directory:',
+  '',
+  '1. `mkdir <temp-dir>`, `cd <temp-dir>` and `npm init -y`. Check that `npm prefix` prints `<temp-dir>`.',
+  '2. Unless `preinstalled` is `null`: `npm install --ignore-scripts --prefix <temp-dir> vitest@5.1.2`.',
+  '3. `npm install --dry-run --ignore-scripts --json --prefix <temp-dir> <package>@<version>`. Record `added`. For unpublished packages, pass the tarballs of `corepack pnpm --filter <package> pack --pack-destination <dir>` (`npm pack` leaves `workspace:` ranges).',
+  '4. Remove `<temp-dir>`.',
+  '',
+  'Record the npm and Node.js versions, the platform, the flags and the date in `method`.',
   '',
   'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
   '',
@@ -292,14 +301,14 @@ export function renderComparison(data) {
       brief(facts.repeat),
       brief(facts.outcome),
       `${brief(facts.history)}; ${brief(facts.hosted)}`,
-      `${brief(facts.dependencies)} / ${brief(facts.installPackages)}${facts.installPackages.verified ? runnerNote(facts.installPackages) : ''}`,
+      `${brief(facts.dependencies)} / ${brief(facts.installPackages)}`,
     ];
     return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
   });
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted', 'installPackages'];
   return formatWithBiome(
     [
-      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds, including resolved peers. "incl. runner" means the count includes the Vitest that the tool needs, and "excl. runner" means it leaves out the test runner of your project. — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
+      `Documented features and npm footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. npm counts are direct dependencies / packages that a fresh \`npm install\` adds to a project that already has Vitest, including resolved peers. A tool that brings its own runner was measured in an empty project. — is a Python distribution. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',
       table(
         ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'npm deps / installed'],
@@ -328,6 +337,40 @@ export function renderComparison(data) {
   );
 }
 
+const isInstallCount = ({ value }) => typeof value === 'number' || /^\d+ packages/.test(value);
+
+/** What a method text says was installed first: `vitest@<version>`, `null` for an empty project. */
+function statedBasis(method) {
+  const version = /(vitest@\S+) installed first/.exec(method)?.[1];
+  if (version !== undefined) return version;
+  return /the project was empty/.test(method) ? null : undefined;
+}
+
+function installBasisProblem(name, fact) {
+  const where = `${name} installPackages`;
+  if (!isInstallCount(fact)) {
+    return Object.hasOwn(fact, 'preinstalled')
+      ? `${where}: preinstalled is only for an npm count`
+      : undefined;
+  }
+  const { preinstalled, method } = fact;
+  if (preinstalled !== null && !/^vitest@\d+\.\d+\.\d+$/.test(preinstalled)) {
+    return `${where}: preinstalled must be vitest@<version> or null, got ${preinstalled}`;
+  }
+  if (statedBasis(method) === preinstalled) return undefined;
+  const wanted =
+    preinstalled === null ? 'the project was empty' : `${preinstalled} installed first`;
+  return `${where}: preinstalled is ${preinstalled}, so method must say "${wanted}"`;
+}
+
+/** The npm install counts whose basis is missing or contradicts their method text. */
+export function installBasisProblems(data) {
+  return data.tools
+    .filter(({ facts }) => facts.installPackages !== undefined)
+    .map(({ name, facts }) => installBasisProblem(name, facts.installPackages))
+    .filter((problem) => problem !== undefined);
+}
+
 /** Replaces exactly one marked block and preserves all text outside it. */
 export function updateComparison(text, data) {
   const starts = [...text.matchAll(/^<!-- comparison:start -->\r?$/gm)];
@@ -337,6 +380,8 @@ export function updateComparison(text, data) {
       'README.md: comparison markers must contain exactly one start followed by one end',
     );
   }
+  const basisProblems = installBasisProblems(data);
+  if (basisProblems.length > 0) throw new Error(basisProblems.join('; '));
   const from = starts[0].index + starts[0][0].length;
   const to = ends[0].index;
   return `${text.slice(0, from)}\n\n${renderComparison(data)}\n${text.slice(to)}`;
