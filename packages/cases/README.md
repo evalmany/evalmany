@@ -112,7 +112,7 @@ if (draft.cases.length > 0) {
 | `existing` | `[]`             | Existing cases whose IDs and canonical inputs rule out duplicates.                                                                                                                                                     |
 | `limit`    | `50`             | Maximum new cases, newest first. Must be a positive safe integer.                                                                                                                                                      |
 
-- Redact input, output, spans, provenance, and score names. The [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) defines the required fields, snapshots, and limits. `skipped` retains original trace IDs: scrub them before logging or exporting.
+- `redact` covers all trace data in the result, including skipped trace IDs and reasons. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) for the callback fields and limits.
 - A picker returns `undefined` for absence; `null` is a value. Missing input skips the trace; missing output omits that evidence field.
 - `TraceCasesResult` holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
 

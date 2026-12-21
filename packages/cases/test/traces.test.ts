@@ -57,6 +57,19 @@ const expected = JSON.parse(await readFile(join(folder, 'expected.json'), 'utf8'
     scores?: Record<string, number>;
   }
 >;
+const skippedRedaction = JSON.parse(
+  await readFile(join(folder, 'skipped-redaction.json'), 'utf8'),
+) as {
+  source: string;
+  traceId: string;
+  inputAttribute: string;
+  scenarios: {
+    name: string;
+    policy: 'none' | 'replace' | 'throw' | 'omit-reason';
+    skipped?: { traceId: string; reason: string }[];
+    error?: string;
+  }[];
+};
 const conflicts = JSON.parse(await readFile(join(folder, 'projection-conflicts.json'), 'utf8')) as {
   sources: string[];
   scenarios: {
@@ -284,6 +297,50 @@ describe('trace fixtures', () => {
     expect(nothing.cases[0]?.input).toBeNull();
     expect(Object.hasOwn(noOutput.evidence[0] ?? {}, 'output')).toBe(false);
   });
+
+  it.each(skippedRedaction.scenarios)('reports skipped traces $name', async (row) => {
+    const [source] = (await readTraces([join(folder, skippedRedaction.source)])).traces;
+    if (source === undefined) throw new Error('fixture has no trace');
+    const trace = { ...source, traceId: skippedRedaction.traceId };
+    const redact = (content: TraceContent): Promise<TraceContent> => {
+      expect(content).toMatchObject({
+        input: null,
+        traceId: trace.traceId,
+        spanId: trace.rootSpanId,
+        reason: `no ${skippedRedaction.inputAttribute}`,
+      });
+      expect(content).not.toHaveProperty('output');
+      if (row.policy === 'throw') throw new Error(row.error);
+      const redacted = { ...content, input: 'not a case', traceId: 'redacted-trace' };
+      if (row.policy === 'omit-reason') delete redacted.reason;
+      else redacted.reason = 'input unavailable';
+      return Promise.resolve(redacted);
+    };
+    const projected = casesFromTraces([trace], {
+      input: skippedRedaction.inputAttribute,
+      redact: row.policy === 'none' ? null : redact,
+    });
+    if (row.error !== undefined) {
+      await expect(projected).rejects.toThrow(row.error);
+      return;
+    }
+    const result = await projected;
+    expect(result.skipped).toEqual(row.skipped);
+    expect(result.cases).toEqual([]);
+    expect(result.evidence).toEqual([]);
+  });
+
+  it.each(['input.value', 'missing'])(
+    'propagates the original redactor error for %s',
+    async (input) => {
+      const { traces } = await readTraces([join(folder, 'otel.jsonl')]);
+      const refusal = new Error('app refused trace data');
+      const redact = () => {
+        throw refusal;
+      };
+      await expect(casesFromTraces(traces, { input, redact })).rejects.toBe(refusal);
+    },
+  );
 
   it('reports invalid lines and invalid traces without returning them', async () => {
     const result = await readTraces([join(folder, 'invalid.jsonl')]);

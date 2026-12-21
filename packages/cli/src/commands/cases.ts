@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs, TextDecoder } from 'node:util';
 import type {
   CasesFromTracesOptions,
+  casesFromTraces,
+  Trace,
   TraceContent,
   TraceProblem,
   TraceWhere,
@@ -80,7 +82,7 @@ export async function casesCommand(argv: readonly string[], io: Io): Promise<num
     ...(values.input === undefined ? {} : { input: values.input }),
     ...(values.output === undefined ? {} : { output: values.output }),
   };
-  const result = await api.casesFromTraces(found.traces, options);
+  const result = await projectTraceDraft(api.casesFromTraces, found.traces, options);
   if (result.cases.length === 0) {
     io.stderr(
       `trialkit: no new cases; ${result.matched} matched, ${result.discarded} discarded, ${result.skipped.length} skipped\n`,
@@ -107,6 +109,30 @@ export async function casesCommand(argv: readonly string[], io: Io): Promise<num
     `wrote ${result.cases.length} cases to ${out} and ${evidencePath}\n${result.matched} matched; ${result.discarded} discarded; ${result.skipped.length} skipped\n`,
   );
   return 0;
+}
+
+async function projectTraceDraft(
+  project: typeof casesFromTraces,
+  traces: readonly Trace[],
+  options: CasesFromTracesOptions,
+) {
+  const { redact } = options;
+  if (redact === null) return project(traces, options);
+  let traceId: string | undefined;
+  try {
+    return await project(traces, {
+      ...options,
+      redact: (content) => {
+        traceId = content.traceId;
+        return redact(content);
+      },
+    });
+  } catch (error) {
+    // Keep validation of the hook's return inside the same boundary as the hook.
+    if (traceId === undefined) throw error;
+    const position = traces.findIndex((trace) => trace.traceId === traceId) + 1;
+    throw new Error(`--redact failed for trace #${position}`);
+  }
 }
 
 function parseGenerateArgs(argv: readonly string[]) {

@@ -22,6 +22,31 @@
     "message": "no new cases"
   },
   {
+    "name": "redactor refuses an older skipped trace after keeping a newer trace",
+    "args": ["--input", "numbers"],
+    "extraTrace": "phoenix.jsonl",
+    "redact": "throw-after-kept",
+    "privateText": "PRIVATE_SKIP_POLICY_VALUE",
+    "exit": 1,
+    "stderr": "trialkit: --redact failed for trace #1"
+  },
+  {
+    "name": "redactor refuses the newest kept trace in read position two",
+    "args": [],
+    "extraTrace": "phoenix.jsonl",
+    "redact": "throw-kept",
+    "privateText": "PRIVATE_KEPT_POLICY_VALUE",
+    "exit": 1,
+    "stderr": "trialkit: --redact failed for trace #2"
+  },
+  {
+    "name": "redactor returns invalid content",
+    "args": [],
+    "redact": "invalid",
+    "exit": 1,
+    "stderr": "trialkit: --redact failed for trace #1"
+  },
+  {
     "name": "redaction not selected",
     "args": [],
     "exit": 2,

@@ -27,6 +27,7 @@ from typing import Any, Literal, NotRequired, TypedDict
 class TraceContent(TypedDict):
     input: Any
     output: NotRequired[Any]
+    reason: NotRequired[str]
     traceId: str
     spanId: str
     start: str

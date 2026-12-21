@@ -168,7 +168,13 @@ exports and writes a new `.yaml`, `.yml` or `.jsonl` case file and a separate
 written, it removes the case file it just created. Use the explicit `--no-redact` option
 only when it is safe to keep the trace data as recorded. `--redact` loads a local module:
 export a default function in TypeScript/JavaScript or define `redact(content)` in a Python
-file. Both receive and return the trace content described in [the trace contract](traces.md).
+file. Both receive and return the trace content described in [the trace contract](traces.md),
+including skipped trace IDs and reasons. The command prints only a count of skipped traces.
+
+If the hook throws or returns invalid content for a kept or skipped trace, the command
+prints `trialkit: --redact failed for trace #N` to stderr, exits 1 and writes neither file.
+`N` is the 1-based position among traces returned by the reader, before filtering or sorting.
+The diagnostic contains no trace ID, skip reason or exception text.
 
 With `--redact`, trace reader warnings name the source file and line when known,
 and an invalid field or problem category. They omit rejected values, trace IDs, and

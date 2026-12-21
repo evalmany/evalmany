@@ -301,7 +301,7 @@ node packages/cli/dist/esm/bin.js cases from-traces spec/fixtures/traces/langfus
 
 In your own project, use `npx trialkit` with `@trialkit/cases` installed, or `trialkit` with `trialkit-cases` in Python.
 
-- For production data, supply `--redact` and review both files. Use `--no-redact` when you want to keep the original data.
+- For production data, use `--redact` to cover trace data, including skipped trace IDs and reasons, and review both files. Use `--no-redact` to keep the original data.
 - Filter errors, attributes or GenAI evaluation scores as needed. Use the [trace contract](../spec/traces.md) for filter limits and export formats.
 - The draft holds case inputs; the evidence file holds observed outputs and spans. Add trusted references after review, not from observed outputs.
 

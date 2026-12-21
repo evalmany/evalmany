@@ -39,6 +39,7 @@ export interface TraceCasesResult {
 export interface TraceContent {
     input: unknown;
     output?: unknown;
+    reason?: string;
     traceId: string;
     spanId: string;
     start: string;
@@ -130,6 +131,7 @@ export interface TraceCasesResult {
 export interface TraceContent {
     input: unknown;
     output?: unknown;
+    reason?: string;
     traceId: string;
     spanId: string;
     start: string;

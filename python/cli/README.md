@@ -184,7 +184,7 @@ Install `trialkit-cases` (`trialkit-cases[yaml]` for YAML). Supply OTLP/JSON, Ph
 trialkit cases from-traces traces/ --out draft.jsonl --no-redact --error
 ```
 
-For production data, use a Python file with a synchronous `redact(content)` function that returns the redacted trace content. Review the new case file and `<name>.evidence.jsonl` before committing. Observed outputs are evidence, not expected answers. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) for supported exports, size limits, and provenance fields to redact.
+For production data, use `--redact` with a Python file whose synchronous `redact(content)` function redacts trace content, including skipped trace IDs and reasons. Review the new case file and `<name>.evidence.jsonl` before committing. Observed outputs are evidence, not expected answers. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) for the callback fields and limits.
 
 | Option                               | Default              | Meaning                                                                  |
 | ------------------------------------ | -------------------- | ------------------------------------------------------------------------ |

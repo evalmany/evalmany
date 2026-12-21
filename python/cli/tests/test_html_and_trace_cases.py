@@ -79,12 +79,33 @@ def test_trace_cases_contract(
     out = tmp_path / "draft.jsonl"
     evidence = tmp_path / "draft.evidence.jsonl"
     path = CLI / row["traceFile"] if "traceFile" in row else FIXTURES / "traces/otel.jsonl"
+    paths = [str(path)]
+    if "extraTrace" in row:
+        paths.append(str(FIXTURES / "traces" / row["extraTrace"]))
     args = row["args"].copy()
     if row.get("redact"):
         redactor = tmp_path / "redact.py"
-        redactor.write_text("def redact(content):\n    return content\n", encoding="utf-8")
+        private_text = row.get("privateText")
+        refusal = (
+            f'RuntimeError("%s: %s: %s" % ({private_text!r}, '
+            'content["traceId"], content.get("reason")))'
+        )
+        body = {
+            True: "    return content\n",
+            "throw-after-kept": (
+                "    global kept\n"
+                '    if "reason" not in content:\n'
+                "        kept = True\n"
+                "    elif kept:\n"
+                f"        raise {refusal}\n"
+                "    return content\n"
+            ),
+            "throw-kept": f"    raise {refusal}\n",
+            "invalid": "    return None\n",
+        }[row["redact"]]
+        redactor.write_text(f"kept = False\ndef redact(content):\n{body}", encoding="utf-8")
         args.extend(("--redact", str(redactor)))
-    assert main(["cases", "from-traces", str(path), "--out", str(out), *args]) == row["exit"]
+    assert main(["cases", "from-traces", *paths, "--out", str(out), *args]) == row["exit"]
     output = capsys.readouterr()
     if "warnings" in row:
         assert [line for line in output.err.splitlines() if "warning:" in line] == [
@@ -93,7 +114,11 @@ def test_trace_cases_contract(
         assert "PRIVATE_" not in output.err
         assert "PRIVATE_" not in output.out
     if row["exit"] != 0:
-        assert row["message"] in output.err
+        if "stderr" in row:
+            assert output.err == row["stderr"] + "\n"
+            assert output.out == ""
+        else:
+            assert row["message"] in output.err
         assert not out.exists()
         assert not evidence.exists()
         return

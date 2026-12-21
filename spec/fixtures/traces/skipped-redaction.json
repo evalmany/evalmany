@@ -1,0 +1,27 @@
+{
+  "source": "otel.jsonl",
+  "traceId": "PRIVATE_USER_ID",
+  "inputAttribute": "PRIVATE_TICKET_FIELD",
+  "scenarios": [
+    {
+      "name": "without redaction",
+      "policy": "none",
+      "skipped": [{ "traceId": "PRIVATE_USER_ID", "reason": "no PRIVATE_TICKET_FIELD" }]
+    },
+    {
+      "name": "with redaction",
+      "policy": "replace",
+      "skipped": [{ "traceId": "redacted-trace", "reason": "input unavailable" }]
+    },
+    {
+      "name": "redactor refuses the skip",
+      "policy": "throw",
+      "error": "refused to redact skipped trace"
+    },
+    {
+      "name": "redactor omits the skip reason",
+      "policy": "omit-reason",
+      "error": "redact.reason"
+    }
+  ]
+}

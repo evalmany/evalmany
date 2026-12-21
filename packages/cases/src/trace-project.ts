@@ -16,6 +16,8 @@ import type { Trace } from './trace-read.js';
 export interface TraceContent {
   input: unknown;
   output?: unknown;
+  /** Present on a skipped trace; the redactor must return a nonblank reason. */
+  reason?: string;
   traceId: string;
   spanId: string;
   start: string;
@@ -34,8 +36,7 @@ export interface TraceWhere {
 
 export interface CasesFromTracesOptions {
   /**
-   * Required. Redact input, output, spans, provenance, and score names before export (`null`
-   * retains original data). Skipped trace IDs bypass `redact` and must be scrubbed separately.
+   * Required. Redact trace data, including skipped trace IDs and reasons (`null` keeps it).
    */
   redact: ((content: TraceContent) => TraceContent | Promise<TraceContent>) | null;
   /** Trace filter clauses. Default: match all traces. */
@@ -64,7 +65,7 @@ export interface TraceCasesResult {
   evidence: TraceEvidence[];
   matched: number;
   discarded: number;
-  /** Original trace ids that bypass `redact`. Scrub them before logging or export. */
+  /** IDs and reasons for traces with no case input, after redaction if enabled. */
   skipped: { traceId: string; reason: string }[];
   stoppedBy?: 'limit';
 }
@@ -77,7 +78,6 @@ interface Picked {
 /**
  * Selects traces and redacts their contents before hashing their inputs into draft cases.
  * `redact: null` deliberately retains the original data. Review the result before committing it.
- * Skipped trace ids bypass `redact`. Scrub them before logging or export.
  */
 export async function casesFromTraces(
   traces: readonly Trace[],
@@ -104,25 +104,16 @@ export async function casesFromTraces(
     discarded: 0,
     skipped: [],
   };
-  const ordered = traces
-    .filter((trace) => matches(trace, where))
-    .sort((a, b) => {
-      const left = BigInt(a.startUnixNano);
-      const right = BigInt(b.startUnixNano);
-      return left > right ? -1 : Number(left < right);
-    });
+  const ordered = traces.filter((trace) => matches(trace, where)).sort(newestFirst);
   result.matched = ordered.length;
   for (const trace of ordered) {
-    const selected = pick(trace, input);
-    if (selected === undefined) {
-      result.skipped.push({
-        traceId: trace.traceId,
-        reason: `no ${typeof input === 'string' ? input : 'input'}`,
-      });
+    const content = selectContent(trace, input, output, redact !== null, result.skipped);
+    if (content === undefined) continue;
+    const checked = redact === null ? checkContent(content) : await redactAndCheck(redact, content);
+    if (checked.reason !== undefined) {
+      result.skipped.push({ traceId: checked.traceId, reason: checked.reason });
       continue;
     }
-    const content = contentOf(trace, selected, pick(trace, output));
-    const checked = redact === null ? checkContent(content) : await redactAndCheck(redact, content);
     const canonical = canonicalJson(checked.input);
     if (inputs.has(canonical)) {
       result.discarded++;
@@ -144,6 +135,31 @@ export async function casesFromTraces(
   return result;
 }
 
+function newestFirst(a: Trace, b: Trace): number {
+  const left = BigInt(a.startUnixNano);
+  const right = BigInt(b.startUnixNano);
+  return left > right ? -1 : Number(left < right);
+}
+
+function selectContent(
+  trace: Trace,
+  input: NonNullable<CasesFromTracesOptions['input']>,
+  output: NonNullable<CasesFromTracesOptions['output']>,
+  redacting: boolean,
+  skipped: TraceCasesResult['skipped'],
+): TraceContent | undefined {
+  const selected = pick(trace, input);
+  if (selected !== undefined) return contentOf(trace, selected, pick(trace, output));
+  const reason = `no ${typeof input === 'string' ? input : 'input'}`;
+  if (redacting) {
+    const content = contentOf(trace, undefined, undefined);
+    content.reason = reason;
+    return content;
+  }
+  skipped.push({ traceId: trace.traceId, reason });
+  return undefined;
+}
+
 function reserveExisting(
   rows: readonly EvalCase<unknown, unknown>[],
   inputs: Set<string>,
@@ -156,14 +172,18 @@ function reserveExisting(
   }
 }
 
-function contentOf(trace: Trace, selected: Picked, output: Picked | undefined): TraceContent {
+function contentOf(
+  trace: Trace,
+  selected: Picked | undefined,
+  output: Picked | undefined,
+): TraceContent {
   const service = trace.resource['service.name'];
   return {
-    input: selected.value,
+    input: selected === undefined ? null : selected.value,
     ...(output === undefined ? {} : { output: output.value }),
     spans: trace.spans,
     traceId: trace.traceId,
-    spanId: selected.spanId,
+    spanId: selected?.spanId ?? trace.rootSpanId,
     start: trace.start,
     file: trace.file,
     ...(typeof service === 'string' ? { service } : {}),
@@ -312,15 +332,16 @@ async function redactAndCheck(
   redact: NonNullable<CasesFromTracesOptions['redact']>,
   content: TraceContent,
 ): Promise<TraceContent> {
+  const skipped = content.reason !== undefined;
   const returned = redact(content);
   const then = readRedactorThen(returned);
-  if (typeof then !== 'function') return checkContent(returned);
+  if (typeof then !== 'function') return checkContent(returned, skipped);
   // Promise.resolve schedules the call and assimilates whatever the thenable resolves to.
   const resolved = await Promise.resolve({
     // biome-ignore lint/suspicious/noThenProperty: Adapt the already-read method to Promise.resolve.
     then: (...args: unknown[]) => Reflect.apply(then, returned, args),
   });
-  return checkContent(resolved);
+  return checkContent(resolved, skipped);
 }
 
 function readRedactorThen(value: unknown): unknown {
@@ -332,7 +353,7 @@ function readRedactorThen(value: unknown): unknown {
   }
 }
 
-function checkContent(value: unknown): TraceContent {
+function checkContent(value: unknown, skipped = false): TraceContent {
   const record = contentObject(value, 'redact');
   const input = contentField(record, 'input');
   const output = contentField(record, 'output');
@@ -362,6 +383,7 @@ function checkContent(value: unknown): TraceContent {
   return {
     input: inputSnapshot,
     ...(output === undefined ? {} : { output: outputSnapshot }),
+    ...(skipped ? { reason: checkedText(contentField(record, 'reason'), 'reason') } : {}),
     spans,
     traceId,
     spanId,

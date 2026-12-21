@@ -20,10 +20,11 @@ from trialkit.core.util import canonical_json, describe_value, sha256_hex, trim_
 
 
 class TraceContent(TypedDict):
-    """Data a redactor receives and returns; output is absent when the trace has none."""
+    """Data a redactor receives and returns; a skipped trace requires a nonblank reason."""
 
     input: Any
     output: NotRequired[Any]
+    reason: NotRequired[str]
     traceId: str
     spanId: str
     start: str
@@ -91,9 +92,8 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
 ) -> TraceCasesResult:
     """Select traces and redact their contents before hashing their inputs into draft cases.
 
-    `redact` is required. Redact input, output, spans, provenance and score names before export.
-    `None` deliberately retains the original data. Review the result before committing it.
-    Skipped trace ids bypass `redact`. Scrub them before logging or export.
+    `redact` covers trace data, including skipped trace IDs and reasons. `None` keeps it.
+    Review the result before committing it.
     Picker functions return `MISSING` for absence; `None` is a JSON null value.
     """
     _check_options(traces, redact, where, input, output, existing, limit)
@@ -113,13 +113,14 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
             continue
         result.matched += 1
         selected, span_id = _pick(trace, input)
-        if selected is MISSING:
-            name = input if isinstance(input, str) else "input"
-            result.skipped.append(SkippedTrace(trace.trace_id, f"no {name}"))
+        reason = (
+            f"no {input if isinstance(input, str) else 'input'}" if selected is MISSING else None
+        )
+        if reason is not None and redact is None:
+            result.skipped.append(SkippedTrace(trace.trace_id, reason))
             continue
-        output_value, _ = _pick(trace, output)
         content: TraceContent = {
-            "input": selected,
+            "input": None if selected is MISSING else selected,
             "spans": trace.spans,
             "traceId": trace.trace_id,
             "spanId": span_id,
@@ -130,9 +131,18 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
         service = trace.resource.get("service.name")
         if isinstance(service, str):
             content["service"] = service
-        if output_value is not MISSING:
-            content["output"] = output_value
-        checked = _check_content(content if redact is None else redact(content))
+        if reason is None:
+            output_value, _ = _pick(trace, output)
+            if output_value is not MISSING:
+                content["output"] = output_value
+        else:
+            content["reason"] = reason
+        checked = _check_content(
+            content if redact is None else redact(content), skipped=reason is not None
+        )
+        if "reason" in checked:
+            result.skipped.append(SkippedTrace(checked["traceId"], checked["reason"]))
+            continue
         canonical = canonical_json(checked["input"])
         if canonical in inputs:
             result.discarded += 1
@@ -297,7 +307,7 @@ def _pick(trace: Trace, picker: Picker) -> tuple[Any, str]:
     return MISSING, trace.root_span_id
 
 
-def _check_content(value: object) -> TraceContent:
+def _check_content(value: object, *, skipped: bool) -> TraceContent:
     if inspect.isawaitable(value):
         if inspect.iscoroutine(value):
             value.close()
@@ -350,6 +360,8 @@ def _check_content(value: object) -> TraceContent:
     if has_output:
         output = value["output"]
         result["output"] = json.loads(_checked_json(output, "output", {"output": output}))["output"]
+    if skipped:
+        result["reason"] = _checked_text(value.get("reason"), "reason")
     return result
 
 

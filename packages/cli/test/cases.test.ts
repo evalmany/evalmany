@@ -24,7 +24,10 @@ const rows = JSON.parse(
   exit: number;
   message?: string;
   traceFile?: string;
-  redact?: boolean;
+  extraTrace?: string;
+  redact?: true | 'throw-after-kept' | 'throw-kept' | 'invalid';
+  privateText?: string;
+  stderr?: string;
   warnings?: string[];
   input?: unknown;
   output?: unknown;
@@ -64,13 +67,29 @@ it.each(rows)('$name (shared trace case fixture)', async (row) => {
   const path = row.traceFile
     ? fileURLToPath(new URL(`../../../spec/fixtures/cli/${row.traceFile}`, import.meta.url))
     : fixture;
+  const paths = [path];
+  if (row.extraTrace) {
+    paths.push(
+      fileURLToPath(new URL(`../../../spec/fixtures/traces/${row.extraTrace}`, import.meta.url)),
+    );
+  }
   const args = [...row.args];
   if (row.redact) {
     const module = join(dir, 'redact.mjs');
-    await writeFile(module, 'export default (content) => content;\n');
+    const refusal = `new Error(${JSON.stringify(row.privateText)} + ": " + content.traceId + ": " + content.reason)`;
+    const bodies = {
+      'throw-after-kept': `if (content.reason === undefined) kept = true; else if (kept) throw ${refusal}; return content;`,
+      'throw-kept': `return Promise.reject(${refusal});`,
+      invalid: 'return null;',
+    };
+    const body = row.redact === true ? 'return content;' : bodies[row.redact];
+    await writeFile(module, `let kept = false;\nexport default (content) => { ${body} };\n`);
     args.push('--redact', module);
   }
-  const code = await main(['cases', 'from-traces', path, '--out', out, ...args], captureOutput.io);
+  const code = await main(
+    ['cases', 'from-traces', ...paths, '--out', out, ...args],
+    captureOutput.io,
+  );
   expect(code).toBe(row.exit);
   if (row.warnings) {
     const warnings = captureOutput
@@ -84,7 +103,12 @@ it.each(rows)('$name (shared trace case fixture)', async (row) => {
     expect(captureOutput.output().stdout).not.toContain('PRIVATE_');
   }
   if (row.exit !== 0) {
-    expect(captureOutput.output().stderr).toContain(row.message);
+    const { stderr, stdout } = captureOutput.output();
+    if (row.stderr === undefined) expect(stderr).toContain(row.message);
+    else {
+      expect(stderr).toBe(`${row.stderr}\n`);
+      expect(stdout).toBe('');
+    }
     await expect(readFile(out)).rejects.toThrow();
     await expect(readFile(evidencePath)).rejects.toThrow();
     return;

@@ -9,7 +9,8 @@ import os
 import re
 import runpy
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from importlib import import_module
 from ipaddress import AddressValueError, IPv4Address
 from pathlib import Path
@@ -24,7 +25,7 @@ from trialkit.core.internal import case_row, plain_result, redact_diagnostic, re
 from trialkit.core.util import canonical_json, describe_value, error_message, trim_text
 
 if TYPE_CHECKING:
-    from trialkit.cases import TraceContent, TraceProblem, TraceWhere
+    from trialkit.cases import Trace, TraceContent, TraceProblem, TraceWhere
 
 _TRACE_USAGE = """\
 trialkit cases from-traces <paths...> --out <file> (--redact <file.py> | --no-redact)
@@ -409,6 +410,31 @@ def _cases_required(command: str) -> UsageError:
     )
 
 
+@contextmanager
+def _trace_redaction(
+    traces: list[Trace], redact: Callable[[TraceContent], TraceContent] | None
+) -> Iterator[Callable[[TraceContent], TraceContent] | None]:
+    if redact is None:
+        yield None
+        return
+    require_plain_function("cases_from_traces: redact", redact)
+    trace_id: str | None = None
+
+    def tracked(content: TraceContent) -> TraceContent:
+        nonlocal trace_id
+        trace_id = content["traceId"]
+        return redact(content)
+
+    try:
+        yield tracked
+    except BaseException:
+        # Keep validation of the hook's return inside the same boundary as the hook.
+        if trace_id is None:
+            raise
+        position = next(i for i, trace in enumerate(traces, 1) if trace.trace_id == trace_id)
+        raise RuntimeError(f"--redact failed for trace #{position}") from None
+
+
 def _draft(
     paths: list[str], out: str, values: dict[str, Any], where: TraceWhere, limit: int
 ) -> int:
@@ -424,15 +450,16 @@ def _draft(
     )
     found = read_traces(paths)
     _warn_trace_problems(found.problems, redact=redact is not None)
-    result = cases_from_traces(
-        found.traces,
-        redact=redact,
-        where=where,
-        existing=_existing(values.get("existing")),
-        limit=limit,
-        input=values.get("input", "input.value"),
-        output=values.get("output", "output.value"),
-    )
+    with _trace_redaction(found.traces, redact) as tracked:
+        result = cases_from_traces(
+            found.traces,
+            redact=tracked,
+            where=where,
+            existing=_existing(values.get("existing")),
+            limit=limit,
+            input=values.get("input", "input.value"),
+            output=values.get("output", "output.value"),
+        )
     if not result.cases:
         _write(
             sys.stderr,

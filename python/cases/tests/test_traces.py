@@ -31,6 +31,7 @@ FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "traces"
 EXPECTED: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))
 SCORE_BELOW: list[dict[str, Any]] = json.loads((FOLDER / "score-below.json").read_text("utf-8"))
 CONFLICTS = json.loads((FOLDER / "projection-conflicts.json").read_text("utf-8"))
+SKIPPED_REDACTION = json.loads((FOLDER / "skipped-redaction.json").read_text("utf-8"))
 
 
 @pytest.mark.parametrize("file", list(EXPECTED))
@@ -227,6 +228,54 @@ def test_a_picker_function_reports_a_missing_value_with_missing_and_a_value_with
     ]
     assert nothing.cases[0].input is None
     assert "output" not in no_output.evidence[0]
+
+
+@pytest.mark.parametrize("row", SKIPPED_REDACTION["scenarios"], ids=lambda row: row["name"])
+def test_skipped_redaction(row: dict[str, Any]) -> None:
+    source = read_traces([FOLDER / SKIPPED_REDACTION["source"]]).traces[0]
+    trace = replace(source, trace_id=SKIPPED_REDACTION["traceId"])
+    attribute = SKIPPED_REDACTION["inputAttribute"]
+
+    def redact(content: TraceContent) -> TraceContent:
+        assert content["input"] is None
+        assert content["traceId"] == trace.trace_id
+        assert content["spanId"] == trace.root_span_id
+        assert content["reason"] == f"no {attribute}"
+        assert "output" not in content
+        if row["policy"] == "throw":
+            raise RuntimeError(row["error"])
+        redacted: TraceContent = {**content, "input": "not a case", "traceId": "redacted-trace"}
+        if row["policy"] == "omit-reason":
+            del redacted["reason"]
+        else:
+            redacted["reason"] = "input unavailable"
+        return redacted
+
+    policy = None if row["policy"] == "none" else redact
+    if "error" in row:
+        error_type = RuntimeError if row["policy"] == "throw" else TypeError
+        with pytest.raises(error_type, match=row["error"]):
+            cases_from_traces([trace], input=attribute, redact=policy)
+        return
+    result = cases_from_traces([trace], input=attribute, redact=policy)
+    assert [{"traceId": item.trace_id, "reason": item.reason} for item in result.skipped] == row[
+        "skipped"
+    ]
+    assert result.cases == []
+    assert result.evidence == []
+
+
+@pytest.mark.parametrize("input_attribute", ["input.value", "missing"])
+def test_redactor_exception_propagates_unchanged(input_attribute: str) -> None:
+    traces = read_traces([FOLDER / "otel.jsonl"]).traces
+    refusal = RuntimeError("app refused trace data")
+
+    def redact(_: TraceContent) -> TraceContent:
+        raise refusal
+
+    with pytest.raises(RuntimeError) as caught:
+        cases_from_traces(traces, input=input_attribute, redact=redact)
+    assert caught.value is refusal
 
 
 def test_invalid_lines_and_traces_are_problems() -> None:
