@@ -15,8 +15,8 @@ import {
   type ConvertOptions,
   checkConverter,
 } from './converter.ts';
-import { allowsSample } from './dataset.ts';
-import { type Downloaded, download } from './download.ts';
+import { allowsSample, type Dataset } from './dataset.ts';
+import { download, openArchive, type SourceFile } from './download.ts';
 import { fileText, verify, write } from './files.ts';
 import { buildFixture, countsOf } from './fixture.ts';
 import { buildManifest, noticeText } from './manifest.ts';
@@ -37,25 +37,39 @@ export async function convert<C extends AnyCase = RecipeCase>(
   options: ConvertOptions,
 ): Promise<Converted> {
   checkConverter(converter);
-  const files = new Map<string, Downloaded[]>();
+  const files = new Map<string, SourceFile[]>();
+  const own = (dataset: Dataset) => {
+    if (!converter.datasets.some((known) => known.id === dataset.id)) {
+      throw new TypeError(
+        `download: ${describeValue(dataset.id)} is no dataset of ${converter.name}`,
+      );
+    }
+  };
+  const record = (dataset: Dataset, { path, sha256, bytes }: SourceFile) =>
+    files.set(dataset.id, [
+      ...(files.get(dataset.id) ?? []).filter((file) => file.path !== path),
+      { path, sha256, bytes },
+    ]);
   const context: BuildContext = {
     cache: options.cache,
     async download(dataset, path, pinned) {
-      if (!converter.datasets.some((known) => known.id === dataset.id)) {
-        throw new TypeError(
-          `download: ${describeValue(dataset.id)} is no dataset of ${converter.name}`,
-        );
-      }
+      own(dataset);
       const found = await download(dataset, path, {
         cache: options.cache,
         sha256: pinned,
         fetch: options.fetch,
       });
-      files.set(dataset.id, [
-        ...(files.get(dataset.id) ?? []).filter((file) => file.path !== path),
-        found,
-      ]);
+      record(dataset, found);
       return found;
+    },
+    async openArchive(dataset, archive) {
+      own(dataset);
+      const opened = await openArchive(dataset, archive, {
+        cache: options.cache,
+        fetch: options.fetch,
+      });
+      record(dataset, archive);
+      return opened;
     },
   };
   const specs = await converter.build(context);

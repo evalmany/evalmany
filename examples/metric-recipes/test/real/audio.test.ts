@@ -226,6 +226,15 @@ describe('checkAudioFixture', () => {
     );
   });
 
+  const MIX = { noise: { path: 'noise.wav', sha256: HASH }, levelDb: 66, snrDb: 2, sha256: HASH };
+  /** The first case with a clip whose mix has the fields of `change` replaced. */
+  const withMix = (change: Record<string, unknown>) => (cases: Json[]) =>
+    put(cases[0] as Json, 'output.clips.agent', {
+      path: 'a.wav',
+      sha256: HASH,
+      mix: { ...MIX, ...change },
+    });
+
   const refusals: [string, string, (cases: Json[]) => void, string][] = [
     [
       'speech-intelligibility',
@@ -329,6 +338,73 @@ describe('checkAudioFixture', () => {
       'output.clips.agent sha256 must be 64 lowercase hexadecimal characters',
     ],
     [
+      'speech-intelligibility',
+      'a mix that is no object',
+      (cases) =>
+        put(cases[0] as Json, 'output.clips.agent', { path: 'a.wav', sha256: HASH, mix: 'noise' }),
+      'output.clips.agent mix must be an object',
+    ],
+    [
+      'speech-intelligibility',
+      'a mix without noise',
+      withMix({ noise: undefined }),
+      'output.clips.agent mix noise must be an object',
+    ],
+    [
+      'speech-intelligibility',
+      'a noise path that leaves the source',
+      withMix({ noise: { path: '../n.wav', sha256: HASH } }),
+      'output.clips.agent mix noise.path must be a relative file path, got "../n.wav"',
+    ],
+    [
+      'speech-intelligibility',
+      'a noise hash in capitals',
+      withMix({ noise: { path: 'n.wav', sha256: HASH.toUpperCase() } }),
+      'output.clips.agent mix noise.sha256 must be 64 lowercase hexadecimal characters',
+    ],
+    [
+      'speech-intelligibility',
+      'a key that a noise never has',
+      withMix({ noise: { path: 'n.wav', sha256: HASH, bytes: 4 } }),
+      'output.clips.agent mix has the unknown keys ["bytes"]',
+    ],
+    [
+      'speech-intelligibility',
+      'a key that a mix never has',
+      withMix({ gain: 1 }),
+      'output.clips.agent mix has the unknown keys ["gain"]',
+    ],
+    [
+      'speech-intelligibility',
+      'a level that is no number',
+      withMix({ levelDb: '66' }),
+      'output.clips.agent mix levelDb must be a finite number, got "66"',
+    ],
+    [
+      'speech-intelligibility',
+      'a level that is not finite',
+      withMix({ levelDb: Number.NaN }),
+      'output.clips.agent mix levelDb must be a finite number, got',
+    ],
+    [
+      'speech-intelligibility',
+      'a signal-to-noise ratio that is no number',
+      withMix({ snrDb: '2' }),
+      'output.clips.agent mix snrDb must be a finite number or null, got "2"',
+    ],
+    [
+      'speech-intelligibility',
+      'a missing signal-to-noise ratio',
+      withMix({ snrDb: undefined }),
+      'output.clips.agent mix snrDb must be a finite number or null, got undefined',
+    ],
+    [
+      'speech-intelligibility',
+      'a mix hash in capitals',
+      withMix({ sha256: HASH.toUpperCase() }),
+      'output.clips.agent mix sha256 must be 64 lowercase hexadecimal characters',
+    ],
+    [
       'turn-taking-naturalness',
       'a window with only a start',
       (cases) =>
@@ -394,6 +470,12 @@ describe('checkAudioFixture', () => {
 
   it.each(refusals)('refuses (%s) %s', (recipe, _what, change, message) => {
     expect(() => checkAudioFixture(fixtureOf(recipe, change))).toThrow(message);
+  });
+
+  it.each([2, -4, null])('accepts a mix at the signal-to-noise ratio %s', (snrDb) => {
+    expect(() =>
+      checkAudioFixture(fixtureOf('speech-intelligibility', withMix({ snrDb }))),
+    ).not.toThrow();
   });
 });
 

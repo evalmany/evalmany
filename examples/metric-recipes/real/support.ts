@@ -479,3 +479,11 @@ export function clip(text: string, limit: number): string {
 
 /** The text as a repeat compares it: lowercase, with one space between words. */
 export const textKey = (text: string): string => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The count of the items for each text that `key` gives them, in the order of those texts. */
+export const countBy = <T>(items: readonly T[], key: (item: T) => string): Record<string, number> =>
+  Object.fromEntries(
+    [...new Set(items.map(key))]
+      .sort()
+      .map((name) => [name, items.filter((item) => key(item) === name).length]),
+  );

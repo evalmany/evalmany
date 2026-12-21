@@ -22,7 +22,14 @@ import { digestOf } from './shared/hash.ts';
 import { inParallel } from './shared/pool.ts';
 import { SEED } from './shared/selection.ts';
 import { NO_STRATUM } from './strata.ts';
-import { numberAt, recordOf, type Stratified, selectBalanced, stringAt } from './support.ts';
+import {
+  countBy,
+  numberAt,
+  recordOf,
+  type Stratified,
+  selectBalanced,
+  stringAt,
+} from './support.ts';
 
 const REVISION = '0bd721e877c4a85d8c13ff837e68661ea6200a98';
 const RECIPE = 'speech-intelligibility';
@@ -254,14 +261,6 @@ export function harperValleyCase(call: Call, split: Split, agent: Clip): AudioCa
   };
 }
 
-/** The counts of a list, by the text that `key` gives each item. */
-const tally = <T>(items: readonly T[], key: (item: T) => string): Record<string, number> =>
-  Object.fromEntries(
-    [...new Set(items.map(key))]
-      .sort()
-      .map((name) => [name, items.filter((i) => key(i) === name).length]),
-  );
-
 export function harperValleyFixture(
   picked: Record<Split, readonly Stratified<Call>[]>,
   clips: ReadonlyMap<string, Clip>,
@@ -270,7 +269,7 @@ export function harperValleyFixture(
 ): FixtureSpec<AudioCase> {
   const label = (call: Call) => (call.rating === 5 ? 'pass' : 'fail');
   const bySession = (split: Split) =>
-    tally(
+    countBy(
       picked[split].map(({ value }) => value),
       (call) => `${label(call)} ${call.session}`,
     );

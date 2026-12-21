@@ -2,9 +2,10 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@trialkit/core/util';
 import { checkDataset, type Dataset } from './dataset.ts';
 import { sha256 } from './hash.ts';
+import { openRemoteZip } from './remote-zip.ts';
 
 const HEX_64 = /^[0-9a-f]{64}$/;
 
@@ -17,6 +18,9 @@ export interface Downloaded {
   readonly sha256: string;
   readonly bytes: number;
 }
+
+/** What the manifest records about a file that a converter read: its path, SHA-256 and size. */
+export type SourceFile = Pick<Downloaded, 'path' | 'sha256' | 'bytes'>;
 
 export interface DownloadOptions {
   /** The folder of the cache, outside the repository. */
@@ -52,6 +56,12 @@ function checkRelativePath(path: string): void {
   }
 }
 
+/** The file of a path of a dataset in the cache: below its host, repository and revision. */
+export function cacheFile(cache: string, dataset: Dataset, path: string): string {
+  const folder = join(cache, dataset.host, dataset.repo.replace('/', '__'), dataset.revision);
+  return join(folder, ...path.split('/'));
+}
+
 /**
  * Finds a file of a pinned source in the cache, or downloads it there. The cache holds the files by
  * host, repository and revision, so a file never changes under its name. Throws when the SHA-256 is
@@ -70,8 +80,7 @@ export async function download(
       `download: sha256 must be 64 lowercase hexadecimal characters, got ${describeValue(pinned)}`,
     );
   }
-  const folder = join(cache, dataset.host, dataset.repo.replace('/', '__'), dataset.revision);
-  const file = join(folder, ...path.split('/'));
+  const file = cacheFile(cache, dataset, path);
   const cached = existsSync(file);
   const bytes = cached ? await readFile(file) : await fetchBytes(dataset, path, options.fetch);
   const digest = sha256(bytes);
@@ -86,6 +95,73 @@ export async function download(
     await rename(`${file}.part`, file);
   }
   return { path, file, sha256: digest, bytes: bytes.length };
+}
+
+/** A ZIP archive of a dataset that a converter reads by range and never downloads whole. */
+export interface Archive {
+  /** The path of the archive in the source repository. */
+  readonly path: string;
+  /** The SHA-256 of the archive, for the manifest. Nothing reads the whole archive to check it. */
+  readonly sha256: string;
+  /** The size of the archive: a server that reports another size stops the run. */
+  readonly bytes: number;
+}
+
+/** An open archive: the names of its members, and a read of one member into the cache. */
+export interface OpenedArchive {
+  readonly names: readonly string[];
+  /**
+   * Finds a member in the cache, or reads it from the server into the cache. The cache path is
+   * `<archive path>!/<member>`. The bytes pass one check either way: their size and CRC-32 must be
+   * those of the central directory of the archive. A cached file that fails it stays in the cache,
+   * and the message names it for deletion.
+   */
+  member(name: string): Promise<Downloaded>;
+}
+
+/**
+ * Opens a ZIP archive of a dataset at its revision by its central directory, without downloading
+ * the archive. A server that is gone or answers with another size stops the run with that message.
+ */
+export async function openArchive(
+  dataset: Dataset,
+  archive: Archive,
+  options: Pick<DownloadOptions, 'cache' | 'fetch'>,
+): Promise<OpenedArchive> {
+  checkDataset(dataset);
+  checkRelativePath(archive.path);
+  if (!HEX_64.test(archive.sha256)) {
+    throw new TypeError(
+      `download: sha256 must be 64 lowercase hexadecimal characters, got ${describeValue(archive.sha256)}`,
+    );
+  }
+  const zip = await openRemoteZip(sourceUrl(dataset, archive.path), {
+    bytes: archive.bytes,
+    fetch: options.fetch,
+  });
+  return {
+    names: zip.names,
+    async member(name) {
+      checkRelativePath(name);
+      const path = `${archive.path}!/${name}`;
+      const file = cacheFile(options.cache, dataset, path);
+      const cached = existsSync(file);
+      const bytes = cached ? await readFile(file) : await zip.read(name);
+      if (cached) {
+        // `zip.read` has checked what it returned: a cached file gets the same check.
+        try {
+          zip.check(name, bytes);
+        } catch (error) {
+          throw new Error(`${errorMessage(error)} (delete ${file})`, { cause: error });
+        }
+      } else {
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(`${file}.part`, bytes);
+        await rename(`${file}.part`, file);
+      }
+      return { path, file, sha256: sha256(bytes), bytes: bytes.length };
+    },
+  };
 }
 
 async function fetchBytes(

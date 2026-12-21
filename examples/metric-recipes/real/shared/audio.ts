@@ -50,6 +50,21 @@ export function audioRecipeOf(id: string): AudioRecipe | undefined {
 }
 
 /**
+ * A speech-in-noise stimulus that a run rebuilds from the clip and a noise recording ("ALLSSTAR" in
+ * spec/calibration.md): the clip at `levelDb`, mixed with the noise at `snrDb`.
+ */
+export interface Mix {
+  /** The noise recording: its path below the revision of its source, and its SHA-256. */
+  readonly noise: { readonly path: string; readonly sha256: string };
+  /** The level of the clip before the mix, in dB re 20 µPa as its RMS. */
+  readonly levelDb: number;
+  /** The signal-to-noise ratio in dB, or `null` for the clip without noise. */
+  readonly snrDb: number | null;
+  /** The SHA-256 of the WAV bytes that the rebuild makes. */
+  readonly sha256: string;
+}
+
+/**
  * A recording of the dataset of its case, named and never held. `path` is the file below the
  * revision of the source. A source that keeps its recordings in an archive has the archive at
  * `path` and the recording at `member`.
@@ -62,6 +77,8 @@ export interface Clip {
   /** The part of the recording that the case uses, in milliseconds from its start. */
   readonly startMs?: number;
   readonly endMs?: number;
+  /** Set when the evidence is the clip mixed with noise, not the clip itself. */
+  readonly mix?: Mix;
 }
 
 export interface AudioOutput {
@@ -101,25 +118,55 @@ function checkWindow(clip: Record<string, unknown>): void {
   }
 }
 
-function checkClip(value: unknown): void {
-  if (!isPlainObject(value)) throw new TypeError('must be an object');
-  const extra = Object.keys(value).filter(
-    (key) => !['path', 'member', 'sha256', 'startMs', 'endMs'].includes(key),
-  );
-  if (extra.length > 0) throw new TypeError(`has the unknown keys ${describeValue(extra)}`);
-  const { path, member, sha256 } = value;
-  if (!(typeof path === 'string' && isRelativeFilePath(path))) {
-    throw new TypeError(`path must be a relative file path, got ${describeValue(path)}`);
+function checkPath(value: unknown, name: string): void {
+  if (!(typeof value === 'string' && isRelativeFilePath(value))) {
+    throw new TypeError(`${name} must be a relative file path, got ${describeValue(value)}`);
   }
-  if (member !== undefined && !(typeof member === 'string' && isRelativeFilePath(member))) {
-    throw new TypeError(`member must be a relative file path, got ${describeValue(member)}`);
-  }
-  if (!(typeof sha256 === 'string' && HEX_64.test(sha256))) {
+}
+
+function checkHash(value: unknown, name: string): void {
+  if (!(typeof value === 'string' && HEX_64.test(value))) {
     throw new TypeError(
-      `sha256 must be 64 lowercase hexadecimal characters, got ${describeValue(sha256)}`,
+      `${name} must be 64 lowercase hexadecimal characters, got ${describeValue(value)}`,
     );
   }
+}
+
+function checkKeys(value: Record<string, unknown>, known: readonly string[]): void {
+  const extra = Object.keys(value).filter((key) => !known.includes(key));
+  if (extra.length > 0) throw new TypeError(`has the unknown keys ${describeValue(extra)}`);
+}
+
+function checkMix(value: unknown): void {
+  if (!isPlainObject(value)) throw new TypeError('must be an object');
+  checkKeys(value, ['noise', 'levelDb', 'snrDb', 'sha256']);
+  const { noise, levelDb, snrDb } = value;
+  if (!isPlainObject(noise)) throw new TypeError('noise must be an object');
+  checkKeys(noise, ['path', 'sha256']);
+  checkPath(noise['path'], 'noise.path');
+  checkHash(noise['sha256'], 'noise.sha256');
+  if (!Number.isFinite(levelDb)) {
+    throw new TypeError(`levelDb must be a finite number, got ${describeValue(levelDb)}`);
+  }
+  if (snrDb !== null && !Number.isFinite(snrDb)) {
+    throw new TypeError(`snrDb must be a finite number or null, got ${describeValue(snrDb)}`);
+  }
+  checkHash(value['sha256'], 'sha256');
+}
+
+function checkClip(value: unknown): void {
+  if (!isPlainObject(value)) throw new TypeError('must be an object');
+  checkKeys(value, ['path', 'member', 'sha256', 'startMs', 'endMs', 'mix']);
+  checkPath(value['path'], 'path');
+  if (value['member'] !== undefined) checkPath(value['member'], 'member');
+  checkHash(value['sha256'], 'sha256');
   checkWindow(value);
+  if (value['mix'] === undefined) return;
+  try {
+    checkMix(value['mix']);
+  } catch (error) {
+    throw new TypeError(`mix ${errorMessage(error)}`, { cause: error });
+  }
 }
 
 function checkClips(recipe: AudioRecipe, output: unknown): void {

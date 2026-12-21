@@ -43,6 +43,17 @@ const SETS = [
     pin: '31f913c',
     terms: 'CC BY 4.0, audio ODbL 1.0',
   },
+  {
+    name: 'allsstar',
+    recipe: 'speech-intelligibility',
+    sample: 'manifest-only',
+    license: 'CC-BY-4.0 AND LicenseRef-HINT-sentences',
+    revision: /^allsstar-2026-11-22$/,
+    perLabel: { development: 40, holdout: 100 },
+    cap: 2,
+    pin: 'allsstar-2026-11-22',
+    terms: 'CC BY 4.0',
+  },
 ] as const;
 
 interface Manifest {
@@ -60,6 +71,9 @@ interface Manifest {
       pairsRead?: number;
       meetings?: number;
       acts?: number;
+      answers?: number;
+      stimuli?: number;
+      talkers?: number;
       dropped: Record<string, number>;
       eligible: { pass: number; fail: number };
       perLabel: Record<Split, number>;
@@ -143,8 +157,9 @@ describe('the committed manifests of the voice sets', () => {
       );
       expect(groups.size).toBeGreaterThanOrEqual(2);
       const counts = new Map<string, number>();
-      for (const { split, group, label } of fixture.cases) {
-        const key = `${split} ${group} ${label}`;
+      // The cap of `allsstar` is per signal-to-noise ratio too, which its case ids name.
+      for (const { id, split, group, label } of fixture.cases) {
+        const key = `${split} ${group} ${label} ${/_SNR(\w+)$/.exec(id)?.[1] ?? ''}`;
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
       expect(Math.max(...counts.values())).toBeLessThanOrEqual(set.cap);
@@ -163,6 +178,7 @@ describe('the committed manifests of the voice sets', () => {
   it.each([
     ['harper-valley', 'population', 1446],
     ['vcc2020', 'pairsRead', 6090],
+    ['allsstar', 'stimuli', 16671],
   ] as const)('%s: the dropped and the eligible items make the %s', async (name, key, count) => {
     const { fixture } = await manifestOf(name);
     const { dropped, eligible } = fixture.rules;
@@ -210,6 +226,35 @@ describe('the committed manifests of the voice sets', () => {
       expect(channels.length).toBeGreaterThan(0);
     });
   });
+
+  describe('allsstar', () => {
+    it('is indicative, and counts the answers and the stimuli that it leaves out', async () => {
+      const { fixture } = await manifestOf('allsstar');
+      const { limits, dropped, answers, talkers } = fixture.rules;
+      expect(limits['status']).toMatch(/^indicative: \S/);
+      expect(answers).toBe(166710);
+      expect(talkers).toBe(139);
+      expect(Object.keys(dropped).sort()).toEqual(['between', 'gap']);
+    });
+
+    it('has the same number of passes and fails in each block of each split', async () => {
+      const { fixture } = await manifestOf('allsstar');
+      const blocks = ['0', 'n2', 'p2', 'p4'];
+      for (const split of SPLITS) {
+        const found = new Map<string, number>();
+        for (const item of fixture.cases.filter(({ split: own }) => own === split)) {
+          const key = `${/_SNR(\w+)$/.exec(item.id)?.[1]} ${item.label}`;
+          found.set(key, (found.get(key) ?? 0) + 1);
+        }
+        expect([...found.keys()].sort()).toEqual(
+          blocks.flatMap((block) => [`${block} false`, `${block} true`]).sort(),
+        );
+        for (const count of found.values()) {
+          expect(count).toBe({ development: 10, holdout: 25 }[split]);
+        }
+      }
+    });
+  });
 });
 
 describe('the voice sets in the spec and the README', () => {
@@ -222,7 +267,7 @@ describe('the voice sets in the spec and the README', () => {
     const { development, holdout } = set.perLabel;
     expect(await spec).toMatch(
       new RegExp(
-        `Each split has ${development} development and ${holdout} holdout (?:calls|overlaps|pairs) of each label, at most ${set.cap} `,
+        `Each split has ${development} development and ${holdout} holdout (?:calls|overlaps|pairs|stimuli) of each label, at most ${set.cap} `,
       ),
     );
   });
@@ -266,7 +311,9 @@ describe('the voice sets in the spec and the README', () => {
         expect(holdout).toBe(`${set.perLabel.holdout} + ${set.perLabel.holdout}`);
         expect(sample).toBe(set.sample === 'committed' ? 'committed, no audio' : 'manifest-only');
         expect(status).toBe(
-          set.name === 'icsi-mrda' ? 'indicative at most' : 'calibrated if the holdout supports it',
+          set.name === 'icsi-mrda' || set.name === 'allsstar'
+            ? 'indicative at most'
+            : 'calibrated if the holdout supports it',
         );
       },
     );
@@ -301,6 +348,16 @@ describe('the voice sets in the spec and the README', () => {
       const pairs = vcc.fixture.rules;
       expect(text).toContain(
         `${count(pairs.pairsRead ?? 0)} pairs of a converted utterance and a natural recording; ${pairs.dropped['natural']} controls and ${pairs.dropped['ties']} ties are left out`,
+      );
+      const left = await manifestOf('allsstar');
+      const { stimuli = 0, answers = 0, talkers = 0, dropped: skipped } = left.fixture.rules;
+      const [speechbox, archive] = left.manifest.datasets;
+      const speechboxBytes = (speechbox?.files ?? []).reduce((sum, file) => sum + file.bytes, 0);
+      expect(text).toContain(
+        `${talkers} talkers read two lists of 60 sentences. The response files hold ${count(stimuli)} stimuli (${talkers * 120 - stimuli} fewer than ${talkers} × 120, because some talkers have 118 or 119 sentences) and ${count(answers)} answers of ten listeners. ${count(skipped['between'] ?? 0)} stimuli between 50% and 90% are left out, and ${skipped['gap']} stimuli of two talkers whose list the archive holds in part`,
+      );
+      expect(text).toContain(
+        `the noise (${size(speechboxBytes)}) and reads the end and ${left.fixture.cases.length} members of a ${size(archive?.files[0]?.bytes ?? 0)} archive by HTTP range`,
       );
     });
   });

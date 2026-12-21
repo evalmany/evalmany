@@ -3,7 +3,7 @@ import { describeValue } from '@trialkit/core/util';
 import type { RecipeCase, Split } from '../../recipes.ts';
 import type { AudioCase } from './audio.ts';
 import { checkDataset, type Dataset, NAME } from './dataset.ts';
-import type { Downloaded } from './download.ts';
+import type { Archive, Downloaded, OpenedArchive } from './download.ts';
 
 /** The cases of a converter: those of a recipe of the text commands, or of an audio recipe. */
 export type AnyCase = RecipeCase | AudioCase;
@@ -40,6 +40,13 @@ export interface BuildContext {
    * the manifest records its SHA-256, and a rebuild with other bytes fails `--check`.
    */
   download(dataset: Dataset, path: string, sha256?: string): Promise<Downloaded>;
+  /**
+   * Opens a ZIP archive of the dataset that is too big to download, and reads its members by HTTP
+   * range into the cache. The archive is pinned by its size, and the manifest records its path,
+   * SHA-256 and size: a member has no pin, and the manifest records its SHA-256 in the case that
+   * names it.
+   */
+  openArchive(dataset: Dataset, archive: Archive): Promise<OpenedArchive>;
 }
 
 export interface ConvertOptions {

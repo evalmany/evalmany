@@ -13,7 +13,8 @@ const END_RECORD_WINDOW = 22 + 0xffff;
 const STORED = 0;
 const DEFLATED = 8;
 
-interface Member {
+/** What a central directory entry says about a member. */
+export interface Member {
   readonly method: number;
   readonly crc: number;
   readonly compressedSize: number;
@@ -64,6 +65,26 @@ function readDirectory(bytes: Buffer, file: string): Map<string, Member> {
   return members;
 }
 
+/** Throws unless `data` has the size and the CRC-32 that the directory records for the member. */
+export function checkMember(data: Uint8Array, member: Member, where: string): void {
+  if (data.length !== member.size || crc32(data) !== member.crc) {
+    throw new Error(`${where} does not match its recorded size and CRC-32`);
+  }
+}
+
+/**
+ * The bytes of a member from its packed bytes: a deflated member is inflated, and the size and the
+ * CRC-32 of the result must be those of the directory. `where` starts the message of a refusal.
+ */
+export function unpackMember(packed: Buffer, member: Member, where: string): Buffer {
+  if (member.method !== STORED && member.method !== DEFLATED) {
+    throw new Error(`${where} uses the compression method ${member.method}, not 0 or 8`);
+  }
+  const data = member.method === STORED ? packed : inflateRawSync(packed);
+  checkMember(data, member, where);
+  return data;
+}
+
 function readMember(bytes: Buffer, file: string, name: string, member: Member): Buffer {
   const where = `zip: the member ${name} of ${file}`;
   if (bytes.readUInt32LE(member.offset) !== LOCAL_ENTRY) {
@@ -74,15 +95,7 @@ function readMember(bytes: Buffer, file: string, name: string, member: Member): 
     30 +
     bytes.readUInt16LE(member.offset + 26) +
     bytes.readUInt16LE(member.offset + 28);
-  const packed = bytes.subarray(start, start + member.compressedSize);
-  if (member.method !== STORED && member.method !== DEFLATED) {
-    throw new Error(`${where} uses the compression method ${member.method}, not 0 or 8`);
-  }
-  const data = member.method === STORED ? packed : inflateRawSync(packed);
-  if (data.length !== member.size || crc32(data) !== member.crc) {
-    throw new Error(`${where} does not match its recorded size and CRC-32`);
-  }
-  return data;
+  return unpackMember(bytes.subarray(start, start + member.compressedSize), member, where);
 }
 
 /** Reads an archive from a file. The whole archive stays in memory: the archives here are small. */

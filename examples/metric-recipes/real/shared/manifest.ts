@@ -1,6 +1,6 @@
 // The manifest and the notice of a conversion: which sources it read and what it made of them.
 import type { AnyCase, Converted, ConverterIdentity } from './converter.ts';
-import type { Downloaded } from './download.ts';
+import type { SourceFile } from './download.ts';
 import { type BuiltFixture, textFields } from './fixture.ts';
 import { sha256 } from './hash.ts';
 import { SEED } from './selection.ts';
@@ -8,7 +8,7 @@ import { SEED } from './selection.ts';
 export function buildManifest<C extends AnyCase>(
   converter: ConverterIdentity,
   sample: Converted['sample'],
-  files: ReadonlyMap<string, readonly Downloaded[]>,
+  files: ReadonlyMap<string, readonly SourceFile[]>,
   built: readonly BuiltFixture<C>[],
 ): unknown {
   return {
