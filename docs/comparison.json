@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-12-17",
+  "snapshot": "2026-12-21",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "The footprint counts describe the named package: the npm package of a tool that has one, the PyPI package of a Python-only tool, and both for trialkit; not every optional integration. Install counts include the target package, default optional packages and automatically resolved non-optional peers (npm) or required dependencies (PyPI); they vary with platform, registry state and npm or uv version.",
@@ -2818,15 +2818,16 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`speechIntelligibility` (`speech_intelligibility`) is an experimental, uncalibrated word error rate proxy: on 60 development calls of HarperValleyBank, word error rate did not follow the human understandability rating (AUC 0.464). An app-supplied transcription client hears one reply and trialkit scores the result against the intended text. There is no acoustic composite, background-noise check or loudness check. Clipping and dropout are available separately",
+          "value": "`speechIntelligibility` (`speech_intelligibility`) is an experimental word error rate proxy. It is indicative on read speech in noise: at `maxWer` 0.15, the pick of development, it agreed with the word recognition of native-English listeners on 85.5% of 200 ALLSSTAR holdout stimuli, and the clips are rebuilt, not the files that the listeners heard. The default `maxWer` stays 0.20, and 0.15 is a starting point, because the holdout does not show it better. It is uncalibrated on bank calls: on 60 development calls of HarperValleyBank, word error rate did not follow the human understandability rating (AUC 0.464). An app-supplied transcription client hears one reply and trialkit scores the result against the intended text. There is no acoustic composite, background-noise check or loudness check. Clipping and dropout are available separately",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#speech-intelligibility",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#clipping",
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#speech-intelligibility-on-allsstar",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#speech-intelligibility-on-harper-valley-bank"
           ],
-          "retrieved": "2026-12-16",
-          "method": "Shared word error and PCM fixtures in TypeScript and Python with an app-supplied fake transcription client; one paid development run on public calls (2026-12-16), no holdout",
+          "retrieved": "2026-12-21",
+          "method": "Shared word error and PCM fixtures in TypeScript and Python with an app-supplied fake transcription client; one paid development run on public calls (2026-12-16), no holdout; one paid holdout run on ALLSSTAR stimuli (2026-12-21)",
           "verified": true
         }
       },

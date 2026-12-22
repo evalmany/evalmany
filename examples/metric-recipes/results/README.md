@@ -901,14 +901,15 @@ Sizes are pass + fail. A rebuild downloads about 225 MB for `harper-valley`, 1.4
 - **`harper-valley`.** 1,446 calls of 58 agents. The rating 4 is left out (278 calls), as are the calls with a segment on the other channel (29) and the calls whose agent speech has an unknown word (153): their reference would have gaps. The agents are people on 8 kHz telephone lines, not synthesized voices. Session 2 holds more than half of the failing calls, so the results show agreement by session.
 - **`icsi-mrda`.** 75 meetings and 111,476 dialogue acts, of which 24 have no usable tag or channel. The seed picks 9 meetings (2 for development, 7 for holdout) and 41 channel files, and a meeting gives at most 15 overlaps of a label to a split. The numbers measure agreement with the interruptions and backchannels that people tagged. They do not say whether turn-taking is natural.
 - **`vcc2020`.** 6,090 pairs of a converted utterance and a natural recording; 250 controls and 685 ties are left out. The repository holds counts, ids and hashes, never audio. The runs use a free local speaker-embedding model in a scratch folder, which is no dependency of a package or an example.
-- **`allsstar`.** 139 talkers read two lists of 60 sentences. The response files hold 16,671 stimuli (9 fewer than 139 × 120, because some talkers have 118 or 119 sentences) and 166,710 answers of ten listeners. 6,472 stimuli between 50% and 90% are left out, and 118 stimuli of two talkers whose list the archive holds in part. The blocks of -4, 6 and 8 dB and of quiet have too few passes or too few fails, so the sets take -2, 0, 2 and 4 dB with the same number of each label. A rebuild downloads the response files and the noise (26 MB) and reads the end and 280 members of a 4.8 GB archive by HTTP range, about 60 MB in all. The stimuli are rebuilt, not the files that the listeners heard, so the numbers are `indicative` at most. The talkers read aloud, many in a second language, and none is a synthesized voice. No run has used the set yet.
+- **`allsstar`.** 139 talkers read two lists of 60 sentences. The response files hold 16,671 stimuli (9 fewer than 139 × 120, because some talkers have 118 or 119 sentences) and 166,710 answers of ten listeners. 6,472 stimuli between 50% and 90% are left out, and 118 stimuli of two talkers whose list the archive holds in part. The blocks of -4, 6 and 8 dB and of quiet have too few passes or too few fails, so the sets take -2, 0, 2 and 4 dB with the same number of each label. A rebuild downloads the response files and the noise (26 MB) and reads the end and 280 members of a 4.8 GB archive by HTTP range, about 60 MB in all. The stimuli are rebuilt, not the files that the listeners heard, so the numbers are `indicative` at most. The talkers read aloud, many in a second language, and none is a synthesized voice.
 
 ## Voice results
 
-The runs of 2026-12-16 calibrate none of the three voice scorers. On the 200 holdout pairs of `vcc2020`, the pair-cosine step of `voiceConsistency` (ECAPA-TDNN at the cosine 0.37 that development picked) agrees with listeners on 70.0% (63.3 to 75.9), and its status is `indicative`. The scorer applies that step to each pair of a batch of three or more clips and passes the batch when its worst pair passes. The run does not test that batch verdict. `speechIntelligibility` and `turnTakingNaturalness` did not show a signal on the development split of their sets, so no holdout ran for them, and their status is `uncalibrated`. Each set measures agreement with the people who rated or tagged it, not the speech of a voice agent. Three results:
+The runs of 2026-12-16 and 2026-12-21 calibrate none of the three voice scorers. On the 200 holdout pairs of `vcc2020`, the pair-cosine step of `voiceConsistency` (ECAPA-TDNN at the cosine 0.37 that development picked) agrees with listeners on 70.0% (63.3 to 75.9), and its status is `indicative`. The scorer applies that step to each pair of a batch of three or more clips and passes the batch when its worst pair passes. The run does not test that batch verdict. On the 200 holdout stimuli of `allsstar`, `speechIntelligibility` at the `maxWer` 0.15 that development picked agrees with listeners on 85.5% (80.0 to 89.7), and its status on that set is `indicative` because its clips are rebuilt, not the files that the listeners heard. The default `maxWer` stays 0.20, and 0.15 is a starting point. On `harper-valley`, `speechIntelligibility` did not show a signal on development, and neither did `turnTakingNaturalness` on `icsi-mrda`, so no holdout ran for them, and their status is `uncalibrated`. Each set measures agreement with the people who rated, tagged or listened to it, not the speech of a voice agent. Four results:
 
 - **`voiceConsistency`: the holdout missed the bars of `calibrated`.** The cosines of ECAPA-TDNN rank one-speaker pairs above two-speaker pairs (AUC 0.808 on development, 0.804 on holdout). The cosine 0.37 gave 76.3% on development and 70.0% on the holdout. The lower bounds on the holdout are 63.3% and 0.27, and the bars are 70% and 0.40. The run covers one model at one revision.
-- **`speechIntelligibility`: word error rate did not separate the ratings.** `whisper-1` recognizes the agent about equally well in the calls rated 5 and in the calls rated 3 (median WER 2.1% and 1.3%). The AUC of a low WER for a call rated 5 is 0.464. No `maxWer` on the tested grid (0.00 to 0.95, step 0.05) gives a balanced accuracy above 51.7%.
+- **`speechIntelligibility` on `harper-valley`: word error rate did not separate the ratings.** `whisper-1` recognizes the agent about equally well in the calls rated 5 and in the calls rated 3 (median WER 2.1% and 1.3%). The AUC of a low WER for a call rated 5 is 0.464. No `maxWer` on the tested grid (0.00 to 0.95, step 0.05) gives a balanced accuracy above 51.7%.
+- **`speechIntelligibility` on `allsstar`: word error rate follows what the listeners recognized.** The median WER is 0.0% for the stimuli that the listeners passed and 66.7% for those that they failed (AUC 0.894). At the `maxWer` 0.15 that development picked, the holdout agrees on 85.5% (80.0 to 89.7), with kappa 0.71 (0.60 to 0.79). Both lower bounds clear the bars of `calibrated`, and the status is still `indicative`, because the clips are rebuilt, not the files that the listeners heard. The holdout does not show 0.15 better than the default 0.20: the paired difference is +3.0 points (-1.0 to +7.5, exact McNemar p = 0.263). The default `maxWer` stays 0.20, and 0.15 is a starting point.
 - **`turnTakingNaturalness`: the scorer raised no interruption on hosted speech times.** With the speech times of `whisper-1`, none of the 40 development cases had a `caller-interruption` event. Every case passed, so the agreement is the share of passes (50.0%). With speech times from the annotations, which need no transcription, it agrees on 34.5% of the 29 cases that it can measure. The numbers measure agreement with the interruptions and backchannels that people tagged, not whether turn-taking is natural.
 
 ### Voice results by set
@@ -919,9 +920,13 @@ The runs of 2026-12-16 calibrate none of the three voice scorers. On the 200 hol
 | `vcc2020`       | `voiceConsistency` (pair-cosine step) | development, cosine 0.37 (picked here)                      | 80    | 76.3% (65.9 to 84.2) | 0.53  | 85.0% (34/40)  | 67.5% (27/40)  | indicative   |
 | `harper-valley` | `speechIntelligibility`               | development, `maxWer` 0.20 (default)                        | 60    | 51.7% (39.3 to 63.8) | 0.03  | 96.7% (29/30)  | 6.7% (2/30)    | uncalibrated |
 | `harper-valley` | `speechIntelligibility`               | development, `maxWer` 0.15 (picked here)                    | 60    | 51.7% (39.3 to 63.8) | 0.03  | 93.3% (28/30)  | 10.0% (3/30)   | uncalibrated |
+| `allsstar`      | `speechIntelligibility`               | holdout, `maxWer` 0.15 (frozen)                             | 200   | 85.5% (80.0 to 89.7) | 0.71  | 83.0% (83/100) | 88.0% (88/100) | indicative   |
+| `allsstar`      | `speechIntelligibility`               | holdout, `maxWer` 0.20 (default, descriptive)               | 200   | 82.5% (76.6 to 87.1) | 0.65  | 90.0% (90/100) | 75.0% (75/100) | indicative   |
+| `allsstar`      | `speechIntelligibility`               | development, `maxWer` 0.15 (picked here)                    | 80    | 82.5% (72.7 to 89.3) | 0.65  | 85.0% (34/40)  | 80.0% (32/40)  | indicative   |
+| `allsstar`      | `speechIntelligibility`               | development, `maxWer` 0.20 (default)                        | 80    | 76.3% (65.9 to 84.2) | 0.53  | 92.5% (37/40)  | 60.0% (24/40)  | indicative   |
 | `icsi-mrda`     | `turnTakingNaturalness`               | development, speech times of `whisper-1`, caller-event rule | 40    | 50.0% (35.2 to 64.8) | 0.00  | 100.0% (20/20) | 0.0% (0/20)    | uncalibrated |
 
-`TPR` is the share of human passes that the scorer passed, and `TNR` the share of human failures that it failed. Each interval is a 95% Wilson interval, and no case of these rows is an error. The `icsi-mrda` row measures agreement with tagged interruptions and backchannels, not whether turn-taking is natural. Its verdict is the caller-event rule of [the set](../../../spec/calibration.md#icsi-and-mrda-icsi-mrda). The scorer ran at its default `threshold` of 0.5, the verdict does not use it, and it is no calibration cutoff. The status follows [the rules](../../../spec/calibration.md#audio-sets). `calibrated` needs a complete holdout with lower bounds of at least 0.7 for agreement and 0.4 for kappa. `indicative` is a set whose holdout misses them. `uncalibrated` is a set whose development run did not show a signal: the 95% intervals of its agreement and kappa hold 0.5 and 0, the values of a verdict that ignores the case. We wrote that rule after the development results, and it states what we saw.
+`TPR` is the share of human passes that the scorer passed, and `TNR` the share of human failures that it failed. Each interval is a 95% Wilson interval that counts each case once, and no case of these rows is an error. The cases of `allsstar` share talkers and sentences, so its intervals can be too narrow: [its section](#speech-intelligibility-on-allsstar) checks the agreement by talker. The `icsi-mrda` row measures agreement with tagged interruptions and backchannels, not whether turn-taking is natural. Its verdict is the caller-event rule of [the set](../../../spec/calibration.md#icsi-and-mrda-icsi-mrda). The scorer ran at its default `threshold` of 0.5, the verdict does not use it, and it is no calibration cutoff. The `allsstar` development run called the scorer at 0.20 and its holdout at 0.15. The other row of each split scores the same transcripts again, so it cost no call. The status follows [the rules](../../../spec/calibration.md#audio-sets). `calibrated` needs a complete holdout with lower bounds of at least 0.7 for agreement and 0.4 for kappa. `indicative` is a set whose holdout misses them. `icsi-mrda` is never above it, and `allsstar` stays there until its stimuli are checked against the files that the listeners heard. `uncalibrated` is a set whose development run did not show a signal: the 95% intervals of its agreement and kappa hold 0.5 and 0, the values of a verdict that ignores the case. We wrote that rule after the development results, and it states what we saw.
 
 ### Voice consistency on VCC 2020
 
@@ -982,6 +987,72 @@ The task rows describe the data, and no interval compares the tasks. The mean co
 | 2       | 23    | 7       | 16      | 26.1% (6/23)  | 85.7% (6/7)    | 0.0% (0/16) |
 | 3       | 21    | 16      | 5       | 76.2% (16/21) | 100.0% (16/16) | 0.0% (0/5)  |
 
+### Speech intelligibility on ALLSSTAR
+
+`whisper-1` through OpenRouter transcribed the rebuilt stimuli, and `speechIntelligibility` scored the text against the sentence that the talker read. A small speller turns the digits that remain into words, because the scorer does not. Development swept `maxWer` over a grid from 0.00 to 0.95 in steps of 0.05. It has as many passes as fails, so agreement is the balanced accuracy that the pick maximizes. One limit has the best value, 0.15:
+
+| `maxWer`       | Agreement | TPR   | TNR   |
+| -------------- | --------- | ----- | ----- |
+| 0.00           | 81.3%     | 82.5% | 80.0% |
+| 0.10           | 81.3%     | 82.5% | 80.0% |
+| 0.15 (pick)    | 82.5%     | 85.0% | 80.0% |
+| 0.20 (default) | 76.3%     | 92.5% | 60.0% |
+| 0.30           | 76.3%     | 92.5% | 60.0% |
+| 0.40           | 71.3%     | 95.0% | 47.5% |
+| 0.50           | 72.5%     | 97.5% | 47.5% |
+| 0.70           | 68.8%     | 97.5% | 40.0% |
+| 0.95           | 62.5%     | 97.5% | 27.5% |
+
+A looser limit passes more of the stimuli that the listeners failed. The pick was frozen before the holdout was read. [`voice.json`](voice.json) records the limit, the model, the hash of the development report at 2026-12-21T23:34:08Z and the hash of the freeze file (the hashes name local files that the repository does not hold). The holdout ran once at 0.15, and nothing was swept or picked on it. The same transcripts scored at the default 0.20 are descriptive and cost no call.
+
+- **The WER follows the listeners.** The AUC of a low WER for a stimulus that the listeners passed is 0.894 on the holdout (bootstrap 95% 0.848 to 0.937) and 0.840 on development (0.751 to 0.918), where 0.5 is chance. On Harper Valley it was 0.464. The intervals are percentile bootstraps that resample stimuli (2,000 draws, seed 1). The median WER of the passes is 0.0% on both splits, and the median WER of the fails is 66.7% on the holdout and 40.0% on development.
+- **The scorer and the listeners disagree in both directions.** At 0.15 the scorer passes 12 of the 100 holdout stimuli that the listeners failed, and fails 17 of the 100 that they passed. At 0.20 it passes 25 and fails 10. On development it passes 16 of the 40 stimuli that the listeners failed at 0.20, and 8 at 0.15. The listeners and the scorer did not judge the same audio by the same rule: the listeners heard the files of the experiment and typed words that Autoscore counted, and the scorer judges a rebuilt clip by its WER. The counts show where the scorer and the labels differ, not which of them recognizes better. The bands of the WER show where the stimuli sit:
+
+| WER of the stimulus | Human passes | Human fails |
+| ------------------- | ------------ | ----------- |
+| 0                   | 82           | 10          |
+| above 0 to 0.20     | 8            | 15          |
+| above 0.20 to 0.50  | 5            | 13          |
+| above 0.50          | 5            | 62          |
+
+The agreement holds in each block of noise. The holdout has 25 passes and 25 fails in each block of 50 stimuli. The median WER of the passes is 0.0% in each block, and the median WER of the fails rises with the noise, from 50.0% at 4 dB to 80.0% at -2 dB:
+
+| Signal-to-noise ratio | Agreement at 0.15 | TPR           | TNR           | Median WER of the fails | Agreement at 0.20 |
+| --------------------- | ----------------- | ------------- | ------------- | ----------------------- | ----------------- |
+| -2 dB                 | 88.0% (44/50)     | 88.0% (22/25) | 88.0% (22/25) | 80.0%                   | 88.0% (44/50)     |
+| 0 dB                  | 90.0% (45/50)     | 92.0% (23/25) | 88.0% (22/25) | 66.7%                   | 82.0% (41/50)     |
+| 2 dB                  | 82.0% (41/50)     | 72.0% (18/25) | 92.0% (23/25) | 66.7%                   | 78.0% (39/50)     |
+| 4 dB                  | 82.0% (41/50)     | 80.0% (20/25) | 84.0% (21/25) | 50.0%                   | 82.0% (41/50)     |
+
+At the default 0.20 the same 200 transcripts agree on 82.5% (76.6 to 87.1), with kappa 0.65 (0.53 to 0.74), TPR 90.0% and TNR 75.0%. The two limits give a different verdict on 20 stimuli, and each of them is right at one limit only:
+
+| Right at both | Right only at 0.15 | Right only at 0.20 | Wrong at both |
+| ------------- | ------------------ | ------------------ | ------------- |
+| 158           | 13                 | 7                  | 22            |
+
+The agreement is 3.0 points higher at 0.15 (stimulus-level paired bootstrap 95% -1.0 to +7.5, 2,000 draws, seed 1; exact McNemar p = 0.263), so the data do not show 0.15 better than 0.20. The 20 stimuli have a WER above 0.15 and at most 0.20: 13 are human fails that only 0.15 gets right, and 7 are human passes that only 0.20 gets right. The default `maxWer` stays 0.20, and 0.15 is a starting point, because the holdout does not show it better. One development split picked 0.15.
+
+| Rate at 0.15 | Development   | Holdout         | Holdout minus development (95%) |
+| ------------ | ------------- | --------------- | ------------------------------- |
+| Agreement    | 82.5% (66/80) | 85.5% (171/200) | +3.0 points (-5.8 to +13.6)     |
+| TPR          | 85.0% (34/40) | 83.0% (83/100)  | -2.0 points (-13.7 to +13.3)    |
+| TNR          | 80.0% (32/40) | 88.0% (88/100)  | +8.0 points (-4.3 to +23.6)     |
+
+The stimuli of the two splits differ, so the difference compares two independent samples (Newcombe intervals), not paired cases. Each interval holds 0, so the data do not show a drop from development to holdout. The development row at the pick is optimistic, because the pick maximizes it.
+
+The stimuli are not independent. The 80 development stimuli come from 15 talkers (1 to 7 each) and the 200 holdout stimuli from 40 (2 to 9 each). All talkers read the same 120 sentences, and the two splits share 43 of them. The Wilson and Newcombe intervals, the bootstrap intervals and the McNemar test count each stimulus once, so they can be too narrow. An interval that resamples whole talkers (2,000 draws, seed 20261211) checks the agreement:
+
+| Split       | `maxWer` | Agreement | Wilson (95%) | Resampling talkers (95%) |
+| ----------- | -------- | --------- | ------------ | ------------------------ |
+| holdout     | 0.15     | 85.5%     | 80.0 to 89.7 | 79.9 to 90.3             |
+| holdout     | 0.20     | 82.5%     | 76.6 to 87.1 | 76.1 to 88.1             |
+| development | 0.15     | 82.5%     | 72.7 to 89.3 | 75.3 to 89.3             |
+| development | 0.20     | 76.3%     | 65.9 to 84.2 | 63.5 to 87.2             |
+
+The paired difference of the two limits, its interval and its McNemar p have no talker-level version here, so they stay estimates that count stimuli.
+
+At 0.15 the lower bounds of the holdout, 80.0% for agreement and 0.60 for kappa, clear the bars of 70% and 0.40, and the holdout is complete: 200 of 200 stimuli have a verdict. Resampling talkers moves the lower bound of the agreement to 79.9%, which still clears the bar. The status is `indicative`, not `calibrated`, because the clips are rebuilt from the recordings of the talkers and the published noise, not the files that the listeners heard. [The rules](../../../spec/calibration.md#allsstar-speech-in-noise-allsstar) say what lifts it: SpeechBox's official recordings and the stimulus files of the selected cases, with each rebuilt clip compared with its file. The claim is narrow: speech read aloud in speech-shaped noise, judged by the word recognition of native-English listeners. It is no claim about synthetic voices, telephone lines or acoustic quality.
+
 ### Turn-taking naturalness on ICSI and MRDA
 
 The numbers measure agreement with the interruptions and backchannels that people tagged in meetings, not whether turn-taking is natural. For each case the scorer got the two channels of 7 s that the setup describes, and the speech times of one source. The verdict is the caller-event rule: a case fails on a `caller-interruption` event, and has no verdict when no reply is eligible. The scorer ran at its default `threshold` of 0.5, which the verdict does not use. Four sources of speech times ran on the 40 development cases:
@@ -1004,16 +1075,17 @@ The development runs of `harper-valley` and `icsi-mrda` did not show a signal, a
 
 ### Voice costs
 
-Measured as the seconds of audio at the list price of `openai/whisper-1` on OpenRouter (USD 0.0001 per second). The runs reported no tokens. A pilot is a development run of the first 10 passes and 10 fails of the split in file order, and its replies are cached for the development run, so a development cost counts the other cases only. The local model costs nothing.
+The costs of the three sets that ran on 2026-12-16 are the seconds of audio at the list price of `openai/whisper-1` on OpenRouter (USD 0.0001 per second). Those runs reported no tokens. The `allsstar` costs are the sums of the cost that OpenRouter reported for each request: its 432.4 s of holdout audio would cost USD 0.0432 at the list price, and the holdout cost USD 0.0527. A pilot is a development run of the first 10 passes and 10 fails of the split in file order, and its replies are cached for the development run, so a development cost counts the other cases only. The local model costs nothing.
 
 | Set             | Pilot   | Development | Other                                                                      | Total   |
 | --------------- | ------- | ----------- | -------------------------------------------------------------------------- | ------- |
 | `harper-valley` | $0.1117 | $0.2259     | none                                                                       | $0.3376 |
 | `icsi-mrda`     | $0.0280 | $0.0280     | $0.0280 (first pilot with the shipped client), $0.0112 (probe of 16 clips) | $0.0952 |
 | `vcc2020`       | $0.0000 | $0.0000     | $0.0000 (holdout)                                                          | $0.0000 |
-| All sets        |         |             |                                                                            | $0.4328 |
+| `allsstar`      | $0.0056 | $0.0153     | $0.0527 (holdout)                                                          | $0.0736 |
+| All sets        |         |             |                                                                            | $0.5064 |
 
-OpenRouter's usage counter for the key moved by USD 0.4317 over the same calls. The budget was USD 10.
+OpenRouter's usage counter for the key moved by USD 0.4317 over the calls of the three earlier sets. The budget was USD 10 for them. The `allsstar` charges in the table are what OpenRouter reported for each request. The counter is a separate check on them: it moved by USD 0.0736 between a reading before the pilot and a reading after the last run, taken once the counter had caught up, and that matches the sum of the reported charges. The counter lags behind the calls, so a reading right after a call is low. The cap for `allsstar` was USD 1.
 
 ### Voice limits
 
@@ -1023,6 +1095,9 @@ OpenRouter's usage counter for the key moved by USD 0.4317 over the same calls. 
 - **Listeners.** The label is the majority of the valid answers of English-speaking listeners on a scale of 4, and a pair can have a vote of 2 against 1. The 685 ties are left out.
 - **Telephone agents are people.** `harper-valley` has people on 8 kHz lines, not synthesized voices, and the release does not say how many people rated a call.
 - **ICSI measures tags.** `icsi-mrda` is indicative at most. Its numbers measure agreement with the MRDA tags of interruptions and backchannels in meetings of several speakers whose channels hear each other, not whether turn-taking is natural.
+- **ALLSSTAR clips are rebuilt.** `allsstar` rebuilds each stimulus from the recording of the talker and the published noise, not from the file that the listeners heard. The status stays `indicative` until the rebuilt clips are checked against those files ([the rules](../../../spec/calibration.md#allsstar-speech-in-noise-allsstar)).
+- **ALLSSTAR is read speech in noise.** The talkers read aloud, many in a second language, and none is a synthesized voice. The result says how well word error rate follows the word recognition of ten native-English listeners in speech-shaped noise. It says nothing about agent voices, telephone lines or acoustic quality. The scorer also passes some stimuli that the listeners failed: at 0.15, 12 of the 100 on the holdout. The two judged different audio by different rules, so this is a difference between the scorer and the labels, not a ranking of the model and the listeners.
+- **ALLSSTAR stimuli share talkers and sentences.** Its intervals count each stimulus once, so they can be too narrow. [Its section](#speech-intelligibility-on-allsstar) gives the agreement by talker.
 - **Small splits, one run.** The development splits have 60 and 40 cases, so their intervals are wide. Each run of record happened once, with no repeat of its calls.
 
 ### Voice reproduction
@@ -1030,9 +1105,9 @@ OpenRouter's usage counter for the key moved by USD 0.4317 over the same calls. 
 No command of the repository runs these fixtures: `calibrate.ts` refuses a folder of audio fixtures. The runs used scripts in `eval-results/voice/`, which Git ignores, so [`voice.json`](voice.json) is committed data that nothing regenerates. It holds the id, the label and the number that the scorer turned into a verdict for every case behind a number here, and no audio and no text. A test recomputes the numbers of this section and of the summary from it, compares them with the exact text of every file that quotes them, and checks its ids and labels against the committed manifests.
 
 1. **Sets.** Rebuild each set with `node examples/metric-recipes/real/<name>.ts`, and compare it with its manifest by `--check` ([the setup](#voice-sets-setup)).
-2. **Transcription.** `openai/whisper-1` through OpenRouter (`POST /api/v1/audio/transcriptions`) from a thin client with `language` `en`. For `harper-valley` it sends a prompt. For `icsi-mrda` it asks for `verbose_json` with segment timestamps and cuts each segment end to the clip. The shipped `openaiCompatible` client sends no `language` or prompt. It used to refuse a reply whose last segment ends after the clip: it rejected 9 of the 20 pilot cases, and a probe of 16 clips of 7 s found 5 whose last segment ends 0.2 s to 1.4 s after the clip. [#345](https://github.com/lzehrung/trialkit/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end.
+2. **Transcription.** `openai/whisper-1` through OpenRouter (`POST /api/v1/audio/transcriptions`) from a thin client with `language` `en`. For `harper-valley` it sends a prompt. For `icsi-mrda` it asks for `verbose_json` with segment timestamps and cuts each segment end to the clip. The shipped `openaiCompatible` client sends no `language` or prompt. It used to refuse a reply whose last segment ends after the clip: it rejected 9 of the 20 pilot cases, and a probe of 16 clips of 7 s found 5 whose last segment ends 0.2 s to 1.4 s after the clip. [#345](https://github.com/lzehrung/trialkit/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end. The `allsstar` runs used the shipped client after that fix, with a small speller that turns the digits that remain into words.
 3. **Scorers.** `speechIntelligibility` and `turnTakingNaturalness` ran through `calibrate` of `@trialkit/judge` with 3 calls at a time. For `vcc2020` the run applied the pair-cosine step to the embeddings of the local script and did not call `voiceConsistency`.
-4. **Order.** `harper-valley` and `vcc2020`: a pilot, then development with the sweep and the pick. `icsi-mrda`: a pilot, then development with the scorer at its default `threshold` of 0.5, with no sweep and no pick, because its verdict is the caller-event rule. The one holdout (`vcc2020`) ran after the freeze of its pick. The OpenRouter key was only in the environment of the paid command.
+4. **Order.** `harper-valley`, `allsstar` and `vcc2020`: a pilot, then development with the sweep and the pick. `icsi-mrda`: a pilot, then development with the scorer at its default `threshold` of 0.5, with no sweep and no pick, because its verdict is the caller-event rule. The two holdouts (`vcc2020` and `allsstar`) ran after the freeze of their picks. The freeze of `allsstar` is a file with the limit and its basis, the default, the model, the client settings, the rules of the holdout and the hashes of the development report, of the scripts, of the fixture and of the manifest, written before the holdout read a case. The OpenRouter key was only in the environment of the paid command.
 
 
 ## Removed experiments

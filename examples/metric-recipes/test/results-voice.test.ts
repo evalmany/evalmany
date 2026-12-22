@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { rateDifference, wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { AFTER_MS, BEFORE_MS } from '../real/icsi-mrda.ts';
-import { kappaStats } from './support.ts';
+import { countBy } from '../real/support.ts';
+import { generator, groupInterval, RESAMPLES, SEED } from '../results/thresholds.ts';
+import { kappaStats, mcnemar } from './support.ts';
 
 const read = (path: string) => readFile(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
@@ -28,7 +30,12 @@ interface Run {
   concurrency?: number;
   scorerThreshold?: number;
   timing?: string;
-  frozen?: { at: string; threshold: number; developmentReportSha256: string };
+  frozen?: {
+    at: string;
+    threshold: number;
+    developmentReportSha256: string;
+    freezeSha256?: string;
+  };
 }
 
 interface Costs {
@@ -40,14 +47,20 @@ interface Costs {
     probe: number;
   };
   vcc2020: { pilot: number; development: number; holdout: number };
+  allsstar: { pilot: number; development: number; holdout: number };
   total: number;
   openrouterKeyUsage: number;
+  allsstarKeyUsage: number;
   unit: string;
+  allsstarUnit: string;
+  allsstarKeyUsageNote: string;
   budgetUsd: number;
+  allsstarBudgetUsd: number;
 }
 
 interface Voice {
   date: string;
+  allsstarDate: string;
   runs: Run[];
   shippedClient: {
     pilot: { n: number; unmeasured: number };
@@ -85,6 +98,15 @@ async function vccTies(): Promise<number> {
     fixtures: { rules: { dropped: { ties: number } } }[];
   };
   return manifest.fixtures[0]?.rules.dropped.ties ?? Number.NaN;
+}
+
+/** The seconds of audio of the clips that a set selects, which its manifest counts for each split. */
+async function audioSeconds(set: string): Promise<Record<Split, number>> {
+  const manifest = JSON.parse(await read(`../real/manifests/${set}.json`)) as {
+    fixtures: { rules: { audioSeconds: Record<Split, number> } }[];
+  };
+  const missing = { development: Number.NaN, holdout: Number.NaN };
+  return manifest.fixtures[0]?.rules.audioSeconds ?? missing;
 }
 
 // --- Statistics ---------------------------------------------------------------------------------
@@ -166,6 +188,47 @@ const median = (values: readonly number[]) => {
 };
 const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
+/** The seed that the run of ALLSSTAR gave the bootstraps of the AUC and of the paired difference. */
+const STIMULUS_SEED = 1;
+
+/** The 2.5th and the 97.5th percentile of the draws of a bootstrap. */
+function percentiles(draws: number[]) {
+  draws.sort((a, b) => a - b);
+  return {
+    low: draws[Math.floor(0.025 * draws.length)] as number,
+    high: draws[Math.ceil(0.975 * draws.length) - 1] as number,
+  };
+}
+
+/** A percentile bootstrap of the AUC that resamples the passes and the fails apart, one stimulus at a time. */
+function aucInterval(passes: readonly number[], fails: readonly number[]) {
+  const next = generator(STIMULUS_SEED);
+  const draw = (values: readonly number[]) =>
+    values.map(() => values[Math.floor(next() * values.length)] as number);
+  return percentiles(
+    Array.from({ length: RESAMPLES }, () => {
+      const [drawnPasses, drawnFails] = [draw(passes), draw(fails)];
+      return auc(drawnFails, drawnPasses);
+    }),
+  );
+}
+
+/** A percentile bootstrap of the paired difference in agreement: stimuli resampled with both verdicts. */
+function pairedInterval(first: readonly boolean[], second: readonly boolean[]) {
+  const next = generator(STIMULUS_SEED);
+  const n = first.length;
+  return percentiles(
+    Array.from({ length: RESAMPLES }, () => {
+      let delta = 0;
+      for (let draw = 0; draw < n; draw++) {
+        const at = Math.floor(next() * n);
+        delta += Number(first[at]) - Number(second[at]);
+      }
+      return delta / n;
+    }),
+  );
+}
+
 // --- The rows of each run -----------------------------------------------------------------------
 
 const calls = runOf('harper-valley-development').cases.map(
@@ -178,11 +241,13 @@ const calls = runOf('harper-valley-development').cases.map(
 );
 const hvbTable = sweep(calls, grid(20, 5), (call, limit) => call.wer <= limit);
 const hvbPick = pickOf(hvbTable);
-const hvbAt = (limit: number) => {
-  const found = hvbTable.find((row) => Math.abs(row.threshold - limit) < 1e-9);
+/** The row of a sweep at a limit. */
+const rowAt = <T extends { threshold: number }>(table: readonly T[], limit: number): T => {
+  const found = table.find((row) => Math.abs(row.threshold - limit) < 1e-9);
   if (found === undefined) throw new Error(`no limit ${limit}`);
   return found;
 };
+const hvbAt = (limit: number) => rowAt(hvbTable, limit);
 
 function icsi(variant: string) {
   const cases = runOf(`icsi-mrda-development-${variant}`).cases.map(
@@ -247,6 +312,106 @@ const werOf = (label: boolean) =>
 const [rated5, rated3] = [werOf(true), werOf(false)];
 const hvbAuc = auc(rated3, rated5);
 
+// The talker of each ALLSSTAR stimulus is the group of its case in the committed manifest.
+const talkerOf = new Map((await manifestCases('allsstar')).map(({ id, group }) => [id, group]));
+
+// The stimuli of the two ALLSSTAR runs: the talker, the label of the listeners, the block of noise and the WER.
+const stimuliOf = (id: string) =>
+  runOf(id).cases.map(([name, label, snrDb, words, edits]) => ({
+    id: name as string,
+    talker: talkerOf.get(name as string) as string,
+    label: label as boolean,
+    snrDb: snrDb as number,
+    wer: (edits as number) / (words as number),
+  }));
+const [allDevelopment, allHoldout] = [
+  stimuliOf('allsstar-development'),
+  stimuliOf('allsstar-holdout'),
+];
+type Stimulus = (typeof allHoldout)[number];
+
+/** The `maxWer` that the scorer has by default, and that the development run of `allsstar` used. */
+const DEFAULT_MAX_WER = 0.2;
+const allTable = sweep(allDevelopment, grid(20, 5), (item, limit) => item.wer <= limit);
+const allPick = pickOf(allTable);
+const allAt = (limit: number) => rowAt(allTable, limit);
+const allHoldoutAt = (limit: number) =>
+  tally(allHoldout.map((item) => ({ label: item.label, judge: item.wer <= limit })));
+const [allDev, allHold] = [allAt(allPick.pick), allHoldoutAt(allPick.pick)];
+const [allDevDefault, allHoldDefault] = [allAt(DEFAULT_MAX_WER), allHoldoutAt(DEFAULT_MAX_WER)];
+
+const werOfStimuli = (stimuli: readonly Stimulus[], label: boolean) =>
+  stimuli.filter((item) => item.label === label).map((item) => item.wer);
+const [allPassDev, allFailDev] = [
+  werOfStimuli(allDevelopment, true),
+  werOfStimuli(allDevelopment, false),
+];
+const [allPassHold, allFailHold] = [
+  werOfStimuli(allHoldout, true),
+  werOfStimuli(allHoldout, false),
+];
+/** The AUC of a low WER for a stimulus that the listeners passed, with its bootstrap interval. */
+const allAuc = {
+  development: {
+    value: auc(allFailDev, allPassDev),
+    interval: aucInterval(allPassDev, allFailDev),
+  },
+  holdout: {
+    value: auc(allFailHold, allPassHold),
+    interval: aucInterval(allPassHold, allFailHold),
+  },
+};
+
+/** The stimuli in the bands of WER that the README shows: 0, above 0 to 0.20, above 0.20 to 0.50, above 0.50. */
+const bandsOf = (wers: readonly number[]) => [
+  wers.filter((wer) => wer === 0).length,
+  wers.filter((wer) => wer > 0 && wer <= 0.2).length,
+  wers.filter((wer) => wer > 0.2 && wer <= 0.5).length,
+  wers.filter((wer) => wer > 0.5).length,
+];
+
+/** Whether the verdict of each holdout stimulus matches its label, at a limit. */
+const matchesAt = (limit: number) => allHoldout.map((item) => item.wer <= limit === item.label);
+const [matchesFrozen, matchesDefault] = [matchesAt(allPick.pick), matchesAt(DEFAULT_MAX_WER)];
+const verdicts = (frozen: boolean, fallback: boolean) =>
+  matchesFrozen.filter((ok, index) => ok === frozen && matchesDefault[index] === fallback).length;
+/** The holdout verdicts at the frozen limit and at the default, on the same stimuli. */
+const allPaired = {
+  both: verdicts(true, true),
+  onlyFrozen: verdicts(true, false),
+  onlyDefault: verdicts(false, true),
+  neither: verdicts(false, false),
+  difference: (verdicts(true, false) - verdicts(false, true)) / allHoldout.length,
+  interval: pairedInterval(matchesFrozen, matchesDefault),
+  p: mcnemar(verdicts(true, false), verdicts(false, true)),
+};
+
+/** The agreement of some stimuli at a limit, with the interval that resamples whole talkers. */
+const byTalker = (stimuli: readonly Stimulus[], limit: number) =>
+  groupInterval(
+    stimuli.map((item) => ({ group: item.talker, agreed: item.wer <= limit === item.label })),
+  );
+
+/** The sentence of the HINT lists that a stimulus has the talker read: `HT1_S039`. */
+const sentenceOf = (item: Stimulus) => /_(HT[12]_S\d+)_/.exec(item.id)?.[1] as string;
+const talkerHoldout = byTalker(allHoldout, allPick.pick);
+
+// --- What the pages say about the default limit and the pick ------------------------------------
+
+/** The default `maxWer` and the pick of development, as the pages write them. */
+const [defaultLimit, pickLimit] = [DEFAULT_MAX_WER.toFixed(2), allPick.pick.toFixed(2)];
+
+/** The start of the paired comparison: the holdout does not show the pick better than the default. */
+const notBetter = `The holdout does not show ${pickLimit} better than the default ${defaultLimit}`;
+
+/** The sentence of every page that names the pick: the default stays, and the pick is a starting point. */
+const startingPoint = (...names: string[]) => {
+  const shown = names.map((name) => `\`${name}\``).join(' / ');
+  return `The default ${shown} stays ${defaultLimit}, and ${pickLimit} is a starting point`;
+};
+const defaultStays = (...names: string[]) =>
+  `${startingPoint(...names)}, because the holdout does not show it better`;
+
 // --- The status of each scorer ------------------------------------------------------------------
 
 /** The bars of `calibrated`, and the values of a verdict that ignores the case (spec/calibration.md). */
@@ -255,6 +420,9 @@ const CHANCE = { agreement: 0.5, kappa: 0 };
 
 const holds = ({ low, high }: { low: number; high: number }, value: number) =>
   low <= value && value <= high;
+
+/** The sets that the spec never puts above `indicative`: ICSI measures tags, ALLSSTAR rebuilds its clips. */
+const CAPPED = ['icsi-mrda', 'allsstar'];
 
 /** The status of a scorer on its set by the rule of the spec. `holdout` is its complete holdout run. */
 function statusOf(set: string, development: Tally, holdout?: Tally) {
@@ -268,12 +436,13 @@ function statusOf(set: string, development: Tally, holdout?: Tally) {
     holdout !== undefined &&
     holdout.interval.low >= BARS.agreement &&
     holdout.kappaInterval.low >= BARS.kappa;
-  return bars && set !== 'icsi-mrda' ? 'calibrated' : 'indicative';
+  return bars && !CAPPED.includes(set) ? 'calibrated' : 'indicative';
 }
 
 const status = {
   voiceConsistency: statusOf('vcc2020', vccDev, vccHold),
-  speechIntelligibility: statusOf('harper-valley', hvbAt(0.2)),
+  speechIntelligibility: statusOf('allsstar', allDev, allHold),
+  harperValley: statusOf('harper-valley', hvbAt(0.2)),
   turnTakingNaturalness: statusOf('icsi-mrda', icsi('hosted')),
 };
 
@@ -298,6 +467,13 @@ const whole = (value: number) => `${(value * 100).toFixed(0)}%`;
 const signed = (value: number) => `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}`;
 const bounds = (low: number, high: number) =>
   `${(low * 100).toFixed(1)} to ${(high * 100).toFixed(1)}`;
+/** A holdout rate minus a development rate as two independent samples: the difference and its Newcombe interval. */
+const compare = (hits: [number, number], other: [number, number]) => {
+  const found = rateDifference({ passes: hits[0], n: hits[1] }, { passes: other[0], n: other[1] });
+  expect(found.low).toBeLessThan(0);
+  expect(found.high).toBeGreaterThan(0);
+  return `${signed(found.difference)} points (${signed(found.low)} to ${signed(found.high)})`;
+};
 const agreementCell = (found: Tally) =>
   `${pct(found.agreement)} (${bounds(found.interval.low, found.interval.high)})`;
 const rateCell = (hits: number, total: number) => `${pct(hits / total)} (${hits}/${total})`;
@@ -379,6 +555,21 @@ describe('results/voice.json', () => {
     expect(holdout.revision).toMatch(/^0f99f2d[0-9a-f]{33}$/);
   });
 
+  it('froze the maxWer of ALLSSTAR before its holdout, by the rule of the spec', () => {
+    expect(allPick).toEqual({ tied: [0.15], pick: 0.15 });
+    const [development, holdout] = [runOf('allsstar-development'), runOf('allsstar-holdout')];
+    expect(development.maxWer).toBe(DEFAULT_MAX_WER);
+    expect(holdout.maxWer).toBe(allPick.pick);
+    expect(holdout.frozen?.threshold).toBe(allPick.pick);
+    expect(holdout.frozen?.at).toBe('2026-12-21T23:34:08.989Z');
+    expect(holdout.frozen?.developmentReportSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(holdout.frozen?.freezeSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect([holdout.model, holdout.concurrency]).toEqual([
+      development.model,
+      development.concurrency,
+    ]);
+  });
+
   it('picks maxWer of Harper Valley Bank by the same rule, and the default is its first run', () => {
     expect(hvbPick).toEqual({ tied: [0.15, 0.2], pick: 0.15 });
     expect(runOf('harper-valley-development').maxWer).toBe(0.2);
@@ -386,11 +577,16 @@ describe('results/voice.json', () => {
 
   it('adds up its spend', () => {
     const { costs } = voice;
-    const sets = [costs['harper-valley'], costs['icsi-mrda'], costs.vcc2020];
-    const total = sets.flatMap((set) => Object.values(set)).reduce((a, b) => a + b, 0);
-    expect(total).toBeCloseTo(costs.total, 4);
-    expect(costs.total).toBeLessThan(costs.budgetUsd);
-    expect(Math.abs(costs.total - costs.openrouterKeyUsage)).toBeLessThan(0.002);
+    const earlier = [costs['harper-valley'], costs['icsi-mrda'], costs.vcc2020]
+      .flatMap((set) => Object.values(set))
+      .reduce((a, b) => a + b, 0);
+    const allsstar = Object.values(costs.allsstar).reduce((a, b) => a + b, 0);
+    expect(earlier + allsstar).toBeCloseTo(costs.total, 4);
+    expect(earlier).toBeLessThan(costs.budgetUsd);
+    expect(allsstar).toBeLessThan(costs.allsstarBudgetUsd);
+    // The counter of the key checks each part on its own. No reading covers both parts.
+    expect(Math.abs(earlier - costs.openrouterKeyUsage)).toBeLessThan(0.002);
+    expect(Math.abs(allsstar - costs.allsstarKeyUsage)).toBeLessThan(0.0005);
   });
 });
 
@@ -402,6 +598,7 @@ describe('the voice results of the README', () => {
       'Voice results by set',
       'Voice consistency on VCC 2020',
       'Speech intelligibility on Harper Valley Bank',
+      'Speech intelligibility on ALLSSTAR',
       'Turn-taking naturalness on ICSI and MRDA',
       'Why no holdout ran for two sets',
       'Voice costs',
@@ -412,21 +609,30 @@ describe('the voice results of the README', () => {
     }
   });
 
-  it('gives the status of each scorer by the rules of the spec, and runs one holdout', async () => {
+  it('gives the status of each scorer by the rules of the spec, and runs two holdouts', async () => {
     expect(status).toEqual({
       voiceConsistency: 'indicative',
-      speechIntelligibility: 'uncalibrated',
+      speechIntelligibility: 'indicative',
+      harperValley: 'uncalibrated',
       turnTakingNaturalness: 'uncalibrated',
     });
     expect(voice.runs.filter((run) => run.split === 'holdout').map((run) => run.set)).toEqual([
       'vcc2020',
+      'allsstar',
     ]);
-    const holdout = (await manifestCases('vcc2020')).filter((item) => item.split === 'holdout');
-    expect(vccHold.n).toBe(holdout.length);
+    for (const [set, holdout] of [
+      ['vcc2020', vccHold],
+      ['allsstar', allHold],
+    ] as const) {
+      const wanted = (await manifestCases(set)).filter((item) => item.split === 'holdout');
+      expect(holdout.n, set).toBe(wanted.length);
+    }
     expectQuotes(
       results,
-      `The runs of ${voice.date} calibrate none of the three voice scorers. On the ${vccHold.n} holdout pairs of \`vcc2020\`, the pair-cosine step of \`voiceConsistency\` (ECAPA-TDNN at the cosine ${vccPick.pick} that development picked) agrees with listeners on ${agreementCell(vccHold)}, and its status is \`${status.voiceConsistency}\``,
-      `and their status is \`${status.speechIntelligibility}\``,
+      `The runs of ${voice.date} and ${voice.allsstarDate} calibrate none of the three voice scorers. On the ${vccHold.n} holdout pairs of \`vcc2020\`, the pair-cosine step of \`voiceConsistency\` (ECAPA-TDNN at the cosine ${vccPick.pick} that development picked) agrees with listeners on ${agreementCell(vccHold)}, and its status is \`${status.voiceConsistency}\``,
+      `On the ${allHold.n} holdout stimuli of \`allsstar\`, \`speechIntelligibility\` at the \`maxWer\` ${allPick.pick} that development picked agrees with listeners on ${agreementCell(allHold)}, and its status on that set is \`${status.speechIntelligibility}\` because its clips are rebuilt, not the files that the listeners heard. ${startingPoint('maxWer')}`,
+      `On \`harper-valley\`, \`speechIntelligibility\` did not show a signal on development, and neither did \`turnTakingNaturalness\` on \`icsi-mrda\`, so no holdout ran for them, and their status is \`${status.harperValley}\``,
+      'Each set measures agreement with the people who rated, tagged or listened to it, not the speech of a voice agent. Four results:',
     );
   });
 
@@ -435,7 +641,9 @@ describe('the voice results of the README', () => {
       results,
       `lower bounds of at least ${BARS.agreement} for agreement and ${BARS.kappa} for kappa`,
       `the 95% intervals of its agreement and kappa hold ${CHANCE.agreement} and ${CHANCE.kappa}`,
+      '`icsi-mrda` is never above it, and `allsstar` stays there until its stimuli are checked against the files that the listeners heard',
       `The scorer ran at its default \`threshold\` of ${runOf('icsi-mrda-development-hosted').scorerThreshold}`,
+      `The \`allsstar\` development run called the scorer at ${DEFAULT_MAX_WER.toFixed(2)} and its holdout at ${allPick.pick}`,
     );
   });
 
@@ -462,13 +670,41 @@ describe('the voice results of the README', () => {
         '`speechIntelligibility`',
         `${maxWer(runOf('harper-valley-development').maxWer ?? Number.NaN)} (default)`,
         hvbAt(0.2),
-        status.speechIntelligibility,
+        status.harperValley,
       ],
       [
         '`harper-valley`',
         '`speechIntelligibility`',
         `${maxWer(hvbPick.pick)} (picked here)`,
         hvbAt(hvbPick.pick),
+        status.harperValley,
+      ],
+      [
+        '`allsstar`',
+        '`speechIntelligibility`',
+        `holdout, \`maxWer\` ${allPick.pick.toFixed(2)} (frozen)`,
+        allHold,
+        status.speechIntelligibility,
+      ],
+      [
+        '`allsstar`',
+        '`speechIntelligibility`',
+        `holdout, \`maxWer\` ${DEFAULT_MAX_WER.toFixed(2)} (default, descriptive)`,
+        allHoldDefault,
+        status.speechIntelligibility,
+      ],
+      [
+        '`allsstar`',
+        '`speechIntelligibility`',
+        `${maxWer(allPick.pick)} (picked here)`,
+        allDev,
+        status.speechIntelligibility,
+      ],
+      [
+        '`allsstar`',
+        '`speechIntelligibility`',
+        `${maxWer(DEFAULT_MAX_WER)} (default)`,
+        allDevDefault,
         status.speechIntelligibility,
       ],
       [
@@ -493,6 +729,10 @@ describe('the voice results of the README', () => {
           rowStatus,
         ]),
       ),
+    );
+    expectQuotes(
+      results,
+      'The cases of `allsstar` share talkers and sentences, so its intervals can be too narrow: [its section](#speech-intelligibility-on-allsstar) checks the agreement by talker',
     );
   });
 
@@ -555,15 +795,6 @@ describe('the voice results of the README', () => {
     });
 
     it('compares the holdout with development as two independent samples', () => {
-      const compare = (hits: [number, number], other: [number, number]) => {
-        const found = rateDifference(
-          { passes: hits[0], n: hits[1] },
-          { passes: other[0], n: other[1] },
-        );
-        expect(found.low).toBeLessThan(0);
-        expect(found.high).toBeGreaterThan(0);
-        return `${signed(found.difference)} points (${signed(found.low)} to ${signed(found.high)})`;
-      };
       expect(cellsOfRows(text)).toEqual(
         expect.arrayContaining([
           [
@@ -697,6 +928,223 @@ describe('the voice results of the README', () => {
     });
   });
 
+  describe('ALLSSTAR', () => {
+    const text = part('Speech intelligibility on ALLSSTAR');
+
+    it('shows the sweep of maxWer and the pick', () => {
+      const shown = [0, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.7, 0.95];
+      const name = (limit: number) => {
+        if (limit === allPick.pick) return `${limit.toFixed(2)} (pick)`;
+        return limit === DEFAULT_MAX_WER ? `${limit.toFixed(2)} (default)` : limit.toFixed(2);
+      };
+      expect(cellsOfRows(text)).toEqual(
+        expect.arrayContaining(
+          shown.map((limit) => {
+            const row = allAt(limit);
+            return [name(limit), pct(row.agreement), pct(row.tpr), pct(row.tnr)];
+          }),
+        ),
+      );
+      const passes = allDevelopment.filter((item) => item.label).length;
+      expect(passes).toBe(allDevelopment.length - passes);
+      expect(allPick.tied).toHaveLength(1);
+      const [first, last] = [allTable[0], allTable.at(-1)];
+      expectQuotes(
+        text,
+        `Development swept \`maxWer\` over a grid from ${first?.threshold.toFixed(2)} to ${last?.threshold.toFixed(2)} in steps of 0.05. It has as many passes as fails, so agreement is the balanced accuracy that the pick maximizes. One limit has the best value, ${allPick.pick.toFixed(2)}`,
+      );
+    });
+
+    it('names the freeze of the pick before the holdout', () => {
+      const { frozen } = runOf('allsstar-holdout');
+      expectQuotes(
+        text,
+        `the hash of the development report at ${frozen?.at.replace(/\.\d+Z$/, 'Z')} and the hash of the freeze file`,
+        `The holdout ran once at ${frozen?.threshold}, and nothing was swept or picked on it. The same transcripts scored at the default ${defaultLimit} are descriptive and cost no call`,
+      );
+    });
+
+    it('says that the WER follows the listeners, and where the errors sit', () => {
+      const bootstrap = ({ low, high }: { low: number; high: number }) =>
+        `${low.toFixed(3)} to ${high.toFixed(3)}`;
+      expect([median(allPassDev), median(allPassHold)]).toEqual([0, 0]);
+      expectQuotes(
+        text,
+        `The AUC of a low WER for a stimulus that the listeners passed is ${allAuc.holdout.value.toFixed(3)} on the holdout (bootstrap 95% ${bootstrap(allAuc.holdout.interval)}) and ${allAuc.development.value.toFixed(3)} on development (${bootstrap(allAuc.development.interval)}), where 0.5 is chance. On Harper Valley it was ${hvbAuc.toFixed(3)}`,
+        `The intervals are percentile bootstraps that resample stimuli (${RESAMPLES.toLocaleString('en-US')} draws, seed ${STIMULUS_SEED})`,
+        `The median WER of the passes is ${pct(median(allPassHold))} on both splits, and the median WER of the fails is ${pct(median(allFailHold))} on the holdout and ${pct(median(allFailDev))} on development`,
+        `At ${pickLimit} the scorer passes ${allHold.fp} of the ${allHold.fp + allHold.tn} holdout stimuli that the listeners failed, and fails ${allHold.fn} of the ${allHold.tp + allHold.fn} that they passed. At ${defaultLimit} it passes ${allHoldDefault.fp} and fails ${allHoldDefault.fn}. On development it passes ${allDevDefault.fp} of the ${allDevDefault.fp + allDevDefault.tn} stimuli that the listeners failed at ${defaultLimit}, and ${allDev.fp} at ${pickLimit}`,
+        'The counts show where the scorer and the labels differ, not which of them recognizes better',
+      );
+      const names = ['0', 'above 0 to 0.20', 'above 0.20 to 0.50', 'above 0.50'];
+      const [passBands, failBands] = [bandsOf(allPassHold), bandsOf(allFailHold)];
+      expect(cellsOfRows(text)).toEqual(
+        expect.arrayContaining(
+          names.map((band, index) => [band, String(passBands[index]), String(failBands[index])]),
+        ),
+      );
+    });
+
+    it('shows the agreement in each block of noise, at both limits', () => {
+      const blocks = [-2, 0, 2, 4];
+      const own = (block: number) => allHoldout.filter((item) => item.snrDb === block);
+      const at = (stimuli: readonly Stimulus[], limit: number) =>
+        tally(stimuli.map((item) => ({ label: item.label, judge: item.wer <= limit })));
+      const rows = blocks.map((block) => {
+        const [frozen, fallback] = [at(own(block), allPick.pick), at(own(block), DEFAULT_MAX_WER)];
+        return [
+          `${block} dB`,
+          rateCell(frozen.agreed, frozen.n),
+          tprCell(frozen),
+          tnrCell(frozen),
+          pct(median(werOfStimuli(own(block), false))),
+          rateCell(fallback.agreed, fallback.n),
+        ];
+      });
+      const header = [
+        'Signal-to-noise ratio',
+        `Agreement at ${pickLimit}`,
+        'TPR',
+        'TNR',
+        'Median WER of the fails',
+        `Agreement at ${defaultLimit}`,
+      ];
+      expect(cellsOfRows(text)).toEqual(expect.arrayContaining([header, ...rows]));
+      for (const block of blocks) {
+        expect(own(block)).toHaveLength(50);
+        expect(werOfStimuli(own(block), true)).toHaveLength(25);
+        expect(median(werOfStimuli(own(block), true))).toBe(0);
+      }
+      const medians = blocks.map((block) => median(werOfStimuli(own(block), false)));
+      expect(medians).toEqual([...medians].sort((a, b) => b - a));
+      expectQuotes(
+        text,
+        'The holdout has 25 passes and 25 fails in each block of 50 stimuli',
+        `The median WER of the passes is ${pct(0)} in each block, and the median WER of the fails rises with the noise, from ${pct(medians[3] as number)} at 4 dB to ${pct(medians[0] as number)} at -2 dB`,
+      );
+    });
+
+    it('compares the two limits on the same stimuli', () => {
+      const { both, onlyFrozen, onlyDefault, neither, difference, interval, p } = allPaired;
+      expect(both + onlyFrozen + onlyDefault + neither).toBe(allHoldout.length);
+      expect(interval.low).toBeLessThan(0);
+      expect(p).toBeGreaterThan(0.05);
+      const between = allHoldout.filter(
+        (item) => item.wer > allPick.pick && item.wer <= DEFAULT_MAX_WER,
+      );
+      expect(between).toHaveLength(onlyFrozen + onlyDefault);
+      expect(between.filter((item) => !item.label)).toHaveLength(onlyFrozen);
+      expect(between.filter((item) => item.label)).toHaveLength(onlyDefault);
+      expect(cellsOfRows(text)).toEqual(
+        expect.arrayContaining([
+          [
+            'Right at both',
+            `Right only at ${pickLimit}`,
+            `Right only at ${defaultLimit}`,
+            'Wrong at both',
+          ],
+          [String(both), String(onlyFrozen), String(onlyDefault), String(neither)],
+        ]),
+      );
+      const kappa = allHoldDefault.kappaInterval;
+      expectQuotes(
+        text,
+        `At the default ${defaultLimit} the same ${allHoldDefault.n} transcripts agree on ${agreementCell(allHoldDefault)}, with kappa ${kappaCell(allHoldDefault)} (${kappa.low.toFixed(2)} to ${kappa.high.toFixed(2)}), TPR ${pct(allHoldDefault.tpr)} and TNR ${pct(allHoldDefault.tnr)}`,
+        `The two limits give a different verdict on ${between.length} stimuli`,
+        `The agreement is ${(difference * 100).toFixed(1)} points higher at ${pickLimit} (stimulus-level paired bootstrap 95% ${signed(interval.low)} to ${signed(interval.high)}, ${RESAMPLES.toLocaleString('en-US')} draws, seed ${STIMULUS_SEED}; exact McNemar p = ${p.toFixed(3)}), so the data do not show ${pickLimit} better than ${defaultLimit}`,
+        defaultStays('maxWer'),
+        `The ${between.length} stimuli have a WER above ${allPick.pick} and at most ${defaultLimit}: ${onlyFrozen} are human fails that only ${allPick.pick} gets right, and ${onlyDefault} are human passes that only ${defaultLimit} gets right`,
+      );
+    });
+
+    it('compares the holdout with development as two independent samples', () => {
+      expect(cellsOfRows(text)).toEqual(
+        expect.arrayContaining([
+          [`Rate at ${pickLimit}`, 'Development', 'Holdout', 'Holdout minus development (95%)'],
+          [
+            'Agreement',
+            rateCell(allDev.agreed, allDev.n),
+            rateCell(allHold.agreed, allHold.n),
+            compare([allHold.agreed, allHold.n], [allDev.agreed, allDev.n]),
+          ],
+          [
+            'TPR',
+            tprCell(allDev),
+            tprCell(allHold),
+            compare([allHold.tp, allHold.tp + allHold.fn], [allDev.tp, allDev.tp + allDev.fn]),
+          ],
+          [
+            'TNR',
+            tnrCell(allDev),
+            tnrCell(allHold),
+            compare([allHold.tn, allHold.fp + allHold.tn], [allDev.tn, allDev.fp + allDev.tn]),
+          ],
+        ]),
+      );
+    });
+
+    it('says that the stimuli share talkers and sentences, and checks the agreement by talker', () => {
+      const perTalker = (stimuli: readonly Stimulus[]) =>
+        Object.values(countBy(stimuli, (item) => item.talker));
+      const sentences = (stimuli: readonly Stimulus[]) => new Set(stimuli.map(sentenceOf));
+      const range = (counts: number[]) => `${Math.min(...counts)} to ${Math.max(...counts)}`;
+      const [development, holdout] = [perTalker(allDevelopment), perTalker(allHoldout)];
+      const heard = sentences(allHoldout);
+      const shared = [...sentences(allDevelopment)].filter((sentence) => heard.has(sentence));
+      expectQuotes(
+        text,
+        `The ${allDevelopment.length} development stimuli come from ${development.length} talkers (${range(development)} each) and the ${allHoldout.length} holdout stimuli from ${holdout.length} (${range(holdout)} each). All talkers read the same 120 sentences, and the two splits share ${shared.length} of them`,
+        `The Wilson and Newcombe intervals, the bootstrap intervals and the McNemar test count each stimulus once, so they can be too narrow. An interval that resamples whole talkers (${RESAMPLES.toLocaleString('en-US')} draws, seed ${SEED}) checks the agreement`,
+        'The paired difference of the two limits, its interval and its McNemar p have no talker-level version here, so they stay estimates that count stimuli',
+      );
+      const cells = [
+        ['holdout', allHoldout, allHold, allPick.pick],
+        ['holdout', allHoldout, allHoldDefault, DEFAULT_MAX_WER],
+        ['development', allDevelopment, allDev, allPick.pick],
+        ['development', allDevelopment, allDevDefault, DEFAULT_MAX_WER],
+      ] as const;
+      expect(cellsOfRows(text)).toEqual(
+        expect.arrayContaining([
+          ['Split', '`maxWer`', 'Agreement', 'Wilson (95%)', 'Resampling talkers (95%)'],
+          ...cells.map(([split, stimuli, found, limit]) => {
+            const talkers = byTalker(stimuli, limit);
+            return [
+              split,
+              limit.toFixed(2),
+              pct(found.agreement),
+              bounds(found.interval.low, found.interval.high),
+              bounds(talkers.low, talkers.high),
+            ];
+          }),
+        ]),
+      );
+    });
+
+    it('gives the bars, the status and what the claim covers', async () => {
+      const wanted = (await manifestCases('allsstar')).filter((item) => item.split === 'holdout');
+      expect(allHold.interval.low).toBeGreaterThanOrEqual(BARS.agreement);
+      expect(allHold.kappaInterval.low).toBeGreaterThanOrEqual(BARS.kappa);
+      expect(talkerHoldout.low).toBeGreaterThanOrEqual(BARS.agreement);
+      expectQuotes(
+        text,
+        `At ${allPick.pick} the lower bounds of the holdout, ${pct(allHold.interval.low)} for agreement and ${allHold.kappaInterval.low.toFixed(2)} for kappa, clear the bars of ${whole(BARS.agreement)} and ${BARS.kappa.toFixed(2)}, and the holdout is complete: ${allHold.n} of ${wanted.length} stimuli have a verdict. Resampling talkers moves the lower bound of the agreement to ${pct(talkerHoldout.low)}, which still clears the bar. The status is \`${status.speechIntelligibility}\`, not \`calibrated\`, because the clips are rebuilt from the recordings of the talkers and the published noise, not the files that the listeners heard`,
+        'The claim is narrow: speech read aloud in speech-shaped noise, judged by the word recognition of native-English listeners. It is no claim about synthetic voices, telephone lines or acoustic quality',
+      );
+    });
+
+    it('says in the bullet of the results what the holdout found', () => {
+      const { difference, interval, p } = allPaired;
+      const { kappaInterval } = allHold;
+      expectQuotes(
+        results,
+        `The median WER is ${pct(median(allPassHold))} for the stimuli that the listeners passed and ${pct(median(allFailHold))} for those that they failed (AUC ${allAuc.holdout.value.toFixed(3)})`,
+        `At the \`maxWer\` ${allPick.pick} that development picked, the holdout agrees on ${agreementCell(allHold)}, with kappa ${kappaCell(allHold)} (${kappaInterval.low.toFixed(2)} to ${kappaInterval.high.toFixed(2)})`,
+        `Both lower bounds clear the bars of \`calibrated\`, and the status is still \`${status.speechIntelligibility}\`, because the clips are rebuilt, not the files that the listeners heard`,
+        `${notBetter}: the paired difference is ${signed(difference)} points (${signed(interval.low)} to ${signed(interval.high)}, exact McNemar p = ${p.toFixed(3)}). ${startingPoint('maxWer')}.`,
+      );
+    });
+  });
+
   describe('ICSI and MRDA', () => {
     const text = part('Turn-taking naturalness on ICSI and MRDA');
 
@@ -821,8 +1269,14 @@ describe('the voice results of the README', () => {
       );
     });
 
-    it('lists the spend of each set', () => {
-      const [hvb, icsiCosts, vcc] = [costs['harper-valley'], costs['icsi-mrda'], costs.vcc2020];
+    it('lists the spend of each set', async () => {
+      const [hvb, icsiCosts, vcc, allsstar] = [
+        costs['harper-valley'],
+        costs['icsi-mrda'],
+        costs.vcc2020,
+        costs.allsstar,
+      ];
+      const { holdout: holdoutSeconds } = await audioSeconds('allsstar');
       expect(cellsOfRows(part('Voice costs'))).toEqual(
         expect.arrayContaining([
           [
@@ -851,14 +1305,21 @@ describe('the voice results of the README', () => {
             `${usd(vcc.holdout)} (holdout)`,
             usd(0),
           ],
+          [
+            '`allsstar`',
+            usd(allsstar.pilot),
+            usd(allsstar.development),
+            `${usd(allsstar.holdout)} (holdout)`,
+            usd(allsstar.pilot + allsstar.development + allsstar.holdout),
+          ],
           ['All sets', '', '', '', usd(costs.total)],
         ]),
       );
       expectQuotes(
         part('Voice costs'),
-        `at the list price of \`openai/whisper-1\` on OpenRouter (USD ${price} per second)`,
-        `moved by USD ${costs.openrouterKeyUsage}`,
-        `The budget was USD ${costs.budgetUsd}`,
+        `The costs of the three sets that ran on ${voice.date} are the seconds of audio at the list price of \`openai/whisper-1\` on OpenRouter (USD ${price} per second)`,
+        `The \`allsstar\` costs are the sums of the cost that OpenRouter reported for each request: its ${holdoutSeconds} s of holdout audio would cost USD ${(holdoutSeconds * price).toFixed(4)} at the list price, and the holdout cost USD ${allsstar.holdout}`,
+        `OpenRouter's usage counter for the key moved by USD ${costs.openrouterKeyUsage} over the calls of the three earlier sets. The budget was USD ${costs.budgetUsd} for them. The \`allsstar\` charges in the table are what OpenRouter reported for each request. The counter is a separate check on them: it moved by USD ${costs.allsstarKeyUsage} between a reading before the pilot and a reading after the last run, taken once the counter had caught up, and that matches the sum of the reported charges. The counter lags behind the calls, so a reading right after a call is low. The cap for \`allsstar\` was USD ${costs.allsstarBudgetUsd}`,
       );
       expectQuotes(summary, `USD ${costs.total.toFixed(2)} on OpenRouter`);
     });
@@ -870,6 +1331,7 @@ describe('the voice results of the README', () => {
         `It used to refuse a reply whose last segment ends after the clip: it rejected ${shippedClient.pilot.unmeasured} of the ${shippedClient.pilot.n} pilot cases`,
         `a probe of ${shippedClient.probe.clips} clips of ${shippedClient.probe.clipMs / 1000} s found ${over.length} whose last segment ends ${(Math.min(...over) / 1000).toFixed(1)} s to ${(Math.max(...over) / 1000).toFixed(1)} s after the clip`,
         '[#345](https://github.com/lzehrung/trialkit/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end',
+        'The `allsstar` runs used the shipped client after that fix, with a small speller that turns the digits that remain into words',
       );
       const contract = await read('../../../spec/model-clients.md');
       expectQuotes(
@@ -885,10 +1347,14 @@ describe('the voice results of the README', () => {
         runOf('icsi-mrda-development-hosted'),
       ];
       expect(hvb.concurrency).toBe(hosted.concurrency);
+      for (const id of ['allsstar-development', 'allsstar-holdout']) {
+        expect(runOf(id).concurrency, id).toBe(hvb.concurrency);
+      }
       expectQuotes(
         part('Voice reproduction'),
         `ran through \`calibrate\` of \`@trialkit/judge\` with ${hvb.concurrency} calls at a time`,
         `with the scorer at its default \`threshold\` of ${hosted.scorerThreshold}`,
+        'The two holdouts (`vcc2020` and `allsstar`) ran after the freeze of their picks',
       );
     });
 
@@ -910,6 +1376,17 @@ describe('the voice results of the README', () => {
         `The two splits share one target speaker (\`${shared[0]}\`) through different natural recordings`,
       );
     });
+
+    it('states the limits of ALLSSTAR', () => {
+      const limits = part('Voice limits');
+      expectQuotes(
+        limits,
+        `\`allsstar\` rebuilds each stimulus from the recording of the talker and the published noise, not from the file that the listeners heard. The status stays \`${status.speechIntelligibility}\` until the rebuilt clips are checked against those files`,
+        `It says nothing about agent voices, telephone lines or acoustic quality. The scorer also passes some stimuli that the listeners failed: at ${pickLimit}, ${allHold.fp} of the ${allHold.fp + allHold.tn} on the holdout. The two judged different audio by different rules, so this is a difference between the scorer and the labels, not a ranking of the model and the listeners`,
+        'Its intervals count each stimulus once, so they can be too narrow. [Its section](#speech-intelligibility-on-allsstar) gives the agreement by talker',
+      );
+      expect(results).not.toContain('better than the listeners');
+    });
   });
 });
 
@@ -917,14 +1394,23 @@ describe('the voice results of the README', () => {
 
 describe('the pages that quote the voice results', () => {
   const consistency = status.voiceConsistency;
-  const uncalibrated = status.speechIntelligibility;
+  const intelligibility = status.speechIntelligibility;
+  const uncalibrated = status.turnTakingNaturalness;
   // The claim about the holdout of `vcc2020`, as the pages word it, up to the closing parenthesis.
   const holdoutPairs = `agreed with listeners on ${pct(vccHold.agreement)} of ${vccHold.n} VCC 2020 holdout pairs (ECAPA-TDNN at the cosine ${vccPick.pick}`;
+  // The claim about the holdout of `allsstar`, as the pages word it, and why its status stops there.
+  const allsstarHoldout = `at \`maxWer\` ${allPick.pick}, the pick of development, it agreed with the word recognition of native-English listeners on ${pct(allHold.agreement)} of ${allHold.n}`;
+  const rebuilt = 'and the clips are rebuilt, not the files that the listeners heard';
   const hvbCalls = `on ${calls.length} development calls of HarperValleyBank`;
   const icsiCases = `on ${icsi('hosted').cases.length} development cases from ICSI meetings`;
   const noBatch = 'does not test the verdict of a batch of three or more clips';
-  const noSignal = 'because their development runs showed no signal';
+  const noSignal = 'because its development run showed no signal';
   const notNatural = 'not natural turn-taking';
+
+  it('words the shared statuses once', () => {
+    expect(intelligibility).toBe(consistency);
+    expect(status.harperValley).toBe(uncalibrated);
+  });
 
   it('has the rows of the summary', () => {
     const scorers = [
@@ -937,10 +1423,17 @@ describe('the pages that quote the voice results', () => {
       ],
       [
         '`speechIntelligibility`',
+        '`allsstar`',
+        `holdout, \`maxWer\` ${allPick.pick.toFixed(2)}`,
+        allHold,
+        status.speechIntelligibility,
+      ],
+      [
+        '`speechIntelligibility`',
         '`harper-valley`',
         'development, no holdout',
         hvbAt(0.2),
-        status.speechIntelligibility,
+        status.harperValley,
       ],
       [
         '`turnTakingNaturalness`',
@@ -976,6 +1469,9 @@ describe('the pages that quote the voice results', () => {
       `Intra-lingual pairs agree on ${whole(intra.agreement)} and cross-lingual pairs on ${whole(cross.agreement)}`,
       `in ${calls.length} development calls: the AUC of a low WER for a call rated 5 is ${hvbAuc.toFixed(3)}`,
       `the median WER is ${pct(median(rated5))} for the calls rated 5 and ${pct(median(rated3))} for the calls rated 3`,
+      `At the \`maxWer\` ${allPick.pick} that development picked, the ${allHold.n} holdout stimuli agree on ${whole(allHold.agreement)} (kappa ${kappaCell(allHold)})`,
+      `The lower bounds, ${whole(allHold.interval.low)} and ${allHold.kappaInterval.low.toFixed(2)}, clear the bars of \`calibrated\`, and the status is \`${intelligibility}\` because the clips are rebuilt, not the files that the listeners heard`,
+      `The AUC of a low WER for a stimulus that the listeners passed is ${allAuc.holdout.value.toFixed(3)}. ${notBetter} (paired ${signed(allPaired.difference)} points, ${signed(allPaired.interval.low)} to ${signed(allPaired.interval.high)}, exact McNemar p = ${allPaired.p.toFixed(3)}). ${startingPoint('maxWer')}. The stimuli share talkers and sentences, so these intervals can be too narrow; an interval that resamples talkers gives ${(talkerHoldout.low * 100).toFixed(0)} to ${(talkerHoldout.high * 100).toFixed(0)} for the holdout agreement`,
       `the scorer raised no interruption in ${hosted.cases.length} cases`,
       `it agreed on ${whole(window.agreement)} of the ${window.n} cases that it could measure`,
     );
@@ -985,7 +1481,9 @@ describe('the pages that quote the voice results', () => {
     expectQuotes(
       await read('../../../spec/audio.md'),
       `experimental and ${status.turnTakingNaturalness}: ${icsiCases} its verdicts did not follow the interruptions and backchannels that people tagged`,
-      `experimental and ${uncalibrated}: ${hvbCalls}, WER did not separate the calls rated 5 from the calls rated 3`,
+      `It is experimental. On read speech in noise (ALLSSTAR) it is \`${intelligibility}\`: ${allsstarHoldout} holdout stimuli, ${rebuilt}`,
+      defaultStays('maxWer', 'max_wer'),
+      `On bank calls it is ${status.harperValley}: ${hvbCalls}, WER did not separate the calls rated 5 from the calls rated 3`,
       `its status is \`${consistency}\`: the pair-cosine step that it applies to each pair of a batch ${holdoutPairs}), and that run ${noBatch}`,
     );
   });
@@ -996,6 +1494,7 @@ describe('the pages that quote the voice results', () => {
       `the lower bounds of the 95% intervals of the agreement and of kappa are at least ${BARS.agreement} and ${BARS.kappa}`,
       `the 95% intervals of its agreement and of kappa hold ${CHANCE.agreement} and ${CHANCE.kappa}`,
       '`icsi-mrda` is never above `indicative`',
+      'and `allsstar` is not above it until its stimuli are checked against the files that the listeners heard',
     );
     expectQuotes(
       await read('../../../docs/guide.md'),
@@ -1008,25 +1507,32 @@ describe('the pages that quote the voice results', () => {
     {
       path: '../../../packages/scorers/README.md',
       names: ['voiceConsistency', 'speechIntelligibility', 'turnTakingNaturalness'],
+      limit: 'maxWer',
     },
     {
       path: '../../../python/scorers/README.md',
       names: ['voice_consistency', 'speech_intelligibility', 'turn_taking_naturalness'],
+      limit: 'max_wer',
     },
-  ])('states the results in $path', async ({ path, names: [voiceName, speechName, turnName] }) => {
-    expectQuotes(
-      await read(path),
-      `\`${voiceName}\` ran on public recordings and is ${consistency}: the pair-cosine step that it applies to each pair of a batch ${holdoutPairs}, a threshold that belongs to that model), and the run ${noBatch}`,
-      `\`${speechName}\` and \`${turnName}\` also ran on public recordings and stay ${uncalibrated}, ${noSignal}`,
-      `The numbers of \`${turnName}\` measure agreement with tagged interruptions and backchannels, ${notNatural}`,
-    );
-  });
+  ])(
+    'states the results in $path',
+    async ({ path, limit, names: [voiceName, speechName, turnName] }) => {
+      expectQuotes(
+        await read(path),
+        `except that \`${voiceName}\` and \`${speechName}\` ran on public recordings and are ${consistency}`,
+        `\`${voiceName}\`: the pair-cosine step that it applies to each pair of a batch ${holdoutPairs}, a threshold that belongs to that model), and the run ${noBatch}`,
+        `\`${speechName}\`: at \`${limit}\` ${allPick.pick}, the pick of development, it agreed with the word recognition of native-English listeners on ${pct(allHold.agreement)} of ${allHold.n} ALLSSTAR holdout stimuli (read speech in noise), ${rebuilt}. ${defaultStays(limit)}. On bank calls it showed no signal`,
+        `\`${turnName}\` also ran on public recordings and stays ${uncalibrated}, ${noSignal}`,
+        `The numbers of \`${turnName}\` measure agreement with tagged interruptions and backchannels, ${notNatural}`,
+      );
+    },
+  );
 
   it('states the results in the guide', async () => {
     expectQuotes(
       await read('../../../docs/guide.md'),
       `\`voiceConsistency\` is ${consistency}: the pair-cosine step that it applies to each pair of a batch ${holdoutPairs}, a threshold that belongs to that model), and the run ${noBatch}`,
-      `\`speechIntelligibility\` and \`turnTakingNaturalness\` are ${uncalibrated}, ${noSignal}`,
+      `\`speechIntelligibility\` is ${intelligibility} on read speech in noise: ${allsstarHoldout} ALLSSTAR holdout stimuli, ${rebuilt}. ${defaultStays('maxWer')}. On bank calls it showed no signal. \`turnTakingNaturalness\` is ${uncalibrated}, ${noSignal}`,
       `measure agreement with tagged interruptions and backchannels, ${notNatural}`,
     );
   });
@@ -1034,10 +1540,10 @@ describe('the pages that quote the voice results', () => {
   it('states the results in the comparison data', async () => {
     expectQuotes(
       await read('../../../docs/comparison.json'),
-      `is an experimental, ${uncalibrated} word error rate proxy: ${hvbCalls}, word error rate did not follow the human understandability rating (AUC ${hvbAuc.toFixed(3)})`,
+      `is an experimental word error rate proxy. It is ${intelligibility} on read speech in noise: ${allsstarHoldout} ALLSSTAR holdout stimuli, ${rebuilt}. ${defaultStays('maxWer')}. It is ${status.harperValley} on bank calls: ${hvbCalls}, word error rate did not follow the human understandability rating (AUC ${hvbAuc.toFixed(3)})`,
       `Experimental; ${consistency} on public recordings: its pair-cosine step (the cosine of one pair of a batch) ${holdoutPairs}), and that run ${noBatch}`,
       `Experimental and ${status.turnTakingNaturalness}: on ICSI meetings its verdicts did not follow the interruptions and backchannels that people tagged (agreement with tags, ${notNatural})`,
-      `one paid development run on public calls (${voice.date}), no holdout`,
+      `one paid development run on public calls (${voice.date}), no holdout; one paid holdout run on ALLSSTAR stimuli (${voice.allsstarDate})`,
       `one holdout run of the pair-cosine step on VCC 2020 pairs with a local model (${voice.date})`,
       `one paid development run on ICSI and MRDA tags (${voice.date}), no holdout`,
     );
@@ -1051,9 +1557,7 @@ describe('the pages that quote the voice results', () => {
     }
     expectQuotes(
       row,
-      `The pair-cosine step of \`voice_consistency\` is ${consistency} on VCC 2020 pairs`,
-      `The other two are ${uncalibrated} (no signal on development)`,
-      `turn-taking numbers measure agreement with tagged interruptions, ${notNatural}`,
+      `The pair-cosine step of \`voice_consistency\` is ${consistency} on VCC 2020 pairs, \`speech_intelligibility\` on ALLSSTAR; \`turn_taking_naturalness\` is ${uncalibrated} (agreement with tagged interruptions, ${notNatural})`,
       '(../examples/metric-recipes/results/README.md#voice-results)',
     );
     expect(migrating).not.toContain('Naturalness, intelligibility, consistency, turn-taking');
@@ -1063,7 +1567,7 @@ describe('the pages that quote the voice results', () => {
     expectQuotes(
       await read('../README.md'),
       `The pair-cosine step of \`voice-consistency\` is ${consistency} (${pct(vccHold.agreement)} agreement with listeners on ${vccHold.n} holdout pairs of \`vcc2020\`, ECAPA-TDNN at the cosine ${vccPick.pick}), and the run ${noBatch}`,
-      `\`speech-intelligibility\` and \`turn-taking-naturalness\` are ${uncalibrated}, ${noSignal}`,
+      `\`speech-intelligibility\` is ${intelligibility} on \`allsstar\` (${pct(allHold.agreement)} agreement with listeners on ${allHold.n} holdout stimuli at \`maxWer\` ${allPick.pick}), because its stimuli are rebuilt from a recording and the published noise, not the files that the listeners heard. ${defaultStays('maxWer')}. On \`harper-valley\` it is ${status.harperValley}, because its development run showed no signal. \`turn-taking-naturalness\` is ${uncalibrated} for the same reason`,
       `The numbers of \`icsi-mrda\` measure agreement with tagged interruptions and backchannels, ${notNatural}`,
     );
   });
