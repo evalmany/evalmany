@@ -62,6 +62,28 @@ interface Voice {
   date: string;
   allsstarDate: string;
   runs: Run[];
+  unanimous: {
+    winner: string;
+    comparator: string;
+    freezeSha256: string;
+    holdoutSha256: string;
+    discardedFreezeSha256: string;
+    costUsd: number;
+    developmentGridSizes: Record<string, number>;
+    discardedGridSizes: Record<string, number>;
+    originalVotes: readonly (readonly [id: string, same: number, different: number])[];
+    export: {
+      opset: number;
+      dynamo: boolean;
+      axis: number;
+      torch: string;
+      onnx: string;
+      onnxruntime: string;
+      sha256: string;
+      equivalence: readonly (readonly [seconds: number, cosine: number])[];
+      minimumCosine: number;
+    };
+  };
   shippedClient: {
     pilot: { n: number; unmeasured: number };
     probe: { clips: number; clipMs: number; endPastClipMs: number[] };
@@ -609,7 +631,7 @@ describe('the voice results of the README', () => {
     }
   });
 
-  it('gives the status of each scorer by the rules of the spec, and runs two holdouts', async () => {
+  it('gives the status of each scorer and separates the scoped unanimous result', async () => {
     expect(status).toEqual({
       voiceConsistency: 'indicative',
       speechIntelligibility: 'indicative',
@@ -619,6 +641,8 @@ describe('the voice results of the README', () => {
     expect(voice.runs.filter((run) => run.split === 'holdout').map((run) => run.set)).toEqual([
       'vcc2020',
       'allsstar',
+      'vcc2020-unanimous',
+      'vcc2020-unanimous',
     ]);
     for (const [set, holdout] of [
       ['vcc2020', vccHold],
@@ -629,10 +653,10 @@ describe('the voice results of the README', () => {
     }
     expectQuotes(
       results,
-      `The runs of ${voice.date} and ${voice.allsstarDate} calibrate none of the three voice scorers. On the ${vccHold.n} holdout pairs of \`vcc2020\`, the pair-cosine step of \`voiceConsistency\` (ECAPA-TDNN at the cosine ${vccPick.pick} that development picked) agrees with listeners on ${agreementCell(vccHold)}, and its status is \`${status.voiceConsistency}\``,
+      `\`voiceConsistency\` stays \`${status.voiceConsistency}\`. On the ${vccHold.n} holdout pairs of \`vcc2020\`, its pair-cosine step (ECAPA-TDNN at the cosine ${vccPick.pick} that development picked) agrees with listeners on ${agreementCell(vccHold)}`,
       `On the ${allHold.n} holdout stimuli of \`allsstar\`, \`speechIntelligibility\` at the \`maxWer\` ${allPick.pick} that development picked agrees with listeners on ${agreementCell(allHold)}, and its status on that set is \`${status.speechIntelligibility}\` because its clips are rebuilt, not the files that the listeners heard. ${startingPoint('maxWer')}`,
       `On \`harper-valley\`, \`speechIntelligibility\` did not show a signal on development, and neither did \`turnTakingNaturalness\` on \`icsi-mrda\`, so no holdout ran for them, and their status is \`${status.harperValley}\``,
-      'Each set measures agreement with the people who rated, tagged or listened to it, not the speech of a voice agent. Four results:',
+      'Each set measures agreement with the people who rated, tagged or listened to it, not the speech of a voice agent.',
     );
   });
 
@@ -1370,7 +1394,7 @@ describe('the voice results of the README', () => {
       expect(shared).toEqual(['TEF1']);
       expectQuotes(
         part('Voice limits'),
-        `The cosine ${vccPick.pick} was picked for ECAPA-TDNN at one revision`,
+        `The original cosine ${vccPick.pick} was picked for ECAPA-TDNN at one revision`,
         `The ${await vccTies()} ties are left out`,
         `The development splits have ${calls.length} and ${icsi('hosted').cases.length} cases`,
         `The two splits share one target speaker (\`${shared[0]}\`) through different natural recordings`,
@@ -1571,4 +1595,276 @@ describe('the pages that quote the voice results', () => {
       `The numbers of \`icsi-mrda\` measure agreement with tagged interruptions and backchannels, ${notNatural}`,
     );
   });
+});
+
+describe('the unanimous VCC pair follow-up', () => {
+  const provenance = voice.unanimous;
+  const winner = provenance.winner;
+  const comparator = provenance.comparator;
+  const holdoutOf = (model: string) => runOf(`vcc2020-unanimous-holdout-${model}`);
+  const cosineOf = (model: string) => cosinesOf(holdoutOf(model).id);
+  const thresholdOf = (model: string) => holdoutOf(model).frozen?.threshold ?? Number.NaN;
+  const resnet = cosineOf(winner);
+  const ecapa = cosineOf(comparator);
+  const resnetThreshold = thresholdOf(winner);
+  const ecapaThreshold = thresholdOf(comparator);
+  const resnetAt = (pairs: readonly Pair[]) => vccAt(pairs, resnetThreshold);
+  const overall = resnetAt(resnet);
+  const ecapaOverall = vccAt(ecapa, ecapaThreshold);
+  const same = resnetAt(resnet.filter((row) => taskOf(row, 'intra')));
+  const cross = resnetAt(resnet.filter((row) => taskOf(row, 'cross')));
+  const targetOf = (row: Pair) => /-(T[A-Z0-9]+)_/.exec(row.id)?.[1] ?? '';
+  const targets = [...new Set(resnet.map(targetOf))].sort();
+  const descriptiveCluster = groupInterval(
+    resnet.map((row) => ({
+      group: targetOf(row),
+      agreed: row.cosine >= resnetThreshold === row.label,
+    })),
+  );
+  const targetRows = targets.map((target) => {
+    const row = resnetAt(resnet.filter((pair) => targetOf(pair) === target));
+    return `${target} ${row.agreed}/${row.n}`;
+  });
+  const picked = `ResNet-TDNN at ${resnetThreshold.toFixed(2)}`;
+  const baseline = `ECAPA-TDNN at ${ecapaThreshold.toFixed(2)}`;
+  const startingPoints = `ECAPA-TDNN at ${vccPick.pick.toFixed(2)} was picked on ordinary pairs, including split votes. The clear-cut pairs gave ResNet-TDNN ${resnetThreshold.toFixed(2)} and ECAPA-TDNN ${ecapaThreshold.toFixed(2)}. These are model-specific starting points, not defaults. Tune on your own voices; \`threshold\` stays required.`;
+  const scoped = `only for unanimous pairs with ${picked}: ${overall.agreed}/${overall.n} (${pct(overall.agreement)}), with ${pct(same.agreement)} same-language and ${pct(cross.agreement)} cross-language agreement`;
+  const section = part('Voice consistency on unanimous VCC 2020 pairs');
+  const worked = (row: Pair, threshold: number) => row.cosine >= threshold === row.label;
+  const ecapaById = new Map(ecapa.map((row) => [row.id, worked(row, ecapaThreshold)]));
+  const ol = resnet.filter((row) => worked(row, resnetThreshold) && !ecapaById.get(row.id)).length;
+  const or = resnet.filter((row) => !worked(row, resnetThreshold) && ecapaById.get(row.id)).length;
+  const p = mcnemar(ol, or).toFixed(3);
+  const choices = [provenance.developmentGridSizes, provenance.discardedGridSizes]
+    .flatMap(Object.values)
+    .reduce((total, n) => total + n, 0);
+  const development = resnetAt(cosinesOf(`vcc2020-unanimous-development-${winner}`));
+  const newStatus = statusOf('vcc2020-unanimous', development, overall);
+
+  it('freezes the development winner and comparator and scores no other model on holdout', () => {
+    const models = [
+      ['ecapa', 'ECAPA-TDNN'],
+      ['wespeaker', 'WeSpeaker ResNet34-LM'],
+      ['resnet', 'ResNet-TDNN'],
+    ] as const;
+    const ranked = models
+      .map(([model, name]) => {
+        const id = `vcc2020-unanimous-development-${model}`;
+        const rows = cosinesOf(id);
+        const thresholds = grid(provenance.developmentGridSizes[model] ?? 0, 1);
+        expect(thresholds).toEqual(grid(101, 1));
+        expect(provenance.discardedGridSizes[model]).toBe(thresholds.length);
+        const pick = pickOf(sweep(rows, thresholds, (row, cutoff) => row.cosine >= cutoff)).pick;
+        expect(runOf(id).threshold).toBe(pick);
+        return { model, name, pick, balanced: vccAt(rows, pick).balanced };
+      })
+      .sort((a, b) => b.balanced - a.balanced);
+    expect(ranked[0]?.model).toBe(winner);
+    const [first, second, third] = ranked.map(({ name, balanced }) => `${name} (${pct(balanced)})`);
+    expectQuotes(
+      section,
+      `Balanced accuracy on the replacement split selected ${first} over ${second} and ${third}. Each model swept cosine thresholds from 0.00 to 1.00 in steps of 0.01.`,
+      `Tied thresholds take the middle of the tied values, or the lower of the two middle values. Tied models prefer ${models[0][1]}, then ${models[1][1]}, then ${models[2][1]}.`,
+    );
+    expect(comparator).toBe('ecapa');
+    expect(
+      voice.runs
+        .filter((run) => run.set === 'vcc2020-unanimous' && run.split === 'holdout')
+        .map((run) => run.id),
+    ).toEqual([holdoutOf(winner).id, holdoutOf(comparator).id]);
+    for (const model of [winner, comparator]) {
+      const run = holdoutOf(model);
+      expect(run.threshold).toBe(thresholdOf(model));
+      expect(run.threshold).toBe(ranked.find((row) => row.model === model)?.pick);
+      expect(run.frozen?.freezeSha256).toBe(provenance.freezeSha256);
+      const sourceRun = runOf(`vcc2020-unanimous-development-${model}`);
+      expect([run.model, run.revision]).toEqual([sourceRun.model, sourceRun.revision]);
+    }
+    expect(ecapa.map(({ id, label }) => [id, label])).toEqual(
+      resnet.map(({ id, label }) => [id, label]),
+    );
+  });
+
+  it('reports status only for the scoped narrow pass, not the scorer or comparator', () => {
+    expect(newStatus).toBe('calibrated');
+    expect(wilson(overall.agreed - 1, overall.n).low).toBeLessThan(BARS.agreement);
+    expect(cross.kappaInterval.low).toBeLessThan(BARS.kappa);
+    expect(descriptiveCluster.low).toBeLessThan(BARS.agreement);
+    expectQuotes(
+      results,
+      `\`voiceConsistency\` stays \`${status.voiceConsistency}\``,
+      `On \`vcc2020-unanimous\`, that step is \`${newStatus}\` ${scoped}`,
+      'No run tests the verdict of a batch of three or more clips',
+    );
+    expectQuotes(
+      section,
+      `${picked} agrees on ${overall.agreed}/${overall.n} (${pct(overall.agreement)}) and clears the ${whole(BARS.agreement)} agreement bar: its lower bound is ${pct(overall.interval.low)}`,
+      `One fewer agreement (${overall.agreed - 1}/${overall.n}) would miss the bar before rounding`,
+      `overall kappa lower bound is ${overall.kappaInterval.low.toFixed(2)}`,
+      `Same-language agreement is ${same.agreed}/${same.n} (${pct(same.agreement)}); cross-language is ${cross.agreed}/${cross.n} (${pct(cross.agreement)}, kappa ${kappaCell(cross)}, lower bound ${cross.kappaInterval.low.toFixed(2)}) and would not clear the bars on its own`,
+      `target-clustered agreement interval is ${pct(descriptiveCluster.low)} to ${pct(descriptiveCluster.high)}; its lower bound is below the bar, but the interval is descriptive with only ${targets.length} targets`,
+      `ResNet agreement by target (agreed/total): ${targetRows.slice(0, -1).join(', ')} and ${targetRows.at(-1)}`,
+    );
+    const key = [
+      '`voiceConsistency` (pair-cosine step)',
+      `holdout, unanimous pairs, ${picked}`,
+      String(overall.n),
+      agreementCell(overall),
+      kappaCell(overall),
+    ];
+    expect(cellsOfRows(voiceSummary)).toContainEqual([
+      key[0],
+      '`vcc2020-unanimous`',
+      ...key.slice(1),
+      newStatus,
+    ]);
+    expect(cellsOfRows(part('Voice results by set'))).toContainEqual([
+      '`vcc2020-unanimous`',
+      ...key,
+      tprCell(overall),
+      tnrCell(overall),
+      newStatus,
+    ]);
+    expect(cellsOfRows(part('Voice results by set'))).toContainEqual([
+      '`vcc2020-unanimous`',
+      key[0],
+      `development, unanimous pairs, ${picked}`,
+      String(development.n),
+      agreementCell(development),
+      kappaCell(development),
+      tprCell(development),
+      tnrCell(development),
+      'selection only',
+    ]);
+    expectQuotes(
+      voiceSummary,
+      `\`voiceConsistency\` stays \`${status.voiceConsistency}\``,
+      `The pair step is \`${newStatus}\` ${scoped}`,
+      `The ${pct(overall.interval.low)} overall lower bound narrowly clears the bar; the descriptive target-clustered lower bound is ${pct(descriptiveCluster.low)}`,
+      'Cross-language alone does not clear the bars',
+    );
+  });
+
+  it('recomputes the per-language tables, false alarms and the paired model comparison', () => {
+    const rows = [
+      [picked, resnet, resnetThreshold],
+      [`${baseline} (descriptive)`, ecapa, ecapaThreshold],
+    ] as const;
+    for (const [model, scores, threshold] of rows) {
+      for (const [label, group] of [
+        ['All', scores],
+        ['Same-language', scores.filter((row) => taskOf(row, 'intra'))],
+        ['Cross-language', scores.filter((row) => taskOf(row, 'cross'))],
+      ] as const) {
+        const row = vccAt(group, threshold);
+        const errors = (label === 'All' ? overall.n : overall.n / 2) - row.n;
+        expect(cellsOfRows(section)).toContainEqual([
+          model,
+          label,
+          String(row.n),
+          agreementCell(row),
+          `${kappaCell(row)} (${row.kappaInterval.low.toFixed(2)} to ${row.kappaInterval.high.toFixed(2)})`,
+          pct(row.tpr),
+          pct(row.tnr),
+          vccAuc(group).toFixed(3),
+          String(errors),
+        ]);
+      }
+    }
+    expectQuotes(
+      section,
+      `Listeners called ${overall.fn} of ResNet's ${overall.fn + overall.fp} misses the same voice (TPR ${pct(overall.tpr)}, TNR ${pct(overall.tnr)})`,
+      'At this threshold the model flags a change more often when listeners hear the same voice than it misses a change when listeners hear different voices',
+      `ResNet agreed on ${overall.agreed}/${overall.n} and ECAPA on ${ecapaOverall.agreed}/${ecapaOverall.n} (exact McNemar p = ${p}). The run does not show either model is better`,
+      `${startingPoints} No threshold was picked on the holdout`,
+    );
+    expectQuotes(
+      voiceSummary,
+      `ResNet raises more false alarms than it misses voice changes (TPR ${pct(overall.tpr)}, TNR ${pct(overall.tnr)})`,
+      `The holdout does not show either model is better: ${overall.agreed}/${overall.n} for ResNet and ${ecapaOverall.agreed}/${ecapaOverall.n} for ECAPA (exact McNemar p = ${p})`,
+    );
+  });
+
+  it('recomputes each retrospective slice using the original listener counts', () => {
+    const votes = new Map(
+      provenance.originalVotes.map(([id, sameVotes, different]) => [id, { sameVotes, different }]),
+    );
+    expect(votes.size).toBe(vccHoldout.length);
+    const unanimous: Pair[] = [];
+    const split: Pair[] = [];
+    for (const row of vccHoldout) {
+      const vote = votes.get(row.id);
+      if (vote === undefined) throw new Error(`missing original listener votes for ${row.id}`);
+      expect(vote.sameVotes > vote.different).toBe(row.label);
+      (vote.sameVotes === 0 || vote.different === 0 ? unanimous : split).push(row);
+    }
+    for (const [label, rows] of [
+      ['All', vccHoldout],
+      ['Unanimous', unanimous],
+      ['Split votes', split],
+      ['Same-language, unanimous', unanimous.filter((row) => taskOf(row, 'intra'))],
+      ['Cross-language, unanimous', unanimous.filter((row) => taskOf(row, 'cross'))],
+    ] as const) {
+      const row = vccAt(rows);
+      expect(cellsOfRows(part('Voice consistency on VCC 2020'))).toContainEqual([
+        label,
+        String(row.n),
+        rateCell(row.agreed, row.n),
+        vccAuc(rows).toFixed(3),
+      ]);
+    }
+    expectQuotes(
+      results,
+      `These slices were chosen after seeing the holdout. They explain the ${pct(vccHold.agreement)} result and change no status`,
+    );
+  });
+
+  it('reports both development grids, the selection limits and local runtime evidence', () => {
+    const exported = provenance.export;
+    const seconds = exported.equivalence.map(([value]) => value);
+    const cosines = exported.equivalence.map(([, value]) => value);
+    expectQuotes(
+      readme,
+      'confounded target gender and language with split membership. That split was discarded before any holdout pair was scored',
+      'Unanimous pairs are easier than typical pairs, and the cells are balanced by construction. Agreement here does not estimate ordinary traffic',
+      `The two development grids together tried ${choices} model/threshold choices`,
+    );
+    expectQuotes(
+      section,
+      'Unanimous pairs are easier than typical pairs, and the cells are balanced by construction',
+      `tested ${choices} model/threshold choices and spent ${usd(provenance.costUsd)}`,
+    );
+    expectQuotes(
+      part('Voice reproduction'),
+      `PyTorch ${exported.torch} exported opset ${exported.opset} with \`dynamo=${exported.dynamo ? 'True' : 'False'}\` and a dynamic frame axis (axis ${exported.axis} of \`feats\`); \`onnx\` ${exported.onnx} and ONNX Runtime ${exported.onnxruntime}`,
+      `The export SHA-256 is \`${exported.sha256}\``,
+      `(${seconds[0]}, ${seconds[1]} and ${seconds[2]} seconds) were ${cosines[0]}, ${cosines[1]} and ${cosines[2]}, above the predeclared ${exported.minimumCosine} minimum`,
+    );
+  });
+
+  it.each([
+    ['../../../packages/scorers/README.md', true, '`voiceConsistency` stays `indicative`'],
+    ['../../../python/scorers/README.md', true, '`voice_consistency` stays `indicative`'],
+    ['../../../docs/guide.md', true, '`voiceConsistency` is indicative'],
+    ['../../../docs/comparison.json', false, 'Experimental; indicative on public recordings'],
+    ['../../../docs/migrating.md', false, '`voice_consistency` is indicative on VCC 2020 pairs'],
+    ['../../../spec/audio.md', true, 'its status is `indicative`'],
+    ['../README.md', true, 'The pair-cosine step of `voice-consistency` is indicative'],
+  ] as const)(
+    'keeps the pair-only status and language numbers in %s',
+    async (path, ticks, general) => {
+      const text = await read(path);
+      expectQuotes(
+        text,
+        general,
+        `The pair step is ${ticks ? `\`${newStatus}\`` : newStatus} ${scoped}`,
+      );
+      expect(text).not.toMatch(
+        /\b(?:voiceConsistency|voice_consistency|voice-consistency)`? (?:is|stays) `?calibrated\b/,
+      );
+      if (path.includes('scorers/README.md') || path.endsWith('/guide.md')) {
+        expectQuotes(text, startingPoints);
+      }
+    },
+  );
 });

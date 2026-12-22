@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-12-21",
+  "snapshot": "2026-12-22",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "The footprint counts describe the named package: the npm package of a tool that has one, the PyPI package of a Python-only tool, and both for trialkit; not every optional integration. Install counts include the target package, default optional packages and automatically resolved non-optional peers (npm) or required dependencies (PyPI); they vary with platform, registry state and npm or uv version.",
@@ -2847,14 +2847,14 @@
           "verified": true
         },
         "trialkit": {
-          "value": "TypeScript and Python use an app-supplied audio embedding client and the least similar pair among three or more assistant speech clips, not pitch or loudness. The threshold depends on the embedding model. Experimental; indicative on public recordings: its pair-cosine step (the cosine of one pair of a batch) agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37), and that run does not test the verdict of a batch of three or more clips",
+          "value": "TypeScript and Python use an app-supplied audio embedding client and the least similar pair among three or more assistant speech clips, not pitch or loudness. The threshold depends on the embedding model. Experimental; indicative on public recordings: its pair-cosine step (the cosine of one pair of a batch) agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37), and that run does not test the verdict of a batch of three or more clips. The pair step is calibrated only for unanimous pairs with ResNet-TDNN at 0.43: 65/80 (81.3%), with 90.0% same-language and 72.5% cross-language agreement",
           "source": "https://github.com/lzehrung/trialkit/blob/main/spec/audio.md#voice-consistency",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/packages/scorers/README.md#local-audio-checks",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#voice-consistency-on-vcc-2020"
           ],
-          "retrieved": "2026-12-16",
-          "method": "Shared vector and PCM fixtures in both languages with an app-supplied fake embedding client; one holdout run of the pair-cosine step on VCC 2020 pairs with a local model (2026-12-16)",
+          "retrieved": "2026-12-22",
+          "method": "Shared vector and PCM fixtures in both languages with an app-supplied fake embedding client; one holdout run of the pair-cosine step on VCC 2020 pairs with a local model (2026-12-16); one follow-up holdout on disjoint unanimous pairs with frozen local models (2026-12-22)",
           "verified": true
         }
       },

@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import discarded from '../../real/vcc2020-discarded-development.json' with { type: 'json' };
 
 const SPLITS = ['development', 'holdout'] as const;
 type Split = (typeof SPLITS)[number];
@@ -39,6 +40,17 @@ const SETS = [
     license: 'CC-BY-4.0 AND ODbL-1.0 AND DbCL-1.0',
     revision: /^31f913c[0-9a-f]{33}$/,
     perLabel: { development: 40, holdout: 100 },
+    cap: 10,
+    pin: '31f913c',
+    terms: 'CC BY 4.0, audio ODbL 1.0',
+  },
+  {
+    name: 'vcc2020-unanimous',
+    recipe: 'voice-consistency',
+    sample: 'manifest-only',
+    license: 'CC-BY-4.0 AND ODbL-1.0 AND DbCL-1.0',
+    revision: /^31f913c[0-9a-f]{33}$/,
+    perLabel: { development: 40, holdout: 40 },
     cap: 10,
     pin: '31f913c',
     terms: 'CC BY 4.0, audio ODbL 1.0',
@@ -157,9 +169,10 @@ describe('the committed manifests of the voice sets', () => {
       );
       expect(groups.size).toBeGreaterThanOrEqual(2);
       const counts = new Map<string, number>();
-      // The cap of `allsstar` is per signal-to-noise ratio too, which its case ids name.
+      // ALLSSTAR caps per signal-to-noise block; VCC caps per language task.
       for (const { id, split, group, label } of fixture.cases) {
-        const key = `${split} ${group} ${label} ${/_SNR(\w+)$/.exec(id)?.[1] ?? ''}`;
+        const stratum = /_SNR(\w+)$/.exec(id)?.[1] ?? /_(intra|cross)-/.exec(id)?.[1] ?? '';
+        const key = `${split} ${group} ${label} ${stratum}`;
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
       expect(Math.max(...counts.values())).toBeLessThanOrEqual(set.cap);
@@ -253,6 +266,74 @@ describe('the committed manifests of the voice sets', () => {
           expect(count).toBe({ development: 10, holdout: 25 }[split]);
         }
       }
+    });
+  });
+
+  describe('vcc2020-unanimous', () => {
+    const cases = manifestOf('vcc2020-unanimous').then(({ fixture }) => fixture.cases);
+    const clips = (rows: Awaited<typeof cases>) =>
+      rows.flatMap(({ fields }) => [
+        fields['output.clips.converted.sha256'],
+        fields['output.clips.reference.sha256'],
+      ]);
+    const taskOf = (id: string) => /_(intra|cross)-/.exec(id)?.[1];
+    const targetOf = (id: string) => /-(T[EFGM][FM]\d)_/.exec(id)?.[1];
+    const sourceOf = (id: string) => /_(SE[FM]\d)_/.exec(id)?.[1];
+
+    it('assigns 20 cases to each task and label in both splits', async () => {
+      for (const split of SPLITS) {
+        const rows = (await cases).filter((row) => row.split === split);
+        for (const task of ['intra', 'cross']) {
+          for (const label of [true, false]) {
+            expect(
+              rows.filter((row) => taskOf(row.id) === task && row.label === label),
+            ).toHaveLength(20);
+          }
+        }
+      }
+    });
+
+    it('uses different speakers and recordings in the two splits', async () => {
+      const development = (await cases).filter((row) => row.split === 'development');
+      const holdout = (await cases).filter((row) => row.split === 'holdout');
+      for (const key of [targetOf, sourceOf]) {
+        const spent = new Set(development.map(({ id }) => key(id)));
+        expect(holdout.filter(({ id }) => spent.has(key(id)))).toEqual([]);
+      }
+      const used = new Set(clips(development));
+      expect(clips(holdout).filter((hash) => used.has(hash))).toEqual([]);
+    });
+
+    it('covers both English target genders, all cross languages and both source genders in each split', async () => {
+      for (const split of SPLITS) {
+        const rows = (await cases).filter((row) => row.split === split);
+        const targets = [...new Set(rows.map(({ id }) => targetOf(id) ?? ''))].sort();
+        expect(targets.map((id) => id.slice(0, 2))).toEqual(['TE', 'TE', 'TF', 'TG', 'TM']);
+        expect(targets.filter((id) => id.startsWith('TE')).map((id) => id[2])).toEqual(['F', 'M']);
+        expect(new Set(targets.filter((id) => !id.startsWith('TE')).map((id) => id[2]))).toEqual(
+          new Set(['F', 'M']),
+        );
+        const sources = [...new Set(rows.map(({ id }) => sourceOf(id) ?? ''))].sort();
+        expect(sources.map((id) => id[2])).toEqual(['F', 'M']);
+      }
+    });
+
+    it('shares no evaluated recording with the published original splits', async () => {
+      const { fixture } = await manifestOf('vcc2020');
+      const used = new Set(clips(fixture.cases));
+      expect(clips(await cases).filter((hash) => used.has(hash))).toEqual([]);
+    });
+
+    it('keeps the discarded development pairs and their converted clips out of holdout', async () => {
+      const holdout = (await cases).filter((row) => row.split === 'holdout');
+      const spentIds = new Set(discarded.map(({ id }) => id));
+      const spentClips = new Set(discarded.map(({ sha256 }) => sha256));
+      expect(holdout.filter(({ id }) => spentIds.has(id))).toEqual([]);
+      expect(
+        holdout.filter(({ fields }) =>
+          spentClips.has(fields['output.clips.converted.sha256'] ?? ''),
+        ),
+      ).toEqual([]);
     });
   });
 });

@@ -239,6 +239,8 @@ An unplaced clip can still show a signal defect.
 
 `voiceConsistency` / `voice_consistency` (`voice-consistency`) compares the assistant recordings in one `VoiceEvidence` value. It is experimental, and its status is `indicative`: the pair-cosine step that it applies to each pair of a batch agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37), and that run does not test the verdict of a batch of three or more clips ([results](../examples/metric-recipes/results/README.md#voice-consistency-on-vcc-2020)). It measures similarity in the app's embedding space, not speaker identity or similarity to a target voice.
 
+The pair step is `calibrated` only for unanimous pairs with ResNet-TDNN at 0.43: 65/80 (81.3%), with 90.0% same-language and 72.5% cross-language agreement. That result does not change the scorer's status or make the model-specific `threshold` optional.
+
 - Supply an [audio embedding client](model-clients.md#audio-model-ports) as `model`. Set a model-specific `threshold` from 0 to 1. Neither option has a default. Use `output` to select a timeline synchronously (default: the task output), and `name` to override the scorer name.
 - Supply single-speaker assistant clips that contain speech. Omit missing recordings and exclude observed non-delivery, empty speech lists and digital-zero clips. A nonzero clip with no speech list can be used: the app selects speech clips. Neither PCM energy nor transcript text proves speech. Validate the entire timeline before calling the client.
 - With fewer than three eligible clips, return 0 and fail, without a call. More than 64 eligible clips is misuse. Send all eligible clips in turn order in one batch.
