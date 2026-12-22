@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest a change or an addition.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A new package, a change to a public API, or a change to the event schema or the spec starts as a design issue: use this form and describe the problem first. See [Governance](https://github.com/lzehrung/trialkit/blob/main/GOVERNANCE.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do, and what stops you. Describe the problem before any solution.
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: The package that this change touches most.
+      options:
+        - "@trialkit/core"
+        - "@trialkit/vitest"
+        - "@trialkit/jest"
+        - "@trialkit/node-test"
+        - "@trialkit/scorers"
+        - "@trialkit/judge"
+        - "@trialkit/replay"
+        - "@trialkit/cases"
+        - "@trialkit/redteam"
+        - "@trialkit/report-otel"
+        - "@trialkit/report-mlflow"
+        - "@trialkit/studio"
+        - "trialkit (CLI)"
+        - "pytest-trialkit"
+        - "Python packages"
+        - "Pull-request comment action"
+        - "Docs or site"
+        - "A new package"
+        - "Other or not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you want, if you have an idea. Optional.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What you tried or considered, including a workaround with the current API.
+    validations:
+      required: true

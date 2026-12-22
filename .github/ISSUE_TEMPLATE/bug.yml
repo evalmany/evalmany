@@ -1,0 +1,93 @@
+name: Bug report
+description: Something in trialkit does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a security problem privately, through a [security advisory](https://github.com/lzehrung/trialkit/security/advisories/new), not here. See the [security policy](https://github.com/lzehrung/trialkit/blob/main/.github/SECURITY.md).
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - "@trialkit/core"
+        - "@trialkit/vitest"
+        - "@trialkit/jest"
+        - "@trialkit/node-test"
+        - "@trialkit/scorers"
+        - "@trialkit/judge"
+        - "@trialkit/replay"
+        - "@trialkit/cases"
+        - "@trialkit/redteam"
+        - "@trialkit/report-otel"
+        - "@trialkit/report-mlflow"
+        - "@trialkit/studio"
+        - "trialkit (CLI)"
+        - "pytest-trialkit"
+        - "trialkit-core (Python)"
+        - "trialkit-scorers (Python)"
+        - "trialkit-judge (Python)"
+        - "trialkit-replay (Python)"
+        - "trialkit-cases (Python)"
+        - "trialkit-redteam (Python)"
+        - "trialkit-report-otel (Python)"
+        - "trialkit-report-mlflow (Python)"
+        - "Pull-request comment action"
+        - "Docs or site"
+        - "Other or not sure"
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options:
+        - TypeScript
+        - Python
+        - Both
+        - Not applicable
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The package version, or the commit SHA if you build from a clone.
+    validations:
+      required: true
+  - type: input
+    id: runner
+    attributes:
+      label: Runner and version
+      description: For example Vitest 5.0.3, Jest 30, `node:test` on Node.js 22.23.4, or pytest 9.0.3. Add your OS if it can matter.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The smallest eval, command or test that shows the problem. Use a fake or recorded model reply, not a live call.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: The exact error message or output.
+    validations:
+      required: true
+  - type: checkboxes
+    id: no-secrets
+    attributes:
+      label: Secrets and private data
+      options:
+        - label: I removed secrets, API keys and private data (case inputs and outputs, paths, logs) from this report.
+          required: true

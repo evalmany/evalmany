@@ -1,0 +1,26 @@
+name: dependency-review
+
+# Fails a pull request that adds or updates a dependency with a known vulnerability of moderate
+# severity or higher, development dependencies included. It covers what the dependency graph of
+# GitHub reports (npm, PyPI and GitHub Actions), read through the API, and runs no code of the
+# pull request.
+#
+# The job is skipped while the repository is private: GitHub supports this check only on a public
+# repository or with GitHub Advanced Security, and it fails on every pull request without them.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          # The default is runtime only.
+          fail-on-scopes: runtime, development, unknown

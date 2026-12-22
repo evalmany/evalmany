@@ -1,0 +1,20 @@
+# The owner reviews what can change CI rights, what we publish and what we depend on.
+# A rule that requires code-owner review applies once it is on in the repository settings.
+# The release workflow (.github/workflows/) is covered by the .github/ rule below.
+
+/.github/ @lzehrung
+/action/ @lzehrung
+
+# Packaging and release scripts
+/scripts/build-package.mjs @lzehrung
+/scripts/verify-packages.mjs @lzehrung
+/scripts/install-test.mjs @lzehrung
+
+# Manifests, lockfiles and tool settings, at any depth
+package.json @lzehrung
+pyproject.toml @lzehrung
+pnpm-lock.yaml @lzehrung
+uv.lock @lzehrung
+/pnpm-workspace.yaml @lzehrung
+/biome.json @lzehrung
+/.gitleaks.toml @lzehrung

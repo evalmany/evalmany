@@ -132,6 +132,41 @@ describe('the secret and trigger boundary', () => {
   });
 });
 
+// Dependency review fails on every pull request of a private repository without GitHub Advanced
+// Security, so its job runs only when the repository is public.
+const PUBLIC_ONLY = `\${{ !github.event.repository.private }}`;
+const publicOnlyProblems = ({ name, workflow: { jobs } }) =>
+  jobs['dependency-review'].if === PUBLIC_ONLY
+    ? []
+    : [`${name}: the dependency-review job must have if: ${PUBLIC_ONLY}`];
+
+describe('the dependency review workflow', () => {
+  const file = workflows.find(({ name }) => name === 'dependency-review.yml');
+
+  it('runs on pull requests and only while the repository is public', () => {
+    expect(file.workflow.on).toHaveProperty('pull_request');
+    expect(publicOnlyProblems(file)).toEqual([]);
+  });
+
+  it('rejects a job without the public-repository condition', () => {
+    const copy = structuredClone(file);
+    delete copy.workflow.jobs['dependency-review'].if;
+    expect(publicOnlyProblems(copy)).toHaveLength(1);
+    copy.workflow.jobs['dependency-review'].if = `\${{ github.event.repository.private }}`;
+    expect(publicOnlyProblems(copy)).toHaveLength(1);
+  });
+
+  it('fails on moderate vulnerabilities in every dependency scope', () => {
+    const [step] = file.workflow.jobs['dependency-review'].steps;
+    expect(step.uses).toMatch(/^actions\/dependency-review-action@/);
+    // The whole object, so an input that turns the check off fails here.
+    expect(step.with).toEqual({
+      'fail-on-severity': 'moderate',
+      'fail-on-scopes': 'runtime, development, unknown',
+    });
+  });
+});
+
 /** A workflow of `x.yml` from its text. */
 const workflow = (text) => ({ name: 'x.yml', workflow: parse(text) });
 const SHA = '3d3c42e5aac5ba805825da76410c181273ba90b1';

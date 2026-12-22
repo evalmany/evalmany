@@ -2,21 +2,45 @@
 
 For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the repository rules, the API quality bar, the recurring pitfalls and the docs to update with each change; each area has an AGENTS.md of its own. [docs/design.md](docs/design.md) has the design.
 
+Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Ask questions as [SUPPORT.md](SUPPORT.md) says. Report a vulnerability privately ([security policy](.github/SECURITY.md)).
+
+## Your first pull request
+
+1. Start small: fix a documentation error, or take an open bug that has a reproduction. Comment on the issue so that two people do not do the same work.
+2. [Set up the repository](#development) and read the `AGENTS.md` of the area you change.
+3. Write a test that fails without your change, then the change, then the docs ([Keeping docs current](#keeping-docs-current)).
+4. Run `pnpm refresh`, then `pnpm check:affected`. Run `pnpm check:merge` before you open the pull request: hosted `check` does not run on pull requests.
+5. Open the pull request and fill in its template.
+
+## Design issue first
+
+Open an issue and agree on the approach before you write code for a new package, a public API change, an event-schema change or a `spec/` change ([Governance](GOVERNANCE.md#start-with-a-design-issue)). A pull request in these areas without an agreed issue can be closed.
+
+## What a pull request must show
+
+The same rules apply to every change, whatever tools wrote it:
+
+- **Explanation:** what changed, and why it was needed. Link the issue if there is one.
+- **Evidence:** the checks you ran and their results. For a fix, show the failure before the change and the pass after it.
+- **Tests:** a behavior change has a test that fails without it.
+
+A pull request without these can be closed without review.
+
 ## Layout
 
-| Path        | Contents                                                                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace); `studio` is private, in development                                   |
-| `python/`   | Python distributions (`trialkit-*`, imported as `trialkit.*`, and `pytest-trialkit`; uv workspace)                                                     |
-| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                               |
-| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                         |
-| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                     |
-| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                  |
-| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                |
-| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                        |
-| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                             |
-| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports |
-| `.github/`  | Workflows (`check`, `check-matrix`, secrets, site, paid evals), Dependabot config, security policy and pull-request template                           |
+| Path        | Contents                                                                                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace); `studio` is private, in development                                                        |
+| `python/`   | Python distributions (`trialkit-*`, imported as `trialkit.*`, and `pytest-trialkit`; uv workspace)                                                                          |
+| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                    |
+| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                              |
+| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                          |
+| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                       |
+| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                     |
+| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                             |
+| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                  |
+| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                      |
+| `.github/`  | Workflows (`check`, `check-matrix`, secrets, `dependency-review`, site, paid evals), issue forms, Dependabot config, code owners, security policy and pull-request template |
 
 ## Development
 
@@ -154,6 +178,7 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 - Start each workflow with `permissions: contents: read`; give extra rights only to the job that needs them. Keep `persist-credentials: false` on non-pushing checkouts.
 - Pin every `uses:` to a full commit SHA. Pass workflow inputs through `env:`, never directly into `run:`.
 - `secrets.yml` scans all PR and `main` history with gitleaks. Revoke a committed key; removing the commit is not enough. `.env` and `.env.*` are ignored; `.env.example` is not.
+- `dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of moderate severity or higher. The job is skipped while the repository is private, because GitHub supports this check only on a public repository or with GitHub Advanced Security.
 - Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` can write contents; `deploy` can write Pages and use OIDC.
 - Repository owners enable secret scanning, push protection, full-SHA Actions, approval for fork workflows, a PR rule on `main`, and the `evals` environment.
 
