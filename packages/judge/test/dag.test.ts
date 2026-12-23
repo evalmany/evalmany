@@ -802,7 +802,7 @@ it.each([
     expect(isInfrastructureError(error)).toBe(true);
     expect(error.message).toContain(problem);
   }
-  expect(ctx.usage).toEqual(problem === undefined && usage !== undefined ? [usage] : []);
+  expect(ctx.usage).toEqual(usage?.inputTokens === 3 ? [usage] : []);
   expect(payloadReads).toBe(0);
 });
 

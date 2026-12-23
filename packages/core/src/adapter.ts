@@ -107,16 +107,17 @@ export function createTrialHooks(options: {
     ...(options.withinTrial && { withinTrial: options.withinTrial }),
     afterTrial() {
       const refused = options.refused?.();
-      if (refused !== undefined) return refused;
       const state = options.expect.getState();
-      if (state.expectedAssertionsNumber != null || state.isExpectingAssertions) {
+      const counted = state.expectedAssertionsNumber != null || state.isExpectingAssertions;
+      if (counted) {
         options.expect.setState({ expectedAssertionsNumber: null, isExpectingAssertions: false });
-        return 'expect.assertions';
       }
       const count = options.snapshotCount?.() ?? snapshotCount(state.snapshotState);
-      if (count === snapshots) return undefined;
+      const claimedSnapshot = count !== snapshots;
       snapshots = count;
-      return 'snapshot';
+      if (refused !== undefined) return refused;
+      if (counted) return 'expect.assertions';
+      return claimedSnapshot ? 'snapshot' : undefined;
     },
   };
 }

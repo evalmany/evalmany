@@ -144,6 +144,15 @@ def test_does_not_print_a_rejected_standalone_endpoint(
         make(api_key=_KEY, base_url=row["value"], model="m")
 
 
+@pytest.mark.parametrize("url", _FIXTURE["delimiters"])
+def test_rejects_empty_url_components(url: str) -> None:
+    with pytest.raises(TypeError, match=r"base_url.*a redacted URL"):
+        openai_compatible(api_key=_KEY, base_url=url, models={"decisions": "m"})
+    for make in (openai_decisions, typesafe_decisions):
+        with pytest.raises(ValueError, match=r"base_url.*a redacted URL"):
+            make(api_key=_KEY, base_url=url, model="m")
+
+
 def test_records_the_redacted_http_error_on_the_embedding_trial() -> None:
     model = openai_embedding(api_key=_KEY, base_url=_URL, model="m", transport=_rejected_status)
     run = asyncio.run(

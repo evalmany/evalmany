@@ -557,7 +557,7 @@ export const policy = toolPolicy({
 ```
 
 - Score the task output with the policy. No span list means missing evidence; a recorded model-only session has zero tool calls.
-- Use `toolCalls` for required calls and order, `loopCheck` for loops, or a `trajectoryJudge` for process rules that need a model.
+- Use `toolCalls` for required calls and order, `loopCheck` for loops, or a `trajectoryJudge` for process rules that need a model. `toolCalls` uses the task output when no `execute_tool` span was recorded.
 - Compare tool and model call indices only after you find both calls. An index shows recording order, not whether the model used a tool's result.
 
 The [offline agent example](../examples/agent) shows tool scorers, a process metric and MCP tool schema checks.

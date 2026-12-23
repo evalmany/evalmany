@@ -269,6 +269,10 @@ Check failures and definition-form case failures use the declaration stack.
 | Retries, repeats, runner timeout                                               | Disabled; trial policy and `trialTimeoutMs` control attempts and time.                                                  |
 | `it.concurrent`, `it.fails`                                                    | Not provided. Set suite option `concurrent: true` or mark a case `xfail`.                                               |
 
+With `concurrent: true`, global `expect.assertions()` and `expect.hasAssertions()` are not checked; use `testExpect(expect)`.
+
+A body that keeps running after its trial times out can still touch Vitest's global `expect`; stop work on `ctx.signal` or use `testExpect(expect)` in concurrent tests.
+
 ## In Vitest
 
 - Shuffle, retries and repeats are disabled, even under sequence flags. Concurrency is off unless `describeEval` opts in. Vitest 4 joins suite and case names with a space for `-t`; Vitest 5 uses `>`. Match the case id alone.

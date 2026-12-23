@@ -333,6 +333,32 @@ def test_throwing_reply_data_is_infrastructure(kind: str) -> None:
     assert ctx.usage == (None if kind == "usage" else TokenUsage(7, 0))
 
 
+@pytest.mark.parametrize(
+    "interrupt", [asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit]
+)
+def test_embedding_usage_validation_propagates_interrupt(interrupt: type[BaseException]) -> None:
+    cause = interrupt("stop while reading usage")
+
+    class Usage(TokenUsage):
+        def __getattribute__(self, name: str) -> Any:
+            if name == "input_tokens":
+                raise cause
+            return super().__getattribute__(name)
+
+    class Model:
+        id = "app:test"
+
+        async def embed(self, texts: Sequence[str], /) -> EmbeddingReply:
+            return EmbeddingReply([[1], [1]], Usage(7))
+
+    ctx = trial_context()
+    judge: Scorer[object, str, str] = embedding_similarity(model=Model(), threshold=0)
+    with pytest.raises(interrupt) as caught:
+        score_judge(judge, output="actual", expected="expected", ctx=ctx)
+    assert caught.value is cause
+    assert ctx.usage is None
+
+
 def test_uses_validated_coordinates_without_repeating_app_iteration() -> None:
     class Vector(list[float]):
         iterations = 0

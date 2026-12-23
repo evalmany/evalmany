@@ -2,6 +2,35 @@
   "version": "1",
   "cases": [
     {
+      "name": "uses returned calls after an unrelated span",
+      "options": {},
+      "expected": [{ "name": "lookup" }],
+      "output": [{ "name": "lookup" }],
+      "spans": [{ "name": "retrieval", "spanId": "retrieval", "status": "ok", "attributes": {} }],
+      "pass": true,
+      "value": 1
+    },
+    {
+      "name": "uses the output picker after an unrelated span",
+      "options": {},
+      "expected": [{ "name": "lookup" }],
+      "output": { "calls": [{ "name": "lookup" }] },
+      "pickCalls": true,
+      "spans": [{ "name": "retrieval", "spanId": "retrieval", "status": "ok", "attributes": {} }],
+      "pass": true,
+      "value": 1
+    },
+    {
+      "name": "scores a missing call after an unrelated span without returned calls",
+      "options": {},
+      "expected": [{ "name": "lookup" }],
+      "output": "answer",
+      "spans": [{ "name": "retrieval", "spanId": "retrieval", "status": "ok", "attributes": {} }],
+      "pass": false,
+      "value": 0,
+      "reasonIncludes": ["got no call"]
+    },
+    {
       "name": "default ignores results",
       "options": {},
       "expected": [{ "name": "lookup", "result": { "found": true } }],
@@ -417,7 +446,7 @@
       "reasonIncludes": ["no recorded result"]
     },
     {
-      "name": "a model span does not fall back to output results",
+      "name": "a model span falls back to output results",
       "options": { "resultsMatch": "equal" },
       "expected": [{ "name": "lookup", "result": 42 }],
       "output": [{ "name": "lookup", "result": 42 }],
@@ -429,9 +458,8 @@
           "status": "ok"
         }
       ],
-      "pass": false,
-      "value": 0,
-      "reasonIncludes": ["got no call"]
+      "pass": true,
+      "value": 1
     }
   ],
   "invalidCalls": [

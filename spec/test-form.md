@@ -38,6 +38,10 @@ Pytest selection changes which tests run, not the cases and marks in the owner's
 - Definition suites keep native `xfail` behavior.
 - Pytest checks definition suites by collecting file, including a declaration whose tests a node ID did not select.
 
+In a synchronous or asynchronous pytest eval body, `pytest.exit()` stops the session with its requested exit code. `pytest.xfail()` is misuse: use `eval_case(xfail="reason")` instead. `pytest.fail()` fails the trial and `pytest.skip()` skips the case.
+
+The interrupted case remains open with a started trial and no trial or case verdict. `RunCompleted` lists it in `openCaseIds`, with `summary.ok: false` and `summary.stoppedBy: "error"`.
+
 ## Python registration
 
 - Python test-form registration checks that the clocks are real, even if they changed after `eval_settings`. It owns the config and its matching hash, and the labels. New sessions use that same identity and check the clocks again at run start.
@@ -193,6 +197,8 @@ In the test form, `concurrent: true` in `describeEval` lets Vitest or node:test 
 A suite test runs once. Concurrent callers join its in-flight execution and receive the same report or original error; later calls replay it. In Python, cancelling one waiter cancels the shared execution and propagates cancellation to its other waiters.
 
 The [shared guards](scenarios.md#guards-late-work-and-late-reporters) govern dispatch and settlement. A case abort or trial timeout does not directly cancel siblings, but its trial error can reach the run-wide `maxErrors` limit. A TypeScript runner hook that throws its own error ends the case in `error` without another trial. A body exception that passes through a runner hook keeps its usual classification.
+
+Vitest and Jest clear refused assertion state when a trial ends, including at its deadline. A timeout keeps its error and the retry does not inherit a refused feature from the timed-out trial.
 
 ### Close
 

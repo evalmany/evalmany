@@ -1,0 +1,19 @@
+[
+  {
+    "id": "invalid text with valid usage",
+    "reply": { "text": 5, "model": "fake", "usage": { "inputTokens": 7 } },
+    "error": "text must be a string",
+    "inputTokens": 7
+  },
+  {
+    "id": "invalid model and invalid usage",
+    "reply": { "text": "", "model": "", "usage": { "inputTokens": -1 } },
+    "error": "model must be a nonempty string"
+  },
+  {
+    "id": "not a reply object",
+    "reply": null,
+    "error": "expected a model reply object",
+    "pythonError": "expected a ModelReply"
+  }
+]

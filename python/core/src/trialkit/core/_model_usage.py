@@ -67,10 +67,8 @@ def read_port_usage(usage: object, subject: str, *, cause_only: bool = False) ->
                 "input_tokens plus output_tokens must be finite, got "
                 f"{describe_value(input_tokens)} and {describe_value(output_tokens)}"
             )
-    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit) as error:
-        if not cause_only:
-            raise
-        raise InfrastructureError(f"{subject} reply unreadable: invalid usage") from error
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+        raise
     except BaseException as error:
         detail = "invalid usage" if cause_only else f"invalid usage: {error_message(error)}"
         raise InfrastructureError(f"{subject} reply unreadable: {detail}") from error

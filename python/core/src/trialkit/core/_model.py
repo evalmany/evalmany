@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, TypedDict
 
+from trialkit.core._jsontext import describe_value
 from trialkit.core._results import TokenUsage
 from trialkit.core._util import call_function
 
@@ -83,4 +84,10 @@ def from_function(
     The function may be async. A plain function runs in a worker thread, so a blocking call does
     not stop the event loop.
     """
+    if not isinstance(id, str) or id == "":
+        raise TypeError(f"from_function: id must be a non-empty string, got {describe_value(id)}")
+    if not callable(generate):
+        raise TypeError(
+            f"from_function: generate must be a function, got {describe_value(generate)}"
+        )
     return _FunctionClient(id, generate)

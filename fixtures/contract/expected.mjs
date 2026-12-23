@@ -501,6 +501,15 @@ export function nativeConcurrencyTables(runner) {
           ),
           runnerOptions: { concurrent: true },
         },
+        'local assertion count': {
+          ...coreError(
+            counts('0/0 trials passed, 1 error'),
+            `0/0 trials passed, 1 error, needs 1; TypeError: ${refusals['expect.assertions'].reason}`,
+            'snapshot-isolation.eval.ts',
+            'TypeError',
+          ),
+          runnerOptions: { concurrent: true },
+        },
         'other case': {
           state: 'passed',
           annotations: counts('1/1 trials passed'),
@@ -509,7 +518,11 @@ export function nativeConcurrencyTables(runner) {
       }),
     );
     eventTable[suite] = {
-      cases: caseEvents(testTable, suite, { snapshot: 'error', 'other case': 'pass' }),
+      cases: caseEvents(testTable, suite, {
+        snapshot: 'error',
+        'local assertion count': 'error',
+        'other case': 'pass',
+      }),
       checks: {},
     };
     const matcherSuite = 'native asymmetric matcher';
@@ -671,6 +684,13 @@ export function refusalTables(features) {
   const chosen = features.flatMap((feature) => refusals[feature] ?? []);
   const fakeTimers = features.includes('fake timers');
   const fakeTimerSpy = features.includes('fake timer spy');
+  const timeout = coreError(
+    counts('0/0 trials passed, 1 error'),
+    '0/0 trials passed, 1 error, needs 1; TimeoutError: trial timed out after 50 ms',
+    'definitions.ts',
+  );
+  const retry = { state: 'passed', annotations: counts('1/1 trials passed, 1 error') };
+  const hasAssertionCounts = features.includes('expect.assertions');
   const records = {
     ...Object.fromEntries(
       chosen.map(({ test, reason }) => [
@@ -683,6 +703,16 @@ export function refusalTables(features) {
         ),
       ]),
     ),
+    ...(hasAssertionCounts && {
+      ...inSuite('form timeout with 0 retries', {
+        'plain hang': timeout,
+        'dirty expect': timeout,
+      }),
+      ...inSuite('form timeout with 1 retries', {
+        'plain hang': retry,
+        'dirty expect': retry,
+      }),
+    }),
     ...(fakeTimers && {
       'form fake timers > fake timers': coreError(
         counts('1/1 trials passed, 1 error'),
@@ -703,6 +733,22 @@ export function refusalTables(features) {
   return {
     tests: records,
     events: {
+      ...(hasAssertionCounts && {
+        'form timeout with 0 retries': {
+          cases: caseEvents(records, 'form timeout with 0 retries', {
+            'plain hang': 'error',
+            'dirty expect': 'error',
+          }),
+          checks: {},
+        },
+        'form timeout with 1 retries': {
+          cases: caseEvents(records, 'form timeout with 1 retries', {
+            'plain hang': 'pass',
+            'dirty expect': 'pass',
+          }),
+          checks: {},
+        },
+      }),
       ...(chosen.length > 0 && {
         'form refusals': {
           cases: caseEvents(

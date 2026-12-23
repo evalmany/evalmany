@@ -15,5 +15,11 @@
       "value": "https://malformed-user:malformed-password@[invalid?token=malformed-secret",
       "hides": ["malformed-user", "malformed-password", "malformed-secret"]
     }
+  ],
+  "delimiters": [
+    "https://example.invalid/v1?",
+    "https://example.invalid/v1#",
+    "https://@example.invalid/v1",
+    "https://:@example.invalid/v1"
   ]
 }

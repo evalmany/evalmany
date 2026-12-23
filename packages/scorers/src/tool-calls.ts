@@ -184,8 +184,15 @@ export function toolCalls<O = unknown, E = unknown>(
     version: '1',
     score({ evalCase, output: raw, spans }) {
       const want = wanted(evalCase);
-      const calls = spans?.length ? projectedCalls(name, spans) : pickOutput(raw, output);
-      return matching.compare(want, matching.read('output', calls));
+      const calls = spans?.length ? projectedCalls(name, spans) : undefined;
+      let actual: unknown;
+      if (calls?.length) {
+        actual = calls;
+      } else {
+        actual = pickOutput(raw, output);
+        if (calls !== undefined && !Array.isArray(actual)) actual = calls;
+      }
+      return matching.compare(want, matching.read('output', actual));
     },
   };
 }

@@ -32,6 +32,20 @@ const RUBRIC = 'The answer says that a refund is possible within 30 days.';
 const CHOICES = { polite: 1, neutral: 0.5, rude: 0 };
 const refund = aCase('refund', 'Can I get a refund?', 'Yes, within 30 days.');
 
+const rejectedEnvelopes = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/text-envelope-usage.json', import.meta.url), 'utf8'),
+) as { id: string; reply: ModelReply; error: string; inputTokens?: number }[];
+
+it.each(rejectedEnvelopes)('accounts for a rejected reply: $id', async (row) => {
+  const judge = rubricJudge({ model: fromFunction('fake:judge', () => row.reply), rubric: RUBRIC });
+  const result = await runEval(evalOf([judge], ['refund']));
+  const trial = result.cases[0]?.trials[0];
+  expect(trial).toMatchObject({ outcome: 'error', errorClass: 'infrastructure', scores: [] });
+  expect(trial?.error?.message).toContain(row.error);
+  expect(trial?.usage?.inputTokens).toBe(row.inputTokens);
+  expect(result.summary.usage.inputTokens).toBe(row.inputTokens ?? 0);
+});
+
 describe('judges in a real run', () => {
   it('pass, fail and end in error, depending on the reply', async () => {
     const ids = ['good', 'bad', 'garbled'];
@@ -388,36 +402,39 @@ describe('usage', () => {
     expect(ctx.usage).toEqual([]);
   });
 
-  it.each([undefined, 5])('does not read usage or payload after invalid text %s', async (text) => {
-    const usage = vi.fn(() => {
-      throw new Error('usage property is not readable');
-    });
-    const json = vi.fn(() => ({ pass: true, reason: 'valid' }));
-    const model = fromFunction(
-      'fake:judge',
-      () =>
-        ({
-          text,
-          model: 'fake',
-          get usage() {
-            return usage();
-          },
-          get json() {
-            return json();
-          },
-        }) as unknown as ModelReply,
-    );
-    const ctx = fakeContext();
-    const judge = rubricJudge({ model, rubric: RUBRIC });
-    const error = await rejection(
-      Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx })),
-    );
-    expect(isInfrastructureError(error)).toBe(true);
-    expect(error.message).toMatch(/^judge reply unreadable:/);
-    expect(usage).not.toHaveBeenCalled();
-    expect(json).not.toHaveBeenCalled();
-    expect(ctx.usage).toEqual([]);
-  });
+  it.each([undefined, 5])(
+    'keeps the invalid text error when usage is unreadable: %s',
+    async (text) => {
+      const usage = vi.fn(() => {
+        throw new Error('usage property is not readable');
+      });
+      const json = vi.fn(() => ({ pass: true, reason: 'valid' }));
+      const model = fromFunction(
+        'fake:judge',
+        () =>
+          ({
+            text,
+            model: 'fake',
+            get usage() {
+              return usage();
+            },
+            get json() {
+              return json();
+            },
+          }) as unknown as ModelReply,
+      );
+      const ctx = fakeContext();
+      const judge = rubricJudge({ model, rubric: RUBRIC });
+      const error = await rejection(
+        Promise.resolve(judge.score({ evalCase: refund, output: 'x', ctx })),
+      );
+      expect(isInfrastructureError(error)).toBe(true);
+      expect(error.message).toContain('text must be a string');
+      expect(usage).toHaveBeenCalledTimes(1);
+      expect(json).not.toHaveBeenCalled();
+      expect(ctx.usage).toEqual([]);
+    },
+  );
 
   it.each(['text', 'model'] as const)('does not format invalid envelope %s', async (field) => {
     const reads: string[] = [];
@@ -441,8 +458,8 @@ describe('usage', () => {
     );
     expect(isInfrastructureError(error)).toBe(true);
     expect(error.message).toContain(`${field} must be`);
-    expect(reads).toEqual([]);
-    expect(ctx.usage).toEqual([]);
+    expect(reads).toEqual(['usage']);
+    expect(ctx.usage).toEqual([{ inputTokens: 7 }]);
   });
 
   it('records usage before a structured-output getter throws and preserves its cause', async () => {

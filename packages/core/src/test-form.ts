@@ -168,16 +168,21 @@ export function createTestSuite<I, O>(
       const optionsWithSignal = { ...runOptions, signal };
       return openRun({ ...spec, testTarget }, optionsWithSignal, {
         kind: 'test',
-        trial: (input) =>
-          runTrial(input, (frame) =>
-            runBody(frame, {
-              task,
-              body: (tests.get(input.evalCase.id) as DeclaredTest<I, O>).body,
-              evalCase: input.evalCase,
-              state: stateOf(input.evalCase.id),
-              hooks: hooks.get(input.evalCase.id),
-            }),
-          ),
+        trial: (input) => {
+          const caseHooks = hooks.get(input.evalCase.id);
+          return runTrial(
+            input,
+            (frame) =>
+              runBody(frame, {
+                task,
+                body: (tests.get(input.evalCase.id) as DeclaredTest<I, O>).body,
+                evalCase: input.evalCase,
+                state: stateOf(input.evalCase.id),
+                hooks: caseHooks,
+              }),
+            caseHooks?.afterTrial?.bind(caseHooks),
+          );
+        },
         inputText: ({ id }) => states.get(id)?.input?.text,
       });
     },

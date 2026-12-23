@@ -134,7 +134,7 @@ export function readTextField<K extends keyof ModelReply>(
   }
 }
 
-/** Check the envelope before a caller reads any usage or payload. */
+/** Check the reply object and the text and model fields without reading the payload. */
 export function readTextEnvelope(reply: ModelReply, subject: string): ModelReply {
   if (typeof reply !== 'object' || reply === null)
     throw replyUnreadable(subject, 'expected a model reply object');

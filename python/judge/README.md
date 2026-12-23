@@ -75,7 +75,7 @@ Import the text judges and helpers from `trialkit.judge`. The sections below nam
 
 - **Misuse:** Invalid options fail at creation. A bad client, invalid picker return (including `None`), or missing or unrenderable default evidence is misuse (`error`). An ordinary exception thrown by a picker is `fail`. See the [error contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#recorded-error-class).
 - **Replies:** Custom text clients return `ModelReply` with string `text` and a nonempty `model`. Rubric and trajectory replies have `{"reason", "pass"}`; classifiers use `{"reason", "label"}` by default. Supply structured `json`, JSON text (one optional fence), or both; if both are supplied, they must agree. See [reply validation](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
-- **Infrastructure:** A failed model call or malformed reply raises `InfrastructureError`, so the trial ends in `error`, not `fail`. Valid usage on a refused or unfinished reply still counts. An invalid or unreadable usage record is an infrastructure error; do not send raw provider usage fields.
+- **Infrastructure:** A failed model call or malformed reply raises `InfrastructureError`, so the trial ends in `error`, not `fail`. Valid usage on a rejected reply still counts. An invalid or unreadable usage record is an infrastructure error; do not send raw provider usage fields.
 - **Identity:** Text judges record scorer version `<template id>@<template version>:reply` and record template identity without `:reply` in `data["judge"]`. See [recorded fields](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records).
 
 ### Classify topics, use cases and issues

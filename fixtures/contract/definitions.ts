@@ -1050,6 +1050,28 @@ function formRefusals(
       });
     }
   });
+  for (const errorRetries of [0, 1]) {
+    describeEval(
+      `form timeout with ${errorRetries} retries`,
+      {
+        task,
+        reporters,
+        trialTimeoutMs: 50,
+        errorRetries,
+      },
+      (it) => {
+        it('plain hang', async ({ trial }) => {
+          if (trial === 1) await new Promise<void>(() => {});
+        });
+        it('dirty expect', async ({ trial }) => {
+          if (trial !== 1) return;
+          expect.assertions?.(11);
+          expect.soft?.(1).toBe(2);
+          await new Promise<void>(() => {});
+        });
+      },
+    );
+  }
   // Fake timers would stop the time limit of each trial. The first trial installs them, as a test
   // file that calls the runner's useFakeTimers does, so the second one starts with them.
   if (fakeTimers) {

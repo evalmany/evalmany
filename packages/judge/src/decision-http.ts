@@ -12,7 +12,7 @@ import { MeteredResponseError, rejectUnknownKeys } from '@trialkit/core/internal
 import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
-import { describeRedacted } from './openai-connection.js';
+import { parseOpenaiBaseUrl } from './openai-connection.js';
 
 export interface DecisionHttpOptions {
   apiKey: string;
@@ -235,17 +235,7 @@ export function decisionHttp(
   const baseUrl =
     options.baseUrl ??
     (provider === 'typesafe' ? 'https://api.typesafe.ai' : 'https://api.openai.com');
-  const url = URL.parse(baseUrl);
-  if (
-    !(url && ['http:', 'https:'].includes(url.protocol)) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  )
-    throw new TypeError(
-      `${who}: baseUrl must be an HTTP URL, got ${describeRedacted(baseUrl, 'a redacted URL')}`,
-    );
+  parseOpenaiBaseUrl(who, baseUrl, 'baseUrl');
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);

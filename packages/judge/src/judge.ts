@@ -222,7 +222,10 @@ export function trajectoryJudge<I = unknown, O = unknown, E = unknown>(
     name: judge.name,
     version: judge.version,
     score(args) {
-      return judge.score({ ...args, output: trajectoryText(judge.name, args.spans) });
+      return judge.score({
+        ...args,
+        output: trajectoryText(judge.name, args.spans ?? args.ctx.spans),
+      });
     },
   };
 }

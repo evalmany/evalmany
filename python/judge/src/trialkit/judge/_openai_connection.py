@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from trialkit.core.adapter import misuse
 from trialkit.core.util import describe_value
@@ -14,8 +14,8 @@ def shown(value: object, redacted: str) -> str:
     return describe_value(value) if absent else redacted
 
 
-def openai_base_url(who: str, value: object) -> str:
-    """Validate with urllib's parser without exposing the rejected value."""
+def parse_openai_base_url(value: object) -> SplitResult | None:
+    """Parse a credential-free HTTP(S) URL, including the port check."""
     if isinstance(value, str):
         try:
             parsed = urlsplit(value)
@@ -29,9 +29,17 @@ def openai_base_url(who: str, value: object) -> str:
             ):
                 # Accessing .port is when urlsplit validates the port syntax and range.
                 _ = parsed.port
-                return parsed.geturl().rstrip("/")
+                return parsed
         except ValueError:
             pass
+    return None
+
+
+def openai_base_url(who: str, value: object) -> str:
+    """Validate with urllib's parser without exposing the rejected value."""
+    parsed = parse_openai_base_url(value)
+    if parsed is not None:
+        return parsed.geturl().rstrip("/")
     text = shown(value, "a redacted URL")
     raise misuse(
         TypeError(

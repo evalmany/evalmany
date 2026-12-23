@@ -9,6 +9,7 @@ interface ResultCase {
   options: ToolCallsOptions<unknown, unknown>;
   expected: ToolCallSpec[];
   output?: unknown;
+  pickCalls?: boolean;
   spans?: Span[];
   tsClassResult?: boolean;
   pass?: boolean;
@@ -59,7 +60,15 @@ function span(status: 'ok' | 'error', result: Record<string, unknown> = {}): Spa
 
 describe('toolCalls shared result contract', () => {
   it.each(fixture.cases)('$name', async (row) => {
-    const scorer = toolCalls(row.options);
+    const scorer = toolCalls({
+      ...row.options,
+      ...(row.pickCalls && {
+        output: (output: unknown) => {
+          if (!output || typeof output !== 'object' || !('calls' in output)) return;
+          return Array.isArray(output.calls) ? output.calls : undefined;
+        },
+      }),
+    });
     expect(scorer.version).toBe(fixture.version);
     const score = () =>
       scorer.score({

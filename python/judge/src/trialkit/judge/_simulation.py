@@ -115,7 +115,7 @@ async def ask_for_message(
         json_schema={"name": template.id, "schema": template.schema},
     )
     check_trial_dispatch(ctx)
-    reply = await ask_text_model(model, request, ctx, who, usage_first=True)
+    reply = await ask_text_model(model, request, ctx, who)
     check_trial_dispatch(ctx)
     return read_object(reply.text, reply.json, who)
 

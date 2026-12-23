@@ -172,8 +172,7 @@ async function score(
   return judge.score({
     evalCase: aCase(caseId, 'input', expected),
     output,
-    ctx: fakeContext(),
-    ...(spans && { spans }),
+    ctx: { ...fakeContext(), spans: spans ?? [] },
   });
 }
 

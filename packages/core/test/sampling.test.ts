@@ -129,8 +129,14 @@ describe('sampling', () => {
     assertValidEvent(skipped);
   });
 
+  it('runs the full dataset when sample is null', async () => {
+    const reporter = memoryReporter();
+    const result = await runEval(definition, { sample: null as never, reporters: [reporter] });
+    expect(result.cases.map(({ caseId }) => caseId)).toEqual(cases.map(({ id }) => id));
+    expect(reporter.events[0]).not.toHaveProperty('sample');
+  });
+
   it.each([
-    [null, /sample must be.*got null/],
     [{ cases: 0, seed: 'pr' }, /sample\.cases .*got 0/],
     [{ cases: 1.5, seed: 'pr' }, /sample\.cases .*got 1\.5/],
     [{ cases: Number.POSITIVE_INFINITY, seed: 'pr' }, /sample\.cases .*got Infinity/],

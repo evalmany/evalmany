@@ -26,6 +26,8 @@
 
 Pass plain JSON data for `conversation`, `target`, MCP evidence (including server menus and overrides), and span inputs to judges, calibration and projection helpers. The judge checks these values before it uses them and names the path of invalid data in a misuse error.
 
+Direct scorer calls use spans from the trial context when no separate span list is supplied. In TypeScript, an explicit `spans` argument takes precedence, even if it is empty.
+
 - In TypeScript, objects have a realm's `Object.prototype` or a `null` prototype and only own enumerable string-keyed data properties. Arrays have a realm's `Array.prototype` or a `null` prototype, own enumerable data elements at every index and no other own property except `length`. The reader checks descriptors, without invoking getters, array iterators or `toJSON`. A `toJSON` property is not allowed.
 - In Python, use `dict`, `list` or `tuple` containers with JSON scalar values and string keys. The reader uses the base types to read the stored data; it ignores subclass method overrides. Tuples are copied as lists. Other mappings or sequences are not JSON containers. A dictionary change that interrupts the read is misuse and names the path.
 - Span inputs follow the [recorded span rule](agent-spans.md): `null` optional `parentSpanId`, `start` and `end` (also `undefined` in TypeScript) are absent from the recorded span and do not count toward its size. When the same object is used as ordinary JSON evidence, a `null` field remains `null` and an `undefined` field is misuse. The reader does not change the supplied data or another consumer's copy.

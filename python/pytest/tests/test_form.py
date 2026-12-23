@@ -290,6 +290,53 @@ def test_metadata_read_preserves_pytest_exit(pytester: pytest.Pytester, method: 
     assert not read_runs(pytester)
 
 
+@pytest.mark.parametrize("redact", ["None", "lambda event: event"])
+@pytest.mark.parametrize("keyword", ["def", "async def"])
+def test_body_preserves_pytest_exit(pytester: pytest.Pytester, keyword: str, redact: str) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        @describe_eval("exit", task=classify, trials=2, reporters=[RECORD], redact={redact})
+        class TestExit:
+            {keyword} test_case(self):
+                pytest.exit("stop from the body", returncode=19)
+
+        def test_other():
+            pytest.fail("unrelated test ran after a session exit")
+        """,
+    )
+    assert result.ret == 19
+    result.stdout.fnmatch_lines(["*Exit: stop from the body*"])
+    result.stdout.no_fnmatch_line("*unrelated test ran after a session exit*")
+    run = read_run(pytester)
+    assert run.summary["stoppedBy"] == "error"
+    assert run.summary["ok"] is False
+    (completed,) = run.of_type("RunCompleted")
+    assert completed["openCaseIds"] == ["test_case"]
+    (started,) = run.of_type("TrialStarted")
+    assert (started["caseId"], started["trial"]) == ("test_case", 1)
+    assert not run.of_type("TrialCompleted")
+    assert not run.of_type("CaseCompleted")
+
+
+@pytest.mark.parametrize("keyword", ["def", "async def"])
+def test_body_xfail_is_misuse(pytester: pytest.Pytester, keyword: str) -> None:
+    result = run_form(
+        pytester,
+        f"""
+        @describe_eval("xfail", task=classify, reporters=[RECORD])
+        class TestXfail:
+            {keyword} test_case(self):
+                pytest.xfail("known bug")
+        """,
+    )
+    result.assert_outcomes(failed=1)
+    result.stdout.fnmatch_lines(["*pytest.xfail()*eval_case(xfail=*"])
+    trial = read_run(pytester).of_type("TrialCompleted")[0]
+    assert trial["outcome"] == "error"
+    assert trial["errorClass"] == "misuse"
+
+
 def test_failed_test_form_includes_logs_before_later_skip(pytester: pytest.Pytester) -> None:
     result = run_form(
         pytester,
@@ -2399,6 +2446,7 @@ def test_describe_eval_takes_the_options_of_the_eval_with_the_same_types_and_def
 
     mine, core = options(describe_eval), options(eval_settings)
     del core["assertion_errors"]
+    del core["exit_errors"]
     # The adapter reuses the options of core: a new one must reach the users. One default differs:
     # a suite of the adapter records when it gets no `reporters` (`None`), and core records nothing.
     assert mine.pop("reporters") == (None, core.pop("reporters")[1])

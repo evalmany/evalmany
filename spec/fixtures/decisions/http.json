@@ -208,7 +208,7 @@
     },
     {
       "id": "retry-disabled",
-      "steps": [{ "status": 503, "headers": { "x-should-retry": "false" } }],
+      "steps": [{ "status": 503, "headers": { "X-Should-Retry": "False" } }],
       "delaysMs": [],
       "calls": 1,
       "error": "HTTP 503"
@@ -216,7 +216,7 @@
     {
       "id": "retry-forced",
       "steps": [
-        { "status": 400, "headers": { "x-should-retry": "true", "retry-after-ms": "1" } },
+        { "status": 400, "headers": { "x-should-retry": "TRUE", "retry-after-ms": "1" } },
         { "status": 200 }
       ],
       "delaysMs": [1],

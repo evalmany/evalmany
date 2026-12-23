@@ -23,6 +23,9 @@ describeEval('native snapshot isolation', { concurrent: true, task: () => 'snaps
     const output = await run(null);
     testExpect(expect)(output).toMatchInlineSnapshot('"snapshot"');
   });
+  it('local assertion count', () => {
+    testExpect(expect).assertions(1);
+  });
   it('other case', async ({ run }) => {
     const output = await run(null);
     await checkpoint();

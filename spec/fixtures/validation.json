@@ -1911,6 +1911,12 @@
       "accepted": true
     },
     {
+      "title": "a null sample",
+      "calls": ["startRun", "createSuite", "runEval"],
+      "options": { "sample": null },
+      "accepted": true
+    },
+    {
       "title": "a config with text in several scripts",
       "calls": ["startRun", "createSuite", "runEval"],
       "options": {

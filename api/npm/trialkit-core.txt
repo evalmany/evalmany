@@ -1243,7 +1243,7 @@ export type TrialVerdict = {
 };
 export declare function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score;
 export declare function failureDetail({ scores, error }: TrialResult): string | undefined;
-export declare function runTrial<I, E>(input: TrialInput<I, E>, work: (frame: TrialFrame) => Promise<TrialVerdict>): Promise<TrialEnd>;
+export declare function runTrial<I, E>(input: TrialInput<I, E>, work: (frame: TrialFrame) => Promise<TrialVerdict>, afterInterrupted?: (() => void) | undefined): Promise<TrialEnd>;
 export declare function scoreTask<I, O, E>(task: Task<I, O>, scorers: readonly Scorer<I, O, E>[], evalCase: EvalCase<I, E>, frame: TrialFrame): Promise<TrialVerdict>;
 export declare function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): Score;
 export declare function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal, onSettled?: () => void): Promise<T>;
@@ -2770,7 +2770,7 @@ export type TrialVerdict = {
 };
 export declare function checkedScore<I, O, E>(scorer: Scorer<I, O, E>, result: unknown): Score;
 export declare function failureDetail({ scores, error }: TrialResult): string | undefined;
-export declare function runTrial<I, E>(input: TrialInput<I, E>, work: (frame: TrialFrame) => Promise<TrialVerdict>): Promise<TrialEnd>;
+export declare function runTrial<I, E>(input: TrialInput<I, E>, work: (frame: TrialFrame) => Promise<TrialVerdict>, afterInterrupted?: (() => void) | undefined): Promise<TrialEnd>;
 export declare function scoreTask<I, O, E>(task: Task<I, O>, scorers: readonly Scorer<I, O, E>[], evalCase: EvalCase<I, E>, frame: TrialFrame): Promise<TrialVerdict>;
 export declare function thrownScore<I, O, E>(scorer: Scorer<I, O, E>, error: unknown): Score;
 export declare function untilAborted<T>(work: T | PromiseLike<T>, signal: AbortSignal, onSettled?: () => void): Promise<T>;

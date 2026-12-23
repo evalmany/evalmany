@@ -16,6 +16,7 @@ import io
 import json
 import math
 import random
+import ssl
 import threading
 import time
 import urllib.error
@@ -267,11 +268,14 @@ def _error_detail(body: bytes) -> Mapping[str, Any]:
 
 def _retryable(error: OSError) -> bool:
     if isinstance(error, urllib.error.HTTPError):
-        hint = error.headers.get("x-should-retry")
+        hint = error.headers.get("x-should-retry", "").lower()
         if hint == "false":
             return False
         return hint == "true" or error.code in (408, 409, 429) or error.code >= 500
-    return True
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    return not isinstance(
+        reason, PermissionError | FileNotFoundError | ssl.SSLCertVerificationError
+    )
 
 
 def _retry_delay(error: OSError, attempt: int) -> float:

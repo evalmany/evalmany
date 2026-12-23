@@ -1,4 +1,9 @@
-import type { ModelReply, TokenUsage, TrialContext } from '@trialkit/core';
+import {
+  isInfrastructureError,
+  type ModelReply,
+  type TokenUsage,
+  type TrialContext,
+} from '@trialkit/core';
 import { isMeteredResponseError, recordReplyUsage } from '@trialkit/core/internal';
 import { modelCallFailed, readTextEnvelope, readTextField } from './reply.js';
 
@@ -10,7 +15,6 @@ export async function askTextModel<Request>(
   subject: string,
   options?: {
     beforePayload?: (ctx: Pick<TrialContext, 'signal'>) => void;
-    usageFirst?: boolean;
   },
 ): Promise<ModelReply> {
   let reply: ModelReply;
@@ -21,9 +25,19 @@ export async function askTextModel<Request>(
     if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
     throw modelCallFailed(subject, cause);
   }
-  if (options?.usageFirst) recordReplyUsage(reply, ctx, subject);
-  const checked = readTextEnvelope(reply, subject);
-  if (!options?.usageFirst) recordReplyUsage(reply, ctx, subject);
+  let checked: ModelReply;
+  try {
+    checked = readTextEnvelope(reply, subject);
+  } catch (error) {
+    try {
+      recordReplyUsage(reply, ctx, subject);
+    } catch (usageError) {
+      // The envelope error takes precedence over invalid usage, not a failed ledger update.
+      if (!isInfrastructureError(usageError)) throw usageError;
+    }
+    throw error;
+  }
+  recordReplyUsage(reply, ctx, subject);
   options?.beforePayload?.(ctx);
   checked.json = readTextField(reply, 'json', subject);
   return checked;

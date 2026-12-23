@@ -116,7 +116,7 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
               evalCase,
               template.output === 'matches',
             );
-      const prompt = render(evalCase, output, spans);
+      const prompt = render(evalCase, output, spans ?? ctx.spans);
       const reply = await askJudge(engine, prompt, ctx);
       const { label, matches, ...score } = readReply(reply, classifier, expected, prompt.selection);
       return {

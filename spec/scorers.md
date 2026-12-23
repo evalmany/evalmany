@@ -202,12 +202,12 @@ BLEU tokenizes fixed references once at creation, or case and picked references 
 - Repeated calls have the same name and canonical JSON arguments; missing arguments differ from explicit `null`.
 - Failed calls count.
 - Use the `toolCalls` / `tool_calls` scorer for required calls and their order.
+- A missing or empty span list is misuse, not evidence of zero calls. A non-empty list without tool operations proves zero recorded calls.
+- A tool operation without a valid name (absent, empty or not a string) is misuse.
 
-A missing or empty span list is misuse, not evidence of zero calls.
+`toolCalls` / `tool_calls` uses only recorded `execute_tool` calls when any exist. Otherwise it uses the `output` picker, or the task output if it is a list. If spans were recorded but the selected value is not a list, the scorer compares against an empty call list. Without a tool span the scorer trusts the output, so record `execute_tool` spans or use `toolPolicy` / `tool_policy` when the agent must prove its calls ran.
 
-- A non-empty list without tool operations proves zero recorded calls.
-- A tool operation without a valid name (absent, empty or not a string) is invalid evidence, and both scorers treat it the same way: misuse, so the trial ends in `error`, not in `fail`.
-- `toolCalls` / `tool_calls` checks the recorded names before it compares anything, whatever the output holds; a call that the task returns without a name is a bad answer, and the score fails.
+The scorer refuses a recorded tool operation without a valid name as misuse, even when the output has valid calls. A call that the task returns without a valid name fails the score.
 
 The `toolCalls` match modes are `argsMatch` and `resultsMatch` (`args_match` and `results_match` in Python). A call's data fields remain `args` and `result`. The default argument mode is `equal`; the default result mode is `ignore`.
 

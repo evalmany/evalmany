@@ -35,14 +35,14 @@ const modelSpan: Span = {
 };
 
 describe('trajectoryJudge', () => {
-  it('sends the shared canonical, minimized transcript and prompt hash', async () => {
+  it.each(['argument', 'context'])('sends the shared transcript from the %s', async (source) => {
     const model = fakeModel([verdictText(false, 'The lookup failed.')]);
     const judge = trajectoryJudge({ model, rubric: fixture.rubric });
     const result = await judge.score({
       evalCase: aCase('case', fixture.input, fixture.expected),
       output: fixture.output,
-      spans: fixture.spans,
-      ctx: fakeContext(),
+      ...(source === 'argument' && { spans: fixture.spans }),
+      ctx: { ...fakeContext(), spans: source === 'context' ? fixture.spans : [] },
     });
     expect(judge.name).toBe('trajectory');
     expect(judge.version).toBe('trajectory@1:reply');

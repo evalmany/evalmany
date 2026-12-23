@@ -177,8 +177,7 @@ class TestEvalSettings:
         assert {name: mine[name] for name in suite if name not in {"name", "concurrency"}} == {
             name: suite[name] for name in suite if name not in {"name", "concurrency"}
         }
-        # And the rest are the task, the four fields of the policy, the checks and the errors
-        # that mean a failure.
+        # The rest are the task, policy, checks and runner outcome types.
         assert set(mine) - set(suite) == {
             "task",
             "trials",
@@ -187,6 +186,7 @@ class TestEvalSettings:
             "error_retries",
             "checks",
             "assertion_errors",
+            "exit_errors",
         }
         policy_fields = ("trials", "verdict", "early_stop", "error_retries")
         assert all(mine[field][0] is None for field in policy_fields)

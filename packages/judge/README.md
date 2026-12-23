@@ -69,7 +69,7 @@ Import the text judges and helpers from `@trialkit/judge`. The sections below na
 
 - **Misuse:** Invalid options fail at creation. A bad client, invalid picker return (including `undefined`), or missing or unrenderable default evidence is misuse (`error`). An ordinary exception thrown by a picker is `fail`. See the [error contract](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#recorded-error-class).
 - **Replies:** Custom text clients return string `text` and a nonempty `model`. Rubric and trajectory replies have `{ reason, pass }`; classifiers use `{ reason, label }` by default. Supply structured `json`, JSON text (one optional fence), or both; if both are supplied, they must agree. See [reply validation](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#reply).
-- **Infrastructure:** A failed model call or malformed reply is `error`, not `fail`. Valid usage on a refused or unfinished reply still counts. An invalid or unreadable usage record is an infrastructure error; do not send raw provider usage fields.
+- **Infrastructure:** A failed model call or malformed reply is `error`, not `fail`. Valid usage on a rejected reply still counts. An invalid or unreadable usage record is an infrastructure error; do not send raw provider usage fields.
 - **Identity:** Text judges record scorer version `<template id>@<template version>:reply` and record template identity without `:reply` in `data.judge`. See [recorded fields](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#what-a-judge-records).
 
 ### Classify topics, use cases and issues
@@ -152,6 +152,8 @@ for (const row of draft.rows) console.log(row.label, row.description, row.metada
 ### Trajectory judge
 
 `trajectoryJudge({ model, rubric })` grades spans recorded with `ctx.span`, not the final output. `TrajectoryJudgeOptions<I, E>` uses the [rubric options](#judges), except it takes no `output` or `context`; `name` defaults to `trajectory` and `template` to `trajectoryV1`. Custom templates need verdict output and no `{{context}}`.
+
+A direct scorer call can pass `spans`, or leave them out to use `ctx.spans`.
 
 - Missing or unrenderable spans are misuse before the call. Redact messages and tool results before recording spans: the judge sees the selected GenAI attributes in record order. See [trajectory scoring](https://github.com/lzehrung/trialkit/blob/main/spec/scorers.md#trajectory-scoring).
 

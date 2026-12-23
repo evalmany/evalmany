@@ -114,7 +114,6 @@ export async function askForMessage(
     },
     ctx,
     who,
-    { usageFirst: true },
   );
   checkTrialDispatch(ctx);
   return readObject(reply.text, reply.json, who);

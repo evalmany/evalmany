@@ -32,7 +32,7 @@ from trialkit.core._jsontext import RUN_VALUE_LEVELS, describe_value, js_number,
 from trialkit.core._results import Score, detach
 from trialkit.core._score import Scored, ThrownScore, execute_scorer, scorer_outcome
 from trialkit.core._spans import Span
-from trialkit.core._trial import Executed, call_task
+from trialkit.core._trial import Executed, RunnerExit, call_task
 from trialkit.core._util import call_function, error_message
 
 # The implicit score of each trial that passes or fails: 1 when the body passed, 0 when it failed.
@@ -60,6 +60,7 @@ class CaseMarks:
     xfail: str | None = None
 
 
+@dataclass(slots=True, kw_only=True, eq=False, repr=False)
 class BodyProgram:
     """What a case of the test form runs in each trial: the body of its test.
 
@@ -67,22 +68,14 @@ class BodyProgram:
     A later trial whose first `run` call gets another input ends in `error`.
     """
 
-    def __init__(
-        self,
-        *,
-        case: EvalCase[Any, Any],
-        body: Body,
-        task: Task[Any, Any],
-        task_takes_context: bool,
-        assertion_errors: tuple[type[BaseException], ...],
-    ) -> None:
-        self.case = case
-        self.body = body
-        self.task = task
-        self.task_takes_context = task_takes_context
-        self.assertion_errors = assertion_errors
-        # The hash of the input of the case, and the trial whose first `run` call gave it.
-        self._input: tuple[str, int] | None = None
+    case: EvalCase[Any, Any]
+    body: Body
+    task: Task[Any, Any]
+    task_takes_context: bool
+    assertion_errors: tuple[type[BaseException], ...]
+    exit_errors: tuple[type[BaseException], ...] = ()
+    # The hash of the input of the case, and the trial whose first `run` call gave it.
+    _input: tuple[str, int] | None = field(init=False, default=None)
 
     async def execute(self, ctx: TrialContext) -> Executed:
         """Calls the body with a new context, and decides the outcome from what the body did.
@@ -117,6 +110,8 @@ class BodyProgram:
                 raise
         except (KeyboardInterrupt, SystemExit):
             raise
+        except self.exit_errors as error:
+            raise RunnerExit(error) from None
         except BaseException as error:
             thrown = error
         test._settle()

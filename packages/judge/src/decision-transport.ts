@@ -163,7 +163,7 @@ async function successJson(
 }
 
 function retryable(response: Response): boolean {
-  const hint = response.headers.get('x-should-retry');
+  const hint = response.headers.get('x-should-retry')?.toLowerCase();
   if (hint === 'false') return false;
   return hint === 'true' || [408, 409, 429].includes(response.status) || response.status >= 500;
 }

@@ -56,6 +56,7 @@ OTHER_KEYWORDS: dict[Callable[..., Any], set[str]] = {
         "error_retries",
         "checks",
         "assertion_errors",
+        "exit_errors",
     },
 }
 NAMES = [function.__name__ for function in OTHER_KEYWORDS]

@@ -409,7 +409,7 @@ export function validateRunOptions(options: StartRunOptions, suite = false): Val
 }
 
 function snapshotSample(value: unknown): SampleOptions | undefined {
-  if (value === undefined) return;
+  if (value == null) return;
   if (!isPlainObject(value)) {
     throw new TypeError(
       `sample must be an object with cases and seed, got ${describeValue(value)}`,

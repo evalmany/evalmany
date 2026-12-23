@@ -69,7 +69,7 @@ from trialkit.core._testform import (
     CaseMarks,
     EvalTestContext,
 )
-from trialkit.core._trial import CaseProgram
+from trialkit.core._trial import CaseProgram, RunnerExit
 from trialkit.core._util import error_message, require_real_timers
 from trialkit.core._validate import (
     DEFAULT_TRIAL_TIMEOUT_MS,
@@ -556,8 +556,12 @@ class EvalSuite(_SuiteBase):
             task=settings.task,
             task_takes_context=settings.task_takes_context,
             assertion_errors=settings.assertion_errors,
+            exit_errors=settings.exit_errors,
         )
-        result = await self._case_task(run, case, program)
+        try:
+            result = await self._case_task(run, case, program)
+        except RunnerExit as request:
+            raise request.error from None
         return case_report(result, self._needs, test_form=True)
 
 
@@ -644,6 +648,7 @@ class EvalSettings:
     checks: tuple[SetCheck, ...]
     options: RunOptions
     assertion_errors: tuple[type[BaseException], ...]
+    exit_errors: tuple[type[BaseException], ...] = ()
 
 
 def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, as in `describe_eval`
@@ -670,6 +675,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     assertion_errors: tuple[type[BaseException], ...] | list[type[BaseException]] | None = (
         AssertionError,
     ),
+    exit_errors: tuple[type[BaseException], ...] = (),
 ) -> EvalSettings:
     """Checks the options of an eval in the test form, as the runner declares the eval.
 
@@ -683,6 +689,7 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
     - `assertion_errors`: a tuple or list of exception classes that mean a body failed.
       An `AssertionError` always counts; `None` uses that default. A runner adds its own,
       for example `pytest.fail.Exception`.
+    - `exit_errors`: exception classes that propagate to the runner instead of producing a verdict.
 
     It raises a `TypeError` for a name, a task, a set check or an option of the wrong kind, and a
     `ValueError` for a number or a word that is out of range, with the messages of `start_run`.
@@ -713,22 +720,25 @@ def eval_settings(  # noqa: PLR0913 - one keyword for each option of the eval, a
         checks=registered_checks,
         options=options,
         assertion_errors=_assertion_errors(assertion_errors),
+        exit_errors=_exception_types("exit_errors", exit_errors),
     )
 
 
 def _assertion_errors(value: object) -> tuple[type[BaseException], ...]:
+    errors = () if value is None else _exception_types("assertion_errors", value)
+    return (AssertionError, *(item for item in errors if item is not AssertionError))
+
+
+def _exception_types(name: str, value: object) -> tuple[type[BaseException], ...]:
     """Validate error classes before any body can reach isinstance with them."""
     __tracebackhide__ = True
-    if value is None:
-        return (AssertionError,)
     if not isinstance(value, tuple | list) or not all(
         isinstance(item, type) and issubclass(item, BaseException) for item in value
     ):
         raise TypeError(
-            "assertion_errors must be a tuple or list of exception classes, "
-            f"got {describe_value(value)}"
+            f"{name} must be a tuple or list of exception classes, got {describe_value(value)}"
         )
-    return (AssertionError, *(item for item in value if item is not AssertionError))
+    return tuple(value)
 
 
 def create_eval_suite(

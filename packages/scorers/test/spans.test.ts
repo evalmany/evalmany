@@ -37,17 +37,6 @@ describe('toolCalls with recorded spans', () => {
     expect(picks).toBe(0);
   });
 
-  it('does not fall back to output when spans contain no tool operation', async () => {
-    const scorer = toolCalls({ expected: [] });
-    const result = await scorer.score({
-      evalCase: caseOf(),
-      output: [{ name: 'unexpected' }],
-      ctx,
-      spans: [{ ...tool(), attributes: { 'gen_ai.operation.name': 'chat' } }],
-    });
-    expect(result).toEqual({ value: 1, pass: true, reason: 'matched 0 of 0 calls' });
-  });
-
   it.each([{ spans: undefined }, { spans: [] }])(
     'keeps the output picker contract with spans $spans',
     async ({ spans }) => {

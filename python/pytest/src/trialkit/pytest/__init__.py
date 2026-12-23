@@ -187,6 +187,7 @@ class _EvalDeclarations:
             token_budget=token_budget,
             # `pytest.fail()` is a failed test: an assertion, not an infrastructure problem.
             assertion_errors=(pytest.fail.Exception,),
+            exit_errors=(pytest.exit.Exception,),
         )
         return eval_mark(settings, (caller.f_code.co_filename, caller.f_lineno))
 

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from typing import Any
+
+import pytest
 
 from trialkit.core import (
     JsonSchema,
@@ -15,6 +18,12 @@ from trialkit.core import (
 )
 
 REQUEST = ModelRequest(messages=(ModelMessage("user", "hi"),))
+
+
+@pytest.mark.parametrize(("id", "option"), [("", "id"), (7, "id"), ("fake:model", "generate")])
+def test_invalid_adapter_arguments_fail_at_creation(id: Any, option: str) -> None:
+    with pytest.raises(TypeError, match=rf"from_function: {option} must be"):
+        from_function(id, 7)  # type: ignore[arg-type]
 
 
 def test_a_plain_function_runs_in_a_worker_thread() -> None:

@@ -61,7 +61,14 @@ from trialkit.core._results import (
     detach,
 )
 from trialkit.core._sampling import SampleOptions
-from trialkit.core._trial import CaseProgram, DefinitionProgram, TrialEnd, _RunGuard, run_trial
+from trialkit.core._trial import (
+    CaseProgram,
+    DefinitionProgram,
+    RunnerExit,
+    TrialEnd,
+    _RunGuard,
+    run_trial,
+)
 from trialkit.core._usage import UsageCounter
 from trialkit.core._util import call_in_thread, hint_keywords, plain_result, require_real_timers
 from trialkit.core._validate import (
@@ -256,6 +263,9 @@ class Run(Generic[InputT, ExpectedT]):
             # Only the explicit internal reason denotes suite close; caller messages do not.
             if not (error.args and isinstance(error.args[0], SuiteEnded)):
                 self._stop("signal")
+            raise
+        except RunnerExit:
+            self._stop("error")
             raise
         except Exception as error:
             # A callback (`filter`) raised, so the case has no result: the run did not run

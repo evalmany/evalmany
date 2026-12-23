@@ -486,6 +486,8 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
                 await function(**arguments)
             except pytest.skip.Exception as skipped:
                 context.skip(skipped.msg or "")
+            except pytest.xfail.Exception:
+                raise _body_xfail() from None
             finally:
                 # Python 3.11 cannot recover a task's context when forced cleanup closes it.
                 with contextlib.suppress(ValueError):
@@ -502,10 +504,18 @@ def body_of(item: pytest.Function, binding: Binding) -> Body:
                 _refuse_awaitable(binding.name, result)
         except pytest.skip.Exception as skipped:
             context.skip(skipped.msg or "")
+        except pytest.xfail.Exception:
+            raise _body_xfail() from None
         finally:
             CURRENT.reset(token)
 
     return run_sync
+
+
+def _body_xfail() -> TypeError:
+    return misuse(
+        TypeError('pytest.xfail() is not supported in an eval body; use eval_case(xfail="reason")')
+    )
 
 
 # --- the fixtures ----------------------------------------------------------------------------

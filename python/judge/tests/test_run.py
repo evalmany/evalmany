@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -31,6 +33,37 @@ from trialkit.judge import (
     rubric_judge,
     rubric_v1,
 )
+
+REJECTED_ENVELOPES = json.loads(
+    (Path(__file__).resolve().parents[3] / "spec/fixtures/text-envelope-usage.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+@pytest.mark.parametrize("row", REJECTED_ENVELOPES, ids=lambda row: row["id"])
+def test_accounts_for_a_rejected_reply(row: dict[str, Any]) -> None:
+    wire = row["reply"]
+    reply = (
+        None
+        if wire is None
+        else ModelReply(wire["text"], wire["model"], usage=token_usage(wire["usage"]))
+    )
+    model = from_function("fake:judge", lambda _: cast("ModelReply", reply))
+    judge = rubric_judge(model=model, rubric="Correct.")
+    definition = EvalDefinition(
+        name="unusable reply",
+        dataset=Dataset(cases=[EvalCase("c", "q")]),
+        task=lambda _: "a",
+        scorers=[judge],
+    )
+    result = asyncio.run(run_eval(definition))
+    trial = result.cases[0].trials[0]
+    assert (trial.outcome, trial.error_class, trial.scores) == ("error", "infrastructure", ())
+    assert trial.error is not None
+    assert row.get("pythonError", row["error"]) in trial.error.message
+    assert (None if trial.usage is None else trial.usage.input_tokens) == row.get("inputTokens")
+    assert result.summary.usage.input_tokens == row.get("inputTokens", 0)
 
 
 class _UnreadableUsage(TokenUsage):
@@ -137,9 +170,8 @@ def test_text_reply_field_errors_preserve_usage_order_and_cause(field: str) -> N
     assert trial.error.message.startswith("judge reply unreadable:")
     assert trial.scores == ()
     if field == "invalid text":
-        assert "usage" not in reads
-        assert "json" not in reads
-        assert trial.usage is None
+        assert reads == ["text", "usage"]
+        assert trial.usage == reported
     else:
         assert trial.error.cause is not None
         assert trial.error.cause.message == str(failure)
@@ -164,7 +196,7 @@ def test_does_not_format_invalid_envelope_objects(field: str) -> None:
     judge = rubric_judge(model=from_function("fake:judge", lambda _: reply), rubric="Correct.")
     with pytest.raises(InfrastructureError, match=rf"{field} must be"):
         score_judge(judge)
-    assert reads == []
+    assert reads == ["usage"]
 
 
 @pytest.mark.parametrize("field", ["reply", "text", "model", "empty model"])
@@ -210,7 +242,8 @@ def test_malformed_envelope_is_infrastructure_without_running_type_hooks(field: 
     assert trial.error is not None
     expected = "expected a ModelReply" if field == "reply" else f"{field.split()[-1]} must be"
     assert f"judge reply unreadable: {expected}" in trial.error.message
-    assert trial.usage is None
+    usage = None if field == "reply" else TokenUsage(input_tokens=7, output_tokens=0)
+    assert trial.usage == usage
     assert not trial.scores
     assert reads == []
 

@@ -6,6 +6,10 @@ export function describeRedacted(value: unknown, label: string): string {
 }
 
 export function openaiBaseUrl(who: string, value: string): string {
+  return parseOpenaiBaseUrl(who, value, 'baseURL').href.replace(/\/+$/u, '');
+}
+
+export function parseOpenaiBaseUrl(who: string, value: string, option: string): URL {
   const url = typeof value === 'string' ? URL.parse(value) : null;
   if (
     !url ||
@@ -13,12 +17,14 @@ export function openaiBaseUrl(who: string, value: string): string {
     !url.hostname ||
     url.username ||
     url.password ||
+    // WHATWG URL drops a userinfo delimiter when both credentials are empty.
+    /^[^:]*:[/\\]*:?@/u.test(value.replace(/[\t\n\r]/gu, '')) ||
     /[?#]/u.test(url.href)
   )
     throw misuseError(
-      `${who}: baseURL must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
+      `${who}: ${option} must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
     );
-  return url.href.replace(/\/+$/u, '');
+  return url;
 }
 
 export function checkOpenaiKey(who: string, apiKey: string): void {

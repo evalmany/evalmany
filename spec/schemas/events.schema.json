@@ -316,7 +316,7 @@
             },
             "usageBy": { "$ref": "#/$defs/usageBy" },
             "stoppedBy": {
-              "description": "Set when the run stopped early. tokenBudget: the token budget kept a trial from starting. runTimeout: the whole-run deadline stopped work. maxErrors: the error-trial limit stopped work. signal: the run signal kept a case or a trial from starting. error: a callback threw (the filter), so a case did not run. The first cause wins.",
+              "description": "Set when the run stopped early. tokenBudget: the token budget kept a trial from starting. runTimeout: the whole-run deadline stopped work. maxErrors: the error-trial limit stopped work. signal: the run signal kept a case or a trial from starting. error: a case filter threw or a pytest eval body exited the session. The first cause wins.",
               "enum": ["tokenBudget", "runTimeout", "maxErrors", "signal", "error"]
             }
           }

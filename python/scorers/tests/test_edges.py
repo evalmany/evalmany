@@ -102,7 +102,7 @@ def test_repeated_regex_and_unicode_distance() -> None:
         score_case(edit_distance(), EvalCase("c", "q", ""), "😀" * 10001, context())
 
 
-def test_tool_calls_modes_and_no_fallback_with_non_tool_span() -> None:
+def test_tool_calls_modes() -> None:
     want = [{"name": "a"}, {"name": "b"}]
     actual = [{"name": "noise"}, {"name": "a"}, {"name": "b"}]
     assert score_case(
@@ -112,16 +112,6 @@ def test_tool_calls_modes_and_no_fallback_with_non_tool_span() -> None:
         tool_calls(order="any", expected=want), EvalCase("c", "q"), actual[::-1], context()
     ).passed
     assert not score_case(tool_calls(expected=want), EvalCase("c", "q"), actual, context()).passed
-    ctx = context()
-    ctx.span(
-        {
-            "name": "chat",
-            "spanId": "1",
-            "attributes": {"gen_ai.operation.name": "chat"},
-            "status": "ok",
-        }
-    )
-    assert score_case(tool_calls(expected=[]), EvalCase("c", "q"), actual, ctx).passed
 
 
 def test_async_schema_validator() -> None:

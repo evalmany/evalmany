@@ -31,7 +31,6 @@ describe('createTrialHooks', () => {
     soft = true;
     expect(hooks.afterTrial?.()).toBe('expect.soft');
     soft = false;
-    expect(hooks.afterTrial?.()).toBe('snapshot');
     expect(hooks.afterTrial?.()).toBeUndefined();
   });
 });

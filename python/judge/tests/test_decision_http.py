@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import ssl
 import threading
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +117,40 @@ def test_shared_http_policy(
     assert len(calls) == row["calls"]
     if "delaysMs" in row:
         assert delays == row["delaysMs"]
+
+
+@pytest.mark.parametrize(
+    ("failure", "wrapped"),
+    [
+        (failure, wrapped)
+        for failure in (PermissionError, FileNotFoundError, ssl.SSLCertVerificationError)
+        for wrapped in (False, True)
+    ]
+    + [(None, True)],
+)
+def test_retries_only_nonpermanent_local_errors(
+    failure: type[OSError] | None, monkeypatch: pytest.MonkeyPatch, *, wrapped: bool
+) -> None:
+    detail = "cannot open connection"
+    error: OSError = urllib.error.URLError(detail) if failure is None else failure(detail)
+    if failure is not None and wrapped:
+        error = urllib.error.URLError(error)
+    calls = 0
+
+    def send(_: HttpRequest) -> HttpResponse:
+        nonlocal calls
+        calls += 1
+        raise error
+
+    async def sleep(_: float) -> None:
+        pass
+
+    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    model = openai_decisions(api_key="fake", model="m", transport=send)
+    with pytest.raises(InfrastructureError, match="cannot open connection") as caught:
+        asyncio.run(model.decide(REQUEST))
+    assert caught.value.__cause__ is error
+    assert calls == (3 if failure is None else 1)
 
 
 @pytest.mark.parametrize("provider", ["openai", "typesafe"])

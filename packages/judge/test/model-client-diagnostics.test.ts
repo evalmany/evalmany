@@ -6,7 +6,7 @@ import { openaiCompatible, openaiDecisions } from '../src/openai.js';
 import { typesafeDecisions } from '../src/typesafe.js';
 import { aCase, rejection } from './helpers.js';
 
-const { apiKey, baseUrl, detail, spellings, urls } = JSON.parse(
+const { apiKey, baseUrl, detail, spellings, urls, delimiters } = JSON.parse(
   readFileSync(
     new URL('../../../spec/fixtures/model-client-diagnostics.json', import.meta.url),
     'utf8',
@@ -17,6 +17,7 @@ const { apiKey, baseUrl, detail, spellings, urls } = JSON.parse(
   detail: string;
   spellings: string[];
   urls: { value: string; hides: string[] }[];
+  delimiters: string[];
 };
 const diagnostic = [detail, ...spellings, ...urls.map(({ value }) => value)].join(' ');
 const forbidden = [...spellings, ...urls.flatMap(({ hides }) => hides)];
@@ -94,6 +95,13 @@ it.each([false, true])(
 );
 
 it.each(urls)('does not print a rejected standalone endpoint %#', ({ value }) => {
+  for (const make of [openaiDecisions, typesafeDecisions]) {
+    expect(() => make({ ...options, baseUrl: value })).toThrow(/baseUrl.*a redacted URL/);
+  }
+});
+
+it.each(delimiters)('rejects empty URL components in %s', (value) => {
+  expect(() => openaiCompatible({ apiKey, baseURL: value, models })).toThrow(/baseURL/);
   for (const make of [openaiDecisions, typesafeDecisions]) {
     expect(() => make({ ...options, baseUrl: value })).toThrow(/baseUrl.*a redacted URL/);
   }

@@ -66,6 +66,8 @@ def _score(judge: Any, output: Any, expected: Any = None) -> Any:
 @pytest.mark.parametrize("row", FIXTURE["cases"], ids=lambda row: row["name"])
 def test_shared_result_verdicts(row: dict[str, Any]) -> None:
     options = _options(row["options"])
+    if row.get("pickCalls"):
+        options["output"] = lambda output: output["calls"]
     judge: Any = tool_calls(**options)
     assert judge.version == FIXTURE["version"]
     ctx = context("case")

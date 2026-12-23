@@ -61,7 +61,7 @@ Use a non-negative finite tolerance if floating-point noise should pass. See the
 
 ### Tool call results
 
-`toolCalls` (`name: 'tool-calls'`) compares `ToolCallSpec` lists with `name`, optional `args`, and optional `result`. A non-empty span list takes precedence over task output, even if it records no tool calls.
+`toolCalls` (`name: 'tool-calls'`) compares `ToolCallSpec` lists with `name`, optional `args`, and optional `result`. It uses only recorded `execute_tool` calls when any exist. Otherwise it uses the `output` picker or a list returned by the task. With spans but no call list, it compares against an empty list. Without a tool span the scorer trusts the output, so record `execute_tool` spans or use `toolPolicy` when the agent must prove its calls ran.
 
 | Option                           | Default    | Meaning                                                                                                                                                                                  |
 | -------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

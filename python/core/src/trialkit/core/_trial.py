@@ -77,6 +77,14 @@ class CaseProgram(Protocol):
         ...
 
 
+class RunnerExit(Exception):
+    """A runner requested an exit instead of a trial verdict."""
+
+    def __init__(self, error: BaseException) -> None:
+        super().__init__()
+        self.error = error
+
+
 _GuardCause = Literal["runTimeout", "maxErrors", "error"]
 
 
@@ -311,6 +319,8 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
             error = ErrorInfo(name="CancelledError", message="the task or a scorer was cancelled")
         else:
             failure = task.exception()
+            if isinstance(failure, RunnerExit):
+                raise failure
             if isinstance(failure, SkipSignal):
                 skip = failure.reason
             elif failure is not None:

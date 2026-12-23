@@ -207,6 +207,7 @@ function trialFrame(recorder: TrialRecorder, deadline: Deadline): TrialFrame {
 export async function runTrial<I, E>(
   input: TrialInput<I, E>,
   work: (frame: TrialFrame) => Promise<TrialVerdict>,
+  afterInterrupted?: (() => void) | undefined,
 ): Promise<TrialEnd> {
   const { trial, timeoutMs, origin } = input;
   const deadline = startDeadline(input);
@@ -240,6 +241,13 @@ export async function runTrial<I, E>(
     else recordTrialError(result, deadline, timeoutMs, error);
   } finally {
     recorder.end();
+    if (!deadline.workSettled && controller.signal.aborted && afterInterrupted) {
+      try {
+        afterInterrupted();
+      } catch {
+        // A cleanup error must not replace the recorded interruption.
+      }
+    }
     // Work that outlives the trial stops with it, including a scorer's pending model call.
     deadline.close();
   }

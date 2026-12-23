@@ -121,6 +121,8 @@ Vitest uses its own `vitest` module augmentation, which differs between versions
 | Hooks                  | `describeEval` calls `declare` outside `describe`, so hooks apply to the file. A failing `afterAll` fails the file.                           |
 | Globals / workers      | Uses `@jest/globals` (even with `injectGlobals: false`). Workers run separate files; use `{ dir }` for custom file reporters.                 |
 
+A body that keeps running after its trial times out can still touch Jest's global `expect`; stop work on `ctx.signal`.
+
 **Output and skips:**
 
 - Failures start with `0/2 trials passed, needs 2; <last failure>`, then other non-passing trials and the original frame.

@@ -358,10 +358,13 @@ def tool_calls(  # noqa: PLR0913 - One keyword for each documented scorer option
     def compare(case: EvalCase[Any, Any], raw: Any, ctx: TrialContext) -> ScoreValue:
         want = wanted(case)
         spans = ctx.spans
-        if spans:
-            values = [_recorded_call(call) for call in recorded_calls(name, spans)]
+        calls = recorded_calls(name, spans) if spans else []
+        if calls:
+            values = [_recorded_call(call) for call in calls]
         else:
             values = pick(raw, output)
+            if spans and not isinstance(values, list | tuple):
+                values = []
         return matching.compare(want, matching.read("output", values))
 
     return compare

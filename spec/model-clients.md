@@ -16,6 +16,8 @@ Embedding scorers use the separate app-owned port below. They do not send a text
 
 TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Python exports `openai_compatible(*, base_url, api_key, models, headers=None, request_timeout_ms=120_000, transport=None)` from `trialkit.judge`. Neither factory makes a request at creation, needs a provider SDK or reads the environment.
 
+The decision and OpenAI-compatible factories refuse credentials, query and fragment components in the base URL, even when their values are empty.
+
 | TypeScript option  | Python option        | Default and meaning                                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `baseURL`          | `base_url`           | Required HTTP(S) URL with a host and no credentials, query or fragment. The factory uses the result of WHATWG `URL` in TypeScript and `urllib.parse.urlsplit` (including its port check) in Python. Parser acceptance can differ. Include the API path, for example `https://api.openai.com/v1`. The factory removes trailing slashes before appending the port path; it does not insert another `/v1`. |
@@ -165,7 +167,7 @@ Decision HTTP clients accept `requestTimeoutMs` / `request_timeout_ms`, default 
 - One deadline starts before the first attempt and covers every fetch, body read and retry delay.
 - TypeScript starts cancellation of an intermediate reply body without waiting for it. A body cancellation rejection does not prevent a retry.
 - Both languages retry connection errors and HTTP 408, 409, 429 and 5xx at most twice.
-- `x-should-retry: false` prevents retry; `true` enables retry for another non-success status.
+- `x-should-retry: false` prevents retry; `true` enables retry for another non-success status. The header value is case-insensitive.
 - A positive finite `retry-after-ms`, or otherwise numeric or HTTP-date `Retry-After`, supplies the delay when it is at most 60 seconds.
 - Otherwise use exponential delays of 0.5 and 1 second, each multiplied by `1 - 0.25 * random()`.
 - A deadline reports `<id>: no reply in <milliseconds> ms`; cancellation stops attempts and delays, and late replies are ignored.
@@ -183,7 +185,7 @@ An `InfrastructureError` from an injected transport keeps its classification and
 
 TypeScript retries only a current-realm `TypeError` with exact prototype `TypeError.prototype` and a recognized code on the error or its immediate cause: `ECONNRESET`, `ECONNREFUSED`, `ECONNABORTED`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`, `EPIPE`, `EHOSTUNREACH`, `ENETUNREACH`, `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`, `UND_ERR_HEADERS_TIMEOUT` or `UND_ERR_BODY_TIMEOUT`. A transparent proxy has the same observable type. If inspection throws, the error is terminal and retains the original thrown value as its cause.
 
-Python retries a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. Other thrown values are terminal and become infrastructure errors with the original cause. An explicitly marked infrastructure error is not retried, even with a connection failure as its cause.
+Python retries a non-HTTP `OSError` from the byte transport, including `ConnectionError` and `ConnectionResetError`. It does not retry permanent local errors: certificate verification, permission denied or file not found, including when urllib wraps one in a `URLError`. Other thrown values are terminal and become infrastructure errors with the original cause. An explicitly marked infrastructure error is not retried, even with a connection failure as its cause.
 
 An app-supplied TypeScript SDK owns these HTTP policies around its injected fetch.
 
@@ -235,6 +237,8 @@ Valid reported usage survives a rejected text envelope, including refusals and u
 - The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error.
 - Missing usage remains unknown.
 - `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
+- A judge also charges valid usage from a model reply object with invalid text or an invalid model id. If the envelope and usage are both invalid, report the envelope error. A judge does not read the payload JSON of an invalid envelope.
+- `fixtures/text-envelope-usage.json` pins the usage and error of rejected model reply objects in both languages.
 
 For scoring judges and case generation, the following rules apply to the usage returned by the model port, not to the provider wire fields:
 
