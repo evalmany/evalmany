@@ -1,6 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { ask, CHAT, entryOf } from './helpers.js';
+
+const { replayAdvice } = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/replay/setup.json', import.meta.url), 'utf8'),
+) as { replayAdvice: string };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -83,15 +88,15 @@ describe('replayFetch', () => {
       expect(message).toContain(
         '1 recording for this method and URL, and none has the same body. The request changed',
       );
-      expect(message).toContain('record the cassette again');
+      expect(message.endsWith(replayAdvice)).toBe(true);
+      expect(message).not.toMatch(/"auto"|"record"|cost/);
     });
 
     it('tells an empty cassette reader to close the recorder first', async () => {
       const message = await missMessage(await ask(replayFetch([]), 'a'));
 
-      expect(message).toBe(
-        `No recording matches POST ${CHAT} with the body {"question":"a"}. The cassette has no recordings. If you are recording, close the recorder and create a new replayer.`,
-      );
+      expect(message).toContain('close the recorder and create a new replayer');
+      expect(message.endsWith(replayAdvice)).toBe(true);
     });
 
     it('replays an initially empty cassette after one recording run and close', async () => {
@@ -202,7 +207,7 @@ describe('replayFetch', () => {
       expect(message).toContain(`POST ${CHAT} with the body {"question":"a"}`);
       expect(message).toContain('used up');
       expect(message).not.toContain('No recording matches');
-      expect(message.endsWith(` ${hint}`)).toBe(true);
+      expect(message.endsWith(` ${replayAdvice} ${hint}`)).toBe(true);
       expect((await ask(fetch, 'a')).status).toBe(404);
     });
 

@@ -44,6 +44,7 @@ def test_seeded_append_isolates_aliases_after_reopening(
     seed = cast(CassetteResponse, FIXTURE["seed"])
     live = FIXTURE["live"]
     extra = FIXTURE["extra"]
+    expected = FIXTURE["afterFirstCapture"][mode]
     bravo_responses = [seed]
     bravo = cast(
         CassetteEntry,
@@ -121,13 +122,13 @@ def test_seeded_append_isolates_aliases_after_reopening(
             replay = _native_http(clients.enter_context(native.Client(transport=transport)))
 
         if alias == "request.body":
-            altered = replay(post({**bravo, "responses": [seed, live]}))
+            altered = replay(post({**bravo, "responses": reopened[1]["responses"]}))
             assert altered.status == 404, altered.body
         assert json.loads(replay(alpha_request).body) == FIXTURE["seed"]["body"]
         exhausted = replay(alpha_request)
         assert exhausted.status == 404, exhausted.body
-        assert json.loads(replay(bravo_request).body) == FIXTURE["seed"]["body"]
-        assert json.loads(replay(bravo_request).body) == live["body"]
+        assert [json.loads(replay(bravo_request).body) for _ in expected] == expected
+        assert replay(bravo_request).status == 404
 
         owned = cassette[1]
         replies = owned["responses"]
@@ -135,7 +136,7 @@ def test_seeded_append_isolates_aliases_after_reopening(
         assert upstream_calls == saves == 2
         assert cassette[1] is owned
         assert cassette[1]["responses"] is replies
-        assert len(replies) == 3
+        assert len(replies) == len(expected) + 1
         assert cassette[0] is alpha
 
         if alias == "request.body":
@@ -143,14 +144,15 @@ def test_seeded_append_isolates_aliases_after_reopening(
                 assert json.loads(record(alpha_request).body) == FIXTURE["seed"]["body"]
             assert json.loads(record(alpha_request).body) == "answer-alpha"
             final = replay_http(read_cassette(path))
-            assert json.loads(final(alpha_request).body) == FIXTURE["seed"]["body"]
+            if mode == "auto":
+                assert json.loads(final(alpha_request).body) == FIXTURE["seed"]["body"]
             assert json.loads(final(alpha_request).body) == "answer-alpha"
 
-    assert [len(row["responses"]) for row in reopened] == [1, 2]
+    assert [len(row["responses"]) for row in reopened] == [1, len(expected)]
     assert reopened[1].get("extra") == extra
     assert cassette[1] is not bravo
     assert cassette[1]["responses"] is not bravo_responses
     assert cassette[1]["responses"][0] is not seed
-    assert cassette[1]["responses"][0] == seed
+    assert cassette[1]["responses"][0] == (seed if mode == "auto" else live)
     assert bravo["responses"] is bravo_responses
     assert bravo_responses == [seed]

@@ -38,49 +38,58 @@ for (const mode of ['replay', 'auto'] as const) {
   }
 }
 
-it('does not serialize network calls or saves after reserving requests', async () => {
-  const responses = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
-  const both = Promise.withResolvers<void>();
-  const saving = Promise.withResolvers<void>();
-  const appended = Promise.withResolvers<void>();
-  const saved = Promise.withResolvers<void>();
-  let calls = 0;
-  let saves = 0;
-  const cassette: Cassette = [];
-  const fetch = recordingFetch(
-    async () => {
-      const response = responses[calls++];
-      if (calls === 2) both.resolve();
-      if (response === undefined) throw new Error('unexpected upstream call');
-      return response.promise;
-    },
-    cassette,
-    {
-      mode: 'auto',
-      save: async () => {
-        if (++saves === 2) saved.resolve();
-        if (saves === 1) appended.resolve();
-        await saving.promise;
+it.each(['auto', 'record'] as const)(
+  '%s keeps capture order across overlapping calls and saves',
+  async (mode) => {
+    const responses = [Promise.withResolvers<Response>(), Promise.withResolvers<Response>()];
+    const both = Promise.withResolvers<void>();
+    const saving = Promise.withResolvers<void>();
+    const appended = Promise.withResolvers<void>();
+    const saved = Promise.withResolvers<void>();
+    let calls = 0;
+    let saves = 0;
+    const cassette: Cassette = [];
+    if (mode === 'record') {
+      cassette.push({
+        request: { method: 'POST', url, body: { prompt: 'same' } },
+        responses: [{ status: 200, body: 'stale' }],
+      });
+    }
+    const fetch = recordingFetch(
+      async () => {
+        const response = responses[calls++];
+        if (calls === 2) both.resolve();
+        if (response === undefined) throw new Error('unexpected upstream call');
+        return response.promise;
       },
-    },
-  );
-  const first = fetch(new Request(url, init));
-  const second = fetch(url, init);
-  await both.promise;
-  responses[1]?.resolve(Response.json('second-completed-first'));
-  await appended.promise;
-  responses[0]?.resolve(Response.json('first-completed-second'));
-  await saved.promise;
-  saving.resolve();
-  await Promise.all([first, second]);
-  await fetch.close();
-  expect(calls).toBe(2);
-  expect(saves).toBe(2);
-  expect(cassette[0]?.responses).toEqual([
-    { status: 200, body: 'second-completed-first' },
-    { status: 200, body: 'first-completed-second' },
-  ]);
-});
+      cassette,
+      {
+        mode,
+        save: async () => {
+          if (++saves === 2) saved.resolve();
+          if (saves === 1) appended.resolve();
+          await saving.promise;
+        },
+      },
+    );
+    const first = fetch(new Request(url, init));
+    const second = fetch(url, init);
+    await both.promise;
+    responses[1]?.resolve(Response.json('second-completed-first'));
+    await appended.promise;
+    responses[0]?.resolve(Response.json('first-completed-second'));
+    await saved.promise;
+    saving.resolve();
+    await Promise.all([first, second]);
+    await fetch.close();
+    expect(calls).toBe(2);
+    expect(saves).toBe(2);
+    expect(cassette[0]?.responses).toEqual([
+      { status: 200, body: 'second-completed-first' },
+      { status: 200, body: 'first-completed-second' },
+    ]);
+  },
+);
 
 for (const mode of ['record', 'auto', 'replay'] as const) {
   for (const different of ['url', 'method']) {

@@ -369,6 +369,7 @@ def test_omits_the_workflow_for_a_live_model_even_if_ci_is_selected(tmp_path: Pa
 
     assert result.code == 0
     assert "No workflow: live model calls require a key.\n" in result.stdout
+    assert "Every run calls the provider and can cost money." in result.stdout
     assert "anthropic_model" in read(tmp_path, EVAL)
     assert "trialkit.replay" not in read(tmp_path, EVAL)
     assert not (tmp_path / ".github").exists()
@@ -384,10 +385,10 @@ def test_a_real_model_replays_and_records_only_with_an_explicit_switch(
     requirements = tomllib.loads(read(tmp_path, "pyproject.toml"))["dependency-groups"]["dev"]
     key = "OPENROUTER_API_KEY" if model == "openai" else "ANTHROPIC_API_KEY"
     assert result.code == 0
-    assert 'os.environ.get("TRIALKIT_RECORD") == "1"' in text
-    assert "recording_http(" in text
-    assert "else replay_http(cassette" in text
-    assert 'LABEL = client.id if RECORD else f"replay:{client.id}"' in text
+    assert key in result.stdout
+    assert "TRIALKIT_RECORD=auto adds missing replies" in result.stdout
+    assert "TRIALKIT_RECORD=1 refreshes" in result.stdout
+    assert "every call can cost money" in result.stdout
     assert key in text
     assert "transport=transport" in text
     assert requirements == [

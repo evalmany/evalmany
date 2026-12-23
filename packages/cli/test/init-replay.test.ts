@@ -20,7 +20,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 
-// Each runner has a hang guard. The enclosing test also needs time for both runners, project setup
+// Each runner has a hang guard. The enclosing test also needs time for project setup
 // and cleanup; none of these limits is a speed requirement.
 const RUNNER_TIMEOUT_MS = 80_000;
 function response(model: string): object {
@@ -44,7 +44,7 @@ function response(model: string): object {
   };
 }
 
-function assertPassingRun(root: string): void {
+function assertPassingRun(root: string, prefix: string): void {
   const dir = join(root, 'eval-results');
   const paths = readdirSync(dir).filter((name) => name.endsWith('.jsonl'));
   expect(paths).toHaveLength(1);
@@ -52,6 +52,8 @@ function assertPassingRun(root: string): void {
     .trim()
     .split(/\r?\n/)
     .map((line) => JSON.parse(line));
+  const label = events.find((event) => event.type === 'RunStarted').labels.model;
+  expect(label).toMatch(new RegExp(`^${prefix}(openrouter|gateway):`));
   expect(events).toContainEqual(
     expect.objectContaining({
       type: 'CaseCompleted',
@@ -111,7 +113,7 @@ it.each([
     const preload = join(root, 'fake-fetch.mjs');
     writeFileSync(
       preload,
-      `import { appendFileSync } from 'node:fs';\nglobalThis.fetch = async () => {\n  if (process.env.TRIALKIT_RECORD !== '1') throw new Error('network access is forbidden');\n  appendFileSync('fetch.log', 'called\\n');\n  return Response.json(${JSON.stringify(response(model))});\n};\n`,
+      `import { appendFileSync } from 'node:fs';\nglobalThis.fetch = async () => {\n  if (!['1', 'auto'].includes(process.env.TRIALKIT_RECORD)) throw new Error('network access is forbidden');\n  appendFileSync('fetch.log', 'called\\n');\n  return Response.json(${JSON.stringify(response(model))});\n};\n`,
     );
     const args = [
       '--import',
@@ -125,39 +127,37 @@ it.each([
       OPENROUTER_API_KEY: 'test-only',
       AI_GATEWAY_API_KEY: 'test-only',
     };
-    const recorded = spawnSync(process.execPath, args, {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-      timeout: RUNNER_TIMEOUT_MS,
-      killSignal: 'SIGKILL',
-    });
-    expect(recorded.status, `${recorded.error ?? ''}${recorded.stderr}${recorded.stdout}`).toBe(0);
-    assertPassingRun(root);
+    function run(prefix: string, calls: number) {
+      const result = spawnSync(process.execPath, args, {
+        cwd: root,
+        env,
+        encoding: 'utf8',
+        timeout: RUNNER_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      });
+      expect(result.status, `${result.error ?? ''}${result.stderr}${result.stdout}`).toBe(0);
+      assertPassingRun(root, prefix);
+      expect(readFileSync(join(root, 'fetch.log'), 'utf8')).toBe('called\n'.repeat(calls));
+      rmSync(join(root, 'eval-results'), { recursive: true, force: true });
+    }
+    run('', 3);
     const cassettePath = join(root, 'evals/cassette.json');
     const cassetteText = readFileSync(cassettePath, 'utf8');
     const cassette = JSON.parse(cassetteText);
     expect(cassette.version).toBe(1);
     expect(cassette.entries.length).toBeGreaterThan(0);
     expect(cassetteText).not.toContain('test-only');
-    const fetchLog = readFileSync(join(root, 'fetch.log'), 'utf8');
-    expect(fetchLog).toContain('called');
-    rmSync(join(root, 'eval-results'), { recursive: true, force: true });
-    delete env['TRIALKIT_RECORD'];
-    delete env['OPENROUTER_API_KEY'];
-    delete env['AI_GATEWAY_API_KEY'];
-    const replayed = spawnSync(process.execPath, args, {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-      timeout: RUNNER_TIMEOUT_MS,
-      killSignal: 'SIGKILL',
-    });
-    expect(replayed.status, `${replayed.error ?? ''}${replayed.stderr}${replayed.stdout}`).toBe(0);
-    assertPassingRun(root);
+    cassette.entries[0].responses.pop();
+    writeFileSync(cassettePath, JSON.stringify(cassette));
+    env['TRIALKIT_RECORD'] = 'auto';
+    run('auto:', 4);
+    env['TRIALKIT_RECORD'] = '1';
+    run('', 7);
     expect(readFileSync(cassettePath, 'utf8')).toBe(cassetteText);
-    expect(readFileSync(join(root, 'fetch.log'), 'utf8')).toBe(fetchLog);
+    delete env['TRIALKIT_RECORD'];
+    run('replay:', 7);
+    expect(readFileSync(cassettePath, 'utf8')).toBe(cassetteText);
   },
-  // Two 80 s runners plus 120 s for setup and cleanup.
-  2 * RUNNER_TIMEOUT_MS + 120_000,
+  // Four runners plus setup and cleanup.
+  4 * RUNNER_TIMEOUT_MS + 120_000,
 );

@@ -13,26 +13,40 @@ import { tempFolder } from './helpers.js';
 
 type Setup = {
   mode: CassetteFetchOptions['mode'];
-  file: 'seeded' | 'missing' | 'invalid';
+  file: 'seeded' | 'longer' | 'missing' | 'invalid';
 } & ({ replies: string[]; calls: number } | { error: string });
 
-const setup = JSON.parse(
+const { cases: setup, fileAdvice } = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/replay/setup.json', import.meta.url), 'utf8'),
-) as Setup[];
+) as { cases: Setup[]; fileAdvice: string };
 const temporary = tempFolder('trialkit-cassette-fetch-');
 const url = 'https://model.test/';
 
-it.each(setup)('$mode with a $file file', async (row) => {
-  const path = join(temporary, `${row.mode}-${row.file}`, 'cassette.json');
-  if (row.file === 'seeded') {
+function setupFile(path: string, file: Setup['file']) {
+  const other = {
+    request: { method: 'GET', url: `${url}other` },
+    responses: [{ status: 200, body: 'kept' }],
+  };
+  if (file === 'seeded' || file === 'longer') {
+    const seed = file === 'longer' ? ['saved', 'stale'] : ['saved'];
     writeCassette(path, [
-      { request: { method: 'GET', url }, responses: [{ status: 200, body: 'saved' }] },
+      { request: { method: 'GET', url }, responses: seed.map((body) => ({ status: 200, body })) },
+      other,
     ]);
-  } else if (row.file === 'invalid') {
+    return [other];
+  }
+  if (file === 'invalid') {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '{');
   }
-  const before = existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+  return [];
+}
+
+it.each(setup)('$mode with a $file file', async (row) => {
+  const path = join(temporary, `${row.mode}-${row.file}`, 'cassette.json');
+  const untouched = setupFile(path, row.file);
+  const contents = () => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
+  const before = contents();
   const upstream = vi.fn(async () => Response.json('upstream'));
   const options = { mode: row.mode, path, fetch: upstream, hint: 'Run `pnpm record`.' };
   if ('error' in row) {
@@ -40,7 +54,7 @@ it.each(setup)('$mode with a $file file', async (row) => {
     expect(upstream).not.toHaveBeenCalled();
     if (row.file === 'missing') {
       expect(() => cassetteFetch(options)).toThrow(TypeError);
-      expect(() => cassetteFetch(options)).toThrow(options.hint);
+      expect(() => cassetteFetch(options)).toThrow(`${fileAdvice} ${options.hint}`);
     }
     return;
   }
@@ -49,23 +63,28 @@ it.each(setup)('$mode with a $file file', async (row) => {
     const response = await transport(url);
     if (expected === 'miss') {
       expect(response.status).toBe(404);
-      expect(await response.text()).toContain(options.hint);
+      const {
+        error: { message },
+      } = (await response.json()) as { error: { message: string } };
+      expect(message.endsWith(`${fileAdvice} ${options.hint}`)).toBe(true);
     } else {
       expect(await response.json()).toBe(expected);
     }
   }
   expect(upstream).toHaveBeenCalledTimes(row.calls);
-  expect(existsSync(path) ? readFileSync(path, 'utf8') : undefined).toBe(before);
+  expect(contents()).toBe(before);
   await transport.close();
-  if (row.mode === 'record') {
-    expect(readCassette(path)[0]?.responses).toEqual(
-      row.replies.map((body) => ({ status: 200, body })),
-    );
+  if (row.mode === 'record' || row.mode === 'auto') {
+    const responses = row.replies.map((body) => ({ status: 200, body }));
+    expect(readCassette(path)).toEqual([
+      { request: { method: 'GET', url }, responses },
+      ...untouched,
+    ]);
     writeFileSync(path, 'not rewritten');
     await transport.close();
     expect(readFileSync(path, 'utf8')).toBe('not rewritten');
   } else {
-    expect(existsSync(path) ? readFileSync(path, 'utf8') : undefined).toBe(before);
+    expect(contents()).toBe(before);
   }
 });
 
@@ -73,8 +92,8 @@ it('validates mode, path, and option names without creating a cassette', () => {
   const path = join(temporary, 'unused.json');
   const options = { mode: 'live', path } as const;
   expect(() =>
-    cassetteFetch({ ...options, mode: 'auto' } as unknown as CassetteFetchOptions),
-  ).toThrow(/mode.*auto/);
+    cassetteFetch({ ...options, mode: 'append' } as unknown as CassetteFetchOptions),
+  ).toThrow(/mode.*append/);
   expect(() => cassetteFetch({ ...options, mode: 'record', path: '' })).toThrow(/path/);
   const typo = { ...options, matchHeader: ['x-tenant'] };
   expect(() => cassetteFetch(typo)).toThrow(/matchHeader/);
@@ -130,7 +149,7 @@ it('redacts the named body paths in both modes and validates them in every mode'
   const replay = cassetteFetch({ mode: 'replay', path, redactBody });
   expect(await (await send(replay, 'other')).json()).toBe('saved');
   expect((await send(cassetteFetch({ mode: 'replay', path }), 'other')).status).toBe(404);
-  for (const mode of ['replay', 'record', 'live'] as const) {
+  for (const mode of ['replay', 'auto', 'record', 'live'] as const) {
     expect(() => cassetteFetch({ mode, path, redactBody: ['a..b'] })).toThrow(/redactBody.*a\.\.b/);
   }
 });

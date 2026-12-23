@@ -41,12 +41,14 @@ import { cassetteFetch } from '@trialkit/replay/node';
 import OpenAI from 'openai';
 import { afterAll, expect, it } from 'vitest';
 
-const mode = process.env['TRIALKIT_RECORD'] === '1' ? 'record' : 'replay';
+const setting = process.env['TRIALKIT_RECORD'];
+const recording = setting === '1' ? 'record' : 'replay';
+const mode = setting === 'auto' ? 'auto' : recording;
 const fetch = cassetteFetch({ mode, path: 'cassettes/model.json' });
 afterAll(fetch.close);
 
 const client = new OpenAI({
-  apiKey: mode === 'record' ? process.env['OPENAI_API_KEY'] : 'replay',
+  apiKey: mode === 'replay' ? 'replay' : process.env['OPENAI_API_KEY'],
   baseURL: 'https://api.openai.com/v1',
   fetch,
 });
@@ -61,7 +63,7 @@ it('reads a model reply', async () => {
 });
 ```
 
-Run `npx vitest run replay.test.ts` offline. To record a real reply instead, start with no cassette and run `TRIALKIT_RECORD=1 npx vitest run replay.test.ts` with `OPENAI_API_KEY` set (this can incur charges). The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+Run `npx vitest run replay.test.ts` offline. With `OPENAI_API_KEY` set, use `TRIALKIT_RECORD=auto` to add missing replies or `TRIALKIT_RECORD=1` to refresh every request. Each real call can cost money. The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
 
 ## Reference
 
@@ -77,16 +79,29 @@ Run `npx vitest run replay.test.ts` offline. To record a real reply instead, sta
 | Option         | Default            | Use                                                                                                                                       |
 | -------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `path`         | Required           | File-backed helper: path to the cassette.                                                                                                 |
-| `mode`         | Required           | File-backed helper: `replay` reads saved replies, `record` also records misses and writes on close, `live` ignores the file.              |
+| `mode`         | Required           | File-backed helper: [choose a recording mode](#recording-modes).                                                                          |
 | `fetch`        | `globalThis.fetch` | File-backed helper: upstream for live calls.                                                                                              |
 | `matchHeaders` | `[]`               | Store and match these case-insensitive request headers.                                                                                   |
 | `redactQuery`  | `[]`               | Replace matched query values with `REDACTED` in storage and matching. Case, `_`, and `-` do not count in names.                           |
 | `redactBody`   | `[]`               | Replace values at these JSON paths with `REDACTED` in storage and matching.                                                               |
 | `hint`         | None               | Append recording advice to HTTP 404 responses for a miss or exhausted recording, and to the missing-cassette error in file-backed replay. |
-| `mode`         | `'record'`         | `recordingFetch` only: `'record'` calls upstream, `'auto'` serves saved replies first and records misses.                                 |
+| `mode`         | `'record'`         | `recordingFetch` only: `record` or `auto`.                                                                                                |
 | `save`         | None               | `recordingFetch` only: callback after each append. Saves can overlap. `close()` waits for saves, not unfinished requests.                 |
 
-In file-backed `record` mode, a missing file starts an empty cassette. In `replay` mode it is an error; `close()` does nothing in `replay` and `live`. Use one writer per cassette file and pass the same matching options in both modes. See [file-backed setup](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) for paths and shutdown.
+## Recording modes
+
+| Mode     | Makes real calls?                     | Uses saved replies?                  | What is saved                            | Costs money?                           |
+| -------- | ------------------------------------- | ------------------------------------ | ---------------------------------------- | -------------------------------------- |
+| `replay` | No                                    | Yes, once each                       | Nothing                                  | No                                     |
+| `auto`   | Only for missing or exhausted replies | Yes, once each from the initial file | Append new replies for the next run      | Only real calls can cost money         |
+| `record` | Every request                         | No                                   | Replace each refreshed request's replies | Every call can cost money on every run |
+| `live`   | Every request                         | No                                   | Nothing                                  | Every call can cost money on every run |
+
+Use `auto` to fill gaps and `record` to refresh. One run lasts as long as one wrapper. Identical requests share a queue, even across filtered tests. The first capture replaces the old queue in `record`; later replies append in capture order. A run that stops early can leave fewer replies, so replay can run out. Use `auto` to add the missing ones.
+
+File-backed `auto` and `record` start empty if the file is missing. They save once on successful close, even if an eval failed. A capture or close failure leaves the old file intact. A request with no new capture keeps its old replies. Check the file diff for retained requests. To remove stale ones, set the file aside and record a full run from empty.
+
+Use one writer per file and the same matching options across runs. In `replay` a missing file is an error. Closing `replay` or `live` does nothing. See [file-backed setup](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) for paths and shutdown.
 
 ## Matching and requests
 

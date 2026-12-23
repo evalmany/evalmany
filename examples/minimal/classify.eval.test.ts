@@ -3,7 +3,7 @@ import { rubricJudge } from '@trialkit/judge';
 import { openaiModel } from '@trialkit/judge/openai';
 import { describeEval } from '@trialkit/vitest';
 import { afterAll, expect } from 'vitest';
-import { client, closeRecording, replaying } from './openrouter.ts';
+import { client, closeRecording, modelPrefix } from './openrouter.ts';
 import { type Classification, classify } from './src/classify.ts';
 
 afterAll(closeRecording);
@@ -27,7 +27,7 @@ describeEval(
     task: (ticket: string, { signal }) => classify(client, TASK_MODEL, ticket, signal),
     trials: 3,
     verdict: 'majority',
-    labels: { model: replaying ? `replay:${TASK_MODEL}` : TASK_MODEL },
+    labels: { model: `${modelPrefix}${TASK_MODEL}` },
   },
   (it) => {
     it('double-charge', async ({ run }) => {

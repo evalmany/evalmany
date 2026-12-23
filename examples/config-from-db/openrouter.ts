@@ -15,7 +15,9 @@ const CASSETTE = fileURLToPath(new URL('./cassette.json', import.meta.url));
 
 function modelFetch(mode: Mode): typeof fetch & { close?(): Promise<void> } {
   if (mode === 'replay') {
-    return replayFetch(readCassette(CASSETTE), { hint: 'Run `pnpm record` to record again.' });
+    return replayFetch(readCassette(CASSETTE), {
+      hint: 'Run `pnpm record` to rebuild the cassette (every call can cost money).',
+    });
   }
   if (mode === 'live') return fetch;
   const cassette: Cassette = [];

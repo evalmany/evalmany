@@ -51,8 +51,8 @@ interface Wiring {
   closeRecording?: (() => Promise<void>) | undefined;
 }
 
-/** A missing recording stays an offline miss; malformed recordings still fail at setup. */
-function replayCassette(path: string): Cassette {
+/** Start empty only for a missing file. A malformed recording fails before a paid call. */
+function loadCassette(path: string): Cassette {
   try {
     return readCassette(path);
   } catch (error) {
@@ -68,7 +68,7 @@ function wire(cassette: string, env: NodeJS.ProcessEnv): Wiring {
   const mode = cassetteMode(env);
   const path = fileURLToPath(new URL(`./cassettes/${cassette}.json`, import.meta.url));
   if (mode === 'record') {
-    const recorded: Cassette = [];
+    const recorded = loadCassette(path);
     const record = recordingFetch(fetch, recorded, { save: () => writeCassette(path, recorded) });
     return {
       env,
@@ -80,8 +80,8 @@ function wire(cassette: string, env: NodeJS.ProcessEnv): Wiring {
   if (mode === 'replay') {
     return {
       env: REPLAY_ENV,
-      fetch: replayFetch(replayCassette(path), {
-        hint: `${path.replaceAll('\\', '/')}: run \`pnpm record\` to record again (paid).`,
+      fetch: replayFetch(loadCassette(path), {
+        hint: `${path.replaceAll('\\', '/')}: run \`pnpm record\` to refresh (every call can cost money).`,
       }),
       idPrefix: 'replay:',
     };

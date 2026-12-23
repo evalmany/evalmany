@@ -121,6 +121,7 @@ const fixture = JSON.parse(
   seed: { status: number; body: string };
   live: { status: number; body: string };
   extra: { label: string };
+  afterFirstCapture: Record<'record' | 'auto', string[]>;
   cases: { alias: 'responses' | 'request.body' }[];
 };
 
@@ -130,6 +131,7 @@ it.each(
   ),
 )('isolates aliased $alias in $mode after reopening', async ({ alias, mode }) => {
   const { url, seed, live, extra } = fixture;
+  const expected = fixture.afterFirstCapture[mode];
   const bravo = { request: { method: 'POST', url, body: fixture.bravo }, responses: [seed], extra };
   const alpha = {
     request: { method: 'POST', url, body: alias === 'request.body' ? bravo : fixture.alpha },
@@ -169,22 +171,22 @@ it.each(
     const reopened = readCassette(path);
     const replay = replayFetch(reopened);
     if (alias === 'request.body') {
-      const altered = await replay(url, post({ ...bravo, responses: [seed, live] }));
+      const altered = await replay(url, post({ ...bravo, responses: reopened[1]?.responses }));
       expect(altered.status, await altered.text()).toBe(404);
     }
     expect(await (await replay(url, alphaInit)).json()).toBe(seed.body);
     const exhausted = await replay(url, alphaInit);
     expect(exhausted.status, await exhausted.text()).toBe(404);
-    expect(await (await replay(url, bravoInit)).json()).toBe(seed.body);
-    expect(await (await replay(url, bravoInit)).json()).toBe(live.body);
-    expect(reopened.map((entry) => entry.responses.length)).toEqual([1, 2]);
+    for (const body of expected) expect(await (await replay(url, bravoInit)).json()).toBe(body);
+    expect((await replay(url, bravoInit)).status).toBe(404);
+    expect(reopened.map((entry) => entry.responses.length)).toEqual([1, expected.length]);
     expect(reopened[1]).toMatchObject({ extra });
 
     expect(cassette[0]).toBe(alpha);
     expect(cassette[1]).not.toBe(bravo);
     expect(cassette[1]?.responses).not.toBe(bravo.responses);
     expect(cassette[1]?.responses[0]).not.toBe(seed);
-    expect(cassette[1]?.responses[0]).toEqual(seed);
+    expect(cassette[1]?.responses[0]).toEqual(mode === 'auto' ? seed : live);
     expect(bravo.responses).toEqual([seed]);
 
     const owned = cassette[1];
@@ -196,7 +198,7 @@ it.each(
     expect(save).toHaveBeenCalledTimes(2);
     expect(cassette[1]).toBe(owned);
     expect(cassette[1]?.responses).toBe(replies);
-    expect(replies).toHaveLength(3);
+    expect(replies).toHaveLength(expected.length + 1);
 
     if (alias === 'request.body') {
       upstream.mockImplementationOnce(async () => Response.json('answer-alpha'));
@@ -206,7 +208,7 @@ it.each(
     await record.close();
     if (alias === 'request.body') {
       const final = replayFetch(readCassette(path));
-      expect(await (await final(url, alphaInit)).json()).toBe(seed.body);
+      if (mode === 'auto') expect(await (await final(url, alphaInit)).json()).toBe(seed.body);
       expect(await (await final(url, alphaInit)).json()).toBe('answer-alpha');
     }
   } finally {

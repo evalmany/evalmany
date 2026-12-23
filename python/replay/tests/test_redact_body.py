@@ -119,7 +119,7 @@ def test_invalid_paths_are_misuse_at_creation(
             module = importlib.import_module(f"trialkit.replay.{family}")
             module.cassette_transport(mode=mode, path=tmp_path / "c.json", redact_body=paths)
 
-    for mode in ("replay", "record", "live"):
+    for mode in ("replay", "auto", "record", "live"):
         with pytest.raises(TypeError, match=_MESSAGE):
             create(mode)
     with pytest.raises(TypeError, match=_MESSAGE):

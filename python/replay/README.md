@@ -63,9 +63,10 @@ from trialkit.replay.httpx2 import cassette_transport
 
 
 def test_reply() -> None:
-    mode = "record" if os.environ.get("TRIALKIT_RECORD") == "1" else "replay"
+    setting = os.environ.get("TRIALKIT_RECORD")
+    mode = "record" if setting == "1" else "auto" if setting == "auto" else "replay"
     with OpenAI(
-        api_key=os.environ["OPENAI_API_KEY"] if mode == "record" else "replay",
+        api_key="replay" if mode == "replay" else os.environ["OPENAI_API_KEY"],
         base_url="https://api.openai.com/v1",
         http_client=httpx2.Client(
             transport=cassette_transport(mode=mode, path="cassettes/model.json")
@@ -80,7 +81,7 @@ def test_reply() -> None:
         assert text is not None and "billing" in text.lower()
 ```
 
-Run `pytest test_model.py` offline. To record a real reply instead, start with no cassette and run `TRIALKIT_RECORD=1 pytest test_model.py` with `OPENAI_API_KEY` set (this can incur charges). The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
+Run `pytest test_model.py` offline. With `OPENAI_API_KEY` set, use `TRIALKIT_RECORD=auto` to add missing replies or `TRIALKIT_RECORD=1` to refresh every request. Each real call can cost money. The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#record-and-replay-model-replies).
 
 ### Classic httpx
 
@@ -144,19 +145,33 @@ The floors exclude versions affected by [the httpx2 advisory](https://github.com
 | `cassette_saver(path)`                                                                                | Synchronous file-save callback. Share one per destination.                                                                                                                                   |
 | `Cassette`, `CassetteEntry`, `CassetteRequest`, `CassetteResponse`                                    | Typed request and response entries. See the [file format and validation](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#files-and-validation).                                |
 
-| Keyword option  | Default    | Use                                                                                                                                                                              |
-| --------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path`          | Required   | File-backed helpers: path to the cassette.                                                                                                                                       |
-| `mode`          | Required   | File-backed helpers: `replay` reads saved replies, `record` also records misses and writes on close, `live` ignores the file.                                                    |
-| `inner`         | `None`     | File-backed helpers: upstream for live calls. HTTPX defaults to its native transport in record mode without environment settings. Required for live mode and stdlib record mode. |
-| `match_headers` | `()`       | Store and match these case-insensitive request headers.                                                                                                                          |
-| `redact_query`  | `()`       | Replace matched query values with `REDACTED` in storage and matching. Case, `_`, and `-` do not count in names.                                                                  |
-| `redact_body`   | `()`       | Replace values at these JSON paths with `REDACTED` in storage and matching.                                                                                                      |
-| `hint`          | `None`     | Append recording advice to HTTP 404 responses for a miss or exhausted recording, and to the missing-cassette error in file-backed replay.                                        |
-| `mode`          | `"record"` | Lower-level recorders only: `"record"` calls upstream, `"auto"` serves saved replies first and records misses.                                                                   |
-| `save`          | `None`     | Lower-level recorders only: callback after each append. Async transports can await it; sync transports require a sync callback.                                                  |
+| Keyword option  | Default    | Use                                                                                                                                                                                 |
+| --------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`          | Required   | File-backed helpers: path to the cassette.                                                                                                                                          |
+| `mode`          | Required   | File-backed helpers: [choose a recording mode](#recording-modes).                                                                                                                   |
+| `inner`         | `None`     | Upstream for real calls. Required for `live` (you own it) and stdlib `record` and `auto`. HTTPX defaults to a native transport without environment settings in `record` and `auto`. |
+| `match_headers` | `()`       | Store and match these case-insensitive request headers.                                                                                                                             |
+| `redact_query`  | `()`       | Replace matched query values with `REDACTED` in storage and matching. Case, `_`, and `-` do not count in names.                                                                     |
+| `redact_body`   | `()`       | Replace values at these JSON paths with `REDACTED` in storage and matching.                                                                                                         |
+| `hint`          | `None`     | Append recording advice to HTTP 404 responses for a miss or exhausted recording, and to the missing-cassette error in file-backed replay.                                           |
+| `mode`          | `"record"` | Lower-level recorders only: `record` or `auto`.                                                                                                                                     |
+| `save`          | `None`     | Lower-level recorders only: callback after each append. Async transports can await it; sync transports require a sync callback.                                                     |
 
-In file-backed `record` mode, a missing file starts an empty cassette. In `replay` mode it is an error; close does nothing in `replay` and `live`. Your app owns the live `inner`. Use one writer per cassette file and pass the same matching options in both modes. See [file-backed setup](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) for paths and shutdown.
+## Recording modes
+
+| Mode     | Makes real calls?                     | Uses saved replies?                  | What is saved                            | Costs money?                           |
+| -------- | ------------------------------------- | ------------------------------------ | ---------------------------------------- | -------------------------------------- |
+| `replay` | No                                    | Yes, once each                       | Nothing                                  | No                                     |
+| `auto`   | Only for missing or exhausted replies | Yes, once each from the initial file | Append new replies for the next run      | Only real calls can cost money         |
+| `record` | Every request                         | No                                   | Replace each refreshed request's replies | Every call can cost money on every run |
+| `live`   | Every request                         | No                                   | Nothing                                  | Every call can cost money on every run |
+
+Use `auto` to fill gaps and `record` to refresh. One run lasts as long as one wrapper. Identical requests share a queue, even across filtered tests. The first capture replaces the old queue in `record`; later replies append in capture order. A run that stops early can leave fewer replies, so replay can run out. Use `auto` to add the missing ones.
+
+File-backed `auto` and `record` start empty if the file is missing. They save once on successful close, even if an eval failed. A capture or close failure leaves the old file intact. A request with no new capture keeps its old replies. Check the file diff for retained requests. To remove stale ones, set the file aside and record a full run from empty.
+
+Use one writer per file and the same matching options across runs. In `replay` a missing file is an error. Closing `replay` or `live` does nothing. See [file-backed setup](https://github.com/lzehrung/trialkit/blob/main/spec/replay.md#file-backed-setup) for paths and shutdown.
+
 If capture fails, the file-backed stdlib recorder returns the live reply and reports the failure on the next request and on close. It does not replace the cassette file.
 
 ## Matching and requests

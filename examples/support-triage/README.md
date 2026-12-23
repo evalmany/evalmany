@@ -134,7 +134,7 @@ Labels: `model`, `prompt` (`triage@<version>+<six hex characters of the hash of 
 
 Follow the [replay repair rule](../../docs/guide.md#record-and-replay-model-replies). Increasing the trial count can use up replies to an unchanged request.
 
-1. To make a new recording, run `pnpm record` with the provider key set. Each selected model starts with an empty cassette. Use `pnpm record -t glm` to replace one model's cassette and leave the others. The black-box eval uses the same cassettes.
+1. Run `pnpm record` with the provider key set. Every call can cost money on every run. Use `pnpm record -t glm` to refresh selected requests and keep the others. The black-box eval uses the same cassettes. To remove stale requests, move the old cassettes aside and run without a filter.
 2. Run `pnpm format` at the repository root: `writeCassette` writes short arrays on many lines, and the formatter puts them on one line.
 3. Review the diff for secrets and unintended changes. A wrong recorded answer is a result; do not edit the cassette to make the case pass.
 

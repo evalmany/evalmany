@@ -33,13 +33,15 @@ import {
 import { createRecordingFetch } from '../recording.js';
 import { createReplayFetch, type ReplayOptions } from '../replay.js';
 
+const RECORDING_ADVICE = 'Use "auto" to add missing replies or "record" to refresh them.';
+
 /** Options of `cassetteFetch`: the `ReplayOptions` plus where the cassette lives. */
 export interface CassetteFetchOptions extends ReplayOptions {
   /**
-   * Required. `replay` serves saved replies only. `record` serves saved replies, records misses and
-   * saves on `close()`. `live` ignores the file.
+   * Required. `replay` serves saved replies only. `auto` adds missing replies. `record` calls
+   * upstream every time and refreshes replies. Both save on close. `live` ignores the file.
    */
-  mode: 'replay' | 'record' | 'live';
+  mode: 'replay' | 'auto' | 'record' | 'live';
   /** Required. Path to a version-1 cassette file. */
   path: string;
   /** Upstream used for live calls. Default: globalThis.fetch. */
@@ -70,9 +72,9 @@ export function cassetteFetch(
     redactBody,
     hint,
   } = setup;
-  if (mode !== 'replay' && mode !== 'record' && mode !== 'live') {
+  if (mode !== 'replay' && mode !== 'auto' && mode !== 'record' && mode !== 'live') {
     throw misuseError(
-      `${who}: mode must be "replay", "record", or "live", got ${describeValue(mode)}`,
+      `${who}: mode must be "replay", "auto", "record", or "live", got ${describeValue(mode)}`,
     );
   }
   checkFunction(upstream, 'fetch', who);
@@ -92,20 +94,25 @@ export function cassetteFetch(
       cassette,
       { matchHeaders, redactQuery, redactBody, hint },
       who,
+      RECORDING_ADVICE,
     );
     return Object.assign(replay, { async close() {} });
   }
-  const recording = { matchHeaders, redactQuery, redactBody, mode: 'auto' } as const;
+  const recording = { matchHeaders, redactQuery, redactBody, mode };
   return createRecordingFetch(upstream, cassette, recording, () => writeCassette(target, cassette));
 }
 
-function loadCassette(path: string, mode: 'replay' | 'record', hint: string | undefined): Cassette {
+function loadCassette(
+  path: string,
+  mode: 'replay' | 'record' | 'auto',
+  hint: string | undefined,
+): Cassette {
   try {
     return readCassette(path);
   } catch (error) {
     if (!(error instanceof Error && isMissingFile(error.cause))) throw error;
-    if (mode === 'record') return [];
-    const message = `cassetteFetch: ${path} does not exist. Use mode "record" to create it.`;
+    if (mode !== 'replay') return [];
+    const message = `cassetteFetch: ${path} does not exist. ${RECORDING_ADVICE}`;
     throw misuseError(hint === undefined ? message : `${message} ${hint}`, { cause: error });
   }
 }

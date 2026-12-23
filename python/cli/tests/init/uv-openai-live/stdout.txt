@@ -4,3 +4,4 @@ create    evals/test_example_eval.py
 create    .gitignore
 update    pyproject.toml
 install   uv sync
+Every run calls the provider and can cost money.

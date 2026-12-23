@@ -15,8 +15,8 @@ Run `pnpm install && pnpm build` once at the repository root: the example import
 ```text
 cycle: recorded-cycle-1 | recorded-cycle-2
 other: recorded-other-1 | recorded-other-2
-used up: 404 No recorded response is left for POST https://replay.invalid/v1/chat/completions with the body {"model":"local-reply","messages":[{"role":"user","content":"cycle"}]}. The recorded responses are used up: the cassette has 2, and the run made more identical calls than that. If that is on purpose, record the cassette again. Run `pnpm record` in examples/replay. It records the local server in src/backend.ts, not a hosted model.
-missing: 404 No recording matches POST https://replay.invalid/v1/chat/completions with the body {"model":"local-reply","messages":[{"role":"user","content":"missing"}]}. The cassette has 2 recordings for this method and URL, and none has the same body. The request changed since the recording. If that is on purpose, record the cassette again. Run `pnpm record` in examples/replay. It records the local server in src/backend.ts, not a hosted model.
+used up: 404 No recorded response is left for POST https://replay.invalid/v1/chat/completions with the body {"model":"local-reply","messages":[{"role":"user","content":"cycle"}]}. The recorded responses are used up: the cassette has 2, and the run made more identical calls than that. Record the request again. Run `pnpm record` in examples/replay. It records the local server in src/backend.ts, not a hosted model.
+missing: 404 No recording matches POST https://replay.invalid/v1/chat/completions with the body {"model":"local-reply","messages":[{"role":"user","content":"missing"}]}. The cassette has 2 recordings for this method and URL, and none has the same body. The request changed since the recording. Record the request again. Run `pnpm record` in examples/replay. It records the local server in src/backend.ts, not a hosted model.
 ```
 
 - The client always uses `https://replay.invalid/v1`. During a recording, `fetchLocal` sends that call to the local server, and the cassette keeps the placeholder URL, so the port is not part of the request. Replay uses `replayFetch` and no network.

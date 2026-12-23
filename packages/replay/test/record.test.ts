@@ -135,21 +135,31 @@ describe('recordingFetch', () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 
-  it('adds to the entries that the cassette already has', async () => {
+  it('refreshes only captured keys, preserving skipped and untouched requests', async () => {
     const kept = {
       request: { method: 'GET', url: 'https://api.example.test/other' },
       responses: [{ status: 200, body: 'kept' }],
     };
-    const cassette: Cassette = [kept, entryOf('a', { old: true })];
-    const fetch = recordingFetch(numberedFetch(), cassette);
+    const skipped = entryOf('skipped', 'still saved');
+    const cassette: Cassette = [kept, entryOf('a', { old: true }), skipped];
+    const upstream = numberedFetch();
+    const fetch = recordingFetch(
+      (input, init) =>
+        init?.body === JSON.stringify({ question: 'skipped' })
+          ? Promise.resolve(new Response(null, { status: 503 }))
+          : upstream(input, init),
+      cassette,
+    );
 
     await (await ask(fetch, 'a')).text();
+    expect((await ask(fetch, 'skipped')).status).toBe(503);
     await (await ask(fetch, 'new')).text();
     await fetch.close();
 
     expect(cassette).toEqual([
       kept,
-      entryOf('a', { old: true }, { reply: 1 }),
+      entryOf('a', { reply: 1 }),
+      skipped,
       entryOf('new', { reply: 2 }),
     ]);
   });

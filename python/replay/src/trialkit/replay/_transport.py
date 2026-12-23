@@ -310,7 +310,7 @@ def cassette_native(  # noqa: PLR0913 - shared setup for both native HTTPX famil
         hint=hint,
     )
     base = client.AsyncBaseTransport if asynchronous else client.BaseTransport
-    if mode == "record" and inner is None:
+    if mode in ("record", "auto") and inner is None:
         upstream = client.AsyncHTTPTransport if asynchronous else client.HTTPTransport
         inner = upstream(trust_env=False)
     if (mode != "replay" or inner is not None) and not isinstance(inner, base):

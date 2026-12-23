@@ -218,27 +218,30 @@ Replayed stdlib stream replies get their own header mapping. Changes to that map
 
 ## Recording modes
 
-Choose a mode by entry point. A recorder that reuses saved replies serves one only when its request matches and its queue is not exhausted.
+One run is the lifetime of one wrapper. Use `auto` to fill gaps and `record` to refresh replies.
 
-| Entry point                                                                   | Mode or switch               | Upstream calls and saved replies                                                                                    |
-| ----------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| File-backed `cassetteFetch`, `cassette_transport`, `cassette_async_transport` | `record`                     | Load the existing file (or start empty), serve saved replies first, then record misses (`auto`).                    |
-| Same file-backed helpers                                                      | `replay` or `live`           | `replay` serves saved replies only; `live` forwards without using the cassette.                                     |
-| Low-level `recordingFetch`, `recording_transport`, `recording_http`           | `record` (default) or `auto` | `record` calls upstream even with a seed; `auto` serves replies from the initial seed and calls upstream on misses. |
-| TypeScript example from `trialkit init` with replay                           | `TRIALKIT_RECORD=1`          | Serve saved replies first and record misses.                                                                        |
-| Python example from `trialkit init` with replay                               | `TRIALKIT_RECORD=1`          | Start empty and replace the file on the first save. See [The example eval](init.md#the-example-eval).               |
+| Mode     | Makes real calls?       | Uses saved replies?                      | What is saved                            | Costs money?                         |
+| -------- | ----------------------- | ---------------------------------------- | ---------------------------------------- | ------------------------------------ |
+| `replay` | No                      | Yes, once each                           | Nothing                                  | No                                   |
+| `auto`   | On a miss or exhaustion | Yes, once each from the initial cassette | Append new replies for the next run      | Only real calls can cost money       |
+| `record` | Every request           | No                                       | Replace each refreshed request's replies | Every call can cost money, every run |
+| `live`   | Every request           | No                                       | Nothing                                  | Every call can cost money, every run |
 
-To record fresh replies with a helper that reuses saved replies, start with an absent file or an empty cassette.
+File-backed helpers require one of these modes. `recordingFetch`, `recording_transport` and `recording_http` take `record` (default) or `auto`. `replayFetch`, `replay_transport` and `replay_http` only replay. See [init](init.md#the-example-eval) for the switches in generated tests.
+
+- In `record`, the first complete recordable response for a request replaces its whole saved queue. Further responses for that request append in capture-completion order. Requests match by [key](#request-keys), not test name. Two tests with identical requests share a queue.
+- Keep the request, extra entry fields and position of each existing key. Append new keys in order of first capture. A key with no new recordable response keeps its old replies, even when a request failed. A filtered run therefore keeps other requests. Check the file diff after close. To remove stale keys, set the file aside, record the full run from empty and review the replacement.
+- An eval failure does not roll back a recording. If a run stops early and closes successfully, a request it already refreshed keeps only its new replies. A later replay can run out. Use `auto` to fill the gaps. Low-level saves that already succeeded also stand.
 
 ## File-backed setup
 
 Pass `mode` and `path` to `cassetteFetch` on `@trialkit/replay/node` or to Python's `cassette_transport`. Both optional HTTPX modules also provide `cassette_async_transport` for async clients; the stdlib byte transport is synchronous. No helper reads the environment.
 
-- `replay` reads the file at creation. A missing file raises misuse with advice to use `record` mode.
-- `record` finishes on close and writes the cassette with the atomic file writer. It keeps the native recorder's context and shutdown rules.
+- `replay` reads the file at creation. A missing file raises misuse with advice to use `auto` to add replies or `record` to refresh them.
+- `record` and `auto` load an existing file or start empty if absent. They write once on successful close with the atomic file writer and keep the native recorder's context and shutdown rules.
 - `live` does not access the filesystem or check `path`. Close does nothing in `live` and `replay`. In Python live mode, the caller owns the inner transport's lifecycle.
 
-While a record-mode close is running, another close raises misuse at once.
+While a recorder's close is running, another close raises misuse at once.
 
 - This includes reentrant calls from shutdown or the file writer.
 - After close finishes, later closes report its outcome without repeating shutdown or the write.
@@ -250,7 +253,7 @@ While a record-mode close is running, another close raises misuse at once.
 - A secondary close failure may add a note, but cannot replace that exception.
 - Wait for all Python requests to finish before closing.
 
-In replay and record modes, `path` must name a file, not an existing directory or a spelling that ends with a separator, `.` or `..` path segment.
+In every mode except `live`, `path` must name a file, not an existing directory or a spelling that ends with a separator, `.` or `..` path segment.
 
 - Setup binds an absolute path at creation.
 - It resolves the deepest existing parent to its real path before appending any missing parent folders and the file name.
@@ -260,9 +263,9 @@ In replay and record modes, `path` must name a file, not an existing directory o
 
 Fetch defaults to `globalThis.fetch`.
 
-- Python's HTTPX setup uses the matching native HTTP transport by default in record mode, without using settings from the environment.
+- Python's HTTPX setup uses the matching native HTTP transport by default in `record` and `auto`, without using settings from the environment.
 - Pass `inner` in Python live mode or when using the stdlib recorder.
-- The usual matching options apply in replay and record modes; `hint` adds the app's recording instructions to replay errors.
+- The usual matching options apply except in `live`; `hint` adds the app's recording instructions to replay errors.
 - Use the lower-level recorder for a custom `save` callback.
 - Setup rejects unknown options at creation and names the key.
 
@@ -277,7 +280,7 @@ Each wrapper owns independent response counters.
 
 In replay, a missing request or exhausted response list returns 404 JSON `{ "error": { "message": "..." } }`.
 
-- The message distinguishes the conditions, gives recording advice, and appends `hint` if provided (non-empty text, by default absent).
+- The message distinguishes the conditions. File-backed helpers recommend `auto` to add missing replies and `record` to refresh them. Replay-only helpers say to record the request again. Both append the app's `hint` if provided (non-empty text, by default absent). The app knows whether calls cost money.
 - No replay repeats the last reply or silently records a miss.
 - A 404 thrown by an SDK or HTTPX `raise_for_status()` is infrastructure under [errors.md](errors.md); plain callers must check the status or raise it.
 
@@ -367,13 +370,13 @@ Native recorder contexts delegate entry and exit to the matching inner transport
 
 For ordinary native Python shutdown failures, the first retained diagnostic stays primary. Only the first additional shutdown failure becomes a bounded note.
 
-The Python stdlib recorder passes invalid UTF-8, invalid JSON, and a reply over the cap through without recording. `recording_http` has no close step or retained-error guarantee and reports save errors immediately as infrastructure. `cassette_transport` keeps an over-cap reply as a failure that its next request and `close()` report. The stdlib model client does not retry those save errors.
+The stdlib model client does not retry the capture or save errors of [`recording_http`](#responses).
 
 Replay validation errors for options, cassettes, file paths, credentials, and request bodies are misuse `TypeError`s. Each error message starts with the name of the function that the caller used, such as `replay_http`, `cassette_async_transport` or `cassetteFetch`. Unknown options (including Python keywords) name the option, not its value. Eval cores report `error` / `misuse`, not quality failure. Exceptions from supplied upstream calls are not reclassified.
 
 ## Shared fixtures
 
-`fixtures/replay/setup.json` pins the file-backed modes, including the missing-file behavior.
+`fixtures/replay/setup.json` pins the file-backed modes, missing-file behavior and replay advice for helpers with and without a mode.
 
 `fixtures/replay/redact-body.json` pins `redactBody` / `redact_body`: the stored request, the replies that match or miss after redaction, invalid paths, and JSON bodies that are kept as text. Tests also check that the upstream receives the original body.
 

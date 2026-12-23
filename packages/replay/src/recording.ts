@@ -77,9 +77,9 @@ export interface RecordingOptions {
    */
   redactBody?: readonly string[] | undefined;
   /**
-   * `record` calls `fetch` and records every recordable response. `auto` serves only replies
-   * that the cassette held when the wrapper started, once each and in order. Further calls go
-   * to `fetch` and append each recordable response for future wrappers. Default: `record`.
+   * `record` (default) calls upstream every time and replaces the saved replies for each
+   * request it records. `auto` serves the initial replies once each in order, then calls
+   * upstream and appends replies for future runs. Each upstream call can cost money.
    */
   mode?: 'record' | 'auto' | undefined;
   /**
@@ -109,8 +109,8 @@ const OPTIONS = optionNames<RecordingOptions>({
  * 2xx SSE, NDJSON or JSON-sequence response as text chunks and headers, without reading their
  * events. It records nothing else.
  *
- * An existing request gets its new response after its old ones. The first append to a seeded
- * request replaces its entry and response list. Read updated entries from the same cassette.
+ * The first capture for a seeded request publishes a new entry and response list in the same
+ * position. Requests without a capture keep their replies. Read updates from the same cassette.
  * Give an empty cassette (`[]`) to record from scratch. Do not change the cassette while the
  * wrapper is in use, and give one wrapper to every client that records into the same cassette.
  */
@@ -147,13 +147,11 @@ export function createRecordingFetch(
   const mode = recordingMode(modeOption, who);
   if (saveOption !== undefined) checkFunction(saveOption, 'save', who);
   const save = saveOption as RecordingOptions['save'];
-  const slots = indexCassette(cassette, who, (entry, position) => ({
-    entry,
-    position,
-    published: false,
-    seedLimit: mode === 'auto' ? entry.responses.length : 0,
-    next: 0,
-  }));
+  const slots = indexCassette(cassette, who, (entry, position) => {
+    // Only the detached queue starts empty. Publish it on the first successful capture.
+    if (mode === 'record') entry.responses.length = 0;
+    return { entry, position, published: false, seedLimit: entry.responses.length, next: 0 };
+  });
   const state: RecordingCassette = { who, cassette, slots, save, pending: new Set() };
   const stopPreflight = new AbortController();
   let closing: Promise<void> | undefined;

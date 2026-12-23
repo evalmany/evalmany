@@ -33,7 +33,7 @@ describe('values from another realm', () => {
     });
     await live.text();
     await recording.close();
-    expect(cassette[0]?.responses).toHaveLength(2);
+    expect(cassette[0]?.responses).toEqual([{ status: 200, body: { reply: 1 } }]);
   });
 
   it('an empty array that was made there records like any other', async () => {

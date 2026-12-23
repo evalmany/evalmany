@@ -168,6 +168,7 @@ class State:
         redact_body: Sequence[str] = (),
         mode: str = "record",
         hint: str | None = None,
+        recording_advice: str = "Record the request again.",
     ) -> None:
         self.who = who
         self.header_names = names(match_headers, "match_headers", self.who)
@@ -179,16 +180,17 @@ class State:
             )
         check_hint(hint, self.who)
         self.cassette = cassette
-        self.slots = index_cassette(
-            copy_plain_json(cassette, self.who),
-            self.who,
-            lambda position, entry: _Slot(
-                entry, len(entry["responses"]), position if recording else None
-            ),
-        )
+
+        def slot(position: int, entry: CassetteEntry) -> _Slot:
+            # The public queue stays intact until the first successful capture.
+            if recording and mode == "record":
+                entry["responses"].clear()
+            return _Slot(entry, len(entry["responses"]), position if recording else None)
+
+        self.slots = index_cassette(copy_plain_json(cassette, self.who), self.who, slot)
         self.recording = recording
         self.mode = mode
-        self.hint = hint
+        self.hint = recording_advice if hint is None else f"{recording_advice} {hint}"
         self.lock = threading.Lock()
 
     def request(
@@ -264,19 +266,18 @@ class State:
             message = (
                 f"No recorded response is left for {target}. The recorded responses are used up: "
                 f"the cassette has {len(entry['responses'])}, and the run made more identical "
-                "calls than that. If that is on purpose, record the cassette again."
+                "calls than that."
             )
         else:
             message = f"No recording matches {target}. "
             if not self.slots:
-                message += "The cassette has no recordings. Record the cassette first."
+                message += "The cassette has no recordings."
             else:
                 message += (
                     "The request changed since the recording. Use the same base URL and matching "
-                    "options. If that is on purpose, record the cassette again."
+                    "options."
                 )
-        if self.hint is not None:
-            message += f" {self.hint}"
+        message += f" {self.hint}"
         return {"status": 404, "body": {"error": {"message": message}}}
 
     def add(self, request: CassetteRequest, key: str, response: CassetteResponse) -> None:

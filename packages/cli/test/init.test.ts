@@ -455,6 +455,7 @@ describe('trialkit init', () => {
     const result = await run(root, ['--yes', '--model', 'ai-sdk', '--no-replay']);
     expect(result.code).toBe(0);
     expect(result.stdout).toContain('No workflow');
+    expect(result.stdout).toContain('Every run calls the provider and can cost money.');
     expect(files(root)['evals/example.eval.test.mjs']).toContain(
       'createGateway({ apiKey, fetch: modelFetch })',
     );
@@ -466,15 +467,12 @@ describe('trialkit init', () => {
     const result = await run(root, ['--yes', '--model', model]);
     expect(result.code).toBe(0);
     const example = files(root)['evals/example.eval.test.mjs'] ?? '';
-    expect(example).toContain("process.env.TRIALKIT_RECORD === '1'");
-    expect(example).toContain('is missing: run with TRIALKIT_RECORD=1');
-    expect(example).toContain('recordingFetch(fetch, cassette');
-    expect(example).toContain('afterAll(recorder.close)');
-    expect(example).toContain('replayFetch(cassette');
-    expect(example).toContain('{ readCassette, writeCassette }');
-    expect(example).toContain('readCassette(CASSETTE)');
-    expect(example).toContain('writeCassette(CASSETTE, cassette)');
-    expect(example).toContain("record ? '' : 'replay:'");
+    expect(result.stdout).toMatch(
+      /TRIALKIT_RECORD=auto.*missing.*TRIALKIT_RECORD=1.*refresh.*cost money/,
+    );
+    expect(result.stdout).toContain(
+      model === 'ai-sdk' ? 'AI_GATEWAY_API_KEY' : 'OPENROUTER_API_KEY',
+    );
     expect(result.stdout).toContain('@trialkit/replay@^0.1.0');
     if (model === 'ai-sdk') {
       expect(example).toContain('AI_GATEWAY_API_KEY');

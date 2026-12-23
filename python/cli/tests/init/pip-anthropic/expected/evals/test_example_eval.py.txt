@@ -1,8 +1,8 @@
 """An example eval of a model call. It replays recorded replies and needs no key.
 
-Run it with `pytest evals`. To record the replies once, which costs money, set
-ANTHROPIC_API_KEY and TRIALKIT_RECORD=1, and run it. Commit `evals/cassette.json`.
-Recording again replaces the cassette with the replies of the new run.
+Run `pytest evals`. With ANTHROPIC_API_KEY set, TRIALKIT_RECORD=auto adds
+missing replies (paid misses). TRIALKIT_RECORD=1 refreshes requests in this run.
+Every real call can cost money on every run. Review `evals/cassette.json`.
 Replace `classify` with the function that your app evaluates.
 """
 
@@ -14,27 +14,32 @@ from trialkit.judge.http import urllib_transport
 from trialkit.pytest import RunFixture, describe_eval, eval_case
 from trialkit.replay import (
     Cassette,
+    cassette_saver,
     read_cassette,
     recording_http,
     replay_http,
-    write_cassette,
 )
 
-RECORD = os.environ.get("TRIALKIT_RECORD") == "1"  # records model calls: costs money
-API_KEY = os.environ.get("ANTHROPIC_API_KEY") if RECORD else "replay"
+SETTING = os.environ.get("TRIALKIT_RECORD")
+MODE = "record" if SETTING == "1" else "auto" if SETTING == "auto" else "replay"
+API_KEY = "replay" if MODE == "replay" else os.environ.get("ANTHROPIC_API_KEY")
 if not API_KEY:
     raise RuntimeError("A recording needs ANTHROPIC_API_KEY.")
 
 PATH = Path(__file__).parent / "cassette.json"
-cassette: Cassette = [] if RECORD or not PATH.exists() else read_cassette(PATH)
+cassette: Cassette = read_cassette(PATH) if PATH.exists() else []
 transport = (
-    recording_http(
-        urllib_transport,
+    replay_http(
         cassette,
-        save=lambda rows: write_cassette(PATH, rows),
+        hint=(
+            "Use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. "
+            "Real calls can cost money."
+        ),
     )
-    if RECORD
-    else replay_http(cassette, hint="Run with TRIALKIT_RECORD=1 to record it.")
+    if MODE == "replay"
+    else recording_http(
+        urllib_transport, cassette, mode=MODE, save=cassette_saver(PATH)
+    )
 )
 
 client = anthropic_model(
@@ -42,7 +47,7 @@ client = anthropic_model(
     model="claude-haiku-5-5",
     transport=transport,
 )
-LABEL = client.id if RECORD else f"replay:{client.id}"
+LABEL = client.id if MODE == "record" else f"{MODE}:{client.id}"
 
 
 async def classify(ticket: str) -> str:

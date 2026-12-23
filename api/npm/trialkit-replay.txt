@@ -56,7 +56,7 @@ export { type ReplayOptions, replayFetch } from './replay.js';
 import { type Cassette } from '../cassette.js';
 import { type ReplayOptions } from '../replay.js';
 export interface CassetteFetchOptions extends ReplayOptions {
-    mode: 'replay' | 'record' | 'live';
+    mode: 'replay' | 'auto' | 'record' | 'live';
     path: string;
     fetch?: typeof globalThis.fetch | undefined;
 }
@@ -90,7 +90,7 @@ export interface ReplayOptions {
     redactBody?: readonly string[] | undefined;
     hint?: string | undefined;
 }
-export declare function createReplayFetch(cassette: Cassette, options: ReplayOptions | undefined, who: string): typeof globalThis.fetch;
+export declare function createReplayFetch(cassette: Cassette, options: ReplayOptions | undefined, who: string, recordingAdvice?: string): typeof globalThis.fetch;
 export declare function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch;
 
 === dist/esm/cassette.d.ts ===
@@ -143,7 +143,7 @@ export { type ReplayOptions, replayFetch } from './replay.js';
 import { type Cassette } from '../cassette.js';
 import { type ReplayOptions } from '../replay.js';
 export interface CassetteFetchOptions extends ReplayOptions {
-    mode: 'replay' | 'record' | 'live';
+    mode: 'replay' | 'auto' | 'record' | 'live';
     path: string;
     fetch?: typeof globalThis.fetch | undefined;
 }
@@ -177,5 +177,5 @@ export interface ReplayOptions {
     redactBody?: readonly string[] | undefined;
     hint?: string | undefined;
 }
-export declare function createReplayFetch(cassette: Cassette, options: ReplayOptions | undefined, who: string): typeof globalThis.fetch;
+export declare function createReplayFetch(cassette: Cassette, options: ReplayOptions | undefined, who: string, recordingAdvice?: string): typeof globalThis.fetch;
 export declare function replayFetch(cassette: Cassette, options?: ReplayOptions): typeof globalThis.fetch;

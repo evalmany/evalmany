@@ -246,19 +246,22 @@ from pathlib import Path
 from trialkit.judge import ModelMessage, ModelRequest, openai_model
 from trialkit.judge.http import urllib_transport
 from trialkit.pytest import RunFixture, describe_eval
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
 
 path = Path(__file__).with_name("cassette.json")
-record = os.environ.get("TRIALKIT_RECORD") == "1"
-cassette: Cassette = [] if record or not path.exists() else read_cassette(path)
+setting = os.environ.get("TRIALKIT_RECORD")
+mode = "record" if setting == "1" else "auto" if setting == "auto" else "replay"
+cassette: Cassette = read_cassette(path) if path.exists() else []
 transport = (
-    recording_http(urllib_transport, cassette, save=lambda rows: write_cassette(path, rows))
-    if record
-    else replay_http(cassette, hint="Record with TRIALKIT_RECORD=1.")
+    replay_http(
+        cassette, hint="Use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh."
+    )
+    if mode == "replay"
+    else recording_http(urllib_transport, cassette, mode=mode, save=cassette_saver(path))
 )
 client = openai_model(
     base_url=os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-    api_key=os.environ["OPENAI_API_KEY"] if record else "replay",
+    api_key="replay" if mode == "replay" else os.environ["OPENAI_API_KEY"],
     model=os.environ["OPENAI_MODEL"],
     transport=transport,
 )
@@ -280,14 +283,15 @@ async def triage(ticket: str) -> str:
     return (await client.generate(request)).text.strip()
 
 
-pytestmark = describe_eval("triage", task=triage, trials=2)
+label = client.id if mode == "record" else f"{mode}:{client.id}"
+pytestmark = describe_eval("triage", task=triage, trials=2, labels={"model": label})
 
 
 def test_double_charge(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Set `OPENAI_API_KEY` and run `TRIALKIT_RECORD=1 pytest test_triage.py` to record (this can incur charges). Review `cassette.json` before committing it. Recording again replaces it.
+- Set `OPENAI_API_KEY` and run `TRIALKIT_RECORD=auto pytest test_triage.py` to add missing replies. Only misses can cost money. Use `TRIALKIT_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
 - Run `pytest test_triage.py` without the switch or key to replay. The example reads `TRIALKIT_RECORD`, not the library. To generate a replay gate for CI, see [Python `trialkit init`](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md#init).
 - Headers are ignored by default, so credentials are not saved. Bodies always count. The replay reference covers header matching and query redaction.
 - A changed request or more identical calls than were recorded returns 404. The model client makes it infrastructure `error`, not quality `fail`. The recipe is tested against a local server.

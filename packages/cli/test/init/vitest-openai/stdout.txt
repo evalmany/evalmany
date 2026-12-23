@@ -4,3 +4,4 @@ create    .github/workflows/trialkit.yml
 create    .gitignore
 update    package.json
 install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/vitest@^0.1.0 trialkit@^0.1.0 vitest@^5.0.3 @trialkit/replay@^0.1.0 openai@^7.0.0
+Replay is offline. With OPENROUTER_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).

@@ -2,9 +2,8 @@
 
 All variants have the policy of the TypeScript example: `trials=3`, a majority verdict and no early
 stop, so that the pass rates of two runs compare. `fake` cycles through canned replies. A real model
-replays replies through `trialkit.replay` unless `TRIALKIT_RECORD=1`.
-The label of a replay starts with `replay:`, so that `trialkit compare`
-never pairs it with a live run.
+replays replies unless `TRIALKIT_RECORD=1` (refresh) or `TRIALKIT_RECORD=auto` (fill gaps).
+Labels keep offline and mixed runs separate from fresh calls.
 """
 
 from __future__ import annotations
@@ -96,6 +95,17 @@ _TOP = "\n\n"  # between the parts that start the file: the docstring, the impor
 _DEF = "\n\n\n"  # before and after a function: two blank lines
 
 
+def cost_notice(model: Model, *, replay: bool) -> str:
+    if not replay:
+        return "Every run calls the provider and can cost money."
+    return (
+        f"Replay is offline. With {_PROVIDERS[model].key}, "
+        "TRIALKIT_RECORD=auto adds missing replies (paid misses); "
+        "TRIALKIT_RECORD=1 refreshes requests in this run "
+        "(every call can cost money on every run)."
+    )
+
+
 def eval_template(model: Model, *, replay: bool) -> str:
     """The eval file for a model client. `replay` is for a real model only."""
     if model == "fake":
@@ -116,9 +126,9 @@ def _docstring(provider: _Provider, *, replay: bool) -> str:
     if replay:
         use = (
             "An example eval of a model call. It replays recorded replies and needs no key.\n\n"
-            "Run it with `pytest evals`. To record the replies once, which costs money, set\n"
-            f"{provider.key} and TRIALKIT_RECORD=1, and run it. Commit `evals/cassette.json`.\n"
-            "Recording again replaces the cassette with the replies of the new run.\n"
+            f"Run `pytest evals`. With {provider.key} set, TRIALKIT_RECORD=auto adds\n"
+            "missing replies (paid misses). TRIALKIT_RECORD=1 refreshes requests in this run.\n"
+            "Every real call can cost money on every run. Review `evals/cassette.json`.\n"
         )
     else:
         use = (
@@ -140,10 +150,10 @@ def _imports(provider: _Provider, *, replay: bool) -> str:
             f"{plugin}\n"
             "from trialkit.replay import (\n"
             "    Cassette,\n"
+            "    cassette_saver,\n"
             "    read_cassette,\n"
             "    recording_http,\n"
             "    replay_http,\n"
-            "    write_cassette,\n"
             ")"
         )
     return f"import os\n\n{judge}\n{plugin}"
@@ -153,14 +163,14 @@ def _setup(provider: _Provider, *, replay: bool) -> str:
     if replay:
         client = provider.client.removesuffix(")") + "    transport=transport,\n)"
         return (
-            'RECORD = os.environ.get("TRIALKIT_RECORD") == "1"'
-            "  # records model calls: costs money\n"
-            f'API_KEY = os.environ.get("{provider.key}") if RECORD else "replay"\n'
+            'SETTING = os.environ.get("TRIALKIT_RECORD")\n'
+            'MODE = "record" if SETTING == "1" else "auto" if SETTING == "auto" else "replay"\n'
+            f'API_KEY = "replay" if MODE == "replay" else os.environ.get("{provider.key}")\n'
             "if not API_KEY:\n"
             f'    raise RuntimeError("A recording needs {provider.key}.")\n\n'
             f"{_cassette()}\n\n"
             f"{client}\n"
-            'LABEL = client.id if RECORD else f"replay:{client.id}"'
+            'LABEL = client.id if MODE == "record" else f"{MODE}:{client.id}"'
         )
     return (
         f'API_KEY = os.environ.get("{provider.key}")\n'
@@ -174,15 +184,19 @@ def _cassette() -> str:
     """One versioned cassette for the eval module, as in the TypeScript template."""
     return (
         'PATH = Path(__file__).parent / "cassette.json"\n'
-        "cassette: Cassette = [] if RECORD or not PATH.exists() else read_cassette(PATH)\n"
+        "cassette: Cassette = read_cassette(PATH) if PATH.exists() else []\n"
         "transport = (\n"
-        "    recording_http(\n"
-        "        urllib_transport,\n"
+        "    replay_http(\n"
         "        cassette,\n"
-        "        save=lambda rows: write_cassette(PATH, rows),\n"
+        "        hint=(\n"
+        '            "Use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. "\n'
+        '            "Real calls can cost money."\n'
+        "        ),\n"
         "    )\n"
-        "    if RECORD\n"
-        '    else replay_http(cassette, hint="Run with TRIALKIT_RECORD=1 to record it.")\n'
+        '    if MODE == "replay"\n'
+        "    else recording_http(\n"
+        "        urllib_transport, cassette, mode=MODE, save=cassette_saver(PATH)\n"
+        "    )\n"
         ")"
     )
 

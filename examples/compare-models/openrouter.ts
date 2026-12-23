@@ -17,7 +17,7 @@ function modelFetch(
 ): typeof fetch & { close?(): Promise<void> } {
   if (mode === 'replay') {
     return replayFetch(readCassette(cassettePath), {
-      hint: `Run \`pnpm record --set ${set}\`.`,
+      hint: `Run \`pnpm record --set ${set}\` to rebuild the set (every call can cost money).`,
     });
   }
   if (mode === 'live') return fetch;

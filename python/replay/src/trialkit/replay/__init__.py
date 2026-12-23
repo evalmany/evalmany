@@ -48,8 +48,8 @@ def cassette_transport(  # noqa: PLR0913 - one keyword per documented cassette o
 ) -> _CassetteTransport:
     """Set up a file-backed synchronous `HttpTransport` for the cassette at `path`.
 
-    `mode` is "replay", "record" or "live". Record and live modes need `inner`; record saves
-    atomically on `close()`.
+    `replay` serves saved replies only. `live` ignores the file. `record` refreshes replies
+    and `auto` adds missing replies; both save on close. All except `replay` need `inner`.
     """
     from ._http import HttpRecorder, HttpReplayer, _CassetteTransport, check_sync_function
 
@@ -87,7 +87,11 @@ def recording_http(  # noqa: PLR0913 - the same recording options as the httpx a
     mode: str = "record",
     save: Callable[[Cassette], None] | None = None,
 ) -> HttpTransport:
-    """Wrap the synchronous byte transport of trialkit.judge without importing httpx."""
+    """Wrap the synchronous byte transport of trialkit.judge without importing httpx.
+
+    `record` calls upstream every time and replaces each captured request's saved replies.
+    `auto` serves the initial replies once each before recording misses.
+    """
     from ._http import HttpRecorder, check_sync_function
 
     check_sync_function(inner, "inner", "recording_http")

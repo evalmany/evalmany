@@ -4,3 +4,4 @@ create    .github/workflows/trialkit.yml
 create    .gitignore
 update    pyproject.toml
 install   pip install --group dev
+Replay is offline. With ANTHROPIC_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).

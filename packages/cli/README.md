@@ -173,7 +173,7 @@ The gate separates four reasons for failure:
 | `--yes`                   | Off                     | Skip interactive questions.                                                                                                                                         |
 
 - **Run:** With npm, run the generated scripts `npm run eval` and `npm run eval:report` after installing dependencies. See the [init contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md) for prompts, runner syntax, conflicts, and what `--force` can replace.
-- **Replay:** For a real model with replay, record with `TRIALKIT_RECORD=1` and the provider key (`OPENROUTER_API_KEY` for `openai`, `AI_GATEWAY_API_KEY` for `ai-sdk`). This can incur charges. A key alone does not record; without replay, init writes no workflow for a real model.
+- **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `AI_GATEWAY_API_KEY` for `ai-sdk`. Use `TRIALKIT_RECORD=auto` to add missing replies (only misses can cost money) or `TRIALKIT_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/lzehrung/trialkit/blob/main/packages/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
 - **PRs:** Use a published release to run the workflow unchanged. Keep saved histories outside `eval-results/` and ordinary tests outside the eval selection. The [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) defines runner report requirements, including node:test TAP, and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
 
 ## Doctor

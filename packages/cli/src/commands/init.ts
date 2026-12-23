@@ -4,6 +4,7 @@ import { ACTION_COMMIT } from './init/action-commit.js';
 import { BRAND } from './init/branding.js';
 import type { Project } from './init/detect.js';
 import { installedRunner, packageManager, project, runners, syntax } from './init/detect.js';
+import { costNotice } from './init/eval-template.js';
 import {
   INIT_USAGE,
   type InitArgs,
@@ -189,6 +190,7 @@ function printPlan(
   for (const file of files)
     io.stdout(`${file.action.padEnd(9)} ${file.display}${file.detail ? `  ${file.detail}` : ''}\n`);
   io.stdout(`install   ${pm.value} ${commandArgs.join(' ')}\n`);
+  if (model !== 'fake') io.stdout(`${costNotice(model, replay)}\n`);
   if (dryRun) {
     printDiff(io, files);
     io.stdout('Dry run: nothing written.\n');

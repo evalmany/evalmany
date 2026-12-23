@@ -15,6 +15,7 @@ from trialkit.cli import _version
 from trialkit.cli._args import UsageError
 from trialkit.cli._init.branding import BRAND
 from trialkit.cli._init.detect import Detected, Project, package_manager, project
+from trialkit.cli._init.eval_template import cost_notice
 from trialkit.cli._init.options import (
     CIS,
     MODELS,
@@ -119,6 +120,8 @@ def _print_plan(
         detail = f"  {file.detail}" if file.detail else ""
         io.stdout(f"{file.action:<9} {file.display}{detail}\n")
     io.stdout(f"{'install':<9} {' '.join(command)}\n")
+    if choice.model != "fake":
+        io.stdout(f"{cost_notice(choice.model, replay=choice.replay)}\n")
     if dry_run:
         for file in files:
             shown = file.action != "unchanged" and file.before != file.after

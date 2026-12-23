@@ -16,28 +16,43 @@ import trialkit.replay as replay
 from python.replay.tests.support import FAMILIES, native_backend
 from trialkit.core import InfrastructureError
 from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import read_cassette, write_cassette
+from trialkit.replay import CassetteEntry, read_cassette, write_cassette
 
-_SETUP = Path(__file__).parents[3] / "spec/fixtures/replay/setup.json"
+_SETUP = json.loads((Path(__file__).parents[3] / "spec/fixtures/replay/setup.json").read_bytes())
 _URL = "https://model.test/"
 _REQUEST = HttpRequest("GET", _URL, {}, b"")
 _HINT = "Run the app to record."
 
 
+def test_replay_http_does_not_suggest_a_mode_it_cannot_take() -> None:
+    response = replay.replay_http([], hint=_HINT)(_REQUEST)
+    assert response.status == 404
+    message = json.loads(response.body)["error"]["message"]
+    assert message.endswith(f"{_SETUP['replayAdvice']} {_HINT}")
+    assert '"auto"' not in message
+    assert '"record"' not in message
+    assert "cost" not in message
+
+
 @pytest.mark.parametrize("family", ["stdlib", *FAMILIES, *(f"async-{name}" for name in FAMILIES)])
-@pytest.mark.parametrize(
-    "row", json.loads(_SETUP.read_bytes()), ids=lambda row: f"{row['mode']}-{row['file']}"
-)
+@pytest.mark.parametrize("row", _SETUP["cases"], ids=lambda row: f"{row['mode']}-{row['file']}")
 def test_file_backed_modes(family: str, row: dict[str, Any], tmp_path: Path) -> None:
     path = tmp_path / "nested" / "cassette.json"
-    if row["file"] == "seeded":
+    other: CassetteEntry = {
+        "request": {"method": "GET", "url": _URL + "other"},
+        "responses": [{"status": 200, "body": "kept"}],
+    }
+    seeded = row["file"] in ("seeded", "longer")
+    if seeded:
+        seed = ["saved", "stale"] if row["file"] == "longer" else ["saved"]
         write_cassette(
             path,
             [
                 {
                     "request": {"method": "GET", "url": _URL},
-                    "responses": [{"status": 200, "body": "saved"}],
-                }
+                    "responses": [{"status": 200, "body": body} for body in seed],
+                },
+                other,
             ],
         )
     elif row["file"] == "invalid":
@@ -55,7 +70,8 @@ def test_file_backed_modes(family: str, row: dict[str, Any], tmp_path: Path) -> 
     def check_response(status: int, body: bytes, expected: str) -> None:
         if expected == "miss":
             assert status == 404
-            assert _HINT in json.loads(body)["error"]["message"]
+            message = json.loads(body)["error"]["message"]
+            assert message.endswith(f"{_SETUP['fileAdvice']} {_HINT}")
         else:
             assert json.loads(body) == expected
 
@@ -117,16 +133,18 @@ def test_file_backed_modes(family: str, row: dict[str, Any], tmp_path: Path) -> 
         with pytest.raises(kind, match=row["error"]) as caught:
             run()
         if row["file"] == "missing":
-            assert _HINT in str(caught.value)
+            assert str(caught.value).endswith(f"{_SETUP['fileAdvice']} {_HINT}")
         assert calls == 0
         return
     run()
     assert calls == row["calls"]
-    assert closes == int(family != "stdlib" and row["mode"] == "record")
-    if row["mode"] == "record":
-        assert read_cassette(path)[0]["responses"] == [
-            {"status": 200, "body": body} for body in row["replies"]
-        ]
+    recording = row["mode"] in ("record", "auto")
+    assert closes == int(family != "stdlib" and recording)
+    if recording:
+        saved = read_cassette(path)
+        assert saved[1:] == ([other] if seeded else [])
+        assert saved[0]["request"] == {"method": "GET", "url": _URL}
+        assert saved[0]["responses"] == [{"status": 200, "body": body} for body in row["replies"]]
     else:
         assert (path.read_bytes() if path.exists() else None) == before
 
@@ -152,8 +170,8 @@ def test_setup_validates_options(family: str, tmp_path: Path) -> None:
         setup(mode="live", path=path, match_header=("x-tenant",))
     with pytest.raises(TypeError, match="save"):
         setup(mode="live", path=path, inner=inner, save=lambda _: None)
-    with pytest.raises(TypeError, match=r"mode.*auto"):
-        setup(mode="auto", path=path)
+    with pytest.raises(TypeError, match=r"mode.*append"):
+        setup(mode="append", path=path)
     with pytest.raises(TypeError, match="path"):
         setup(mode="record", path="", inner=inner)
     with pytest.raises(TypeError, match=r"path.*file"):
@@ -199,8 +217,9 @@ def test_live_does_not_check_an_inaccessible_cassette(
 
 @pytest.mark.parametrize("family", FAMILIES)
 @pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("mode", ["record", "auto"])
 def test_native_record_uses_default_upstream(
-    family: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, asynchronous: bool
+    family: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, *, asynchronous: bool
 ) -> None:
     http, adapter = native_backend(family)
     path = tmp_path / "cassette.json"
@@ -213,14 +232,14 @@ def test_native_record_uses_default_upstream(
         monkeypatch.setattr(http, "AsyncHTTPTransport", upstream)
 
         async def run() -> None:
-            transport = adapter.cassette_async_transport(mode="record", path=path)
+            transport = adapter.cassette_async_transport(mode=mode, path=path)
             async with http.AsyncClient(transport=transport) as client:
                 assert (await client.get(_URL)).json() == 42
 
         asyncio.run(run())
     else:
         monkeypatch.setattr(http, "HTTPTransport", upstream)
-        transport = adapter.cassette_transport(mode="record", path=path)
+        transport = adapter.cassette_transport(mode=mode, path=path)
         with http.Client(transport=transport) as client:
             assert client.get(_URL).json() == 42
     assert read_cassette(path)[0]["responses"] == [{"status": 200, "body": 42}]

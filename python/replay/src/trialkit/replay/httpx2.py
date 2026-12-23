@@ -88,7 +88,7 @@ def cassette_transport(  # noqa: PLR0913 - one keyword per documented cassette o
     redact_body: Sequence[str] = (),
     hint: str | None = None,
 ) -> _Transport:
-    """Set up a file-backed sync transport; record mode persists on close."""
+    """Set up a file-backed sync transport; record and auto persist on close."""
     return _Transport(
         cassette_native(
             httpx2,
@@ -116,7 +116,7 @@ def cassette_async_transport(  # noqa: PLR0913 - one keyword per documented cass
     redact_body: Sequence[str] = (),
     hint: str | None = None,
 ) -> _Transport:
-    """Set up a file-backed async transport; record mode persists on aclose."""
+    """Set up a file-backed async transport; record and auto persist on aclose."""
     return _Transport(
         cassette_native(
             httpx2,
@@ -146,7 +146,8 @@ def recording_transport(  # noqa: PLR0913 - one keyword per documented recording
 ) -> _Transport:
     """Wrap a sync or async upstream; record successful JSON and supported text streams.
 
-    `mode="record"` always calls upstream; `auto` consumes saved replies once before recording more.
+    `record` calls upstream every time and replaces each captured request's saved replies.
+    `auto` serves the initial replies once each before recording misses.
     `redact_query` and `redact_body` replace values in the key and the stored request. Call
     `save` after each complete reply is recorded. Replies are buffered up to the capture limits,
     then passed through. The next request and transport close report a capture or save failure.

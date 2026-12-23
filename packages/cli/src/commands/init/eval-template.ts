@@ -66,25 +66,39 @@ function fake(typed: boolean): string {
   return `// Replace this fake with the function that your app evaluates.\nconst replies = ['billing', 'billing', 'billing'];\nlet next = 0;\nfunction classify(${parameter}) {\n  void ticket;\n  void signal;\n  return replies[next++ % replies.length] ?? 'billing';\n}`;
 }
 
-function liveClient(model: Model, replay: boolean, typed: boolean, runner: Runner): string {
-  const key = model === 'ai-sdk' ? 'AI_GATEWAY_API_KEY' : 'OPENROUTER_API_KEY';
+const keys = { openai: 'OPENROUTER_API_KEY', 'ai-sdk': 'AI_GATEWAY_API_KEY' };
+
+export function costNotice(model: keyof typeof keys, replay: boolean): string {
+  if (!replay) return 'Every run calls the provider and can cost money.';
+  return `Replay is offline. With ${keys[model]}, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).`;
+}
+
+function liveClient(
+  model: keyof typeof keys,
+  replay: boolean,
+  typed: boolean,
+  runner: Runner,
+): string {
+  const key = keys[model];
   const setup = replay
     ? `const CASSETTE = 'evals/cassette.json';
-const record = process.env.TRIALKIT_RECORD === '1';
-if (!(record || existsSync(CASSETTE))) {
-  throw new Error(
-    \`\${CASSETTE} is missing: run with TRIALKIT_RECORD=1 and ${key} to record it.\`,
-  );
-}
-const cassette = existsSync(CASSETTE) ? readCassette(CASSETTE) : [];
-const recorder = record
-  ? recordingFetch(fetch, cassette, { mode: 'auto', save: () => writeCassette(CASSETTE, cassette) })
-  : undefined;
+const setting = process.env.TRIALKIT_RECORD;
+const recording = setting === '1' ? 'record' : 'replay';
+const mode = setting === 'auto' ? 'auto' : recording;
+const prefix = mode === 'record' ? '' : \`\${mode}:\`;
+const hint =
+  'Set ${key} and use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. Real calls can cost money.';
+const exists = existsSync(CASSETTE);
+if (mode === 'replay' && !exists) throw new Error(\`\${CASSETTE} is missing. \${hint}\`);
+const cassette = exists ? readCassette(CASSETTE) : [];
+const recorder =
+  mode === 'replay'
+    ? undefined
+    : recordingFetch(fetch, cassette, { mode, save: () => writeCassette(CASSETTE, cassette) });
 if (recorder) ${runner === 'node-test' ? 'after' : 'afterAll'}(recorder.close);
-const modelFetch =
-  recorder ?? replayFetch(cassette, { hint: 'Run with TRIALKIT_RECORD=1 to record it.' });
-const apiKey = record ? process.env.${key} : 'replay';`
-    : `const record = true;
+const modelFetch = recorder ?? replayFetch(cassette, { hint });
+const apiKey = mode === 'replay' ? 'replay' : process.env.${key};`
+    : `const prefix = '';
 const modelFetch = fetch;
 const apiKey = process.env.${key};`;
   const parameter = typed ? 'ticket: string, signal: AbortSignal' : 'ticket, signal';
@@ -108,7 +122,7 @@ async function classify(${parameter}) {
   return result.text.trim();
 }`;
   const modelName = model === 'ai-sdk' ? 'openai/gpt-4.1-mini' : 'z-ai/glm-5.3-flash';
-  return `const MODEL = '${modelName}';\n${setup}\nif (!apiKey) throw new Error('A recording or live run needs ${key}.');\n${call}`;
+  return `const MODEL = '${modelName}';\n// ${costNotice(model, replay)}\n${setup}\nif (!apiKey) throw new Error('A recording or live run needs ${key}.');\n${call}`;
 }
 
 export function evalTemplate(options: TemplateOptions): string {
@@ -119,9 +133,7 @@ export function evalTemplate(options: TemplateOptions): string {
       : liveClient(options.model, options.replay, typed, options.runner);
   const provider = options.model === 'ai-sdk' ? 'gateway' : 'openrouter';
   const modelLabel =
-    options.model === 'fake'
-      ? "'fake:example'"
-      : `\`\${record ? '' : 'replay:'}${provider}:\${MODEL}\``;
+    options.model === 'fake' ? "'fake:example'" : `\`\${prefix}${provider}:\${MODEL}\``;
   const assertion =
     options.runner === 'node-test'
       ? "assert.equal(await run('I was charged twice.'), 'billing');"

@@ -216,15 +216,15 @@ describe('recording to a file', () => {
       // The server is closed. The replay answers from the file.
       const replay = replayFetch(readCassette(path));
       const answers: unknown[] = [];
-      for (const question of ['a', 'a', 'b']) {
+      for (const question of ['a', 'b']) {
         const response = await replay(url, { method: 'POST', body: JSON.stringify({ question }) });
         answers.push(await response.json());
       }
       expect(answers).toEqual([
-        { reply: 1, echo: { question: 'a' } },
         { reply: 2, echo: { question: 'a' } },
         { reply: 3, echo: { question: 'b' } },
       ]);
+      expect((await replay(url, { method: 'POST', body: '{"question":"a"}' })).status).toBe(404);
     } finally {
       await server.close();
     }

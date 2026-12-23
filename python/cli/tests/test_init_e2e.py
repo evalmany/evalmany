@@ -234,6 +234,8 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
 
     assert missing.returncode != 0
     assert "No recording matches" in missing.stdout
+    assert "TRIALKIT_RECORD=auto" in missing.stdout
+    assert "Real calls can cost money." in missing.stdout
     assert provider.requests == []
     assert not cassette.exists()
     (miss,) = runs(project)
@@ -260,19 +262,41 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
             "Return only the label: I was charged twice."
         )
     assert KEY not in cassette.read_text(encoding="utf-8")
+    seed = json.loads(cassette.read_bytes())
+    seed["entries"][0]["responses"].pop()
+    cassette.write_text(json.dumps(seed), encoding="utf-8")
+    added = pytest_in(project, "evals", env=environment(TRIALKIT_RECORD="auto", **{key_name: KEY}))
+    assert added.returncode == 0, added.stdout + added.stderr
+    assert len(provider.requests) == 4
+    other = {
+        "request": {"method": "GET", "url": "https://other.test/"},
+        "responses": [{"status": 200, "body": "kept"}],
+    }
+    seed["entries"].append(other)
+    cassette.write_text(json.dumps(seed), encoding="utf-8")
+    refreshed = pytest_in(project, "evals", env=environment(TRIALKIT_RECORD="1", **{key_name: KEY}))
+    assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
+    assert json.loads(cassette.read_bytes())["entries"][1] == other
+    before = cassette.read_bytes()
+    key_only = pytest_in(project, "evals", "-v", env=environment(**{key_name: KEY}))
+    assert key_only.returncode == 0, key_only.stdout + key_only.stderr
+    assert "PASSED (3/3 trials passed)" in key_only.stdout
+    assert len(provider.requests) == 7
+    assert cassette.read_bytes() == before
 
     provider.stop()
     replayed = pytest_in(project, "evals", "-v")
 
     assert replayed.returncode == 0, replayed.stdout + replayed.stderr
     assert "PASSED (3/3 trials passed)" in replayed.stdout
-    assert len(provider.requests) == 3
+    assert len(provider.requests) == 7
     labels = [of_type(events, "RunStarted")[0]["labels"]["model"] for events in runs(project)]
     live = {
         "openai": f"{provider.url.removeprefix('http://')}:z-ai/glm-5.3-flash",
         "anthropic": "anthropic:claude-haiku-5-5",
     }[model]
-    assert labels == [f"replay:{live}", live, f"replay:{live}"]
+    offline = f"replay:{live}"
+    assert labels == [offline, live, f"auto:{live}", live, offline, offline]
 
 
 def test_a_live_model_eval_needs_its_key_and_names_it(

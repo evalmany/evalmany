@@ -93,8 +93,9 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 2. `No workflow: live model calls require a key.`, when CI is `github`, the model is not `fake`, replay is off, and no row concerns an existing workflow.
 3. One line for each row: the action, padded with spaces to 9 characters, one space, the path, and, for a row with a detail, two spaces and the detail.
 4. `install   ` and the install command, in one line.
-5. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
-6. After the files are written: `removed   <path>` for each removed file.
+5. For a real model, a cost notice. With replay, name the provider key and both [recording switches](#the-example-eval). Without replay, say that every run calls the provider and can cost money.
+6. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
+7. After the files are written: `removed   <path>` for each removed file.
 
 When a row conflicts, init writes `trialkit: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
@@ -263,16 +264,15 @@ Else init appends `eval-results/`:
 The eval file is a plain test of the runner, one case with the tag `regression`, with the same policy in both languages: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
 
 - The model `fake` cycles through canned replies. It needs no key, no network and no recording, and its label is `fake:example`.
-- A real model replays recorded replies by default, and records only when the environment variable `TRIALKIT_RECORD` is `1`. A key alone never records. A replay that has no recording ends in an error, not in a failed case. The label of a replay is `replay:<model id>`, so that `compare` never pairs a replay with a live run.
+- A real model with replay runs offline unless the user sets `TRIALKIT_RECORD=auto` (add missing replies; only misses can cost money) or `TRIALKIT_RECORD=1` (refresh the requests of this run; every call can cost money on every run). Both need the provider key. A key alone never records. A replay miss is an error, not a failed case. Prefix the model label with `replay:` for replay and `auto:` for a run that can mix saved and live replies. Only fresh calls use the unprefixed label.
 - A real model without replay calls the model on every run. The eval fails to load without its key.
 
-In TypeScript, recording reuses saved replies first and records misses. [Recording modes](replay.md#recording-modes) compares the generated examples with the file-backed and low-level helpers.
+Both templates load the cassette if present and save after each capture. They use the [recording modes](replay.md#recording-modes) of the low-level recorders. A refresh keeps replies for other requests.
 
 Python's replay template keeps its `trialkit.judge` client.
 
 - It passes `recording_http(urllib_transport, ...)` or `replay_http(...)` as `transport`; it never patches urllib or another global.
 - Init adds the bounded `trialkit-replay` requirement alongside `trialkit-judge`.
-- A recording starts with an empty cassette and saves after each recorded reply. Recording again replaces the saved cassette when it saves its first reply.
 - A missing replay file means an empty cassette, so the first model call ends in infrastructure `error`.
 - `--no-replay` keeps the client's default urllib transport and adds no replay requirement.
 - The TypeScript CLI's `--runner pytest` directs the user to `uvx trialkit init`; only the Python initializer writes the pytest template.

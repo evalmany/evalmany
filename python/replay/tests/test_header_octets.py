@@ -216,9 +216,7 @@ def test_ignored_non_ascii_header_names_do_not_block_selected_values(
     assert calls == (1 if mode == "record" else 0)
     assert rows[0]["request"]["headers"] == {"x-tenant": "é"}
     assert len(rows) == 1
-    assert [reply.get("body") for reply in rows[0]["responses"]] == (
-        ["saved", "live"] if mode == "record" else ["saved"]
-    )
+    assert [reply.get("body") for reply in rows[0]["responses"]] == [expected]
 
 
 @pytest.mark.parametrize("mode", ["replay", "auto", "record"])

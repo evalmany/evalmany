@@ -68,6 +68,7 @@ export function createReplayFetch(
   cassette: Cassette,
   options: ReplayOptions | undefined,
   who: string,
+  recordingAdvice = 'Record the request again.',
 ): typeof globalThis.fetch {
   const {
     matchHeaders,
@@ -78,7 +79,8 @@ export function createReplayFetch(
   const names = headerNames(matchHeaders, who);
   const redacted = redactedNames(redactQuery, who);
   const redactedBody = redactedPaths(redactBody, who);
-  const hint = checkHint(hintOption, who);
+  const extra = checkHint(hintOption, who);
+  const hint = extra === undefined ? recordingAdvice : `${recordingAdvice} ${extra}`;
   const targets = new Map<string, number>();
   const entries = indexCassette(cassette, who, (entry, position, { method, url }) => {
     const target = `${method} ${url}`;
@@ -104,16 +106,16 @@ export function createReplayFetch(
 }
 
 /** A 404 answer with the body `{ "error": { "message": … } }`, the shape that SDKs read. */
-function notFound(parts: (string | undefined)[]): Response {
-  const message = parts.filter((part) => part !== undefined).join(' ');
+function notFound(parts: string[]): Response {
+  const message = parts.join(' ');
   return responseFrom({ status: 404, body: { error: { message } } });
 }
 
 /** The 404 answer for a request whose `recorded` responses are all used. */
-function usedUp(request: CassetteRequest, recorded: number, hint: string | undefined): Response {
+function usedUp(request: CassetteRequest, recorded: number, hint: string): Response {
   return notFound([
     `No recorded response is left for ${request.method} ${request.url}${shown(request)}.`,
-    `The recorded responses are used up: the cassette has ${recorded}, and the run made more identical calls than that. If that is on purpose, record the cassette again.`,
+    `The recorded responses are used up: the cassette has ${recorded}, and the run made more identical calls than that.`,
     hint,
   ]);
 }
@@ -131,8 +133,7 @@ function advice(total: number, known: number, comparesHeaders: boolean): string 
   if (total === 0) {
     return 'The cassette has no recordings. If you are recording, close the recorder and create a new replayer.';
   }
-  const changed =
-    'The request changed since the recording. If that is on purpose, record the cassette again.';
+  const changed = 'The request changed since the recording.';
   if (known === 0) {
     return `The cassette has no recording for this method and URL. The URL is part of the request: use the same base URL when you record and when you replay. ${changed}`;
   }

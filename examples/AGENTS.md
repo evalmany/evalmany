@@ -6,7 +6,7 @@ Update rules and pitfalls of the example apps. The rules of [AGENTS.md](../AGENT
 
 Follow the [guide's replay repair rule](../docs/guide.md#record-and-replay-model-replies). A person starts any paid recording, using the command in the example's README. Keep earlier baselines unless you mean to replace the published sample. Update generated reports, recorded costs and promotion expectations when their evidence changes.
 
-- `support-triage` writes `evals/cassettes/`; `minimal` appends misses to `cassette.json`. The comparison examples document how to refresh their live histories.
+- `support-triage` writes `evals/cassettes/`; `minimal` writes `cassette.json`. In both, `pnpm record` refreshes the selected requests. In `minimal`, `TRIALKIT_RECORD=auto pnpm test` adds missing replies only. The comparison examples document how to refresh their live histories.
 - A Studio save changes `config-from-db/db.json`. Keep the change only if you intended it.
 - `agent`: `pnpm record:fake` writes `cassette.json` from a local scripted server and costs nothing. After an intended tool change, `pnpm test -u` rewrites `__snapshots__/mcp.test.ts.snap`: review the diff.
 

@@ -21,6 +21,9 @@ URL = "https://model.test/v1/chat/completions"
 CREDENTIAL_NAMES = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/replay/credential-names.json").read_bytes()
 )
+REPLAY_ADVICE = json.loads(
+    (Path(__file__).parents[3] / "spec/fixtures/replay/setup.json").read_bytes()
+)["replayAdvice"]
 
 
 def entry(body: object = None, *answers: object) -> Cassette:
@@ -79,12 +82,11 @@ def test_each_identical_call_records_its_own_response_and_counters_are_per_wrapp
     with httpx.Client(transport=transport) as client:
         answers = [client.post(URL, json={}).json() for _ in range(4)]
     assert answers == ([1, 2, 3, 4] if mode == "record" else ["first", "second", 1, 2])
-    expected = ["first", "second", *calls]
     with httpx.Client(transport=replay_transport(cassette)) as client:
-        assert [client.post(URL, json={}).json() for _ in expected] == expected
+        assert [client.post(URL, json={}).json() for _ in answers] == answers
         assert client.post(URL, json={}).status_code == 404
     with httpx.Client(transport=replay_transport(cassette)) as client:
-        assert client.post(URL, json={}).json() == "first"
+        assert client.post(URL, json={}).json() == answers[0]
 
 
 def test_auto_never_serves_replies_appended_during_that_run() -> None:
@@ -339,7 +341,7 @@ def test_miss_and_used_up_are_infrastructure_through_core(*, used_up: bool) -> N
             assert response.status_code == 404
             message = response.json()["error"]["message"]
             assert ("used up" if used_up else "No recording matches") in message
-            assert message.endswith("Record local.json again.")
+            assert message.endswith(f"{REPLAY_ADVICE} Record local.json again.")
             response.raise_for_status()
             return "unreachable"
 
@@ -372,12 +374,13 @@ def test_live_json_and_replayed_json_have_javascript_number_semantics() -> None:
         assert client.get(URL).content == b'{"zero":0,"huge":null,"big":12345678901234567000}'
 
 
-def test_concurrent_identical_auto_misses_each_record_and_replay_once() -> None:
+@pytest.mark.parametrize("mode", ["auto", "record"])
+def test_concurrent_identical_calls_each_record_and_replay_once(mode: str) -> None:
     import threading
 
     # The barrier proves overlap; 120 s is only a scheduling guard.
     barrier = threading.Barrier(2, timeout=120)
-    cassette: Cassette = []
+    cassette: Cassette = entry({}, "stale") if mode == "record" else []
     calls: list[int] = []
     lock = threading.Lock()
 
@@ -391,7 +394,7 @@ def test_concurrent_identical_auto_misses_each_record_and_replay_once() -> None:
     try:
         with (
             httpx.Client(
-                transport=recording_transport(httpx.MockTransport(upstream), cassette, mode="auto")
+                transport=recording_transport(httpx.MockTransport(upstream), cassette, mode=mode)
             ) as client,
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
@@ -400,7 +403,9 @@ def test_concurrent_identical_auto_misses_each_record_and_replay_once() -> None:
         barrier.abort()
     assert sorted(answers) == [1, 2]
     assert len(cassette) == 1
-    assert len(cassette[0]["responses"]) == 2
+    with httpx.Client(transport=replay_transport(cassette)) as client:
+        assert sorted(client.post(URL, json={}).json() for _ in range(2)) == [1, 2]
+        assert client.post(URL, json={}).status_code == 404
 
 
 def test_async_json_auto_save_and_lifecycle() -> None:

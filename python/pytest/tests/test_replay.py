@@ -119,15 +119,19 @@ def write_recipe(pytester: pytest.Pytester, *, ticket: str = TICKET, trials: int
 
 
 def run_session(
-    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, url: str, *, record: bool
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    url: str,
+    *,
+    record: str | None = None,
 ) -> tuple[pytest.RunResult, Events]:
     """Runs pytest on the recipe: it records with a key, or it replays with none."""
     if (pytester.path / "eval-results").exists():
         shutil.rmtree(pytester.path / "eval-results")
     monkeypatch.setenv("OPENAI_BASE_URL", url)
     monkeypatch.setenv("OPENAI_MODEL", MODEL)
-    if record:
-        monkeypatch.setenv("TRIALKIT_RECORD", "1")
+    if record is not None:
+        monkeypatch.setenv("TRIALKIT_RECORD", record)
         monkeypatch.setenv("OPENAI_API_KEY", KEY)
     else:
         monkeypatch.delenv("TRIALKIT_RECORD", raising=False)
@@ -147,7 +151,7 @@ class TestRecordAndReplay:
     ) -> None:
         write_recipe(pytester)
 
-        result, run = run_session(pytester, monkeypatch, backend.url, record=True)
+        result, run = run_session(pytester, monkeypatch, backend.url, record="1")
 
         result.assert_outcomes(passed=1)
         assert run.case("test_double_charge")["outcome"] == "pass"
@@ -167,7 +171,7 @@ class TestRecordAndReplay:
         assert len(json.loads(recorded)["entries"][0]["responses"]) == 2
 
         backend.close()
-        result, run = run_session(pytester, monkeypatch, backend.url, record=False)
+        result, run = run_session(pytester, monkeypatch, backend.url)
 
         result.assert_outcomes(passed=1)
         assert run.case("test_double_charge")["outcome"] == "pass"
@@ -181,7 +185,7 @@ class TestAMissIsAnError:
     ) -> bytes:
         """The cassette of the first session. The tests then change the eval and replay it."""
         write_recipe(pytester)
-        result, _ = run_session(pytester, monkeypatch, backend.url, record=True)
+        result, _ = run_session(pytester, monkeypatch, backend.url, record="1")
         result.assert_outcomes(passed=1)
         recorded = (pytester.path / CASSETTE).read_bytes()
         # The tests count replies: a retried request in this session would add a third one.
@@ -199,7 +203,7 @@ class TestAMissIsAnError:
         backend.close()
         write_recipe(pytester, ticket="I was charged three times.")
 
-        result, run = run_session(pytester, monkeypatch, backend.url, record=False)
+        result, run = run_session(pytester, monkeypatch, backend.url)
 
         result.assert_outcomes(failed=1)
         assert run.case("test_double_charge")["outcome"] == "error"
@@ -216,14 +220,30 @@ class TestAMissIsAnError:
         backend.close()
         write_recipe(pytester, trials=3)
 
-        result, run = run_session(pytester, monkeypatch, backend.url, record=False)
+        result, run = run_session(pytester, monkeypatch, backend.url)
 
         result.assert_outcomes(failed=1)
         assert run.case("test_double_charge")["outcome"] == "error"
         assert error_names(run) == [MISS]
         assert run.case("test_double_charge")["passes"] == 2
 
-    def test_recording_again_replaces_the_cassette_with_the_changed_request(
+    def test_auto_adds_only_the_third_reply(
+        self,
+        pytester: pytest.Pytester,
+        monkeypatch: pytest.MonkeyPatch,
+        backend: Backend,
+        recorded: bytes,
+    ) -> None:
+        write_recipe(pytester, trials=3)
+        result, run = run_session(pytester, monkeypatch, backend.url, record="auto")
+        result.assert_outcomes(passed=1)
+        assert len(backend.requests) == 3
+        assert run.of_type("RunStarted")[0]["labels"]["model"].startswith("auto:")
+        entry = json.loads((pytester.path / CASSETTE).read_bytes())["entries"][0]
+        assert entry["responses"][:2] == json.loads(recorded)["entries"][0]["responses"]
+        assert len(entry["responses"]) == 3
+
+    def test_recording_the_changed_request_keeps_the_original(
         self,
         pytester: pytest.Pytester,
         monkeypatch: pytest.MonkeyPatch,
@@ -232,10 +252,11 @@ class TestAMissIsAnError:
     ) -> None:
         write_recipe(pytester, ticket="I was charged three times.")
 
-        # Only an explicit record switch calls the provider and replaces the saved run.
-        result, _run = run_session(pytester, monkeypatch, backend.url, record=True)
+        result, _run = run_session(pytester, monkeypatch, backend.url, record="1")
 
         result.assert_outcomes(passed=1)
         assert len(backend.requests) == 4
         assert backend.requests[-1]["messages"][-1]["content"] == "I was charged three times."
-        assert (pytester.path / CASSETTE).read_bytes() != recorded
+        original, changed = json.loads((pytester.path / CASSETTE).read_bytes())["entries"]
+        assert original == json.loads(recorded)["entries"][0]
+        assert len(changed["responses"]) == 2

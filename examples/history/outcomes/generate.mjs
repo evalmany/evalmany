@@ -11,7 +11,7 @@ export const outcomesDir = fileURLToPath(new URL('.', import.meta.url));
 export const histories = ['base', 'regression', 'provider-outage', 'replay-miss'];
 const inputs = JSON.parse(readFileSync(new URL('./inputs.json', import.meta.url), 'utf8'));
 const url = 'https://outcomes.invalid/v1/classify';
-const hint = 'Record the changed request again, then commit the cassette.';
+const hint = 'Review the new request before committing the cassette.';
 
 /** A fake provider. No branch calls fetch or opens a socket. */
 function fakeFetch(outcome) {

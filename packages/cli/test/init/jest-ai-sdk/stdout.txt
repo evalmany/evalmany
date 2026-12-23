@@ -4,3 +4,4 @@ create    .github/workflows/trialkit.yml
 create    .gitignore
 update    package.json
 install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/jest@^0.1.0 trialkit@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0 @trialkit/replay@^0.1.0 @trialkit/judge@^0.1.0 ai@^7.0.4
+Replay is offline. With AI_GATEWAY_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).

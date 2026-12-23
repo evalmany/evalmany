@@ -17,6 +17,8 @@ from ._json import check_file_json, dumps, loads, normalize_numbers
 from ._state import State, check_hint
 from ._types import Cassette
 
+_RECORDING_ADVICE = 'Use "auto" to add missing replies or "record" to refresh them.'
+
 
 def _path(path: str | os.PathLike[str], who: str, *, file_only: bool = False) -> Path:
     try:
@@ -81,9 +83,9 @@ def open_state(  # noqa: PLR0913 - shared file and matching options of all the s
     hint: str | None,
 ) -> tuple[Path, State] | None:
     """Validate setup inputs and create a recorder or replay state, except in live mode."""
-    if mode not in ("replay", "record", "live"):
+    if mode not in ("replay", "auto", "record", "live"):
         raise misuse_error(
-            f'{who}: mode must be "replay", "record", or "live", got {describe_value(mode)}'
+            f'{who}: mode must be "replay", "auto", "record", or "live", got {describe_value(mode)}'
         )
     check_hint(hint, who)
     if mode == "live":
@@ -96,18 +98,19 @@ def open_state(  # noqa: PLR0913 - shared file and matching options of all the s
         cassette = read_cassette(target)
     except FileNotFoundError as cause:
         if mode == "replay":
-            message = f'{who}: {target} does not exist. Use mode "record" to create it.'
+            message = f"{who}: {target} does not exist. {_RECORDING_ADVICE}"
             raise misuse_error(message if hint is None else f"{message} {hint}") from cause
         cassette = []
     return target, State(
         cassette,
         who=who,
-        recording=mode == "record",
-        mode="auto",
+        recording=mode != "replay",
+        mode="record" if mode == "record" else "auto",
         match_headers=match_headers,
         redact_query=redact_query,
         redact_body=redact_body,
         hint=hint,
+        recording_advice=_RECORDING_ADVICE,
     )
 
 
