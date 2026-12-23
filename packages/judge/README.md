@@ -161,17 +161,17 @@ A direct scorer call can pass `spans`, or leave them out to use `ctx.spans`.
 
 `metricJudge(faithfulnessV1, { model })` grades a fixed property without a custom prompt. In a test, pass `{ request, sources, answer }` to `score`; in a definition, return that object from the task or select it with `evidence`.
 
-| `MetricJudgeOptions` | Default                  | Meaning                                                                                                             |
-| -------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `model`, `decisions` | Supply one               | `model` uses text; `decisions` uses a `DecisionClient` and the versioned questions of an unchanged built-in metric. |
-| `evidence`           | Output                   | `(evalCase, output) => evidence`. A metric with `reference` requires case `expected` before it calls the picker.    |
-| `rubric`             | Unset, shown as `(none)` | Nonblank application criteria. Required for the rows marked “rubric”.                                               |
-| `name`               | Template id              | Scorer name.                                                                                                        |
-| `temperature`        | Unset                    | `0`–`2`, with `model` only.                                                                                         |
-| `passLabel`          | Score `>= 0.5`           | Label metrics only. Called once per label at creation, after other checks.                                          |
-| `expectedLabels`     | Unset                    | Label metrics only. Selects acceptable labels from case `expected`, instead of `passLabel`.                         |
-| `prompt`             | Template text            | Model only. See [Replace the prompt](#replace-the-prompt).                                                          |
-| `threshold`          | `0.5`                    | Decision verdicts only: pass at or above this value, in `(0, 1]`.                                                   |
+| `MetricJudgeOptions` | Default                  | Meaning                                                                                                                            |
+| -------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `model`, `decisions` | Supply one               | `model` uses text; `decisions` uses a `DecisionClient` and the versioned questions of an unchanged built-in metric.                |
+| `evidence`           | Output                   | `(evalCase, output) => evidence`. A metric with `reference` requires case `expected` before it calls the picker.                   |
+| `rubric`             | Unset, shown as `(none)` | Nonblank application criteria. Required for the rows marked “rubric”.                                                              |
+| `name`               | Template id              | Scorer name.                                                                                                                       |
+| `temperature`        | Unset                    | `0`–`2`, with `model` only.                                                                                                        |
+| `passLabel`          | Score `>= 0.5`           | Label metrics only. Called once per label at creation, after other checks.                                                         |
+| `expectedLabels`     | Unset                    | Label metrics only. Selects acceptable labels from case `expected`, instead of `passLabel`.                                        |
+| `prompt`             | Template text            | Model only. See [Replace the prompt](#replace-the-prompt).                                                                         |
+| `threshold`          | `0.5`                    | Decision verdicts only: pass at or above this finite value, in `[0, 1]`. Use `0` to record the score and pass every valid verdict. |
 
 Import these constants from `@trialkit/judge/metrics`. See the [metric definitions](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics) for scoring rules, labels, and empty-evidence behavior.
 
@@ -240,7 +240,7 @@ For Claude Messages, put ordered parts in one user message. Use image `source` w
 | `name`               | `embeddingSimilarity`           | Scorer name; version is `1`.                                                                |
 | `output`, `expected` | Task output and case `expected` | Synchronous text pickers. Missing expected data or an empty or non-string result is misuse. |
 
-In `/embedding`, `openaiEmbedding({ baseUrl, model, apiKey, fetch, requestTimeoutMs })` requires the first three options. Include the API version path in `baseUrl`; the client appends `/embeddings`. `fetch` defaults to global `fetch`; `requestTimeoutMs` to `120000`.
+In `/embedding`, `openaiEmbedding({ baseURL, model, apiKey, fetch, requestTimeoutMs })` requires the first three options. Include any API version path in `baseURL`; the client appends `/embeddings`. `fetch` defaults to global `fetch`; `requestTimeoutMs` to `120000`.
 
 A custom client has `id` and `embed(texts, signal?)`. Return `EmbeddingReply` with vectors in input order and optional usage. Bad replies and zero vectors are infrastructure errors. Throw the `MeteredResponseError(cause, usage)` exported here if a rejected reply has valid usage. See [batch and reply limits](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#embeddings).
 
@@ -322,15 +322,15 @@ Without strict mode, score is `(grade - 1) / 9`, or its probability-weighted mea
 
 ## Decision judge
 
-`decisionJudge(options)` asks a `DecisionClient` one set of bounded questions per trial.
+`decisionJudge({ decisions, questions })` asks a `DecisionClient` one set of bounded questions per trial.
 
 | `DecisionJudgeOptions` | Default             | Meaning                                                                                                                                                          |
 | ---------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client`               | Required            | A `DecisionClient`.                                                                                                                                              |
+| `decisions`            | Required            | A `DecisionClient`.                                                                                                                                              |
 | `questions`            | Required            | Nonempty array of `DecisionJudgeQuestion`; each has `kind`, nonblank `text`, and positive finite `weight` (default `1`).                                         |
 | `name`, `version`      | `decision`, `1`     | Change the version when the `state` picker changes.                                                                                                              |
 | `state`                | `{ input, output }` | `(evalCase, output, spans) => JSON`. No expected data unless you select it.                                                                                      |
-| `threshold`            | `0.5`               | Minimum weighted score to pass, in `[0, 1]`. Ignored in strict mode.                                                                                             |
+| `threshold`            | `0.5`               | Pass at or above this finite weighted score, in `[0, 1]`. Use `0` to record the score and pass every valid verdict. Ignored in strict mode.                      |
 | `strict`               | `false`             | Return `1` only when each applicable question favors its best answer; otherwise `0`. For a choice, this means the most probable applicable label has credit `1`. |
 
 - `yesNo` uses the probability of yes. `score` requires `2`–`10` distinct `levels`, worst first. `choice` requires at least two `options` with credit in `[0, 1]` or `null` for not applicable.
@@ -571,7 +571,9 @@ To replay offline, pass a [replay Fetch](https://github.com/lzehrung/trialkit/bl
 | `openaiModel` (`/openai`)                                        | `client`, `model` | `id`: see [Default ids](#default-ids). `api: 'chat'` uses the `openai` SDK 4.55.0+ and `maxOutputTokensParam: 'max_completion_tokens'` (also accepts `'max_tokens'`). `'responses'` needs SDK 4.87.0+, sends `store: false`, and forbids `maxOutputTokensParam`. |
 | `anthropicModel` (`/anthropic`)                                  | `client`, `model` | `id: anthropic:<model>`. Optional peer `@anthropic-ai/sdk` (`>=0.91.1 <1.0.0 \|\| ^1.0.0`). Uses `maxOutputTokens` or `4096`. Leave `temperature` unset; the adapter refuses it even at `0`.                                                                     |
 | `aiSdkModel` (`/ai-sdk`)                                         | `model`           | `id`: see [Default ids](#default-ids). Accepts an `AiSdkLanguageModel` or model-id string. Optional peer `ai` (`^6.0.214 \|\| ^7.0.4`). Use `@trialkit/core/ai-sdk` instead to import spans from a completed SDK result.                                         |
-| `typesafeDecisions` (`/typesafe`), `openaiDecisions` (`/openai`) | `apiKey`, `model` | `baseUrl`: `https://api.typesafe.ai` or `https://api.openai.com` (these factories append the API route including `/v1`). `fetch`: global `fetch`. `requestTimeoutMs`: `120000`. IDs: `typesafe:<model>` and `openai:<model>`.                                    |
+| `typesafeDecisions` (`/typesafe`), `openaiDecisions` (`/openai`) | `apiKey`, `model` | `baseURL`: `https://api.typesafe.ai/v1` or `https://api.openai.com/v1`. The clients append `/systemone` or `/decisions`. `fetch`: global `fetch`. `requestTimeoutMs`: `120000`. IDs: `typesafe:<model>` and `openai:<model>`.                                    |
+
+If you used a custom decision base URL that relied on an added `/v1`, include `/v1` in `baseURL`. An HTTP 404 at a root base URL includes a hint to check the version path.
 
 SDK adapters let the SDK own transport and retries. Built-in HTTP transports retry eligible failures up to twice within one deadline. They do not retry invalid replies or verdicts. See [transport and retry rules](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#app-owned-http-transports). Redact errors from clients you supply; trialkit does not know their keys.
 

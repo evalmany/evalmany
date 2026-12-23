@@ -633,7 +633,7 @@ export async function runsTypesafe({ typesafe }, label) {
   const client = typesafe.typesafeDecisions({
     apiKey: 'smoke-not-a-secret',
     model: 'system-one-smoke',
-    baseUrl: 'https://typesafe.invalid',
+    baseURL: 'https://typesafe.invalid/v1',
     fetch: async (url, options) => {
       calls.push({ url, method: options.method, body: JSON.parse(options.body) });
       return new Response(

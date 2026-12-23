@@ -9,6 +9,7 @@ from typing import Any, cast
 from trialkit.core import DecisionClient, EvalCase, Scorer, Span
 from trialkit.core.util import describe_value
 
+from ._decision_run import _probability
 from ._evidence import EVIDENCE_RULE, EvidenceSelector, prepare_evidence, render_evidence
 from ._judge import PromptSource, Setup, judge_scorer
 from ._judge_options import (
@@ -128,13 +129,9 @@ def _check_threshold(
         raise TypeError(
             f"{_JUDGE}: {prefix} has labels, so the threshold option has no effect, got {got}"
         )
-    if (
-        isinstance(threshold, bool)
-        or not isinstance(threshold, int | float)
-        or not 0 < threshold <= 1
-    ):
+    if not _probability(threshold):
         raise TypeError(
-            f"{_JUDGE}: {prefix}: threshold must be a number above 0 and at most 1, got {got}"
+            f"{_JUDGE}: {prefix}: threshold must be a finite number from 0 to 1, got {got}"
         )
 
 

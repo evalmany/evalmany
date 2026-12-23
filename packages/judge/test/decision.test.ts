@@ -83,7 +83,7 @@ const model = (answers: DecisionAnswer[], requests: DecisionRequest[] = []): Dec
   });
 const score = async (client: DecisionClient, options: Partial<DecisionJudgeOptions> = {}) => {
   const ctx = fakeContext();
-  const judge = decisionJudge({ client, questions: one, ...options });
+  const judge = decisionJudge({ decisions: client, questions: one, ...options });
   const result = await judge.score({
     evalCase: { id: 'case', input: 'hello', expected: 'secret' },
     output: 'world',
@@ -191,7 +191,7 @@ describe('shared decision scoring contract', () => {
     const requests: DecisionRequest[] = [];
     expect(() =>
       decisionJudge({
-        client: model([], requests),
+        decisions: model([], requests),
         questions: [{ kind: 'choice', text: 'Which outcome?', options }],
       }),
     ).toThrow(/got .*good.*2/);
@@ -202,7 +202,7 @@ describe('shared decision scoring contract', () => {
 
 describe('validation and errors', () => {
   const invalid: [string, unknown][] = [
-    ['client', null],
+    ['decisions', null],
     ['questions', []],
     ['name', ''],
     ['version', ''],
@@ -215,11 +215,11 @@ describe('validation and errors', () => {
     it(`rejects ${key}: ${String(value)}`, () => {
       expect(() =>
         decisionJudge({
-          client: model([answer]),
+          decisions: model([answer]),
           questions: one,
           [key]: value,
         } as DecisionJudgeOptions),
-      ).toThrow(key);
+      ).toThrow(key === 'threshold' ? 'threshold must be a finite number from 0 to 1' : key);
     });
   const badQuestions: unknown[] = [
     {},
@@ -236,7 +236,7 @@ describe('validation and errors', () => {
   ];
   it.each(badQuestions)('rejects an invalid question %#', (q) => {
     expect(() =>
-      decisionJudge({ client: model([answer]), questions: [q] } as DecisionJudgeOptions),
+      decisionJudge({ decisions: model([answer]), questions: [q] } as DecisionJudgeOptions),
     ).toThrow('questions[0]');
   });
   it('rejects sparse decision levels before calling the client', () => {
@@ -245,7 +245,7 @@ describe('validation and errors', () => {
     const requests: DecisionRequest[] = [];
     expect(() =>
       decisionJudge({
-        client: model([], requests),
+        decisions: model([], requests),
         questions: [{ kind: 'score', text: 'Grade?', levels }],
       }),
     ).toThrow('questions[0].levels[0]');
@@ -255,7 +255,9 @@ describe('validation and errors', () => {
     const questions: DecisionJudgeQuestion[] = [];
     questions[1] = { kind: 'yesNo', text: 'Useful?' };
     const requests: DecisionRequest[] = [];
-    expect(() => decisionJudge({ client: model([], requests), questions })).toThrow('questions[0]');
+    expect(() => decisionJudge({ decisions: model([], requests), questions })).toThrow(
+      'questions[0]',
+    );
     expect(requests).toHaveLength(0);
   });
   it('rejects a question array shortened during a read before calling the client', () => {
@@ -269,7 +271,7 @@ describe('validation and errors', () => {
     });
     const requests: DecisionRequest[] = [];
     expect(() =>
-      decisionJudge({ client: model([answer], requests), questions, strict: true }),
+      decisionJudge({ decisions: model([answer], requests), questions, strict: true }),
     ).toThrow('questions[1]');
     expect(requests).toHaveLength(0);
   });
@@ -284,7 +286,7 @@ describe('validation and errors', () => {
     const requests: DecisionRequest[] = [];
     expect(() =>
       decisionJudge({
-        client: model([], requests),
+        decisions: model([], requests),
         questions: [{ kind: 'score', text: 'Grade?', levels }],
       }),
     ).toThrow('questions[0].levels[1]');
@@ -295,9 +297,9 @@ describe('validation and errors', () => {
     const questions = new Proxy(one, {
       get: (target, key) => (key === 'length' ? length : Reflect.get(target, key)),
     });
-    expect(() => decisionJudge({ client: model([], requests), questions, strict: true })).toThrow(
-      'questions must be a nonempty array',
-    );
+    expect(() =>
+      decisionJudge({ decisions: model([], requests), questions, strict: true }),
+    ).toThrow('questions must be a nonempty array');
     expect(requests).toHaveLength(0);
   });
   it.each([NaN, 2.5, 2 ** 32])('rejects a reported length of %s for levels', (length) => {
@@ -307,7 +309,7 @@ describe('validation and errors', () => {
     });
     expect(() =>
       decisionJudge({
-        client: model([], requests),
+        decisions: model([], requests),
         questions: [{ kind: 'score', text: 'Grade?', levels }],
         strict: true,
       }),
@@ -316,8 +318,16 @@ describe('validation and errors', () => {
   });
   it('rejects unknown top-level options', () => {
     expect(() =>
-      decisionJudge({ client: model([answer]), questions: one, typo: 1 } as DecisionJudgeOptions),
+      decisionJudge({
+        decisions: model([answer]),
+        questions: one,
+        typo: 1,
+      } as DecisionJudgeOptions),
     ).toThrow('typo');
+  });
+  it('rejects the former client option', () => {
+    const options = { client: model([answer]), questions: one };
+    expect(() => decisionJudge(options as unknown as DecisionJudgeOptions)).toThrow(/client/);
   });
   it('rejects each shared invalid reply as infrastructure', async () => {
     for (const [index, replies] of fixture.invalidAnswers.entries()) {
@@ -394,7 +404,7 @@ describe('validation and errors', () => {
         return { model: 'snapshot', answers: [reply], usage: { inputTokens: 3, outputTokens: 1 } };
       });
       const ctx = fakeContext();
-      const judge = decisionJudge({ client: mutatingClient, questions });
+      const judge = decisionJudge({ decisions: mutatingClient, questions });
       await expect(
         judge.score({
           evalCase: { id: 'mutation', input: 'request' },
@@ -414,7 +424,7 @@ describe('validation and errors', () => {
       throw new Error('offline');
     });
     const ctx = fakeContext();
-    const judge = decisionJudge({ client, questions: one });
+    const judge = decisionJudge({ decisions: client, questions: one });
     const error = await Promise.resolve(
       judge.score({ evalCase: { id: 'case', input: 'x' }, output: 'y', ctx }),
     ).then(
@@ -436,7 +446,7 @@ describe('validation and errors', () => {
         return { model: 'snapshot', answers: [answer] };
       });
       const judge = decisionJudge({
-        client,
+        decisions: client,
         questions: one,
         state: () => {
           controller.abort(reason);
@@ -465,7 +475,7 @@ describe('validation and errors', () => {
       signal?.addEventListener('abort', () => reject(new Error('cancelled')));
       return promise;
     });
-    const pending = decisionJudge({ client, questions: one }).score({
+    const pending = decisionJudge({ decisions: client, questions: one }).score({
       evalCase: { id: 'case', input: 'x' },
       output: 'y',
       ctx,
@@ -542,7 +552,7 @@ describe('provider wire mappings', () => {
 });
 
 it('infers inside defineEval and calibrates its identity', async () => {
-  const judge = decisionJudge({ client: model([answer]), questions: one });
+  const judge = decisionJudge({ decisions: model([answer]), questions: one });
   const definition = defineEval({
     name: 'decision',
     dataset: { cases: [{ id: 'a', input: { text: 'hello' } }] },
@@ -567,7 +577,7 @@ it('records quality failures separately from invalid-reply errors', async () => 
     [[{ kind: 'yesNo', name: 'q1', probability: 0.2 }], 'fail'],
     [[], 'error'],
   ] as const) {
-    const judge = decisionJudge({ client: model([...answers]), questions: one });
+    const judge = decisionJudge({ decisions: model([...answers]), questions: one });
     const definition = defineEval({
       name: 'decision-outcome',
       dataset: { cases: [{ id: 'a', input: 'x' }] },
@@ -608,7 +618,7 @@ it.each(unreadableCases)(
         name: 'unreadable decision',
         dataset: { cases: [{ id: 'a', input: 'x' }] },
         task: (input) => input,
-        scorers: [decisionJudge({ client, questions: one })],
+        scorers: [decisionJudge({ decisions: client, questions: one })],
       }),
     );
     expect(result.cases[0]?.outcome).toBe('error');
@@ -625,7 +635,7 @@ it('reports sparse decision probabilities as infrastructure and retains usage', 
   const probabilities: number[] = [];
   probabilities[1] = 1;
   const judge = decisionJudge({
-    client: model([{ kind: 'score', name: 'q1', probabilities, confidence: 1 }]),
+    decisions: model([{ kind: 'score', name: 'q1', probabilities, confidence: 1 }]),
     questions: [{ kind: 'score', text: 'Grade?', levels: ['worst', 'best'] }],
   });
   const result = await runEval(
@@ -653,7 +663,7 @@ it('rejects a decision probability snapshot shortened during a read', async () =
     },
   });
   const judge = decisionJudge({
-    client: model([{ kind: 'score', name: 'q1', probabilities }]),
+    decisions: model([{ kind: 'score', name: 'q1', probabilities }]),
     questions: [{ kind: 'score', text: 'Grade?', levels: ['worst', 'middle', 'best'] }],
   });
   const result = await runEval(
@@ -781,7 +791,7 @@ it('uses checked provider confidence on the row and the score', async () => {
 it('infers a state picker that forwards conversations and recorded spans', async () => {
   const requests: DecisionRequest[] = [];
   const judge = decisionJudge({
-    client: model([answer], requests),
+    decisions: model([answer], requests),
     questions: one,
     state: (_case, output, spans) => ({ conversation: output, spans }),
   });
@@ -808,7 +818,7 @@ it('rejects a change of reply model in calibration', async () => {
     model: `snapshot-${++calls}`,
     answers: [answer],
   }));
-  const judge = decisionJudge({ client, questions: one });
+  const judge = decisionJudge({ decisions: client, questions: one });
   const labeled = ['a', 'b'].map((id) => ({
     evalCase: { id, input: 'x' },
     output: 'y',
@@ -819,7 +829,7 @@ it('rejects a change of reply model in calibration', async () => {
 
 it('writes a decision score that trialkit report reads', async () => {
   const lines: string[] = [];
-  const judge = decisionJudge({ client: model([answer]), questions: one });
+  const judge = decisionJudge({ decisions: model([answer]), questions: one });
   const definition = defineEval({
     name: 'decision-report',
     dataset: { cases: [{ id: 'a', input: 'x' }] },
@@ -893,7 +903,7 @@ it('classifies malformed client usage as infrastructure, not misuse or failure',
         name: 'bad-usage',
         dataset: { cases: [{ id: 'a', input: 'x' }] },
         task: (input) => input,
-        scorers: [decisionJudge({ client, questions: one })],
+        scorers: [decisionJudge({ decisions: client, questions: one })],
       }),
     );
     expect(result.cases[0]?.outcome).toBe('error');
@@ -997,7 +1007,7 @@ it.each(['typesafe', 'openai'] as const)('retains %s usage on bad answers', asyn
         name: 'bad-decision-response',
         dataset: { cases: [{ id: 'a', input: 'x' }] },
         task: (input) => input,
-        scorers: [decisionJudge({ client, questions: one })],
+        scorers: [decisionJudge({ decisions: client, questions: one })],
       }),
     );
     expect(result.cases[0]?.outcome).toBe('error');
@@ -1060,7 +1070,7 @@ it.each(['typesafe', 'openai'] as const)(
           name: 'invalid-provider-usage',
           dataset: { cases: [{ id: 'a', input: 'x' }] },
           task: (input) => input,
-          scorers: [decisionJudge({ client, questions: one })],
+          scorers: [decisionJudge({ decisions: client, questions: one })],
         }),
       );
       expect(result.cases[0]?.outcome).toBe('error');
@@ -1093,7 +1103,7 @@ it.each(['typesafe', 'openai'] as const)('accepts valid %s provider usage', asyn
         name: 'valid-provider-usage',
         dataset: { cases: [{ id: 'a', input: 'x' }] },
         task: (input) => input,
-        scorers: [decisionJudge({ client, questions: one })],
+        scorers: [decisionJudge({ decisions: client, questions: one })],
       }),
     );
     const reported = usage as {
@@ -1135,7 +1145,7 @@ it.each(['typesafe', 'openai'] as const)(
           name: 'non-finite-provider-usage',
           dataset: { cases: [{ id: 'a', input: 'x' }] },
           task: (input) => input,
-          scorers: [decisionJudge({ client, questions: one })],
+          scorers: [decisionJudge({ decisions: client, questions: one })],
         }),
       );
       expect(result.cases[0]?.outcome).toBe('error');
@@ -1221,7 +1231,7 @@ it.each(fixture.invalidQuestionText)(
       calls += 1;
       return { model: 'snapshot', answers: [answer] };
     });
-    expect(() => decisionJudge({ client, questions: [row.question] })).toThrow(row.path);
+    expect(() => decisionJudge({ decisions: client, questions: [row.question] })).toThrow(row.path);
     expect(calls).toBe(0);
   },
 );
@@ -1234,7 +1244,10 @@ it('scores a choice question with more options than a call can spread', async ()
     model: 'snapshot',
     answers: [{ name: 'q1', kind: 'choice' as const, probabilities: options }],
   }));
-  const judge = decisionJudge({ client, questions: [{ kind: 'choice', text: 'Which?', options }] });
+  const judge = decisionJudge({
+    decisions: client,
+    questions: [{ kind: 'choice', text: 'Which?', options }],
+  });
   const result = await judge.score({
     evalCase: aCase('case', 'x'),
     output: 'x',

@@ -57,40 +57,42 @@
       "value": 1,
       "pass": true,
       "threshold": 1
+    },
+    {
+      "id": "0 records a zero value and passes",
+      "options": { "threshold": 0 },
+      "yes": [0, 0],
+      "value": 0,
+      "pass": true,
+      "threshold": 0
     }
   ],
   "sameIdentity": [[{}, { "threshold": 0.5 }]],
-  "differentIdentity": [[{}, { "threshold": 0.8 }], [{ "threshold": 0.8 }, { "threshold": 0.9 }]],
+  "differentIdentity": [[{}, { "threshold": 0 }], [{ "threshold": 0.8 }, { "threshold": 0.9 }]],
   "refused": [
-    {
-      "id": "zero",
-      "mode": "decisions",
-      "options": { "threshold": 0 },
-      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got 0"
-    },
     {
       "id": "negative",
       "mode": "decisions",
       "options": { "threshold": -0.5 },
-      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got -0.5"
+      "error": "faithfulness@1: threshold must be a finite number from 0 to 1, got -0.5"
     },
     {
       "id": "above one",
       "mode": "decisions",
       "options": { "threshold": 1.5 },
-      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got 1.5"
+      "error": "faithfulness@1: threshold must be a finite number from 0 to 1, got 1.5"
     },
     {
       "id": "a string",
       "mode": "decisions",
       "options": { "threshold": "0.8" },
-      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got \"0.8\""
+      "error": "faithfulness@1: threshold must be a finite number from 0 to 1, got \"0.8\""
     },
     {
       "id": "a boolean",
       "mode": "decisions",
       "options": { "threshold": true },
-      "error": "faithfulness@1: threshold must be a number above 0 and at most 1, got true"
+      "error": "faithfulness@1: threshold must be a finite number from 0 to 1, got true"
     },
     {
       "id": "with a model",

@@ -272,7 +272,7 @@ export function openaiCompatible(options: OpenaiCompatibleOptions): Partial<Comp
     fetch: fetchOption = globalThis.fetch,
     requestTimeoutMs = 120_000,
   } = options;
-  const baseUrl = openaiBaseUrl(COMPATIBLE, options.baseURL);
+  const baseURL = openaiBaseUrl(COMPATIBLE, options.baseURL);
   checkOpenaiKey(COMPATIBLE, apiKey);
   if (typeof fetchOption !== 'function')
     throw misuseError(`${COMPATIBLE}: fetch must be a function, got ${describeValue(fetchOption)}`);
@@ -285,18 +285,18 @@ export function openaiCompatible(options: OpenaiCompatibleOptions): Partial<Comp
       `${COMPATIBLE}: requestTimeoutMs must be a finite number above 0 and at most 2147483647, got ${describeValue(requestTimeoutMs)}`,
     );
   const send = fetchWithHeaders(fetchOption, headers);
-  const connection = { apiKey, baseUrl, fetch: send, requestTimeoutMs };
+  const connection = { apiKey, baseURL, fetch: send, requestTimeoutMs };
   const ports: Partial<CompatiblePorts> = {};
   if (decisions !== undefined)
-    ports.decisions = decisionHttp('openai', { ...connection, model: decisions }, '');
+    ports.decisions = decisionHttp('openai', { ...connection, model: decisions });
   if (embedding !== undefined)
     ports.embedding = openaiEmbedding({ ...connection, model: embedding });
   if (transcription !== undefined)
     ports.transcription = transcriptionClient({ ...connection, model: transcription });
   if (text === undefined && vision === undefined) return ports;
 
-  const name = serverName(baseUrl);
-  const url = `${baseUrl}/chat/completions`;
+  const name = serverName(baseURL);
+  const url = `${baseURL}/chat/completions`;
   const postChat = (
     id: string,
     body: unknown,
@@ -305,6 +305,7 @@ export function openaiCompatible(options: OpenaiCompatibleOptions): Partial<Comp
     decisionPost({
       id,
       url,
+      baseURL,
       apiKey,
       body,
       send,

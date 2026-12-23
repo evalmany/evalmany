@@ -15,7 +15,7 @@ A decision client answers bounded questions about JSON state.
 
 ## Judge
 
-`decisionJudge` / `decision_judge` takes a client and a nonempty ordered list of questions. A question has `kind`, nonblank `text`, and optional positive finite `weight` (default 1). Score questions have distinct nonblank `levels`, worst first. Choice questions have at least two distinct nonblank option labels mapped to finite credit from 0 to 1 or null for does not apply. The judge assigns names `q1`, `q2`, ... in order. `name` defaults to `decision`, `version` to `1`, `threshold` to 0.5 and `strict` to false. A `state` picker receives the case, output and recorded spans; without one, state is `{ input, output }` and never contains expected data. A picker may deliberately include expected data. State must be JSON.
+`decisionJudge` / `decision_judge` takes a decision client as `decisions` and a nonempty ordered list of questions. A question has `kind`, nonblank `text`, and optional positive finite `weight` (default 1). Score questions have distinct nonblank `levels`, worst first. Choice questions have at least two distinct nonblank option labels mapped to finite credit from 0 to 1 or null for does not apply. The judge assigns names `q1`, `q2`, ... in order. `name` defaults to `decision`, `version` to `1`, and `strict` to false. `threshold` must be finite and between 0 and 1 inclusive; it defaults to 0.5. Outside strict mode, 0 records the score and passes every valid verdict. A `state` picker receives the case, output and recorded spans; without one, state is `{ input, output }` and never contains expected data. A picker may deliberately include expected data. State must be JSON.
 
 State serialization rejects undefined array items and object properties, as well as other non-JSON values; it never silently omits them.
 
@@ -75,7 +75,7 @@ Change the metric version when a released set changes, even if the text-model pr
 - The decision path accepts only an unchanged built-in metric, checked when the judge is made.
 - A custom template has no question set.
 - Prompt overrides and temperature apply only to the model port and are rejected with `decisions`.
-- `threshold` is the pass threshold on the value of the verdict, defined in [Judge](#judge): the weighted mean of the values of the applicable questions of the set, each weight divided by the largest weight among them, capped at 1, and 1 when none applies. A yes/no question's value is its yes probability, so the value is the mean yes probability when every question is yes/no with weight 1. It is a number above 0 and at most 1, checked when the judge is made. The default is 0.5, as in DeepEval's system-one mode. `threshold` with `model` or with a choice metric, which passes by label, is refused when the judge is made, naming the option and the value. The identity of the judge includes it, and `data.threshold` records it.
+- `threshold` is the pass threshold on the value of the verdict, defined in [Judge](#judge): the weighted mean of the values of the applicable questions of the set, each weight divided by the largest weight among them, capped at 1, and 1 when none applies. A yes/no question's value is its yes probability, so the value is the mean yes probability when every question is yes/no with weight 1. It must be finite and between 0 and 1 inclusive; the default is 0.5. A threshold of 0 records the score and passes every valid verdict. `threshold` with `model` or with a choice metric, which passes by label, is refused when the judge is made, naming the option and the value. The identity of the judge includes it, and `data.threshold` records it.
 - The judge checks all static options, including the client, the unchanged question set, the nonblank name and `threshold`, before calling `passLabel` (`pass_label`).
 - The rule runs once per label at creation, never during scoring.
 
@@ -118,7 +118,7 @@ The state contains only the metric's validated, normalized evidence fields and a
 
 ## Providers
 
-TypeSafe sends `POST /v1/systemone` with model, state and questions keyed by name.
+TypeSafe sends `POST /systemone` under its [API base URL](model-clients.md#http-base-urls), `https://api.typesafe.ai/v1` by default, with model, state and questions keyed by name.
 
 - Kinds map to `noul`, `score` and `choice`; `instructions` holds text.
 - Score criteria are level strings.
@@ -132,7 +132,7 @@ Both decision HTTP clients validate reported usage before mapping it.
 - Missing or null usage, details and counts mean unknown; a non-object usage or details value is invalid.
 - An invalid reported count or usage shape is an infrastructure error, including on a reply whose answer would otherwise pass.
 
-OpenAI sends `POST /v1/decisions` with model, one user message and an array of named questions.
+OpenAI sends `POST /decisions` under its [API base URL](model-clients.md#http-base-urls), `https://api.openai.com/v1` by default, with model, one user message and an array of named questions.
 
 - A string state goes in an `input_text` part unchanged.
 - An object or an array of objects, including an empty array, goes in an `input_json` part.

@@ -238,7 +238,7 @@ RunDecision = Callable[[EvalCase[Any, Any], Any, TrialContext], Awaitable[_Check
 
 def prepare_decision(  # noqa: PLR0913 - the checked judge options
     *,
-    client: DecisionClient,
+    decisions: DecisionClient,
     questions: Sequence[DecisionJudgeQuestion],
     name: str,
     version: str,
@@ -248,14 +248,15 @@ def prepare_decision(  # noqa: PLR0913 - the checked judge options
     preserve_mcp: bool = False,
 ) -> RunDecision:
     """Prepare one checked decision runner for the generic or metric judge."""
-    client = decision_client_of(client, "decision_judge: client")
+    client = decision_client_of(decisions, "decision_judge: decisions")
     _nonblank(name, "name")
     _nonblank(version, "version")
     if state is not None and not callable(state):
         raise TypeError(f"decision_judge: state must be a function, got {describe_value(state)}")
     if not _probability(threshold):
         raise TypeError(
-            f"decision_judge: threshold must be in [0, 1], got {describe_value(threshold)}"
+            "decision_judge: threshold must be a finite number from 0 to 1, "
+            f"got {describe_value(threshold)}"
         )
     if not isinstance(strict, bool):
         raise TypeError(f"decision_judge: strict must be a boolean, got {describe_value(strict)}")
@@ -320,7 +321,7 @@ def decision_reason(
 
 def decision_judge(  # noqa: PLR0913 - public keyword options
     *,
-    client: DecisionClient,
+    decisions: DecisionClient,
     questions: Sequence[DecisionJudgeQuestion],
     name: str = "decision",
     version: str = "1",
@@ -333,13 +334,13 @@ def decision_judge(  # noqa: PLR0913 - public keyword options
     Default state: `{"input": case.input, "output": output}`; expected data is not sent by default.
     Questions are nonempty, with positive finite weights (default 1) that stay local.
     Score levels run from worst to best. Choice credits are in [0, 1]; `None` excludes a label.
-    Default threshold: 0.5. Strict mode (default `False`) ignores the threshold, requires the best
-    modal answer for every applicable question, and returns 0 or 1.
+    Threshold is from 0 to 1 (default 0.5). Strict mode (default `False`) ignores the threshold,
+    requires the best modal answer for every applicable question, and returns 0 or 1.
     Default name/version: `decision`/`1`. Change version when the state picker changes.
     See `spec/decisions.md` for the full policy.
     """
     run = prepare_decision(
-        client=client,
+        decisions=decisions,
         questions=questions,
         name=name,
         version=version,

@@ -47,7 +47,7 @@
       "python": "metric_judge",
       "option": "decisions",
       "options": {},
-      "message": "{decisionJudge}: client must be a DecisionClient, got {\"id\":7}"
+      "message": "{decisionJudge}: decisions must be a DecisionClient, got {\"id\":7}"
     },
     {
       "fn": "pairwiseJudge",
@@ -193,7 +193,7 @@
     {
       "fn": "decisionJudge",
       "python": "decision_judge",
-      "option": "client",
+      "option": "decisions",
       "options": {
         "questions": [
           {
@@ -202,7 +202,7 @@
           }
         ]
       },
-      "message": "{fn}: client must be a DecisionClient, got {\"id\":7}"
+      "message": "{fn}: decisions must be a DecisionClient, got {\"id\":7}"
     },
     {
       "fn": "simulateUser",

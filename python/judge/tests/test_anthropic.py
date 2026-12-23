@@ -24,7 +24,7 @@ HI = ModelMessage("user", "Hi")
 def _generate(request: ModelRequest, **options: Any) -> tuple[ModelReply, list[Seen]]:
     handler, seen = answering(200, ANSWER)
     with server(handler) as host:
-        model = anthropic_model(base_url=host, api_key="fake-key", model="m", **options)
+        model = anthropic_model(base_url=host + "/v1", api_key="fake-key", model="m", **options)
         return asyncio.run(model.generate(request)), seen
 
 
@@ -71,7 +71,7 @@ def test_a_request_without_settings_has_the_default_token_limit_and_nothing_else
 def test_temperature_is_refused_before_the_call(temperature: float) -> None:
     handler, seen = answering(200, ANSWER)
     with server(handler) as host:
-        model = anthropic_model(base_url=host, api_key="fake-key", model="m")
+        model = anthropic_model(base_url=host + "/v1", api_key="fake-key", model="m")
         request = ModelRequest(messages=[HI], temperature=temperature)
         with pytest.raises(TypeError, match="refuses temperature") as caught:
             asyncio.run(model.generate(request))
@@ -89,7 +89,7 @@ def test_temperature_is_refused_before_the_call(temperature: float) -> None:
 def test_a_system_message_after_another_role_is_refused_before_the_call() -> None:
     handler, seen = answering(200, ANSWER)
     with server(handler) as host:
-        model = anthropic_model(base_url=host, api_key="fake-key", model="m")
+        model = anthropic_model(base_url=host + "/v1", api_key="fake-key", model="m")
         request = ModelRequest(messages=[HI, ModelMessage("system", "late")])
         with pytest.raises(TypeError, match="system messages must precede") as caught:
             asyncio.run(model.generate(request))
@@ -102,7 +102,7 @@ def test_the_id_is_the_provider_and_the_model_unless_the_caller_gives_one() -> N
     assert anthropic_model(api_key="k", model="m", id="bedrock:m").id == "bedrock:m"
 
 
-@pytest.mark.parametrize("suffix", ["/proxy", "/proxy/"])
+@pytest.mark.parametrize("suffix", ["/proxy/v1", "/proxy/v1/"])
 def test_the_base_url_keeps_its_path(suffix: str) -> None:
     handler, seen = answering(200, ANSWER)
     with server(handler) as host:

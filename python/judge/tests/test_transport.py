@@ -76,7 +76,7 @@ def test_custom_transport_receives_the_same_built_model_request(
     monkeypatch.setattr("trialkit.judge._http.time", SimpleNamespace(monotonic=lambda: 10.0))
     if kind == "anthropic":
         model = anthropic_model(
-            api_key="not-a-key", model="fake", base_url="https://model.test", transport=upstream
+            api_key="not-a-key", model="fake", base_url="https://model.test/v1", transport=upstream
         )
     else:
         model = openai_model(

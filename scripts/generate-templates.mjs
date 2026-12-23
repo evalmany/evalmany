@@ -374,7 +374,7 @@ const validationClient = {
 function compiledSet(template, content) {
   const { questions } = content;
   try {
-    decisionJudge({ client: validationClient, questions });
+    decisionJudge({ decisions: validationClient, questions });
   } catch (cause) {
     throw new Error(`${nameOf(template)}: invalid decision set: ${cause.message}`, { cause });
   }

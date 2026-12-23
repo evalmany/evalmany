@@ -50,7 +50,7 @@ it('exposes the embedding subpath in ESM and CommonJS', () => {
     const cjs = createRequire(import.meta.url)('@trialkit/judge/embedding');
     for (const { openaiEmbedding, embeddingSimilarity } of [esm, cjs]) {
       const model = openaiEmbedding({
-        baseUrl: 'https://example.invalid/v1', model: 'fake', apiKey: 'fake',
+        baseURL: 'https://example.invalid/v1', model: 'fake', apiKey: 'fake',
         fetch: async () => Response.json({ data: [{ index: 0, embedding: [1] }] }),
       });
       assert.deepEqual(await model.embed(['text']), { vectors: [[1]] });

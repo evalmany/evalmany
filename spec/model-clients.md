@@ -12,20 +12,37 @@ Image metrics use the separate [vision port](image-metrics.md). They reuse the s
 
 Embedding scorers use the separate app-owned port below. They do not send a text-generation request.
 
+## HTTP base URLs
+
+Use `baseURL` in TypeScript and `base_url` in Python. Give the complete API base URL, including any required version path. Trialkit removes trailing slashes and appends the endpoint path, not a version segment. SDK clients supplied by the app still own their URLs.
+
+Decision and OpenAI-compatible factories reject user info, queries and fragments in the base URL, including empty components.
+
+| Factory (TypeScript / Python)              | Base URL if omitted            | Endpoint path                                                                               |
+| ------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `openaiCompatible` / `openai_compatible`   | Required                       | `/chat/completions` (text and vision), `/decisions`, `/embeddings`, `/audio/transcriptions` |
+| `openaiEmbedding` / `openai_embedding`     | Required                       | `/embeddings`                                                                               |
+| `openaiDecisions` / `openai_decisions`     | `https://api.openai.com/v1`    | `/decisions`                                                                                |
+| `typesafeDecisions` / `typesafe_decisions` | `https://api.typesafe.ai/v1`   | `/systemone`                                                                                |
+| Python `openai_model`                      | Required                       | `/chat/completions` or `/responses`                                                         |
+| Python `anthropic_model`                   | `https://api.anthropic.com/v1` | `/messages`                                                                                 |
+
+When the final HTTP response has status 404 and the normalized base URL path is empty or has only slashes, append: `Check the API base URL: your provider may require a version path such as /v1.` Resolve dot segments for this check. Keep any provider detail and replay advice. Do not quote the URL, change it or make another attempt for the hint.
+
+Both languages run `fixtures/model-client-routes.json` against fake HTTP transports.
+
 ## One OpenAI-compatible endpoint
 
 TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Python exports `openai_compatible(*, base_url, api_key, models, headers=None, request_timeout_ms=120_000, transport=None)` from `trialkit.judge`. Neither factory makes a request at creation, needs a provider SDK or reads the environment.
 
-The decision and OpenAI-compatible factories refuse credentials, query and fragment components in the base URL, even when their values are empty.
-
-| TypeScript option  | Python option        | Default and meaning                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `baseURL`          | `base_url`           | Required HTTP(S) URL with a host and no credentials, query or fragment. The factory uses the result of WHATWG `URL` in TypeScript and `urllib.parse.urlsplit` (including its port check) in Python. Parser acceptance can differ. Include the API path, for example `https://api.openai.com/v1`. The factory removes trailing slashes before appending the port path; it does not insert another `/v1`. |
-| `apiKey`           | `api_key`            | Required nonempty string of visible ASCII characters. Sent as `Authorization: Bearer <key>` on each request. Do not include the key in validation errors.                                                                                                                                                                                                                                               |
-| `models`           | `models`             | Required nonempty object (mapping in Python) of model ids. Only `text`, `decisions`, `vision`, `embedding` and `transcription` are allowed. A present id must be a nonblank string. Pass it unchanged, without trimming.                                                                                                                                                                                |
-| `headers`          | `headers`            | No extra headers. A record or mapping of string names and values, copied at creation. Names are HTTP field-name tokens; values contain only tabs or printable ASCII. Trim leading and trailing spaces and tabs from values. Names are case-insensitive. Spell each name once. Do not set `Authorization` or `Content-Type`; the client sets them.                                                       |
-| `requestTimeoutMs` | `request_timeout_ms` | `120000`. One deadline per call, in milliseconds, finite and above 0 through 2147483647.                                                                                                                                                                                                                                                                                                                |
-| `fetch`            | `transport`          | Global `fetch` in TypeScript, `None` (urllib) in Python. See [HTTP transports](#app-owned-http-transports).                                                                                                                                                                                                                                                                                             |
+| TypeScript option  | Python option        | Default and meaning                                                                                                                                                                                                                                                                                                                               |
+| ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `baseURL`          | `base_url`           | Required HTTP(S) URL with a host and no credentials, query or fragment, even when their values would be empty. TypeScript uses WHATWG `URL` and Python uses `urllib.parse.urlsplit` (including its port check). Parser acceptance can differ. Example: `https://api.openai.com/v1`.                                                               |
+| `apiKey`           | `api_key`            | Required nonempty string of visible ASCII characters. Sent as `Authorization: Bearer <key>` on each request. Do not include the key in validation errors.                                                                                                                                                                                         |
+| `models`           | `models`             | Required nonempty object (mapping in Python) of model ids. Only `text`, `decisions`, `vision`, `embedding` and `transcription` are allowed. A present id must be a nonblank string. Pass it unchanged, without trimming.                                                                                                                          |
+| `headers`          | `headers`            | No extra headers. A record or mapping of string names and values, copied at creation. Names are HTTP field-name tokens; values contain only tabs or printable ASCII. Trim leading and trailing spaces and tabs from values. Names are case-insensitive. Spell each name once. Do not set `Authorization` or `Content-Type`; the client sets them. |
+| `requestTimeoutMs` | `request_timeout_ms` | `120000`. One deadline per call, in milliseconds, finite and above 0 through 2147483647.                                                                                                                                                                                                                                                          |
+| `fetch`            | `transport`          | Global `fetch` in TypeScript, `None` (urllib) in Python. See [HTTP transports](#app-owned-http-transports).                                                                                                                                                                                                                                       |
 
 The factory accepts short keys, including placeholders used by local servers. [Diagnostic redaction](#diagnostic-redaction) does not scrub keys shorter than 8 characters.
 
@@ -35,15 +52,13 @@ The result is an object in TypeScript and a dictionary in Python.
 - TypeScript infers these keys from `models`.
 - For example, `{ text: 'judge' }` returns a required `model` and no `vision`, `decisions` or `embedding` property.
 
-| Model key       | Result key      | Port construction                                                                                                                 | Path under the API base |
-| --------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| `text`          | `model`         | `openaiModel` with the built-in HTTP Chat client, or `openai_model` in chat mode                                                  | `/chat/completions`     |
-| `decisions`     | `decisions`     | Same constructor and wire rules as `openaiDecisions` / `openai_decisions`, using the explicit API base instead of appending `/v1` | `/decisions`            |
-| `vision`        | `vision`        | The [vision Chat client](#vision-chat-completions) below                                                                          | `/chat/completions`     |
-| `embedding`     | `embedding`     | `openaiEmbedding` / `openai_embedding`                                                                                            | `/embeddings`           |
-| `transcription` | `transcription` | The [transcription client](#audio-model-ports) below                                                                              | `/audio/transcriptions` |
-
-Standalone factories keep their existing options, defaults and routes.
+| Model key       | Result key      | Port construction                                                                | Path under the API base |
+| --------------- | --------------- | -------------------------------------------------------------------------------- | ----------------------- |
+| `text`          | `model`         | `openaiModel` with the built-in HTTP Chat client, or `openai_model` in chat mode | `/chat/completions`     |
+| `decisions`     | `decisions`     | `openaiDecisions` / `openai_decisions`                                           | `/decisions`            |
+| `vision`        | `vision`        | The [vision Chat client](#vision-chat-completions) below                         | `/chat/completions`     |
+| `embedding`     | `embedding`     | `openaiEmbedding` / `openai_embedding`                                           | `/embeddings`           |
+| `transcription` | `transcription` | The [transcription client](#audio-model-ports) below                             | `/audio/transcriptions` |
 
 - Text and vision use the text client id rule (`<server>:<model>`); decisions and embeddings retain `openai:<model>`.
 - The built-in Chat client uses the same non-streaming HTTP deadlines, retry, error and cancellation rules as decisions.
@@ -266,7 +281,7 @@ In Python, reading usage follows the model call's exception rules. Cancellation,
 - TypeScript forwards the trial's `AbortSignal`; Python propagates task cancellation.
 - The scorer discards a reply that arrives after cancellation.
 
-`openaiEmbedding` / `openai_embedding` takes an explicit ASCII HTTP(S) `baseUrl` / `base_url` (including any API version path), a nonblank `model`, and an `apiKey` / `api_key` of visible ASCII characters.
+`openaiEmbedding` / `openai_embedding` takes an explicit ASCII HTTP(S) `baseURL` / `base_url` (including any API version path), a nonblank `model`, and an `apiKey` / `api_key` of visible ASCII characters.
 
 - It posts to `<base URL>/embeddings` with a bearer key and `{model, input: texts, encoding_format: "float"}`.
 - The URL cannot contain credentials, a query or a fragment.

@@ -6,10 +6,10 @@ export function describeRedacted(value: unknown, label: string): string {
 }
 
 export function openaiBaseUrl(who: string, value: string): string {
-  return parseOpenaiBaseUrl(who, value, 'baseURL').href.replace(/\/+$/u, '');
+  return parseOpenaiBaseUrl(who, value).href.replace(/\/+$/u, '');
 }
 
-export function parseOpenaiBaseUrl(who: string, value: string, option: string): URL {
+export function parseOpenaiBaseUrl(who: string, value: string): URL {
   const url = typeof value === 'string' ? URL.parse(value) : null;
   if (
     !url ||
@@ -22,7 +22,7 @@ export function parseOpenaiBaseUrl(who: string, value: string, option: string): 
     /[?#]/u.test(url.href)
   )
     throw misuseError(
-      `${who}: ${option} must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
+      `${who}: baseURL must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
     );
   return url;
 }

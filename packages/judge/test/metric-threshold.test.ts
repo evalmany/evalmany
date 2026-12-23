@@ -79,6 +79,12 @@ describe('the threshold of a decision verdict metric', () => {
       expect(await settingsHash(left)).not.toBe(await settingsHash(right));
   });
 
+  it.each([NaN, Infinity, -Infinity])('refuses non-finite threshold %s', (threshold) => {
+    expect(() =>
+      looseMetricJudge(metricOf(fixture.metric), { decisions: client(), threshold }),
+    ).toThrow(/threshold must be a finite number from 0 to 1/);
+  });
+
   it.each(fixture.refused)(
     'refuses $id when the judge is made',
     ({ mode, metric, options, error }) => {

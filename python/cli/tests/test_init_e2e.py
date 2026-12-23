@@ -161,7 +161,7 @@ def point_at(project: Path, model: str, url: str) -> None:
     else:
         patched = text.replace(
             '    model="claude-haiku-5-5",',
-            f'    model="claude-haiku-5-5",\n    base_url="{url}",',
+            f'    model="claude-haiku-5-5",\n    base_url="{url}/v1",',
         )
     assert patched != text
     path.write_text(patched, encoding="utf-8")

@@ -195,7 +195,7 @@ output and exit codes.
 
 `cases generate <paths...> --base-url <url> --model <id> --out <file> (--redact <module> | --no-redact) [--count <number>] [--existing <file>] [--api-key-env <NAME>]` uses an OpenAI-compatible chat endpoint.
 
-- Give an explicit `http://` or `https://` URL with a host and optional API path.
+- Give the complete provider API base URL, for example `https://api.openai.com/v1`. Use an explicit `http://` or `https://` URL with a host. Trialkit appends `/chat/completions`, not a version segment.
 - Use visible ASCII characters and no credentials, query, fragment or backslash.
 - Use a host name, four decimal octets for IPv4, or a bracketed IPv6 address.
 - Invalid URLs are option errors before the command reads sources or sends a request.

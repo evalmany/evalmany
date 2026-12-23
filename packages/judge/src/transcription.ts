@@ -22,7 +22,7 @@ const WAV_HEADER_BYTES = 44;
 
 interface Options {
   apiKey: string;
-  baseUrl: string;
+  baseURL: string;
   fetch: typeof fetch;
   model: string;
   requestTimeoutMs: number;
@@ -31,6 +31,7 @@ interface Options {
 /** A branch of the shared compatible factory, not a separate public factory. */
 export function transcriptionClient(options: Options): TranscriptionClient {
   const id = `openai:${options.model}`;
+  const url = `${options.baseURL}/audio/transcriptions`;
   return {
     id,
     async transcribe(value, signal) {
@@ -40,7 +41,8 @@ export function transcriptionClient(options: Options): TranscriptionClient {
       signal?.throwIfAborted();
       const raw = await decisionPost({
         id,
-        url: `${options.baseUrl}/audio/transcriptions`,
+        url,
+        baseURL: options.baseURL,
         apiKey: options.apiKey,
         send: options.fetch,
         timeoutMs: options.requestTimeoutMs,

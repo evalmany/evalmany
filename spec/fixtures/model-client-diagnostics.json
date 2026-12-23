@@ -1,6 +1,6 @@
 {
   "apiKey": "fake-\"with'\\key",
-  "baseUrl": "https://example.invalid/v1",
+  "baseURL": "https://example.invalid/v1",
   "detail": "provider detail",
   "spellings": ["fake-\"with'\\key", "fake-\\\"with'\\\\key", "fake-\"with\\'\\\\key"],
   "keyLengths": [{ "key": "1234567", "hidden": false }, { "key": "12345678", "hidden": true }],

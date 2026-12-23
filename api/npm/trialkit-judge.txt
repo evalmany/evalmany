@@ -299,12 +299,12 @@ import { type DecisionClient } from '@trialkit/core';
 export interface DecisionHttpOptions {
     apiKey: string;
     model: string;
-    baseUrl?: string | undefined;
+    baseURL?: string | undefined;
     fetch?: typeof fetch | undefined;
     requestTimeoutMs?: number | undefined;
 }
 type Provider = 'typesafe' | 'openai';
-export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions, apiPrefix?: string): DecisionClient;
+export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient;
 
 === dist/cjs/decision.d.ts ===
 export {};
@@ -321,7 +321,7 @@ interface Breakdown {
     passed?: boolean | null;
 }
 export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
-    client: DecisionClient;
+    decisions: DecisionClient;
     questions: readonly DecisionJudgeQuestion[];
     name?: string | undefined;
     version?: string | undefined;
@@ -460,7 +460,7 @@ export interface EmbeddingSimilarityOptions<O = unknown, E = unknown> {
     expected?: ((expected: E) => string | undefined) | undefined;
 }
 export interface OpenAIEmbeddingOptions {
-    baseUrl: string;
+    baseURL: string;
     model: string;
     apiKey: string;
     fetch?: typeof fetch | undefined;
@@ -1758,12 +1758,12 @@ import { type DecisionClient } from '@trialkit/core';
 export interface DecisionHttpOptions {
     apiKey: string;
     model: string;
-    baseUrl?: string | undefined;
+    baseURL?: string | undefined;
     fetch?: typeof fetch | undefined;
     requestTimeoutMs?: number | undefined;
 }
 type Provider = 'typesafe' | 'openai';
-export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions, apiPrefix?: string): DecisionClient;
+export declare function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient;
 
 === dist/esm/decision.d.ts ===
 export {};
@@ -1780,7 +1780,7 @@ interface Breakdown {
     passed?: boolean | null;
 }
 export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
-    client: DecisionClient;
+    decisions: DecisionClient;
     questions: readonly DecisionJudgeQuestion[];
     name?: string | undefined;
     version?: string | undefined;
@@ -1919,7 +1919,7 @@ export interface EmbeddingSimilarityOptions<O = unknown, E = unknown> {
     expected?: ((expected: E) => string | undefined) | undefined;
 }
 export interface OpenAIEmbeddingOptions {
-    baseUrl: string;
+    baseURL: string;
     model: string;
     apiKey: string;
     fetch?: typeof fetch | undefined;

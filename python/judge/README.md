@@ -169,17 +169,17 @@ for row in draft.rows:
 
 `metric_judge(faithfulness_v1, model=model)` grades a fixed property without a custom prompt. In a test, pass `{"request": request, "sources": sources, "answer": answer}` to `eval_score`; in a definition, return that mapping from the task or select it with `evidence`.
 
-| Option               | Default                   | Meaning                                                                                                             |
-| -------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `model`, `decisions` | Supply one                | `model` uses text; `decisions` uses a `DecisionClient` and the versioned questions of an unchanged built-in metric. |
-| `evidence`           | Output                    | `(case, output) -> Mapping`. A metric with `reference` requires case `expected` before it calls the picker.         |
-| `rubric`             | `None`, shown as `(none)` | Nonblank application criteria. Required for the rows marked “rubric”.                                               |
-| `name`               | Template id               | Scorer name.                                                                                                        |
-| `temperature`        | `None`                    | `0`–`2`, with `model` only.                                                                                         |
-| `pass_label`         | Score `>= 0.5`            | Label metrics only. Called once per label at creation, after other checks.                                          |
-| `expected_labels`    | `None`                    | Label metrics only. Selects acceptable labels from case `expected`, instead of `pass_label`.                        |
-| `prompt`             | Template text             | Model only. See [Replace the prompt](#replace-the-prompt).                                                          |
-| `threshold`          | `None` (effective `0.5`)  | Decision verdicts only: pass at or above this value, in `(0, 1]`.                                                   |
+| Option               | Default                   | Meaning                                                                                                                            |
+| -------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `model`, `decisions` | Supply one                | `model` uses text; `decisions` uses a `DecisionClient` and the versioned questions of an unchanged built-in metric.                |
+| `evidence`           | Output                    | `(case, output) -> Mapping`. A metric with `reference` requires case `expected` before it calls the picker.                        |
+| `rubric`             | `None`, shown as `(none)` | Nonblank application criteria. Required for the rows marked “rubric”.                                                              |
+| `name`               | Template id               | Scorer name.                                                                                                                       |
+| `temperature`        | `None`                    | `0`–`2`, with `model` only.                                                                                                        |
+| `pass_label`         | Score `>= 0.5`            | Label metrics only. Called once per label at creation, after other checks.                                                         |
+| `expected_labels`    | `None`                    | Label metrics only. Selects acceptable labels from case `expected`, instead of `pass_label`.                                       |
+| `prompt`             | Template text             | Model only. See [Replace the prompt](#replace-the-prompt).                                                                         |
+| `threshold`          | `None` (effective `0.5`)  | Decision verdicts only: pass at or above this finite value, in `[0, 1]`. Use `0` to record the score and pass every valid verdict. |
 
 Import these constants from `trialkit.judge.metrics`. See the [metric definitions](https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/README.md#the-metrics) for scoring rules, labels, and empty-evidence behavior.
 
@@ -330,15 +330,15 @@ Without strict mode, score is `(grade - 1) / 9`, or its probability-weighted mea
 
 ## Decision judge
 
-`decision_judge(...)` asks a `DecisionClient` one set of bounded questions per trial.
+`decision_judge(decisions=..., questions=...)` asks a `DecisionClient` one set of bounded questions per trial.
 
 | Option            | Default                    | Meaning                                                                                                                                                          |
 | ----------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `client`          | Required                   | A `DecisionClient`.                                                                                                                                              |
+| `decisions`       | Required                   | A `DecisionClient`.                                                                                                                                              |
 | `questions`       | Required                   | Nonempty sequence of `DecisionJudgeQuestion`; each has `kind`, nonblank `text`, and positive finite `weight` (default `1`).                                      |
 | `name`, `version` | `decision`, `1`            | Change the version when the `state` picker changes.                                                                                                              |
 | `state`           | Case input and task output | `(case, output, spans) -> JSON`; keys default to `input` and `output`. No expected data unless you select it.                                                    |
-| `threshold`       | `0.5`                      | Minimum weighted score to pass, in `[0, 1]`. Ignored in strict mode.                                                                                             |
+| `threshold`       | `0.5`                      | Pass at or above this finite weighted score, in `[0, 1]`. Use `0` to record the score and pass every valid verdict. Ignored in strict mode.                      |
 | `strict`          | `False`                    | Return `1` only when each applicable question favors its best answer; otherwise `0`. For a choice, this means the most probable applicable label has credit `1`. |
 
 - `yesNo` uses the probability of yes. `score` requires `2`–`10` distinct `levels`, worst first. `choice` requires at least two `options` with credit in `[0, 1]` or `None` for not applicable.
@@ -597,8 +597,10 @@ To replay offline, pass [`replay_http`](https://github.com/lzehrung/trialkit/blo
 | Export                                   | Required options               | Optional settings and defaults                                                                                                                                                                                      |
 | ---------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `openai_model`                           | `base_url`, `api_key`, `model` | `id`: see [Default ids](#default-ids). `api="chat"` uses `max_output_tokens_param="max_completion_tokens"` (also accepts `"max_tokens"`). `"responses"` sends `store: false` and forbids `max_output_tokens_param`. |
-| `anthropic_model`                        | `api_key`, `model`             | `base_url="https://api.anthropic.com"` (appends `/v1/messages`); `id="anthropic:<model>"`; uses `max_output_tokens` or `4096`. Leave `temperature` unset; the adapter refuses it even at `0`.                       |
-| `typesafe_decisions`, `openai_decisions` | `api_key`, `model`             | `base_url` is `https://api.typesafe.ai` or `https://api.openai.com` (these factories append the API route including `/v1`). IDs are `typesafe:<model>` and `openai:<model>`.                                        |
+| `anthropic_model`                        | `api_key`, `model`             | `base_url="https://api.anthropic.com/v1"` (appends `/messages`); `id="anthropic:<model>"`; uses `max_output_tokens` or `4096`. Leave `temperature` unset; the adapter refuses it even at `0`.                       |
+| `typesafe_decisions`, `openai_decisions` | `api_key`, `model`             | `base_url` is `https://api.typesafe.ai/v1` or `https://api.openai.com/v1`. The clients append `/systemone` or `/decisions`. IDs are `typesafe:<model>` and `openai:<model>`.                                        |
+
+If you used a custom Anthropic or decision base URL that relied on an added `/v1`, include `/v1` in `base_url`. An HTTP 404 at a root base URL includes a hint to check the version path.
 
 All four take `request_timeout_ms=120_000` and `transport=None`. A deadline covers all attempts and retry delays. Built-in HTTP clients retry eligible failures up to twice; malformed replies and transport exceptions other than recognized connection failures are terminal. See [transport and retry rules](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#app-owned-http-transports).
 

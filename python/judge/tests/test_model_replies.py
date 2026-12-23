@@ -46,7 +46,7 @@ REQUEST = ModelRequest(
 
 def _client(section: str, host: str) -> ModelClient:
     if section == "anthropic":
-        return anthropic_model(base_url=host, api_key="fake-key", model="m", id="fake:m")
+        return anthropic_model(base_url=host + "/v1", api_key="fake-key", model="m", id="fake:m")
     if section == "responses":
         return openai_model(
             base_url=host, api_key="fake-key", model="m", id="fake:m", api="responses"

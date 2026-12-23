@@ -109,6 +109,8 @@ def openai_model(  # noqa: PLR0913 - documented options
 ) -> ModelClient:
     """Makes a client for an OpenAI-compatible server, on the standard library.
 
+    Include any API version path in `base_url`.
+
     `api` selects Chat Completions (`"chat"`) or Responses (`"responses"`), which always asks the
     server not to store the response. `max_output_tokens_param` names the token limit of Chat
     Completions (`"max_completion_tokens"` by default) and is not valid with Responses.
@@ -161,6 +163,7 @@ def _openai_model(  # noqa: PLR0913 - the documented options and the shared head
         _timeout_seconds(who, request_timeout_ms),
         transport,
         api_key=api_key,
+        base_url=base_url,
     )
     return _OpenAIModel(
         selected_id, model, api, max_output_tokens_param or "max_completion_tokens", connection
@@ -171,12 +174,14 @@ def anthropic_model(  # noqa: PLR0913 - documented model and transport options
     *,
     api_key: str,
     model: str,
-    base_url: str = "https://api.anthropic.com",
+    base_url: str = "https://api.anthropic.com/v1",
     id: str | None = None,
     request_timeout_ms: float = 120_000,
     transport: HttpTransport | None = None,
 ) -> ModelClient:
     """Makes a client for the Anthropic Messages API, on the standard library.
+
+    Include any API version path when you set `base_url`.
 
     The `id` is `anthropic:<model>` unless you give one, for example for another route. The client
     sends the API version `2026-10-21`, which refuses `temperature`: a request that sets it raises
@@ -188,7 +193,7 @@ def anthropic_model(  # noqa: PLR0913 - documented model and transport options
     selected_id = _check_id(who, id if id is not None else f"anthropic:{model}")
     connection = Transport(
         selected_id,
-        base_url.rstrip("/") + "/v1/messages",
+        base_url.rstrip("/") + "/messages",
         {
             "Content-Type": "application/json",
             "x-api-key": api_key,
@@ -197,6 +202,7 @@ def anthropic_model(  # noqa: PLR0913 - documented model and transport options
         _timeout_seconds(who, request_timeout_ms),
         transport,
         api_key=api_key,
+        base_url=base_url,
     )
     return _AnthropicModel(selected_id, model, connection)
 

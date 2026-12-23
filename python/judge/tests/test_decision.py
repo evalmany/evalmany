@@ -71,7 +71,7 @@ def score(judge: Scorer[Any, Any, Any]) -> ScoreValue:
 def test_shared_scoring(row: dict[str, Any]) -> None:
     requests: list[DecisionRequest] = []
     judge = decision_judge(
-        client=client(row["answers"], requests),
+        decisions=client(row["answers"], requests),
         questions=FIXTURE["questions"],
         strict=row.get("strict", False),
     )
@@ -111,7 +111,7 @@ def test_choice_options_cannot_drop_a_required_question() -> None:
     )
     answer = {"kind": "choice", "name": "q1", "probabilities": {"no": 0, "yes": 1}}
     requests: list[DecisionRequest] = []
-    judge = decision_judge(client=client([answer], requests), questions=questions, strict=True)
+    judge = decision_judge(decisions=client([answer], requests), questions=questions, strict=True)
     with pytest.raises(InfrastructureError):
         score(judge)
     assert [q["text"] for q in requests[0].questions] == ["Can read?", "Can write?"]
@@ -122,7 +122,7 @@ def test_choice_question_with_many_options() -> None:
     answer = {"kind": "choice", "name": "q1", "probabilities": options}
     result = score(
         decision_judge(
-            client=client([answer]),
+            decisions=client([answer]),
             questions=[{"kind": "choice", "text": "Which?", "options": options}],
         )
     )
@@ -133,7 +133,7 @@ def test_choice_question_with_many_options() -> None:
 def test_no_applicable_question(strict: bool) -> None:  # noqa: FBT001 - pytest parameter
     row = FIXTURE["emptyApplicable"]
     result = score(
-        decision_judge(client=client(row["answers"]), questions=row["questions"], strict=strict)
+        decision_judge(decisions=client(row["answers"]), questions=row["questions"], strict=strict)
     )
     assert result.value == 1
     assert result.passed
@@ -145,7 +145,7 @@ def test_threshold_picker_and_large_weights() -> None:
     requests: list[DecisionRequest] = []
     result = score(
         decision_judge(
-            client=client([ANSWER], requests),
+            decisions=client([ANSWER], requests),
             questions=ONE,
             threshold=0.9,
             state=lambda case, output, spans: {
@@ -163,14 +163,14 @@ def test_threshold_picker_and_large_weights() -> None:
     ]
     answers = [ANSWER, {"kind": "yesNo", "name": "q2", "probability": 0.2}]
     assert score(
-        decision_judge(client=client(answers), questions=questions)
+        decision_judge(decisions=client(answers), questions=questions)
     ).value == pytest.approx(0.5)
 
 
 def test_state_picker_receives_conversation_and_recorded_spans() -> None:
     requests: list[DecisionRequest] = []
     judge = decision_judge(
-        client=client([ANSWER], requests),
+        decisions=client([ANSWER], requests),
         questions=ONE,
         state=lambda _case, output, spans: {"conversation": output, "spans": spans},
     )
@@ -188,7 +188,7 @@ def test_state_picker_receives_conversation_and_recorded_spans() -> None:
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("client", None),
+        ("decisions", None),
         ("questions", []),
         ("name", ""),
         ("version", ""),
@@ -199,9 +199,15 @@ def test_state_picker_receives_conversation_and_recorded_spans() -> None:
     ],
 )
 def test_bad_options(key: str, value: Any) -> None:
-    args = {"client": client([ANSWER]), "questions": ONE, key: value}
-    with pytest.raises(TypeError, match=key):
+    args = {"decisions": client([ANSWER]), "questions": ONE, key: value}
+    message = "threshold must be a finite number from 0 to 1" if key == "threshold" else key
+    with pytest.raises(TypeError, match=message):
         decision_judge(**args)
+
+
+def test_refuses_the_former_client_keyword() -> None:
+    with pytest.raises(TypeError, match="client"):
+        cast(Any, decision_judge)(client=client([ANSWER]), questions=ONE)
 
 
 @pytest.mark.parametrize(
@@ -222,22 +228,22 @@ def test_bad_options(key: str, value: Any) -> None:
 )
 def test_bad_question(question: Any) -> None:
     with pytest.raises(TypeError, match=r"questions\[0\]"):
-        decision_judge(client=client([ANSWER]), questions=[question])
+        decision_judge(decisions=client([ANSWER]), questions=[question])
 
 
 def test_unknown_option() -> None:
     with pytest.raises(TypeError, match="typo"):
-        cast(Any, decision_judge)(client=client([ANSWER]), questions=ONE, typo=1)
+        cast(Any, decision_judge)(decisions=client([ANSWER]), questions=ONE, typo=1)
 
 
 def test_shared_invalid_answers() -> None:
     for index, answers in enumerate(FIXTURE["invalidAnswers"]):
         questions = FIXTURE["questions"] if index == 1 else ONE
         with pytest.raises(InfrastructureError):
-            score(decision_judge(client=client(answers), questions=questions))
+            score(decision_judge(decisions=client(answers), questions=questions))
     for row in FIXTURE["invalidDistributions"]:
         with pytest.raises(InfrastructureError):
-            score(decision_judge(client=client(row["answers"]), questions=row["questions"]))
+            score(decision_judge(decisions=client(row["answers"]), questions=row["questions"]))
 
 
 @pytest.mark.parametrize(
@@ -264,7 +270,7 @@ def test_shared_invalid_answers() -> None:
 )
 def test_bad_distributions(questions: list[Any], answers: list[Any]) -> None:
     with pytest.raises(InfrastructureError):
-        score(decision_judge(client=client(answers), questions=questions))
+        score(decision_judge(decisions=client(answers), questions=questions))
 
 
 @pytest.mark.parametrize("kind", ["score", "choice"])
@@ -294,7 +300,7 @@ def test_client_mutations_cannot_change_reply_validation(kind: str) -> None:
     with pytest.raises(
         InfrastructureError, match="wrong levels" if kind == "score" else "wrong options"
     ):
-        score(decision_judge(client=decisions, questions=questions))
+        score(decision_judge(decisions=decisions, questions=questions))
     assert mutated
 
 
@@ -340,7 +346,7 @@ def test_grades_the_checked_probabilities_only_once(kind: str) -> None:
             "probabilities": Choices(bad=0.25, good=0.75),
         }
         expected = {"bad": 0.25, "good": 0.75}
-    result = score(decision_judge(client=client([answer]), questions=questions))
+    result = score(decision_judge(decisions=client([answer]), questions=questions))
     assert result.passed
     assert result.value == 0.75
     assert result.data["confidence"] == 0.5
@@ -366,7 +372,7 @@ def test_uses_checked_provider_confidence_on_the_row_and_the_score() -> None:
         kind="choice", name="q1", probabilities={"bad": 0.25, "good": 0.75}, confidence=0.8
     )
     judge = decision_judge(
-        client=client([answer]),
+        decisions=client([answer]),
         questions=[{"kind": "choice", "text": "Pick?", "options": {"bad": 0, "good": 1}}],
     )
     result = score(judge)
@@ -380,7 +386,7 @@ def test_call_error_and_cancellation() -> None:
         raise RuntimeError("offline")
 
     with pytest.raises(InfrastructureError, match="offline"):
-        score(decision_judge(client=from_decision_function("fake:model", fail), questions=ONE))
+        score(decision_judge(decisions=from_decision_function("fake:model", fail), questions=ONE))
 
     async def check_cancel() -> None:
         started = asyncio.Event()
@@ -392,7 +398,9 @@ def test_call_error_and_cancellation() -> None:
 
         task = asyncio.create_task(
             score_async(
-                decision_judge(client=from_decision_function("fake:model", pending), questions=ONE)
+                decision_judge(
+                    decisions=from_decision_function("fake:model", pending), questions=ONE
+                )
             )
         )
         await started.wait()
@@ -479,7 +487,7 @@ def test_run_records_usage_and_separates_failure_from_error(
         name="decision-outcome",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     result = asyncio.run(run_eval(definition))
     assert result.cases[0].outcome == outcome
@@ -507,7 +515,7 @@ def test_unreadable_decision_reply_is_infrastructure_and_keeps_usage(
         name="unreadable decision",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     case = asyncio.run(run_eval(definition)).cases[0]
     assert case.outcome == "error"
@@ -522,7 +530,7 @@ def test_unreadable_decision_reply_is_infrastructure_and_keeps_usage(
 
 
 def test_calibration_identity() -> None:
-    judge = decision_judge(client=client([ANSWER]), questions=ONE)
+    judge = decision_judge(decisions=client([ANSWER]), questions=ONE)
     report = asyncio.run(
         calibrate(judge, [LabeledOutput(EvalCase("a", "hello"), "world", label=True)])
     )
@@ -541,7 +549,7 @@ def test_calibration_refuses_a_changed_reply_model() -> None:
         calls += 1
         return DecisionReply(f"snapshot-{calls}", [ANSWER])
 
-    judge = decision_judge(client=from_decision_function("fake:model", decide), questions=ONE)
+    judge = decision_judge(decisions=from_decision_function("fake:model", decide), questions=ONE)
     labeled = [LabeledOutput(EvalCase(id, "x"), "y", label=True) for id in ("a", "b")]
     with pytest.raises(TypeError, match="replyModel"):
         asyncio.run(calibrate(judge, labeled, concurrency=1))
@@ -550,7 +558,7 @@ def test_calibration_refuses_a_changed_reply_model() -> None:
 @pytest.mark.parametrize("state", [{"x": float("nan")}, {"x": {1, 2}}, [object()]])
 def test_non_json_picker_state_is_rejected_without_a_call(state: Any) -> None:
     calls: list[DecisionRequest] = []
-    judge = decision_judge(client=client([ANSWER], calls), questions=ONE, state=lambda *_: state)
+    judge = decision_judge(decisions=client([ANSWER], calls), questions=ONE, state=lambda *_: state)
     with pytest.raises(TypeError, match="state must be JSON"):
         score(judge)
     assert calls == []
@@ -559,7 +567,7 @@ def test_non_json_picker_state_is_rejected_without_a_call(state: Any) -> None:
 def test_choice_options_accept_a_mapping_and_snapshot_it() -> None:
     options: dict[str, float | None] = {"yes": 1, "no": 0}
     judge = decision_judge(
-        client=client([{"kind": "choice", "name": "q1", "probabilities": {"yes": 1, "no": 0}}]),
+        decisions=client([{"kind": "choice", "name": "q1", "probabilities": {"yes": 1, "no": 0}}]),
         questions=[{"kind": "choice", "text": "Quality?", "options": MappingProxyType(options)}],
     )
     options["yes"] = 0
@@ -593,7 +601,7 @@ def test_grades_and_records_the_choice_credit_read_during_validation() -> None:
     options = _ChangingCredits(row["first"], row["later"])
     result = score(
         decision_judge(
-            client=client([row["answer"]]),
+            decisions=client([row["answer"]]),
             questions=[{"kind": "choice", "text": "Which outcome?", "options": options}],
         )
     )
@@ -607,7 +615,7 @@ def test_reports_the_invalid_choice_credit_without_rereading_it() -> None:
     options = _ChangingCredits(*FIXTURE["choiceCreditRead"]["invalidFirst"])
     with pytest.raises(TypeError, match=r"got .*good.*2"):
         decision_judge(
-            client=client([]),
+            decisions=client([]),
             questions=[{"kind": "choice", "text": "Which outcome?", "options": options}],
         )
     assert options.reads == 1
@@ -618,7 +626,7 @@ def test_rejects_a_repeated_choice_label_without_overwriting_its_credit(first: i
     options = _ChangingCredits(first, 1, repeat=True)
     with pytest.raises(TypeError, match=r"questions\[0\]\.options"):
         decision_judge(
-            client=client([]),
+            decisions=client([]),
             questions=[{"kind": "choice", "text": "Which outcome?", "options": options}],
         )
 
@@ -644,7 +652,7 @@ def test_bad_client_usage_is_infrastructure(usage: Any) -> None:
         name="bad-usage",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     result = asyncio.run(run_eval(definition))
     trial = result.cases[0].trials[0]
@@ -715,7 +723,7 @@ def test_invalid_wire_confidence_reaches_validator(
         reply = asyncio.run(model.decide(DecisionRequest({}, cast(Any, [wire_question]))))
         assert cast(Any, reply.answers[0])["confidence"] == confidence
         with pytest.raises(InfrastructureError, match="invalid confidence"):
-            score(decision_judge(client=model, questions=cast(Any, questions)))
+            score(decision_judge(decisions=model, questions=cast(Any, questions)))
 
 
 @pytest.mark.parametrize("provider", ["typesafe", "openai"])
@@ -751,7 +759,7 @@ def test_provider_usage_survives_bad_answers(
         name="bad-decision-response",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     result = asyncio.run(run_eval(definition))
     trial = result.cases[0].trials[0]
@@ -788,7 +796,7 @@ def test_invalid_yes_no_confidence_reaches_validator(
         make = typesafe_decisions if provider == "typesafe" else openai_decisions
         model = make(api_key="test-key", model="demo")
         with pytest.raises(InfrastructureError, match="invalid confidence"):
-            score(decision_judge(client=model, questions=ONE))
+            score(decision_judge(decisions=model, questions=ONE))
 
 
 @pytest.mark.parametrize("provider", ["typesafe", "openai"])
@@ -817,7 +825,7 @@ def test_invalid_provider_usage_is_infrastructure(
         name="invalid-provider-usage",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     result = asyncio.run(run_eval(definition))
     trial = result.cases[0].trials[0]
@@ -853,7 +861,7 @@ def test_valid_provider_usage_is_recorded(
         name="valid-provider-usage",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     result = asyncio.run(run_eval(definition))
     assert result.cases[0].outcome == "pass"
@@ -891,7 +899,7 @@ def test_non_finite_provider_usage_is_infrastructure(
         name="non-finite-provider-usage",
         dataset=Dataset(cases=[EvalCase("a", "x")]),
         task=lambda value: value,
-        scorers=[decision_judge(client=model, questions=ONE)],
+        scorers=[decision_judge(decisions=model, questions=ONE)],
     )
     result = asyncio.run(run_eval(definition))
     trial = result.cases[0].trials[0]
@@ -943,7 +951,7 @@ def test_inclusive_distribution_bounds(row: Any, kind: str) -> None:
         row["values"] if kind == "score" else dict(zip(["low", "high"], row["values"], strict=True))
     )
     judge = decision_judge(
-        client=client([{"kind": kind, "name": "q1", "probabilities": probabilities}]),
+        decisions=client([{"kind": kind, "name": "q1", "probabilities": probabilities}]),
         questions=cast(Any, questions),
     )
     if row["valid"]:
@@ -957,6 +965,6 @@ def test_inclusive_distribution_bounds(row: Any, kind: str) -> None:
 def test_invalid_policy_unicode_is_rejected_at_creation(row: Any) -> None:
     requests: list[DecisionRequest] = []
     with pytest.raises(TypeError) as caught:
-        decision_judge(client=client([ANSWER], requests), questions=[row["question"]])
+        decision_judge(decisions=client([ANSWER], requests), questions=[row["question"]])
     assert row["path"] in str(caught.value)
     assert requests == []

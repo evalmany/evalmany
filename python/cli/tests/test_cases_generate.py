@@ -72,6 +72,11 @@ def _args(source: Path, out: Path) -> list[str]:
     ]
 
 
+def test_help_shows_a_complete_base_url(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["cases", "generate", "--help"]) == 0
+    assert "https://api.openai.com/v1" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("extension", [".jsonl", ".yaml"])
 def test_redacted_generation(
     extension: str,

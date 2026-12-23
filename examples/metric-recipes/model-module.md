@@ -252,7 +252,7 @@ decisions = typesafe_decisions(
 )
 ```
 
-A decision module may set `settings.threshold`, above 0 and at most 1 (default 0.5): the value of the verdict (the weighted mean of its question values) at which a verdict metric passes. Label metrics ignore it. The [threshold command](README.md) sweeps it from a development report; put the pick into `settings`, and the freeze pins it.
+A decision module may set a finite `settings.threshold` in `[0, 1]` (default 0.5). A verdict metric passes at or above it; 0 records the score and passes every valid verdict. Label metrics ignore this setting. The [threshold command](README.md) picks it from a development report. Put the pick into `settings`; the freeze pins it for verdict metrics.
 
 The freeze records the effective threshold of each verdict recipe, so `settings = {}` pins the default of the day of development, and a later change of that default refuses holdout (`<id>: frozen threshold is <old> and the judge's is <new>`). To run at one threshold whatever the default, copy the module and set `settings` to `{ threshold: Number(process.env.THRESHOLD) }` (Python: `{"threshold": float(os.environ["THRESHOLD"])}`), then give each command its operating point: `THRESHOLD=0.5 node examples/metric-recipes/calibrate.ts ...`. [The published runs](results/README.md#wave-4-reproduction) name the value that each used.
 

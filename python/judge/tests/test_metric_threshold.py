@@ -83,3 +83,9 @@ def test_refuses_a_bad_threshold_when_the_judge_is_made(row: dict[str, Any]) -> 
     with pytest.raises(TypeError) as caught:
         metric_judge(metric, **modes[row["mode"]], **row["options"])
     assert str(caught.value) == f"metric_judge: {row['error']}"
+
+
+@pytest.mark.parametrize("threshold", [float("nan"), float("inf"), float("-inf")])
+def test_refuses_non_finite_thresholds(threshold: float) -> None:
+    with pytest.raises(TypeError, match="threshold must be a finite number from 0 to 1"):
+        metric_judge(metric_of(FIXTURE["metric"]), decisions=client(), threshold=threshold)

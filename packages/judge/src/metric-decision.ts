@@ -34,7 +34,7 @@ export function prepareMetricDecision(options: MetricDecisionOptions): PreparedM
   }
   const decision = prepareDecision(
     {
-      client,
+      decisions: client,
       name,
       version,
       questions: set.questions,

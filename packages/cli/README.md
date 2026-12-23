@@ -214,15 +214,15 @@ All filters must match. See the [command contract](https://github.com/lzehrung/t
 
 Install `@trialkit/cases` and `@trialkit/judge` (and `yaml` for YAML). Give `cases generate` UTF-8 files, or folders whose direct `.md` and `.txt` files supply the text. The command sends the text to an OpenAI-compatible endpoint and can incur charges. Review generated references before use; they are not ground truth.
 
-| Option                              | Default              | Meaning                                                                  |
-| ----------------------------------- | -------------------- | ------------------------------------------------------------------------ |
-| `--base-url <url>`                  | Required             | Provider API base URL, for example `https://api.openai.com/v1`.          |
-| `--model <id>`                      | Required             | Model ID at that endpoint.                                               |
-| `--api-key-env <name>`              | `OPENAI_API_KEY`     | Variable holding the key. An unset or blank value exits `2`.             |
-| `--out <file>`                      | Required             | New `.jsonl`, `.yaml`, or `.yml` file in an existing folder.             |
-| `--redact <module>` / `--no-redact` | Exactly one required | Default function mapping text to non-blank text, or send text unchanged. |
-| `--count <n>`                       | `5`                  | Number of candidates, from `1` to `100`.                                 |
-| `--existing <file>`                 | None                 | Skip inputs already in this case file.                                   |
+| Option                              | Default              | Meaning                                                                                              |
+| ----------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `--base-url <url>`                  | Required             | Complete provider API base URL, including any version path, for example `https://api.openai.com/v1`. |
+| `--model <id>`                      | Required             | Model ID at that endpoint.                                                                           |
+| `--api-key-env <name>`              | `OPENAI_API_KEY`     | Variable holding the key. An unset or blank value exits `2`.                                         |
+| `--out <file>`                      | Required             | New `.jsonl`, `.yaml`, or `.yml` file in an existing folder.                                         |
+| `--redact <module>` / `--no-redact` | Exactly one required | Default function mapping text to non-blank text, or send text unchanged.                             |
+| `--count <n>`                       | `5`                  | Number of candidates, from `1` to `100`.                                                             |
+| `--existing <file>`                 | None                 | Skip inputs already in this case file.                                                               |
 
 For OpenRouter, use `https://openrouter.ai/api/v1` and `--api-key-env OPENROUTER_API_KEY`. See the [command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#generate-case-drafts) for allowed URLs, key handling, and file rules.
 

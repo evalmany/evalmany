@@ -176,7 +176,7 @@ def openai_embedding(
 ) -> EmbeddingClient:
     """Create a client for an OpenAI-compatible embeddings endpoint."""
     who = "openai_embedding"
-    endpoint = f"{_base_url(base_url)}/embeddings"
+    base_url = _base_url(base_url)
     if not isinstance(model, str) or not trim_text(model):
         raise TypeError(f"{who}: model must be a nonblank string, got {describe_value(model)}")
     check_openai_key(who, api_key)
@@ -187,11 +187,11 @@ def openai_embedding(
             f"{who}: request_timeout_ms must be at most 2147483647, "
             f"got {describe_value(request_timeout_ms)}"
         )
-    return _embedding_client(endpoint, model, api_key, transport, timeout, {})
+    return _embedding_client(base_url, model, api_key, transport, timeout, {})
 
 
 def _embedding_client(  # noqa: PLR0913 - validated settings and request headers
-    endpoint: str,
+    base_url: str,
     model: str,
     api_key: str,
     transport: HttpTransport | None,
@@ -204,12 +204,13 @@ def _embedding_client(  # noqa: PLR0913 - validated settings and request headers
         model,
         Transport(
             id,
-            endpoint,
+            base_url + "/embeddings",
             {**headers, "Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
             timeout,
             transport,
             max_reply_bytes=_MAX_REPLY_BYTES,
             api_key=api_key,
+            base_url=base_url,
         ),
     )
 

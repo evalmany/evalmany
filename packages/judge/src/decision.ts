@@ -36,7 +36,7 @@ export type DecisionJudgeQuestion =
 
 export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
   /** The app-owned decision client that answers the questions. */
-  client: DecisionClient;
+  decisions: DecisionClient;
   /** Nonempty questions with local weights and scoring rules; weights are not sent to the client. */
   questions: readonly DecisionJudgeQuestion[];
   /** Scorer name. Default: `decision`. */
@@ -45,7 +45,7 @@ export interface DecisionJudgeOptions<I = unknown, O = unknown, E = unknown> {
   version?: string | undefined;
   /** Select JSON state. Default: `{ input, output }`; expected data is not sent by default. */
   state?: ((evalCase: EvalCase<I, E>, output: O, spans: readonly Span[]) => unknown) | undefined;
-  /** The weighted score needed to pass, from 0 to 1. Default: 0.5. Ignored in strict mode. */
+  /** Minimum weighted score to pass, from 0 to 1. Default: 0.5. Ignored in strict mode. */
   threshold?: number | undefined;
   /**
    * Require the best modal answer for every applicable question and return 0 or 1.
@@ -66,7 +66,7 @@ interface Breakdown {
   confidence: number;
   passed?: boolean | null;
 }
-const OPTIONS = ['client', 'questions', 'name', 'version', 'state', 'threshold', 'strict'];
+const OPTIONS = ['decisions', 'questions', 'name', 'version', 'state', 'threshold', 'strict'];
 
 function nonblank(value: unknown, option: string): asserts value is string {
   if (typeof value !== 'string' || value.trim() === '')
@@ -273,7 +273,7 @@ export function prepareDecision<I, O, E>(
   preserveMcp = false,
 ) {
   rejectUnknownKeys('decisionJudge', options, OPTIONS);
-  const client = decisionClientOf(options.client, 'decisionJudge: client');
+  const client = decisionClientOf(options.decisions, 'decisionJudge: decisions');
   const { state } = options;
   const name = options.name === undefined ? 'decision' : options.name;
   const version = options.version === undefined ? '1' : options.version;
@@ -284,7 +284,7 @@ export function prepareDecision<I, O, E>(
   const threshold = options.threshold === undefined ? 0.5 : options.threshold;
   if (!probability(threshold))
     throw new TypeError(
-      `decisionJudge: threshold must be in [0, 1], got ${describeValue(threshold)}`,
+      `decisionJudge: threshold must be a finite number from 0 to 1, got ${describeValue(threshold)}`,
     );
   const strict = options.strict === undefined ? false : options.strict;
   if (typeof strict !== 'boolean')

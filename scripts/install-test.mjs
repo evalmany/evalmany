@@ -153,7 +153,7 @@ export const anthropic = anthropicModel({
 export const typesafe = typesafeDecisions({ apiKey: 'fake', model: 'double' });
 export const decisions = openaiDecisions({ apiKey: 'fake', model: 'double' });
 export const decisionScorer = decisionJudge({
-  client: typesafe,
+  decisions: typesafe,
   questions: [{ kind: 'yesNo', text: 'Is it useful?' }],
 });
 const aNumber: StandardSchemaV1 = {

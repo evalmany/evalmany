@@ -223,7 +223,6 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
     base_url: str,
     transport: HttpTransport | None,
     request_timeout_ms: float,
-    path: str,
     headers: Mapping[str, str],
 ) -> DecisionClient:
     who = f"{provider}_decisions"
@@ -236,18 +235,19 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
             f"got {request_timeout_ms}; use a shorter request deadline"
         )
     id = f"{provider}:{model}"
-    url = base_url.rstrip("/") + path
+    path = "/systemone" if provider == "typesafe" else "/decisions"
     return _DecisionHttp(
         id,
         model,
         provider,
         Transport(
             id,
-            url,
+            base_url.rstrip("/") + path,
             {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
             timeout,
             transport,
             api_key=api_key,
+            base_url=base_url,
         ),
     )
 
@@ -256,25 +256,21 @@ def typesafe_decisions(
     *,
     api_key: str,
     model: str,
-    base_url: str = "https://api.typesafe.ai",
+    base_url: str = "https://api.typesafe.ai/v1",
     transport: HttpTransport | None = None,
     request_timeout_ms: float = 120_000,
 ) -> DecisionClient:
     """Make a TypeSafe System One decision client."""
-    return _client(
-        "typesafe", api_key, model, base_url, transport, request_timeout_ms, "/v1/systemone", {}
-    )
+    return _client("typesafe", api_key, model, base_url, transport, request_timeout_ms, {})
 
 
 def openai_decisions(
     *,
     api_key: str,
     model: str,
-    base_url: str = "https://api.openai.com",
+    base_url: str = "https://api.openai.com/v1",
     transport: HttpTransport | None = None,
     request_timeout_ms: float = 120_000,
 ) -> DecisionClient:
     """Make an OpenAI Decisions client."""
-    return _client(
-        "openai", api_key, model, base_url, transport, request_timeout_ms, "/v1/decisions", {}
-    )
+    return _client("openai", api_key, model, base_url, transport, request_timeout_ms, {})

@@ -35,7 +35,7 @@ _FIXTURE = json.loads(
     )
 )
 _KEY = _FIXTURE["apiKey"]
-_URL = _FIXTURE["baseUrl"]
+_URL = _FIXTURE["baseURL"]
 _DETAIL = _FIXTURE["detail"]
 _URLS = _FIXTURE["urls"]
 _DIAGNOSTIC = " ".join([_DETAIL, *_FIXTURE["spellings"], *(row["value"] for row in _URLS)])

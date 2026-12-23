@@ -36,7 +36,7 @@ const fixture = JSON.parse(
   }[];
 };
 const connection = {
-  baseUrl: 'https://example.invalid/api/v1/',
+  baseURL: 'https://example.invalid/api/v1/',
   model: 'fake',
   apiKey: 'fake-key',
 };
@@ -216,8 +216,8 @@ it('records an error for an invalid app usage report without charging it', async
 });
 
 it.each([
-  { key: 'baseUrl', value: 'https://user:secret@example.invalid' },
-  { key: 'baseUrl', value: 'https://example.invalid/path?' },
+  { key: 'baseURL', value: 'https://user:secret@example.invalid' },
+  { key: 'baseURL', value: 'https://example.invalid/path?' },
   { key: 'model', value: ' ' },
   { key: 'apiKey', value: 'secret\n' },
   { key: 'requestTimeoutMs', value: 0 },
@@ -230,8 +230,8 @@ it.each([
 
 it.each(['https://%67ateway.example.test/v1', 'https://gateway.example.test:/v1'])(
   'preserves standalone embedding compatibility with %s',
-  (baseUrl) => {
-    expect(openaiEmbedding({ ...connection, baseUrl, fetch: vi.fn() }).id).toBe(
+  (baseURL) => {
+    expect(openaiEmbedding({ ...connection, baseURL, fetch: vi.fn() }).id).toBe(
       `openai:${connection.model}`,
     );
   },

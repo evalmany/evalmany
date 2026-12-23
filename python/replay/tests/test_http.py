@@ -161,13 +161,18 @@ def test_model_clients_record_and_replay_through_public_transport(provider: str)
     for record in (True, False):
         transport = recording_http(upstream, cassette) if record else replay_http(cassette)
         model = factory(
-            base_url="https://model.test/v1" if provider == "openai" else "https://model.test",
+            base_url="https://model.test/v1",
             api_key="not-stored",
             model="fake",
             transport=transport,
         )
         assert asyncio.run(model.generate(request)).text == "billing"
     assert len(calls) == 1
+    assert calls[0].url == (
+        "https://model.test/v1/chat/completions"
+        if provider == "openai"
+        else "https://model.test/v1/messages"
+    )
     assert "not-stored" not in repr(cassette)
 
 
@@ -275,7 +280,7 @@ def test_save_failure_is_infrastructure_and_never_retries_a_paid_call(
     model = factory(
         api_key="unused",
         model="fake",
-        base_url="https://model.test",
+        base_url="https://model.test" if provider == "openai" else "https://model.test/v1",
         transport=recording_http(upstream, cassette, save=save),
     )
     with pytest.raises(InfrastructureError, match="cannot save cassette") as caught:

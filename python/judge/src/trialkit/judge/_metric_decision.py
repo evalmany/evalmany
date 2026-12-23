@@ -54,7 +54,7 @@ def prepare_metric_decision(options: MetricDecisionOptions) -> _PreparedDecision
 
     threshold = 0.5 if options.threshold is None else options.threshold
     run = prepare_decision(
-        client=client,
+        decisions=client,
         questions=cast(Sequence[DecisionJudgeQuestion], question_set["questions"]),
         name=name,
         version=version,

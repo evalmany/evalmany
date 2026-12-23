@@ -217,7 +217,9 @@ it('keeps other commands usable when the optional peer is missing', async () => 
   );
   expect(missing.status).toBe(2);
   expect(missing.stderr).toContain('npm i @trialkit/cases');
-  expect(invoke('cases', 'generate', '--help').stdout).toContain('--api-key-env');
+  const help = invoke('cases', 'generate', '--help');
+  expect(help.stdout).toContain('--api-key-env');
+  expect(help.stdout).toContain('https://api.openai.com/v1');
   const missingJudge = invoke(
     'cases',
     'generate',

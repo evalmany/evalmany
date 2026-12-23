@@ -45,7 +45,7 @@ _GENERATE_USAGE = """\
 trialkit cases generate <paths...> --base-url <url> --model <id> --out <file>
   (--redact <file.py> | --no-redact)
 
-  --base-url <url>            OpenAI-compatible API base URL (required).
+  --base-url <url>            Complete API base URL (required), e.g. https://api.openai.com/v1.
   --model <id>                Model ID at that URL (required).
   --api-key-env <name>        Key variable (default: OPENAI_API_KEY).
   --redact <file.py>          Python file with a redact(text) function.

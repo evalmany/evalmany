@@ -1,6 +1,7 @@
 import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@trialkit/core';
 import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
 import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { probability } from './decision-run.js';
 import {
   checkFunction,
   checkModel,
@@ -228,8 +229,8 @@ function checkThreshold(
     throw new TypeError(`${JUDGE}: threshold is only available with decisions, got ${got}`);
   if (template.choices !== undefined)
     throw new TypeError(`${prefix} has labels, so the threshold option has no effect, got ${got}`);
-  if (!(typeof threshold === 'number' && threshold > 0 && threshold <= 1))
-    throw new TypeError(`${prefix}: threshold must be a number above 0 and at most 1, got ${got}`);
+  if (!probability(threshold))
+    throw new TypeError(`${prefix}: threshold must be a finite number from 0 to 1, got ${got}`);
 }
 
 /** Refuse two ports without changing the model-only validation. */

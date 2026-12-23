@@ -5,6 +5,7 @@ import { errorMessage, isPlainObject } from '@trialkit/core/util';
 interface RequestOptions {
   id: string;
   url: string;
+  baseURL: string;
   apiKey: string;
   send: typeof fetch;
   timeoutMs: number;
@@ -117,6 +118,7 @@ async function httpFailure(
   id: string,
   response: Response,
   controller: AbortController,
+  baseURL: string,
 ): Promise<never> {
   const { signal } = controller;
   let raw: unknown;
@@ -130,8 +132,12 @@ async function httpFailure(
   const { type, message } = detail;
   const label = typeof type === 'string' && type ? type : response.statusText;
   const suffix = typeof message === 'string' && message ? `: ${message}` : '';
+  const hint =
+    response.status === 404 && /^\/*$/u.test(new URL(baseURL).pathname)
+      ? ' Check the API base URL: your provider may require a version path such as /v1.'
+      : '';
   const error = infrastructureError(
-    `${id}: HTTP ${response.status}${label ? ` ${label}` : ''}${suffix}`,
+    `${id}: HTTP ${response.status}${label ? ` ${label}` : ''}${suffix}${hint}`,
   );
   if (raw === OVER_CAP) controller.abort(error);
   throw error;
@@ -203,7 +209,7 @@ function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
 
 /** One deadline includes all attempts, response reads and retry delays. */
 export async function decisionPost(options: Options): Promise<unknown> {
-  const { id, url, apiKey, send, timeoutMs, signal } = options;
+  const { id, url, baseURL, apiKey, send, timeoutMs, signal } = options;
   const { contentType } = options;
   // Plain `Uint8Array` keeps the emitted declaration readable by TypeScript 5.4; fetch accepts it.
   const body =
@@ -265,7 +271,7 @@ export async function decisionPost(options: Options): Promise<unknown> {
         await pause(delay, controller.signal);
         continue;
       }
-      if (!response.ok) await httpFailure(id, response, controller);
+      if (!response.ok) await httpFailure(id, response, controller, baseURL);
       const reply = await successJson(response, options, controller);
       redactReplyErrors(reply, apiKey);
       return reply;

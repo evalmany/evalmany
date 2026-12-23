@@ -17,7 +17,8 @@ import { parseOpenaiBaseUrl } from './openai-connection.js';
 export interface DecisionHttpOptions {
   apiKey: string;
   model: string;
-  baseUrl?: string | undefined;
+  /** Complete API base URL, including the version path when the provider requires it. */
+  baseURL?: string | undefined;
   fetch?: typeof fetch | undefined;
   requestTimeoutMs?: number | undefined;
 }
@@ -210,13 +211,9 @@ function openaiPart(state: JsonValue): Record<string, unknown> {
   return { type: 'input_text', text: canonicalJson(state) };
 }
 
-export function decisionHttp(
-  provider: Provider,
-  options: DecisionHttpOptions,
-  apiPrefix = '/v1',
-): DecisionClient {
+export function decisionHttp(provider: Provider, options: DecisionHttpOptions): DecisionClient {
   const who = provider === 'typesafe' ? 'typesafeDecisions' : 'openaiDecisions';
-  rejectUnknownKeys(who, options, ['apiKey', 'model', 'baseUrl', 'fetch', 'requestTimeoutMs']);
+  rejectUnknownKeys(who, options, ['apiKey', 'model', 'baseURL', 'fetch', 'requestTimeoutMs']);
   const { apiKey, model } = options;
   const { requestTimeoutMs = 120_000 } = options;
   if (
@@ -232,14 +229,14 @@ export function decisionHttp(
     throw new TypeError(`${who}: apiKey must be a non-empty string`);
   if (typeof model !== 'string' || model === '')
     throw new TypeError(`${who}: model must be a non-empty string, got ${describeValue(model)}`);
-  const baseUrl =
-    options.baseUrl ??
-    (provider === 'typesafe' ? 'https://api.typesafe.ai' : 'https://api.openai.com');
-  parseOpenaiBaseUrl(who, baseUrl, 'baseUrl');
+  const baseURL =
+    options.baseURL ??
+    (provider === 'typesafe' ? 'https://api.typesafe.ai/v1' : 'https://api.openai.com/v1');
+  parseOpenaiBaseUrl(who, baseURL);
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);
-  const endpoint = `${baseUrl.replace(/\/+$/, '')}${apiPrefix}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
+  const endpoint = `${baseURL.replace(/\/+$/u, '')}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
   const id = `${provider}:${model}`;
   return {
     id,
@@ -255,6 +252,7 @@ export function decisionHttp(
       const raw = await decisionPost({
         id,
         url: endpoint,
+        baseURL,
         apiKey,
         body,
         send,

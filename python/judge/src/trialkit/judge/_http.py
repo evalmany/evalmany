@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import UTC
 from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from trialkit.core import InfrastructureError
 from trialkit.core.internal import call_in_thread, redact_diagnostic, redact_error
@@ -51,6 +52,7 @@ class Transport:
     max_reply_bytes: int | None = None
     # The key that the headers carry. Every diagnostic is redacted with it.
     api_key: str = field(default="", repr=False)
+    base_url: str = field(kw_only=True, repr=False)
 
     async def post(self, body: Mapping[str, Any] | bytes) -> Any:
         """Send JSON or an encoded body and return the JSON of the reply.
@@ -105,7 +107,7 @@ class Transport:
                     failures.append(error)
                 if attempt >= 2 or cancelled.is_set() or not _retryable(error):
                     if isinstance(error, urllib.error.HTTPError):
-                        raise await _rejection(self.id, error) from error
+                        raise await _rejection(self.id, error, self.base_url) from error
                     if isinstance(error, TimeoutError):
                         raise
                     raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
@@ -233,7 +235,22 @@ def _redact_reply_errors(reply: Any, api_key: str) -> None:
                     holder[field_name] = redact_diagnostic(value, api_key)
 
 
-async def _rejection(id: str, error: urllib.error.HTTPError) -> InfrastructureError:
+def _root_path(path: str) -> bool:
+    # Work backward: each ".." removes an earlier segment, including an empty one.
+    pops = 0
+    for segment in reversed(path.removeprefix("/").split("/")):
+        dot = segment.replace("%2E", ".").replace("%2e", ".")
+        if dot == "..":
+            pops += 1
+        elif dot != ".":
+            if pops:
+                pops -= 1
+            elif segment:
+                return False
+    return True
+
+
+async def _rejection(id: str, error: urllib.error.HTTPError, base_url: str) -> InfrastructureError:
     """The error for an HTTP response that the transport gives up on.
 
     The message is `<id>: HTTP <status> <type>: <message>`, for example
@@ -248,6 +265,8 @@ async def _rejection(id: str, error: urllib.error.HTTPError) -> InfrastructureEr
     text = f"{id}: HTTP {error.code} {label}".rstrip()
     if isinstance(message, str) and message:
         text += f": {message}"
+    if error.code == 404 and _root_path(urlsplit(base_url).path):
+        text += " Check the API base URL: your provider may require a version path such as /v1."
     return InfrastructureError(text)
 
 

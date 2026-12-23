@@ -6,14 +6,14 @@ import { openaiCompatible, openaiDecisions } from '../src/openai.js';
 import { typesafeDecisions } from '../src/typesafe.js';
 import { aCase, rejection } from './helpers.js';
 
-const { apiKey, baseUrl, detail, spellings, urls, delimiters } = JSON.parse(
+const { apiKey, baseURL, detail, spellings, urls, delimiters } = JSON.parse(
   readFileSync(
     new URL('../../../spec/fixtures/model-client-diagnostics.json', import.meta.url),
     'utf8',
   ),
 ) as {
   apiKey: string;
-  baseUrl: string;
+  baseURL: string;
   detail: string;
   spellings: string[];
   urls: { value: string; hides: string[] }[];
@@ -21,7 +21,7 @@ const { apiKey, baseUrl, detail, spellings, urls, delimiters } = JSON.parse(
 };
 const diagnostic = [detail, ...spellings, ...urls.map(({ value }) => value)].join(' ');
 const forbidden = [...spellings, ...urls.flatMap(({ hides }) => hides)];
-const options = { apiKey, baseUrl, model: 'm' };
+const options = { apiKey, baseURL, model: 'm' };
 const models = { text: 'm', vision: 'm', decisions: 'm', embedding: 'm' };
 const chat = { messages: [] };
 const vision = { system: 'system', parts: [], jsonSchema: { name: 'reply', schema: {} } };
@@ -37,7 +37,7 @@ function clean(error: Error, text: string): void {
 it('redacts status diagnostics in every credential-aware port', async () => {
   const fetch = async () =>
     Response.json({ error: { type: 'invalid_key', message: diagnostic } }, { status: 401 });
-  const ports = openaiCompatible({ apiKey, baseURL: baseUrl, models, fetch });
+  const ports = openaiCompatible({ apiKey, baseURL, models, fetch });
   for (const invoke of [
     () => ports.model.generate(chat),
     () => ports.vision.generate(vision),
@@ -61,7 +61,7 @@ it.each(['envelope', 'choice'])('redacts a metered Chat error on the %s', async 
       : { choices: [{ error: problem, finish_reason: 'stop' }], usage: { prompt_tokens: 7 } };
   const ports = openaiCompatible({
     apiKey,
-    baseURL: baseUrl,
+    baseURL,
     models,
     fetch: async () => Response.json(body),
   });
@@ -96,14 +96,14 @@ it.each([false, true])(
 
 it.each(urls)('does not print a rejected standalone endpoint %#', ({ value }) => {
   for (const make of [openaiDecisions, typesafeDecisions]) {
-    expect(() => make({ ...options, baseUrl: value })).toThrow(/baseUrl.*a redacted URL/);
+    expect(() => make({ ...options, baseURL: value })).toThrow(/baseURL.*a redacted URL/);
   }
 });
 
 it.each(delimiters)('rejects empty URL components in %s', (value) => {
   expect(() => openaiCompatible({ apiKey, baseURL: value, models })).toThrow(/baseURL/);
   for (const make of [openaiDecisions, typesafeDecisions]) {
-    expect(() => make({ ...options, baseUrl: value })).toThrow(/baseUrl.*a redacted URL/);
+    expect(() => make({ ...options, baseURL: value })).toThrow(/baseURL.*a redacted URL/);
   }
 });
 

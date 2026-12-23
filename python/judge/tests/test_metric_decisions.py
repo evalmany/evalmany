@@ -583,14 +583,14 @@ def test_creation_checks() -> None:
         metric_judge(faithfulness_v1, decisions=client([]), temperature=0)
     with pytest.raises(TypeError, match="prompt"):
         metric_judge(faithfulness_v1, decisions=client([]), prompt={})
-    with pytest.raises(TypeError, match="client"):
+    with pytest.raises(TypeError, match="decisions must be a DecisionClient"):
         metric_judge(faithfulness_v1, decisions=cast(Any, object()))
 
 
 @pytest.mark.parametrize(
     ("bad", "message"),
     [
-        ("client", "client must be a DecisionClient"),
+        ("decisions", "decisions must be a DecisionClient"),
         ("template", "unchanged built-in template"),
         ("name", "name must be a nonblank string"),
     ],
@@ -612,7 +612,7 @@ def test_checks_decision_options_before_the_choice_pass_rule(bad: str, message: 
     with pytest.raises(TypeError, match=message):
         metric_judge(
             metric,
-            decisions=SimpleNamespace(decide=decisions.decide) if bad == "client" else decisions,
+            decisions=SimpleNamespace(decide=decisions.decide) if bad == "decisions" else decisions,
             name=" \t " if bad == "name" else None,
             pass_label=pass_label,
         )

@@ -207,7 +207,6 @@ def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAIComp
             url,
             transport,
             request_timeout_ms,
-            "/decisions",
             extra,
         )
     if vision is not None:
@@ -223,11 +222,12 @@ def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAIComp
                 timeout,
                 transport,
                 api_key=api_key,
+                base_url=url,
             ),
         )
     if "embedding" in ids:
         ports["embedding"] = _embedding_client(
-            url + "/embeddings", ids["embedding"], api_key, transport, timeout, extra
+            url, ids["embedding"], api_key, transport, timeout, extra
         )
     if "transcription" in ids:
         model = ids["transcription"]
@@ -243,6 +243,7 @@ def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAIComp
                 transport,
                 max_reply_bytes=MAX_PCM_BYTES,
                 api_key=api_key,
+                base_url=url,
             ),
         )
     return ports

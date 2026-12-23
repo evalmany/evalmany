@@ -667,10 +667,12 @@ describe('metric decision options and failures', () => {
     expect(() => looseMetricJudge(faithfulnessV1, { decisions: client([]), prompt: {} })).toThrow(
       'prompt',
     );
-    expect(() => looseMetricJudge(faithfulnessV1, { decisions: {} })).toThrow('client');
+    expect(() => looseMetricJudge(faithfulnessV1, { decisions: {} })).toThrow(
+      'decisions must be a DecisionClient',
+    );
   });
   it.each([
-    { bad: 'client', expected: 'client must be a DecisionClient' },
+    { bad: 'decisions', expected: 'decisions must be a DecisionClient' },
     { bad: 'template', expected: 'unchanged built-in template' },
     { bad: 'name', expected: 'name must be a nonblank string' },
   ])('checks the decision $bad before the choice pass rule', ({ bad, expected }) => {
@@ -683,7 +685,7 @@ describe('metric decision options and failures', () => {
     const passCalls: string[] = [];
     expect(() =>
       looseMetricJudge(metric, {
-        decisions: bad === 'client' ? { decide: decisions.decide } : decisions,
+        decisions: bad === 'decisions' ? { decide: decisions.decide } : decisions,
         name: bad === 'name' ? ' \t ' : undefined,
         passLabel: (label: string) => {
           passCalls.push(label);
