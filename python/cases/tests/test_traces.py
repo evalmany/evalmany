@@ -33,6 +33,34 @@ EXPECTED: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read
 SCORE_BELOW: list[dict[str, Any]] = json.loads((FOLDER / "score-below.json").read_text("utf-8"))
 CONFLICTS = json.loads((FOLDER / "projection-conflicts.json").read_text("utf-8"))
 SKIPPED_REDACTION = json.loads((FOLDER / "skipped-redaction.json").read_text("utf-8"))
+ANY_VALUE_DEPTH = json.loads((FOLDER / "any-value-depth.json").read_bytes())
+
+
+@pytest.mark.parametrize("row", ANY_VALUE_DEPTH, ids=lambda row: str(row["depth"]))
+def test_any_value_depth(row: dict[str, Any], tmp_path: Path) -> None:
+    encoded: Any = {"stringValue": "leaf"}
+    decoded: Any = row.get("value")
+    for _ in range(row["depth"]):
+        encoded = {"arrayValue": {"values": [encoded]}}
+        decoded = [decoded]
+    path = tmp_path / "depth.json"
+    span = {
+        "traceId": "a" * 32,
+        "spanId": "b" * 16,
+        "name": "depth",
+        "startTimeUnixNano": "1",
+        "endTimeUnixNano": "2",
+        "attributes": [{"key": "nested", "value": encoded}],
+    }
+    path.write_text(json.dumps([span]), encoding="utf-8")
+
+    found = read_traces([path])
+    if "reason" in row:
+        assert found.traces == []
+        assert [problem.reason for problem in found.problems] == [row["reason"]]
+    else:
+        assert found.problems == []
+        assert found.traces[0].spans[0]["attributes"]["nested"] == decoded
 
 
 @pytest.mark.parametrize("file", list(EXPECTED))

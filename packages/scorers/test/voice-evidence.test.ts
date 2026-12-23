@@ -119,16 +119,17 @@ it.each(defects.cases)('checks $scorer: $name', async (row) => {
   const events = row.event === undefined ? [] : [row.event];
   const passed = row.eligible - events.length;
   const pass = row.eligible > 0 && passed === row.eligible;
-  expect(await scoreOf(scorer, output)).toMatchObject({
+  const score = await scoreOf(scorer, output);
+  expect(score).toMatchObject({
     value: row.eligible === 0 ? 0 : passed / row.eligible,
     pass,
-    data: {
-      eligible: row.eligible,
-      passed,
-      eventCount: events.length,
-      componentEligible: { [row.scorer]: row.eligible },
-      events,
-    },
+  });
+  expect(score).toHaveProperty('data', {
+    eligible: row.eligible,
+    passed,
+    eventCount: events.length,
+    componentEligible: { [row.scorer]: row.eligible },
+    events,
   });
 });
 

@@ -22,7 +22,7 @@ const { apiKey, baseURL, detail, spellings, urls, delimiters } = JSON.parse(
 const diagnostic = [detail, ...spellings, ...urls.map(({ value }) => value)].join(' ');
 const forbidden = [...spellings, ...urls.flatMap(({ hides }) => hides)];
 const options = { apiKey, baseURL, model: 'm' };
-const models = { text: 'm', vision: 'm', decisions: 'm', embedding: 'm' };
+const models = { text: 'm', vision: 'm', decisions: 'm', embedding: 'm', transcription: 'm' };
 const chat = { messages: [] };
 const vision = { system: 'system', parts: [], jsonSchema: { name: 'reply', schema: {} } };
 const decisions = { state: {}, questions: [] };
@@ -30,7 +30,10 @@ const decisions = { state: {}, questions: [] };
 function clean(error: Error, text: string): void {
   expect(error.message).toContain(text);
   for (let cause: unknown = error; cause instanceof Error; cause = cause.cause) {
-    for (const secret of forbidden) expect(String(cause.stack)).not.toContain(secret);
+    for (const secret of forbidden) {
+      expect(cause.message).not.toContain(secret);
+      expect(String(cause.stack)).not.toContain(secret);
+    }
   }
 }
 
@@ -43,6 +46,12 @@ it('redacts status diagnostics in every credential-aware port', async () => {
     () => ports.vision.generate(vision),
     () => ports.decisions.decide(decisions),
     () => ports.embedding.embed(['text']),
+    () =>
+      ports.transcription.transcribe({
+        pcm: new Uint8Array(32),
+        sampleRateHz: 16_000,
+        channels: 1,
+      }),
     () => openaiEmbedding({ ...options, fetch }).embed(['text']),
     () => openaiDecisions({ ...options, fetch }).decide(decisions),
     () => typesafeDecisions({ ...options, fetch }).decide(decisions),

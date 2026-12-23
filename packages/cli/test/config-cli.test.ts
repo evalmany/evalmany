@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -28,8 +29,12 @@ let sides: Sides & { ids: ConfigSidesIds };
 /** The ids of the runs of the eval `values`, by the name of the value of `x` in `VALUES`. */
 let valueIds: Record<string, string>;
 
-/** A text of more than 40 characters: a report shows it as its short hash. */
-const LONG = 'x'.repeat(60);
+const fieldSelectors = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/cli/config-field-selectors.json', import.meta.url),
+    'utf8',
+  ),
+) as { values: Record<string, unknown>; selected: [string, string][]; invalid: string };
 
 /**
  * One run of the eval `values` for each of these values of the config field `x`: values that a
@@ -37,10 +42,7 @@ const LONG = 'x'.repeat(60);
  * `long`.
  */
 const VALUES: Record<string, unknown> = {
-  null: null,
-  nullText: 'null',
-  number: 1,
-  numberText: '1',
+  ...fieldSelectors.values,
   true: true,
   trueText: 'true',
   list: ['###'],
@@ -50,8 +52,6 @@ const VALUES: Record<string, unknown> = {
   quoted: '"low"',
   equals: 'b=c',
   empty: '',
-  long: LONG,
-  look: shortHashOf(LONG),
 };
 
 useFixtures('trialkit-config-cli-', async (made) => {
@@ -654,10 +654,16 @@ describe('trialkit compare: candidate against production in one history', () => 
     });
 
     it('exits 2 for a JSON value that no config can hold', async () => {
-      const run = await cli('compare', historyDir, historyDir, '--base-config', 'x="\\ud800"');
+      const run = await cli(
+        'compare',
+        historyDir,
+        historyDir,
+        '--base-config',
+        fieldSelectors.invalid,
+      );
       expect(run.code).toBe(2);
       expect(run.stderr).toContain(
-        '--base-config x="\\ud800": the value is JSON that no config can hold',
+        `--base-config ${fieldSelectors.invalid}: the value is JSON that no config can hold`,
       );
     });
   });
@@ -702,10 +708,7 @@ describe('trialkit compare: the value of --base-config <field>=<value>', () => {
   // A value that is JSON is that JSON value, and any other text is a string. So `x=1` is the
   // number, `x="1"` is the string, and a string that looks like JSON needs its quotes.
   it.each([
-    ['x=null', 'null'],
-    ['x="null"', 'nullText'],
-    ['x=1', 'number'],
-    ['x="1"', 'numberText'],
+    ...fieldSelectors.selected,
     ['x=true', 'true'],
     ['x="true"', 'trueText'],
     ['x=["###"]', 'list'],
@@ -731,22 +734,6 @@ describe('trialkit compare: the value of --base-config <field>=<value>', () => {
       expect(run.stderr).toContain(`matches --base-config ${selector};`);
     },
   );
-
-  // A long text has no room in the output, so the output shows its short hash, and the option
-  // takes that text for it. A string with the text of that short hash needs its quotes.
-  it('chooses a long text by the short hash that a report shows, and the string that looks like it by its quotes', async () => {
-    const short = shortHashOf(LONG);
-    expect(await chosen('--base-config', `x=${short}`)).toEqual({
-      code: 0,
-      runId: valueId('long'),
-      runs: 1,
-    });
-    expect(await chosen('--base-config', `x="${short}"`)).toEqual({
-      code: 0,
-      runId: valueId('look'),
-      runs: 1,
-    });
-  });
 });
 
 // `loadPrompt` of @trialkit/report-mlflow gives `{ template, version, uri }`, and the app puts it in

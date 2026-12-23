@@ -605,6 +605,17 @@ describe('a failure of the API', () => {
     expect(github.comments[0].body).toBe(`${MARKER}\n\ncurrent verdict`);
   });
 
+  it('writes the bounded summary once when the current PR head cannot be verified', async () => {
+    const comparison = `unverified verdict\n${'x'.repeat(1024 * 1024)}`;
+    const github = fakeGitHub({ failures: { [`GET ${PULL}`]: { status: 404 } } });
+    const step = await act({ github, comparison });
+    const summary = step.summary();
+    expect(summary.match(/unverified verdict/g)).toEqual(['unverified verdict']);
+    expect(summary).toContain('does not upload a full-report artifact');
+    expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(1024 * 1024);
+    expect(writes(step.requests)).toEqual([]);
+  });
+
   it('preserves the full step summary when GitHub refuses a truncated comment', async () => {
     const comparison = '| comparison row |\n'.repeat(4000).trimEnd();
     const github = fakeGitHub({

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
 import { createSuite, createTestSuite, startRun } from '../src/adapter.js';
+import { isMisuse, misuseError } from '../src/errors.js';
 import {
   consoleReporter,
   defineEval,
@@ -77,6 +78,13 @@ const trial = defineEval({
     return input;
   },
   scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+});
+
+it('does not call a recording hook in a programmatic run without reporters', async () => {
+  const redact = vi.fn(redactFixture);
+  const result = await runEval(trial, { reporters: [], redact });
+  expect(result.summary.ok).toBe(true);
+  expect(redact).not.toHaveBeenCalled();
 });
 
 it.each<[string, (record: RedactionRecord) => unknown]>([
@@ -381,6 +389,22 @@ it.each([false, true])(
     expect(completed.summary.error).toEqual(invalid ? misuseSummary.error : undefined);
   },
 );
+
+it('keeps a filter error classified as misuse after redacting it', async () => {
+  const suite = createSuite(trial, {
+    filter: () => {
+      throw misuseError(`${sentinel} wrong call`);
+    },
+    reporters: [memoryReporter()],
+    redact: redactFixture,
+  });
+  const [test] = isolatedTests(suite);
+  if (test === undefined) throw new Error('missing suite test');
+  const error: unknown = await test.run().catch((caught: unknown) => caught);
+  expect(isMisuse(error)).toBe(true);
+  expect(error).toMatchObject({ message: 'redacted wrong call' });
+  await expect(suite.close()).rejects.toThrow('stopped early by error');
+});
 
 it('lets the hook replace task metrics and see detached case context without recording it', async () => {
   const report = memoryReporter();

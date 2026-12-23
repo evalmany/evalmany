@@ -99,6 +99,8 @@ The reason names up to five lowest-scoring leaf, missing-member or type-mismatch
 
 - Explicit nullish `issues`, or `value` with `issues` absent, passes.
 - Otherwise `issues` must be an array (Python list or tuple) of objects with string messages and optional paths.
+- An `issues` array indicates a validation failure, even when it contains no issues.
+  [Standard Schema v1](https://standardschema.dev/schema) defines that array as a failure result.
 - Check every issue and path slot, including those omitted from the reason.
 - TypeScript requires own slots and rejects invalid reported array lengths before reading any slot of that array.
 - In Python, a dict supplies only stored keys, without creating missing fields.

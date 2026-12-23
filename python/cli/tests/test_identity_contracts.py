@@ -16,6 +16,7 @@ from trialkit.cli._model.summary import summarize_history
 from trialkit.cli._model.types import CompareOptions, SummaryOptions
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
+FIELD_SELECTORS = json.loads((ROOT / "config-field-selectors.json").read_bytes())
 SOURCE = [
     json.loads(line)
     for line in (ROOT / "histories/gate/base.jsonl").read_text(encoding="utf-8").splitlines()
@@ -67,6 +68,35 @@ def test_config_typed_values_create_distinct_series_in_report_and_compare(tmp_pa
     assert {series["key"][0] for series in compared["evals"]} == set(names)
     assert len(compared["evals"]) == 6
     assert compared["notCompared"] == []
+
+
+@pytest.mark.parametrize(("selector", "selected"), FIELD_SELECTORS["selected"])
+def test_compare_selects_config_fields(
+    selector: str, selected: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    values = FIELD_SELECTORS["values"]
+    reference = _history(tmp_path / "reference.jsonl", "reference", [{}])
+    history = _history(
+        tmp_path / "values.jsonl", "values", [{"config": {"x": value}} for value in values.values()]
+    )
+    expected = f"values-{list(values).index(selected)}"
+    for side, paths in [("base", [history, reference]), ("head", [reference, history])]:
+        assert (
+            main(["compare", *paths, "--by=", f"--{side}-config", selector, "--format=json"]) == 0
+        )
+        series = json.loads(capsys.readouterr().out)["evals"][0]
+        assert series[side]["runId"] == expected
+        assert series[side]["runs"] == 1
+
+
+def test_compare_rejects_a_config_selector_with_a_lone_surrogate(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    selector = FIELD_SELECTORS["invalid"]
+    assert main(["compare", "base", "head", "--base-config", selector]) == 2
+    assert f"--base-config {selector}: the value is JSON that no config can hold" in (
+        capsys.readouterr().err
+    )
 
 
 def test_absent_empty_and_dash_labels_do_not_merge(tmp_path: Path) -> None:

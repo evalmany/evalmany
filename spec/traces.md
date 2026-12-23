@@ -48,6 +48,8 @@ AnyValue maps string, boolean, double and int to their JSON values, bytes to the
 - Integers become ECMAScript numbers.
 - A nonfinite double cannot be represented in a span and makes its trace a problem.
 - Attributes must have unique keys.
+- Count the root AnyValue at depth zero. Up to 64 nested array or map steps are allowed.
+  [AnyValue depth cases](fixtures/traces/any-value-depth.json) pin the boundary.
 - GenAI evaluation events named `gen_ai.evaluation.result` supply finite numeric `gen_ai.evaluation.score.value` under `gen_ai.evaluation.name`; the last value of a name wins.
 - Langfuse scores are not included: they are a separate export.
 

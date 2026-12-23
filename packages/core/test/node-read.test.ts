@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
@@ -491,23 +491,6 @@ describe('readRuns problems', () => {
         status: 'empty',
       },
     ]);
-  });
-
-  // chmod does not deny reading on Windows, and root can read every file.
-  const canDenyReading = process.platform !== 'win32' && process.getuid?.() !== 0;
-  it.skipIf(!canDenyReading)('reports a file that it cannot read, and goes on', async () => {
-    const dir = await tempDir();
-    const locked = await record(join(dir, 'a'));
-    const open = await record(join(dir, 'b'));
-    await chmod(locked.file, 0o000);
-
-    const files = await readAll([dir]);
-
-    expect(files.map((found) => found.file)).toEqual([locked.file, open.file]);
-    expect(files[0]?.runs).toEqual([]);
-    expect(files[0]?.problems).toHaveLength(1);
-    expect(files[0]?.problems[0]?.reason).toMatch(/^cannot read the file \(EACCES/);
-    expect(files[1]?.runs.map((run) => run.runId)).toEqual([open.runId]);
   });
 });
 

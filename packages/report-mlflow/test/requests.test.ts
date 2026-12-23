@@ -992,35 +992,46 @@ describe('a redirect', () => {
     return promise;
   }
 
-  it('is not followed: the data of a run goes to no other host', async () => {
-    const received: string[] = [];
-    const other = createServer((request, response) => {
-      received.push(`${request.method} ${request.url}`);
-      response.end('{}');
-    });
-    const otherUrl = await listen(other);
-    const redirecting = createServer((_request, response) => {
-      response.writeHead(307, { location: `${otherUrl}/api/2.0/mlflow/runs/create` });
-      response.end();
-    });
-    const redirectingUrl = await listen(redirecting);
-    try {
-      // No `fetch` option: the global `fetch` follows a redirect unless it is told not to.
-      const reporter = mlflowReporter({ host: redirectingUrl, experimentId: '7' });
+  it.each([301, 302, 303, 307, 308])(
+    'does not follow a %i across origins with a bearer token',
+    async (status) => {
+      const sourceTokens: (string | undefined)[] = [];
+      const targetTokens: (string | undefined)[] = [];
+      const other = createServer((request, response) => {
+        targetTokens.push(request.headers.authorization);
+        response.end('{}');
+      });
+      const otherUrl = await listen(other);
+      const redirecting = createServer((request, response) => {
+        sourceTokens.push(request.headers.authorization);
+        response.writeHead(status, { location: `${otherUrl}/api/2.0/mlflow/runs/create` });
+        response.end();
+      });
+      const redirectingUrl = await listen(redirecting);
+      try {
+        // No `fetch` option: the global `fetch` follows a redirect unless it is told not to.
+        const reporter = mlflowReporter({
+          host: redirectingUrl,
+          experimentId: '7',
+          token: 'redirect-test-token',
+        });
 
-      const { result } = await runWith(reporter, tiny());
+        const { result } = await runWith(reporter, tiny());
 
-      expect(result.reporterErrors[0]?.message).toBe(
-        'mlflow: POST /api/2.0/mlflow/runs/create returned 307: (no body)',
-      );
-      expect(received).toEqual([]);
-    } finally {
-      for (const server of [redirecting, other]) {
-        server.closeAllConnections();
-        server.close();
+        expect(sourceTokens).toEqual(['Bearer redirect-test-token']);
+        expect(targetTokens).toEqual([]);
+
+        expect(result.reporterErrors[0]?.message).toBe(
+          `mlflow: POST /api/2.0/mlflow/runs/create returned ${status}: (no body)`,
+        );
+      } finally {
+        for (const server of [redirecting, other]) {
+          server.closeAllConnections();
+          server.close();
+        }
       }
-    }
-  });
+    },
+  );
 });
 
 it.each([false, true])(

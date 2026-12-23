@@ -40,10 +40,20 @@ it('does not let the marker join its neighbors into the key', () => {
   expect(redactDiagnostic('a redacted b', 'redacted')).toBe('a … b');
 });
 
-it('keeps an error whose chain is clean, however long it is', () => {
-  let error: Error = new Error('end');
-  for (let depth = 0; depth < 20; depth++) error = new Error(`level ${depth}`, { cause: error });
-  expect(redactError(error, apiKey)).toBe(error);
+it.each([maxLinks, maxLinks + 1])('bounds a clean cause chain of %i links', (length) => {
+  let error = new Error('end');
+  for (let depth = 1; depth < length; depth++)
+    error = new Error(`level ${depth}`, { cause: error });
+  const safe = redactError(error, apiKey) as Error;
+  if (length === maxLinks) expect(safe).toBe(error);
+  let count = 0;
+  for (
+    let link: Error | undefined = safe;
+    link !== undefined;
+    link = link.cause as Error | undefined
+  )
+    count++;
+  expect(count).toBe(maxLinks);
 });
 
 it('rebuilds a leaking chain from copies that keep the name and show it in the message', () => {

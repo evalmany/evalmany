@@ -135,11 +135,14 @@ it('uses the model instead of signal onset and omits unknown timings from eligib
     pass: false,
     data: { eligible: 0, events: [] },
   });
+  const transcript = 'not part of the report';
   const model = fromTranscriptionFunction('local:timings', () => ({
-    text: 'not part of the report',
+    text: transcript,
     segments: [{ startMs: 1000, endMs: 1500 }],
   }));
-  expect(await scoreOf(responseLatency({ model }), observations)).toMatchObject({
+  const score = await scoreOf(responseLatency({ model }), observations);
+  expect(JSON.stringify(score)).not.toContain(transcript);
+  expect(score).toMatchObject({
     value: 0,
     pass: false,
     data: {

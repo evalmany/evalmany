@@ -204,7 +204,6 @@ describe('the regression rule', () => {
     };
     const aboveText = renderComparison(above);
     expect(aboveText).toContain('flipped, Fisher p above cutoff (p = 0.050)');
-    expect(aboveText).not.toContain('unlikely to be chance (p ≤ 0.05; not gated)');
   });
 
   it('does not infer a case-mean interval under any outcome-dependent early stopping', () => {

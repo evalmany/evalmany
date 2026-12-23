@@ -1,9 +1,11 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from trialkit.cli import main
+from trialkit.cli._rerun import rerun_hint
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/triage.json").read_text("utf-8")
@@ -144,6 +146,19 @@ def test_report_hint(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
         assert "Rerun" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("row", _FIXTURE["commandByteLimits"], ids=lambda row: str(row["repeat"]))
+def test_rerun_command_utf8_byte_limit(row: dict[str, Any]) -> None:
+    prefix = row["character"] * row["repeat"]
+    cases = [
+        {
+            "outcome": "fail",
+            "test": {"runner": "vitest", "file": "evals.test.js", "name": f"{prefix}{index}"},
+        }
+        for index in (1, 2)
+    ]
+    assert rerun_hint(cases).startswith("Rerun") is row["hint"]
+
+
 def test_uses_recorded_vitest_file_evidence(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -187,9 +202,18 @@ def test_why_bounds_warnings_across_files(
     assert "3 more history warnings" in output.err
 
 
-def test_python_does_not_open_the_browser(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["report", "unused", "--format", "markdown", "--open"]) == 2
-    assert "HTML" in capsys.readouterr().err
+def test_python_does_not_open_the_browser(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "history.jsonl"
+    _record(path, "failed")
+    out = tmp_path / "report.html"
+    for output_format in ("markdown", "html"):
+        assert (
+            main(["report", str(path), "--format", output_format, "--out", str(out), "--open"]) == 2
+        )
+        assert "--open needs the npm CLI" in capsys.readouterr().err
+        assert not out.exists()
     assert main(["report", "--help"]) == 0
     help_text = capsys.readouterr().out
     assert "--open" in help_text

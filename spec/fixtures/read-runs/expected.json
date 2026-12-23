@@ -1,5 +1,6 @@
 {
   "description": "What readRuns (TypeScript) and read_runs (Python) find in each file of this folder when they read the folder: the runs, with the types of their events in order, and the problems. The file has one entry for each .jsonl file. The block attachments is for a read with the option attachments, and the block order lists the files in the order that the readers yield them.",
+  "invalidAttachmentNamesForCase": ["", 0],
   "files": {
     "attachments.jsonl": {
       "runs": [

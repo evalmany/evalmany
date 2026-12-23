@@ -167,6 +167,20 @@ def test_attachment_headers_omit_values_unless_requested() -> None:
     assert named.runs[0].attachments[0].get("value") == {"input": "x", "output": "y"}
 
 
+@pytest.mark.parametrize(
+    "case_id", read_spec("fixtures/read-runs/expected.json")["invalidAttachmentNamesForCase"]
+)
+def test_attachment_headers_require_a_nonempty_string(case_id: Any) -> None:
+    with pytest.raises(TypeError, match="attachment_names_for_case must be a non-empty string"):
+        read_runs([], attachment_names_for_case=case_id)
+
+
+def test_none_attachment_case_id_omits_header_selection() -> None:
+    path = SPEC / "fixtures" / "read-runs" / "raw-payload.jsonl"
+    (file,) = read_runs([path], attachment_names_for_case=None)
+    assert file.runs[0].attachments == []
+
+
 async def record(directory: Path, name: str = "scripted") -> tuple[str, Path]:
     """Runs a small eval with `jsonl_file`: the file holds the events of one run, one per line.
 

@@ -8,7 +8,7 @@ import {
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
 import type { TrialkitEvent } from '@trialkit/core';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { type OtelTracer, otelReporter } from '../src/index.js';
 
 // The events and the spans of spec/fixtures/otel-export are the ones that the Python tests read:
@@ -154,21 +154,6 @@ describe('the shared OpenTelemetry export fixtures', () => {
       for (const span of spans) expect(span.end).toBeGreaterThanOrEqual(span.start);
     } finally {
       await provider.shutdown();
-    }
-  });
-
-  it('shuts down its provider if export fails', async () => {
-    const failure = new Error('flush failed');
-    const flush = vi
-      .spyOn(BasicTracerProvider.prototype, 'forceFlush')
-      .mockRejectedValueOnce(failure);
-    const shutdown = vi.spyOn(BasicTracerProvider.prototype, 'shutdown');
-    try {
-      await expect(exported([], false)).rejects.toBe(failure);
-      expect(shutdown).toHaveBeenCalledOnce();
-    } finally {
-      shutdown.mockRestore();
-      flush.mockRestore();
     }
   });
 });

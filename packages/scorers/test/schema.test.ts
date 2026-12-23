@@ -256,7 +256,7 @@ describe('schema with an issues container that has a strict constructor', () => 
 });
 
 const fixture = readFixture<{
-  schemaIssues: { why: string; issues: unknown; outcome: 'fail' | 'error'; reason: string }[];
+  schemaIssues: { why: string; issues: unknown; outcome: 'fail' | 'error'; reason?: string }[];
 }>('scorers.json');
 
 async function issueRun(validate: (value: unknown) => unknown) {
@@ -301,7 +301,9 @@ it.each(fixture.schemaIssues)('checks every schema issue: $why', async (row) => 
     expect(item?.reason).toContain(row.reason);
     expect(item?.trials[0]).toMatchObject({ errorClass: 'misuse', scores: [] });
   } else {
-    expect(item?.trials[0]?.scores).toMatchObject([{ reason: row.reason }]);
+    expect(item?.trials[0]?.scores).toMatchObject([
+      { value: 0, pass: false, ...(row.reason !== undefined && { reason: row.reason }) },
+    ]);
   }
 });
 

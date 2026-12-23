@@ -19,9 +19,15 @@ const state = vi.hoisted(() => ({
   calls: 0,
   closed: 0,
   fail: false,
+  firstWrite: undefined as number | undefined,
   closeFails: false,
   hold: undefined as Hold | undefined,
 }));
+
+function firstWriteBytes(buffer: Buffer): number {
+  return state.firstWrite ?? buffer.indexOf(Buffer.from('💫')) + 1;
+}
+
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof fsPromises>()),
   open: async () => ({
@@ -37,7 +43,7 @@ vi.mock('node:fs/promises', async (original) => ({
         hold.entered();
         await hold.release;
       }
-      const bytesWritten = state.calls++ === 0 ? buffer.indexOf(Buffer.from('💫')) + 1 : remaining;
+      const bytesWritten = state.calls++ === 0 ? firstWriteBytes(buffer) : remaining;
       state.chunks.push(Buffer.from(buffer.subarray(offset, offset + bytesWritten)));
       return { bytesWritten, buffer: value };
     },
@@ -71,6 +77,23 @@ it.each([false, true])('handles a UTF-8 short write with later failure %s', asyn
       expect(read.runs).toHaveLength(1);
       expect(read.runs[0]?.complete).toBe(true);
     }
+  }
+});
+
+it('reports a zero-byte write instead of retrying it', async () => {
+  Object.assign(state, { chunks: [], calls: 0, closed: 0, fail: false, firstWrite: 0 });
+  try {
+    const result = await runEval(
+      { ...scriptedEval({ a: ['pass'] }), name: '💫 run' },
+      { reporters: [jsonlFile({ path: 'unused.jsonl' })] },
+    );
+    expect(result.reporterErrors.map(({ message }) => message)).toEqual([
+      'jsonlFile: write made no progress',
+    ]);
+    expect(state.calls).toBe(1);
+    expect(state.closed).toBe(1);
+  } finally {
+    state.firstWrite = undefined;
   }
 });
 

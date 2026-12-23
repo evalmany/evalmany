@@ -262,7 +262,9 @@ def test_shared_schema_issue_shapes(row: dict[str, Any]) -> None:
         assert (trial.error_class, trial.scores) == ("misuse", ())
     else:
         [score] = trial.scores
-        assert score.reason == row["reason"]
+        assert (score.value, score.passed) == (0, False)
+        if "reason" in row:
+            assert score.reason == row["reason"]
 
 
 def test_schema_reads_class_message_path_and_key_once() -> None:

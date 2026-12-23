@@ -48,6 +48,8 @@ records any tags for the gate. A reader uses completion tags when it has no
 `attachmentNamesForCase` / `attachment_names_for_case` selects attachment headers for one
 nonempty case id, without retaining the attachment values. Attachments explicitly requested
 by name still retain their values. This option does not change file problems.
+Both readers reject empty strings and non-string values in this option. Python accepts `None`
+as omitted; TypeScript omits it with `undefined`, not `null`.
 
 The reader's `check` callback is synchronous.
 

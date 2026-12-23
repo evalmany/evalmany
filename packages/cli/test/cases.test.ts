@@ -1,11 +1,18 @@
 import { spawnSync } from 'node:child_process';
-import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import type * as FsPromises from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import type { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { main } from '../src/cli.js';
+import { casesCommand } from '../src/commands/cases.js';
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>();
+  return { ...fs, unlink: vi.fn(fs.unlink) };
+});
 
 vi.mock('../../cases/src/parser.cjs', async () => {
   const runtime = await vi.importActual<{ createRequire: typeof createRequire }>('node:module');
@@ -175,6 +182,23 @@ it('removes the case draft if the evidence file already exists', async () => {
   ).toBe(1);
   await expect(readFile(out)).rejects.toThrow();
   expect(await readFile(join(dir, 'cases.evidence.jsonl'), 'utf8')).toBe('keep');
+});
+
+it('reports a draft left behind by a failed cleanup and keeps the evidence error as its cause', async () => {
+  const dir = await scratch();
+  const out = join(dir, 'cases.jsonl');
+  const evidence = join(dir, 'cases.evidence.jsonl');
+  await writeFile(evidence, 'keep');
+  vi.mocked(unlink).mockRejectedValueOnce(new Error('permission denied'));
+
+  await expect(
+    casesCommand(['from-traces', fixture, '--out', out, '--no-redact'], capture().io),
+  ).rejects.toMatchObject({
+    message: `could not remove partial case draft ${out} (permission denied)`,
+    cause: { message: expect.stringContaining(`${evidence} already exists`) },
+  });
+  expect(JSON.parse(await readFile(out, 'utf8'))).toHaveProperty('input');
+  expect(await readFile(evidence, 'utf8')).toBe('keep');
 });
 
 it('keeps other commands usable when the optional peer is missing', async () => {

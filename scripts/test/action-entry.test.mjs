@@ -117,7 +117,7 @@ describe('the action started as a process', () => {
       failures: {
         'POST /repos/octo/repo/issues/7/comments': {
           status: 500,
-          message: 'Server\nError at 100%',
+          message: 'Server\r\nError at 100%',
         },
       },
     });
@@ -125,7 +125,7 @@ describe('the action started as a process', () => {
 
     expect(outcome.code).toBe(1);
     expect(outcome.stdout).toBe(
-      '::error::GitHub answered POST /repos/octo/repo/issues/7/comments with 500: Server%0AError at 100%25.\n',
+      '::error::GitHub answered POST /repos/octo/repo/issues/7/comments with 500: Server%0D%0AError at 100%25.\n',
     );
     expect(outcome.output).toBeUndefined();
   });

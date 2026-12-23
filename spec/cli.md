@@ -566,6 +566,8 @@ Several runs with the same full hash are not ambiguous. Both models and CLIs rej
 model errors name the base/head config option, and CLI errors retain the flag and input path.
 The shared [config selection cases](fixtures/cli/config-selection.json) pin ambiguity, field and
 hash disambiguation, unique prefixes and repeated runs with one full hash on both sides.
+The [field selector cases](fixtures/cli/config-field-selectors.json) distinguish JSON values,
+quoted strings and the displayed short hash of a long field value.
 
 ### Baseline coverage
 

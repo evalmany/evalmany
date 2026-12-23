@@ -41,13 +41,22 @@ def test_the_marker_does_not_join_its_neighbors_into_the_key() -> None:
     assert redact_diagnostic("a redacted b", "redacted") == "a … b"
 
 
-def test_keeps_an_error_whose_chain_is_clean_however_long_it_is() -> None:
+@pytest.mark.parametrize("over", [0, 1], ids=["at limit", "over limit"])
+def test_bounds_a_clean_cause_chain(over: int) -> None:
+    limit = _FIXTURE["maxLinks"]
     error: BaseException = ValueError("end")
-    for depth in range(20):
+    for depth in range(1, limit + over):
         outer = ValueError(f"level {depth}")
         outer.__cause__ = error
         error = outer
-    assert redact_error(error, _KEY) is error
+    link: BaseException | None = redact_error(error, _KEY)
+    if not over:
+        assert link is error
+    count = 0
+    while link is not None:
+        count += 1
+        link = link.__cause__
+    assert count == limit
 
 
 def test_rebuilds_a_leaking_chain_from_plain_copies_that_name_the_class_in_the_message() -> None:

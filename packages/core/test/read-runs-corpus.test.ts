@@ -60,10 +60,11 @@ function checkRawSummary(event: ReadEvent): undefined {
 }
 
 describe('the shared corpus of odd files', () => {
-  const { files, attachments, order } = readSpec<{
+  const { files, attachments, order, invalidAttachmentNamesForCase } = readSpec<{
     files: Record<string, Found>;
     attachments: KeptAttachments;
     order: { files: string[] };
+    invalidAttachmentNamesForCase: unknown[];
   }>('fixtures/read-runs/expected.json');
 
   it('has an entry for each file of the folder, and a file for each entry', async () => {
@@ -141,6 +142,15 @@ describe('the shared corpus of odd files', () => {
     ]);
     expect(await records('a', ['run'])).toMatchObject([{ value: { input: 'x', output: 'y' } }]);
   });
+
+  it.each([...invalidAttachmentNamesForCase, null])(
+    'rejects an invalid attachment case id: %j',
+    (id) => {
+      expect(() => readRuns([], { attachmentNamesForCase: id as never })).toThrow(
+        /attachmentNamesForCase must be a non-empty string/,
+      );
+    },
+  );
 
   it('keeps the attachments that the option names, and changes neither the runs nor the problems', async () => {
     const kept: Record<string, Record<string, unknown[]>> = {};

@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 
 from trialkit.cli import main
+from trialkit.cli._cases import run_cases
+from trialkit.cli._render import _html
 
 FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 CLI = FIXTURES / "cli"
@@ -29,6 +31,16 @@ def test_html_report_matches_shared_golden(
     assert (tmp_path / "trialkit-report.html").read_bytes() == golden
     assert main([*args, "--format", "html", "--out", "-"]) == 0
     assert capsysbinary.readouterr().out == golden
+
+
+def test_html_report_replaces_an_oversized_page(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(_html, "HTML_BYTES", 1)
+    assert main(["report", str(CLI / "report-html.jsonl"), "--out", "-"]) == 0
+    notice = capsys.readouterr().out
+    assert "Report exceeds 10 MiB" in notice
+    assert "source JSONL" in notice
 
 
 @pytest.mark.parametrize("row", NUMERIC_ROWS, ids=[row["eval"] for row in NUMERIC_ROWS])
@@ -159,3 +171,34 @@ def test_trace_cases_redact_and_keep_existing_evidence(tmp_path: Path) -> None:
     assert main(args) == 1
     assert not out.exists()
     assert evidence.read_bytes() == original
+
+
+@pytest.mark.parametrize("error_type", [OSError, KeyboardInterrupt])
+def test_trace_cases_reports_a_leftover_draft(
+    error_type: type[BaseException], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "draft.jsonl"
+    error = error_type("evidence write failed")
+
+    def fail_evidence(*_args: object) -> None:
+        raise error
+
+    def deny_delete(path: Path) -> None:
+        assert path == out
+        raise PermissionError("permission denied")
+
+    monkeypatch.setattr("trialkit.cases.write_trace_evidence", fail_evidence)
+    monkeypatch.setattr(Path, "unlink", deny_delete)
+    with pytest.raises(error_type) as caught:
+        run_cases(
+            ["from-traces", str(FIXTURES / "traces/otel.jsonl"), "--out", str(out), "--no-redact"]
+        )
+
+    message = f"could not remove partial case draft {out} (permission denied)"
+    if isinstance(error, KeyboardInterrupt):
+        assert caught.value is error
+        assert caught.value.__notes__ == [message]
+    else:
+        assert str(caught.value) == message
+        assert caught.value.__cause__ is error
+    assert "input" in json.loads(out.read_bytes())

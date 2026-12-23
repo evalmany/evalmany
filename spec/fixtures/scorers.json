@@ -138,6 +138,11 @@
   ],
   "schemaIssues": [
     {
+      "why": "an empty issues array is a validation failure",
+      "issues": [],
+      "outcome": "fail"
+    },
+    {
       "why": "a single empty key is not an empty path",
       "issues": [{ "message": "bad", "path": [""] }],
       "outcome": "fail",

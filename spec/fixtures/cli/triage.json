@@ -175,5 +175,9 @@
     { "file": "legacy/EVALS/Bob's tests.js", "name": "suite case[1]$", "hint": false },
     { "file": "legacy/evals/Bob's tests.js", "name": "suite case[1]$ extra", "hint": true },
     { "file": "legacy/other.test.js", "name": "suite case[1]$", "hint": true }
+  ],
+  "commandByteLimits": [
+    { "character": "漢", "repeat": 670, "hint": true },
+    { "character": "漢", "repeat": 690, "hint": false }
   ]
 }

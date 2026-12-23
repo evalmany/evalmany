@@ -17,7 +17,7 @@ vi.mock('node:child_process', async (original) => ({
   spawn: vi.fn(),
 }));
 
-const { runs, why, hint, regexHints, vitestFiles } = JSON.parse(
+const { runs, why, hint, regexHints, vitestFiles, commandByteLimits } = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/cli/triage.json', import.meta.url), 'utf8'),
 ) as {
   runs: { id: string; eval: string; time: string; events: Record<string, unknown>[] }[];
@@ -25,6 +25,7 @@ const { runs, why, hint, regexHints, vitestFiles } = JSON.parse(
   hint: string;
   regexHints: [string, string][];
   vitestFiles: { file: string; name: string; hint: boolean }[];
+  commandByteLimits: { character: string; repeat: number; hint: boolean }[];
 };
 
 async function record(
@@ -247,6 +248,15 @@ it('bounds warnings across files', async () => {
     expect(answer.stderr.trimEnd().split('\n')).toHaveLength(11);
     expect(answer.stderr).toContain('3 more history warnings');
   });
+});
+
+it.each(commandByteLimits)('checks the UTF-8 byte limit of a rerun command ($repeat)', (row) => {
+  const prefix = row.character.repeat(row.repeat);
+  const cases = [1, 2].map((index) => ({
+    outcome: 'fail' as const,
+    test: { runner: 'vitest' as const, file: 'evals.test.js', name: `${prefix}${index}` },
+  }));
+  expect(rerunHint(cases).startsWith('Rerun')).toBe(row.hint);
 });
 
 it('withholds Node hints for glob paths and ambiguous ancestor names', () => {

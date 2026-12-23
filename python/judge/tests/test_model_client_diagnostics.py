@@ -15,6 +15,7 @@ from trialkit.core import (
     EvalDefinition,
     InfrastructureError,
     ModelRequest,
+    Pcm16,
     TokenUsage,
     run_eval,
 )
@@ -54,7 +55,8 @@ def _clean(error: BaseException, text: str) -> None:
         if cause in seen:
             continue
         seen.add(cause)
-        assert not any(secret in repr(cause) for secret in _FORBIDDEN)
+        message, representation = str(cause), repr(cause)
+        assert not any(secret in message or secret in representation for secret in _FORBIDDEN)
         shown_context = None if cause.__suppress_context__ else cause.__context__
         pending.extend(item for item in (cause.__cause__, shown_context) if item is not None)
 
@@ -70,12 +72,21 @@ def test_redacts_status_diagnostics_in_every_credential_aware_port() -> None:
         api_key=_KEY,
         base_url=_URL,
         transport=_rejected_status,
-        models={"text": "m", "vision": "m", "decisions": "m", "embedding": "m"},
+        models={
+            "text": "m",
+            "vision": "m",
+            "decisions": "m",
+            "embedding": "m",
+            "transcription": "m",
+        },
     )
     for invoke in (
         lambda: ports["model"].generate(_CHAT),
         lambda: ports["vision"].generate(_VISION),
         lambda: ports["embedding"].embed(["text"]),
+        lambda: ports["transcription"].transcribe(
+            Pcm16(pcm=bytes(32), sample_rate_hz=16_000, channels=1)
+        ),
         lambda: ports["decisions"].decide(_DECISIONS),
         lambda: openai_model(**options).generate(_CHAT),
         lambda: openai_model(**options, api="responses").generate(_CHAT),
@@ -140,8 +151,9 @@ def test_redacts_a_transport_exception_and_its_chain(failure_type: type[Exceptio
 def test_does_not_print_a_rejected_standalone_endpoint(
     row: dict[str, Any], make: Callable[..., Any]
 ) -> None:
-    with pytest.raises(ValueError, match=r"base_url.*a redacted URL"):
+    with pytest.raises(ValueError, match="base_url") as caught:
         make(api_key=_KEY, base_url=row["value"], model="m")
+    _clean(caught.value, "a redacted URL")
 
 
 @pytest.mark.parametrize("url", _FIXTURE["delimiters"])

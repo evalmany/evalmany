@@ -110,6 +110,48 @@ afterEach(async () => {
   await Promise.all(temporary.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
+const anyValueDepth = JSON.parse(await readFile(join(folder, 'any-value-depth.json'), 'utf8')) as {
+  depth: number;
+  value?: string;
+  reason?: string;
+}[];
+
+it.each(anyValueDepth)(
+  'checks the AnyValue depth limit at $depth',
+  async ({ depth, value, reason }) => {
+    const leaf = 'leaf';
+    let encoded: unknown = { stringValue: leaf };
+    let decoded: unknown = value;
+    for (let i = 0; i < depth; i++) {
+      encoded = { arrayValue: { values: [encoded] } };
+      decoded = [decoded];
+    }
+    const path = join(await scratch(), 'depth.json');
+    await writeFile(
+      path,
+      JSON.stringify([
+        {
+          traceId: 'a'.repeat(32),
+          spanId: 'b'.repeat(16),
+          name: 'depth',
+          startTimeUnixNano: '1',
+          endTimeUnixNano: '2',
+          attributes: [{ key: 'nested', value: encoded }],
+        },
+      ]),
+    );
+
+    const found = await readTraces([path]);
+    if (reason !== undefined) {
+      expect(found.traces).toEqual([]);
+      expect(found.problems.map((problem) => problem.reason)).toEqual([reason]);
+    } else {
+      expect(found.problems).toEqual([]);
+      expect(found.traces[0]?.spans[0]?.attributes?.['nested']).toEqual(decoded);
+    }
+  },
+);
+
 const projection = JSON.parse(await readFile(join(folder, 'projection.json'), 'utf8')) as {
   why: string;
   field: 'input' | 'output' | 'spans';

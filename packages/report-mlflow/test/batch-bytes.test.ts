@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
+import { growth, LIMIT } from '../../core/test/growth.js';
 import { batches, type Entry, EntryCursor, MlflowApi } from '../src/client.js';
 import { fakeMlflow } from './fake-mlflow.js';
 
@@ -51,32 +52,25 @@ it.each(fixtures)('delivers all fields within encoded byte limits: $name', async
   expect([...(run?.params ?? [])]).toEqual(params.map(({ key, value }) => [key, value]));
 });
 
-it('counts bounded work instead of moving each remaining metric suffix', () => {
-  const metrics = Array.from({ length: 8000 }, (_, i) => ({
-    key: `m${i}`,
-    value: i,
-    timestamp: 0,
-    step: 0,
-  }));
-  let moved = 0;
-  const original = Array.prototype.splice;
-  const spy = vi.spyOn(Array.prototype, 'splice').mockImplementation(function (
-    this: unknown[],
-    start: number,
-    count?: number,
-    ...items: unknown[]
-  ) {
-    if (start === 0 && typeof this[0] === 'object' && this[0] !== null && 'timestamp' in this[0]) {
-      moved += Math.max(0, this.length - (count ?? 0));
-    }
-    return original.call(this, start, count ?? 0, ...items);
-  });
-  try {
-    Array.from(batches({ metrics: new EntryCursor(metrics) }, 'run-id'));
-  } finally {
-    spy.mockRestore();
-  }
-  expect(moved).toBeLessThanOrEqual(metrics.length);
+it('keeps CPU growth linear when batching metrics', { timeout: 0 }, async () => {
+  const ratio = await growth(
+    (size) => {
+      const metrics = Array.from({ length: size }, (_, i) => ({
+        key: `m${i}`,
+        value: i,
+        timestamp: 0,
+        step: 0,
+      }));
+      return async () => {
+        const requests = batches({ metrics: new EntryCursor(metrics) }, 'run-id');
+        while (!requests.next().done) {
+          // Consume the requests without retaining them.
+        }
+      };
+    },
+    { small: 2_048, large: 16_384, total: 131_072 },
+  );
+  expect(ratio).toBeLessThan(LIMIT);
 });
 
 it('fits exactly 1 MB including the run id and splits the next byte', async () => {

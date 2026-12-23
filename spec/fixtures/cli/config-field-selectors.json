@@ -1,0 +1,19 @@
+{
+  "values": {
+    "null": null,
+    "nullText": "null",
+    "number": 1,
+    "numberText": "1",
+    "long": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "look": "sha256:42f2d9733566…"
+  },
+  "selected": [
+    ["x=null", "null"],
+    ["x=\"null\"", "nullText"],
+    ["x=1", "number"],
+    ["x=\"1\"", "numberText"],
+    ["x=sha256:42f2d9733566…", "long"],
+    ["x=\"sha256:42f2d9733566…\"", "look"]
+  ],
+  "invalid": "x=\"\\ud800\""
+}

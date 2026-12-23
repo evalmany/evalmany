@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -10,9 +12,10 @@ import pytest
 from mlflow_fake import FakeMlflow
 from mlflow_support import asynctest
 
-from trialkit.report_mlflow import HttpRequest, HttpResponse, _api
+from python.core.tests.growth import LIMIT, growth
+from trialkit.report_mlflow import HttpRequest, HttpResponse
 from trialkit.report_mlflow._api import EntryCursor, MlflowApi, batches
-from trialkit.report_mlflow._mapping import Entry
+from trialkit.report_mlflow._mapping import Entry, Metric
 
 FIXTURES = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-batch-bytes.json").read_text(
@@ -52,24 +55,18 @@ async def test_delivers_every_field_within_encoded_byte_limits(row: dict[str, An
     assert list(fake.runs[0].params.items()) == [(item["key"], item["value"]) for item in params]
 
 
-def test_counts_bounded_work_instead_of_copying_each_remaining_suffix(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    copied = 0
+def test_batching_cpu_grows_linearly() -> None:
+    def prepare(size: int) -> Callable[[], None]:
+        metrics: list[Metric] = [
+            {"key": f"m{i}", "value": i, "timestamp": 0, "step": 0} for i in range(size)
+        ]
 
-    class CountedList(list[Any]):
-        def __getitem__(self, index: Any) -> Any:
-            nonlocal copied
-            result = super().__getitem__(index)
-            if isinstance(index, slice):
-                copied += len(result)
-                return CountedList(result)
-            return result
+        def write() -> None:
+            deque(batches(EntryCursor(metrics), run_id="run-id"), maxlen=0)
 
-    monkeypatch.setattr(_api, "list", CountedList, raising=False)
-    metrics: Any = [{"key": f"m{i}", "value": i, "timestamp": 0, "step": 0} for i in range(8000)]
-    list(batches(EntryCursor(metrics), run_id="run-id"))
-    assert copied <= 2 * len(metrics)
+        return write
+
+    assert growth(prepare, small=2_048, large=16_384) < LIMIT
 
 
 @asynctest
