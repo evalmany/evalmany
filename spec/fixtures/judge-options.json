@@ -172,7 +172,7 @@
     {
       "id": "missing",
       "missing": true,
-      "error": "needs an expected value for case c, got undefined"
+      "error": "needs an expected value for case c; the value is missing"
     },
     {
       "id": "empty",

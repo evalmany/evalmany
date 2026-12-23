@@ -75,6 +75,7 @@ def test_why(
     assert main(["why", "refund"]) == 0
     text = capsys.readouterr().out
     assert "Missing policy" in text
+    assert 'Judge "quality" (rubric@1:reply)' in text
     assert "infrastructure" in text
     assert "not for display" not in text
     assert text.splitlines()[-1] == _FIXTURE["hint"]
@@ -214,9 +215,36 @@ def test_python_does_not_open_the_browser(
         )
         assert "--open needs the npm CLI" in capsys.readouterr().err
         assert not out.exists()
-    assert main(["report", "--help"]) == 0
-    help_text = capsys.readouterr().out
-    assert "--open" in help_text
-    assert "date-time with Z or an offset" in help_text
-    assert main(["why", "--help"]) == 0
-    assert "--run" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("command", "title", "defaults", "unrelated"),
+    [
+        (
+            "report",
+            "<paths...>",
+            ("model,prompt", "trialkit-report.html", "npm CLI", "date-time with Z or an offset"),
+            "--gate-flips",
+        ),
+        (
+            "compare",
+            "<base> <head>",
+            ("Default: model.", "Default: regression.", "0.8", "sha256:"),
+            "--open",
+        ),
+        ("why", "<case> [paths...]", ("eval-results", "--run", "text (default)"), "--out"),
+    ],
+)
+def test_command_help(
+    command: str,
+    title: str,
+    defaults: tuple[str, ...],
+    unrelated: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main([command, "--help"]) == 0
+    output = capsys.readouterr()
+    assert output.out.splitlines()[0] == f"Usage: trialkit {command} {title} [options]"
+    assert all(fact in output.out for fact in defaults)
+    assert unrelated not in output.out
+    assert output.err == ""

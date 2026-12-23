@@ -284,8 +284,12 @@ export function defaultText(
     if (value === undefined || value === null) throw new TypeError('the value is absent');
     return canonicalJson(value);
   } catch (cause) {
+    const runHint =
+      picker === 'input' && value == null
+        ? ', or in a test-form eval call run() with a non-null input before scoring'
+        : '';
     throw misuseError(
-      `${judge}: cannot render the ${picker} for case ${caseId}; add an explicit ${picker} picker`,
+      `${judge}: cannot render the ${picker} for case ${caseId}; add an explicit ${picker} picker${runHint}`,
       { cause },
     );
   }

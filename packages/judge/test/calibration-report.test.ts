@@ -305,19 +305,28 @@ it('executes the guide calibration example and passes its stated evidence gates'
     return stripTypeScriptTypes(code.replace(/^import .*;\r?\n/gm, '').replace(/^export /gm, ''));
   });
   const requests: ModelRequest[] = [];
-  const report = (await runInNewContext(
-    `(async () => { ${sources.join('\n')}\n return report; })()`,
-    {
-      fromFunction: (id: string, generate: Parameters<typeof fromFunction>[1]) =>
-        fromFunction(id, (request, signal) => {
-          requests.push(request);
-          return generate(request, signal);
-        }),
-      rubricJudge,
-      calibrate,
-      expect,
+  const tests: (() => Promise<void>)[] = [];
+  const reports: CalibrationReport[] = [];
+  runInNewContext(sources.join('\n'), {
+    fromFunction: (id: string, generate: Parameters<typeof fromFunction>[1]) =>
+      fromFunction(id, (request, signal) => {
+        requests.push(request);
+        return generate(request, signal);
+      }),
+    rubricJudge,
+    calibrate: async (...args: Parameters<typeof calibrate>) => {
+      const report = await calibrate(...args);
+      reports.push(report);
+      return report;
     },
-  )) as CalibrationReport;
+    test: (_name: string, body: () => Promise<void>) => tests.push(body),
+    expect,
+  });
+  expect(tests).toHaveLength(1);
+  await tests[0]?.();
+  expect(reports).toHaveLength(1);
+  const [report] = reports;
+  if (!report) throw new Error('the guide test did not calibrate the judge');
   expect(report.n).toBe(10);
   expect(requests).toHaveLength(10);
   const prompts = requests.map(

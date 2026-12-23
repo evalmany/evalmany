@@ -446,7 +446,7 @@
     {
       "why": "a missing request",
       "evidence": { "baseline": "No.", "candidate": "Yes." },
-      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1, got undefined"
+      "error": "{fn}: preference@1: evidence.request must be a nonblank string for case case-1; the value is missing"
     },
     {
       "why": "a blank request: spaces, a line break and a tab",
@@ -466,7 +466,7 @@
     {
       "why": "a missing baseline",
       "evidence": { "request": "Can I return it?", "candidate": "Yes." },
-      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1, got undefined"
+      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1; the value is missing"
     },
     {
       "why": "a null baseline",
@@ -481,12 +481,12 @@
     {
       "why": "a missing candidate",
       "evidence": { "request": "Can I return it?", "baseline": "No." },
-      "error": "{fn}: preference@1: evidence.candidate must be a string for case case-1, got undefined"
+      "error": "{fn}: preference@1: evidence.candidate must be a string for case case-1; the value is missing"
     },
     {
       "why": "keys named after the template fields are not the sides",
       "evidence": { "request": "Can I return it?", "responseA": "No.", "responseB": "Yes." },
-      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1, got undefined"
+      "error": "{fn}: preference@1: evidence.baseline must be a string for case case-1; the value is missing"
     },
     {
       "why": "three problems: the request comes first",

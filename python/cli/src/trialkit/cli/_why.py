@@ -252,11 +252,14 @@ def _render(result: dict[str, Any]) -> str:
 def _trial_lines(trial: dict[str, Any]) -> list[str]:
     lines = [f"Trial {trial['trial']}: {trial['outcome'] or 'no completion recorded'}"]
     for score in trial["scores"]:
-        label = "Judge" if "judge" in score else "Score"
-        title = _shown(f"{score['name']}@{score['version']}")
+        name, version = score["name"], score["version"]
+        if "judge" in score:
+            title = f"Judge {_shown(name)} ({_shown(version)[1:-1]})"
+        else:
+            title = f"Score {_shown(f'{name}@{version}')}"
         status = "pass" if score["pass"] else "fail"
         reason = f" — {_shown(score['reason'])}" if "reason" in score else ""
-        lines.append(f"  {label} {title}: {js_number(score['value'])} ({status}){reason}")
+        lines.append(f"  {title}: {js_number(score['value'])} ({status}){reason}")
     if "error" in trial or "errorClass" in trial:
         error = trial.get("error")
         classification = f" ({trial['errorClass']})" if "errorClass" in trial else ""

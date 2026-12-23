@@ -245,17 +245,19 @@ The task collects chunks in order, records `firstChunkMs` on the first chunk, an
 
 ### Model port
 
-| Export                               | Contract                                                                                                                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ModelClient`                        | Protocol with `id` (use `<provider>:<model>`) and `async generate(request) -> ModelReply`.                                                             |
-| `ModelMessage`                       | `ModelMessage(role, content)`; `role` is `system`, `user`, or `assistant`.                                                                             |
-| `ModelRequest`                       | `ModelRequest(messages, json_schema=None, temperature=None, max_output_tokens=None)`; `JsonSchema` has `name` and `schema`.                            |
-| `ModelReply`                         | `ModelReply(text, model, json=None, usage=None)`.                                                                                                      |
-| `from_function(id, generate)`        | Wrap a sync or async callable as a `ModelClient`. Supply a nonempty string id. Plain functions run in a worker thread.                                 |
-| `DecisionClient`                     | Protocol with `id` and `async decide(request) -> DecisionReply`.                                                                                       |
-| `DecisionRequest`                    | `DecisionRequest(state, questions)` with JSON state and named `DecisionQuestion` entries (`yesNo`, `score` with `levels`, or `choice` with `options`). |
-| `DecisionReply`                      | `DecisionReply(model, answers, usage=None)` with named `DecisionAnswer` entries (probabilities and optional confidence for score and choice).          |
-| `from_decision_function(id, decide)` | Wrap a sync or async callback as a `DecisionClient`. Both arguments required. Plain functions run in a worker thread.                                  |
+| Export                               | Contract                                                                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ModelClient`                        | Protocol with `id` (use `<provider>:<model>`) and `async generate(request) -> ModelReply`.                                                    |
+| `ModelMessage`                       | `ModelMessage(role, content)`; `role` is `system`, `user`, or `assistant`.                                                                    |
+| `ModelRequest`                       | `ModelRequest(messages, json_schema=None, temperature=None, max_output_tokens=None)`; `JsonSchema` has `name` and `schema`.                   |
+| `ModelReply`                         | `ModelReply(text, model, json=None, usage=None)`.                                                                                             |
+| `from_function(id, generate)`        | Wrap a sync or async callable as a `ModelClient`. Supply a nonempty string id. Plain functions run in a worker thread.                        |
+| `DecisionClient`                     | Protocol with `id` and `async decide(request) -> DecisionReply`.                                                                              |
+| `DecisionRequest`                    | `DecisionRequest(state, questions)` with JSON state and a sequence of `DecisionQuestion` dictionaries.                                        |
+| `DecisionReply`                      | `DecisionReply(model, answers, usage=None)` with named `DecisionAnswer` entries (probabilities and optional confidence for score and choice). |
+| `from_decision_function(id, decide)` | Wrap a sync or async callback as a `DecisionClient`. Both arguments required. Plain functions run in a worker thread.                         |
+
+Each `DecisionQuestion` has `name` (a unique string within the request), `text` (the question), and `kind`: `"yesNo"`, `"score"` (also give `levels`, a sequence of strings), or `"choice"` (also give `options`, a sequence of strings).
 
 Return finished replies or raise `InfrastructureError`. See the [client](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md) and [decision](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md) contracts.
 

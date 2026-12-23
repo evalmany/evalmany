@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import string
 import tomllib
 from dataclasses import dataclass
@@ -42,6 +43,62 @@ _LOCKS = (
     ("Pipfile.lock", "pipenv"),
 )
 _SAFE = frozenset(string.ascii_letters + string.digits + "_-")
+
+_PYTEST_FLOOR = (9, 0, 3)
+_PYTEST_CEILING = (10, 0, 0)
+_SPECIFIER = re.compile(
+    r"(>=|<=|==|!=|~=|>|<)\s*(\d{1,8})(?:\.(\d{1,8}))?(?:\.(\d{1,8}))?(\.\*)?",
+    re.ASCII,
+)
+
+
+def _excludes_pytest(specifiers: str) -> bool:
+    """Prove disjointness from pytest's support window for plain release bounds."""
+    specifiers = specifiers.strip()
+    if specifiers.startswith("(") and specifiers.endswith(")"):
+        specifiers = specifiers[1:-1]
+    excluded = False
+    for text in specifiers.split(","):
+        match = _SPECIFIER.fullmatch(text.strip())
+        if match is None:
+            return False
+        op, major, minor, patch, wildcard = match.groups()
+        release = (int(major), int(minor or 0), int(patch or 0))
+        if wildcard and op not in ("==", "!="):
+            return False
+        if op == "~=" and minor is None:
+            return False
+        if op == "!=" and wildcard:
+            excluded |= release[0] == _PYTEST_FLOOR[0] and minor is None
+        elif wildcard or op == "~=":
+            parts = 1 if minor is None else 2 if patch is None else 3
+            if op == "~=":
+                parts -= 1
+            ceiling = (*release[: parts - 1], release[parts - 1] + 1, *((0,) * (3 - parts)))
+            excluded |= ceiling <= _PYTEST_FLOOR or release >= _PYTEST_CEILING
+        elif op == "<":
+            excluded |= release <= _PYTEST_FLOOR
+        elif op == "<=":
+            excluded |= release < _PYTEST_FLOOR
+        elif op in (">", ">="):
+            excluded |= release >= _PYTEST_CEILING
+        elif op == "==":
+            excluded |= not _PYTEST_FLOOR <= release < _PYTEST_CEILING
+    return excluded
+
+
+def check_pytest(p: Project) -> None:
+    for table, key in (("project", "dependencies"), ("dependency-groups", "dev")):
+        entries = p.manifest.get(table)
+        requirements = entries.get(key) if isinstance(entries, dict) else None
+        if not isinstance(requirements, list):
+            continue
+        for requirement in requirements:
+            if not isinstance(requirement, str):
+                continue
+            match = re.fullmatch(r"pytest(?:\[[\w., -]+\])?\s*(.*)", requirement.strip(), re.I)
+            if match is not None and _excludes_pytest(match[1]):
+                raise ValueError(f"{requirement} is unsupported; declare pytest>=9.0.3,<10")
 
 
 def read_text(path: Path) -> str | None:

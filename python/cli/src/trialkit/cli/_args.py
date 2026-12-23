@@ -247,7 +247,7 @@ def _min_coverage(value: str | None) -> float:
 def parse(argv: list[str]) -> Arguments:
     positionals, values = _tokenize(argv)
     if values.get("help"):
-        return Arguments("help")
+        return Arguments("help", paths=positionals)
     if values.get("version"):
         return Arguments("version")
     if not positionals:

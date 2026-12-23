@@ -78,6 +78,7 @@ it('explains the latest run containing the case without including attachment val
     expect(JSON.parse(json.stdout)).toEqual(why);
     const text = await cli('why', 'refund', path);
     expect(text.stdout).toContain('Missing policy');
+    expect(text.stdout).toContain('Judge "quality" (rubric@1:reply)');
     expect(text.stdout).toContain('infrastructure');
     expect(text.stdout).not.toContain('not for display');
     expect(text.stdout.trimEnd()).toMatch(new RegExp(`^${escapeForTest(hint)}$`, 'm'));

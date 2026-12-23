@@ -32,6 +32,7 @@ transport = (
     replay_http(
         cassette,
         hint=(
+            "Set ANTHROPIC_API_KEY. "
             "Use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. "
             "Real calls can cost money."
         ),

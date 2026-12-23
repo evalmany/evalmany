@@ -168,7 +168,7 @@ def _setup(provider: _Provider, *, replay: bool) -> str:
             f'API_KEY = "replay" if MODE == "replay" else os.environ.get("{provider.key}")\n'
             "if not API_KEY:\n"
             f'    raise RuntimeError("A recording needs {provider.key}.")\n\n'
-            f"{_cassette()}\n\n"
+            f"{_cassette(provider.key)}\n\n"
             f"{client}\n"
             'LABEL = client.id if MODE == "record" else f"{MODE}:{client.id}"'
         )
@@ -180,7 +180,7 @@ def _setup(provider: _Provider, *, replay: bool) -> str:
     )
 
 
-def _cassette() -> str:
+def _cassette(key: str) -> str:
     """One versioned cassette for the eval module, as in the TypeScript template."""
     return (
         'PATH = Path(__file__).parent / "cassette.json"\n'
@@ -189,6 +189,7 @@ def _cassette() -> str:
         "    replay_http(\n"
         "        cassette,\n"
         "        hint=(\n"
+        f'            "Set {key}. "\n'
         '            "Use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. "\n'
         '            "Real calls can cost money."\n'
         "        ),\n"

@@ -50,6 +50,8 @@ The TypeScript CLI asks for the runner before the model client. An empty answer 
 
 Without questions (no terminal, or `--yes`), init uses the options, detection and the defaults. When detection cannot choose, init exits 2 with a usage error that names the option. This happens for two lockfiles of different package managers in one folder, for a package manager that init does not support, and, in the TypeScript CLI, for several test runners.
 
+Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
+
 ## Plan
 
 Init builds the text of each file, reads the file on disk and gives it one action. Reading keeps the bytes as they are: no line ending changes.
@@ -133,11 +135,11 @@ After the writes, `--install` (or the answer `yes`) runs the command of the `ins
 
 ## Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                          |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Init wrote the files, or every row was `unchanged`; a dry run with no conflict; `--help`                                                                                                                                         |
-| 1    | A conflict (nothing is written); an error: a manifest that is not valid, a failed write, a failed install, a CLI build without an action commit; in the TypeScript CLI also an installed runner outside the range of its adapter |
-| 2    | A usage error (see [Options](#options)), or a choice that init cannot make without a question (see [Questions](#questions))                                                                                                      |
+| Code | Meaning                                                                                                                                               |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Init wrote the files, or every row was `unchanged`; a dry run with no conflict; `--help`                                                              |
+| 1    | A conflict (nothing is written); an invalid manifest, failed write, failed install, missing action commit, or runner outside the range of its adapter |
+| 2    | A usage error (see [Options](#options)), or a choice that init cannot make without a question (see [Questions](#questions))                           |
 
 ## The workflow
 

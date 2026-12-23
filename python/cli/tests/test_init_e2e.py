@@ -28,6 +28,7 @@ from trialkit.cli import _version, main
 from trialkit.cli._init import run_init
 
 GOLDEN = Path(__file__).resolve().parent / "init"
+RUNNER_RANGES = Path(__file__).resolve().parents[3] / "spec/fixtures/init/runner-ranges.json"
 SHA = "0123456789abcdef0123456789abcdef01234567"
 KEY = "sk-test-secret-key"
 CHAT = {
@@ -152,6 +153,23 @@ def init_project(project: Path, capsys: pytest.CaptureFixture[str], *args: str) 
     return output.out
 
 
+@pytest.mark.parametrize("row", json.loads(RUNNER_RANGES.read_text(encoding="utf-8")))
+def test_checks_the_declared_pytest_range_before_writing(
+    row: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = f'[dependency-groups]\ndev = ["pytest{row["pytest"]}"]\n'
+    path = tmp_path / "pyproject.toml"
+    path.write_text(manifest, encoding="utf-8")
+    code = main(["init", "--dir", str(tmp_path), "--yes", "--ci", "none"])
+    output = capsys.readouterr()
+    assert code == (0 if row["accepted"] else 1), output.err
+    if not row["accepted"]:
+        assert list(tmp_path.iterdir()) == [path]
+        assert path.read_text(encoding="utf-8") == manifest
+        assert f"pytest{row['pytest']}" in output.err
+        assert "9.0.3" in output.err
+
+
 def point_at(project: Path, model: str, url: str) -> None:
     """Sends the model calls of the example eval to the local provider."""
     path = project / "evals" / "test_example_eval.py"
@@ -234,6 +252,7 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
 
     assert missing.returncode != 0
     assert "No recording matches" in missing.stdout
+    assert key_name in missing.stdout
     assert "TRIALKIT_RECORD=auto" in missing.stdout
     assert "Real calls can cost money." in missing.stdout
     assert provider.requests == []

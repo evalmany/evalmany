@@ -14,7 +14,7 @@ from typing import NamedTuple, TypeVar
 from trialkit.cli import _version
 from trialkit.cli._args import UsageError
 from trialkit.cli._init.branding import BRAND
-from trialkit.cli._init.detect import Detected, Project, package_manager, project
+from trialkit.cli._init.detect import Detected, Project, check_pytest, package_manager, project
 from trialkit.cli._init.eval_template import cost_notice
 from trialkit.cli._init.options import (
     CIS,
@@ -145,6 +145,7 @@ class Plan(NamedTuple):
 
 def plan_init(p: Project, args: InitArgs, supplied: Io) -> Plan:
     """Makes the choices and plans every file, without writing."""
+    check_pytest(p)
     io = replace(supplied, prompt=None) if args.yes else supplied
     choice = _selections(p, args, io)
     settings = Settings(

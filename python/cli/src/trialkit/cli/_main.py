@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import stat
 import sys
 from collections.abc import Sequence
@@ -41,19 +42,26 @@ Commands:
   cases from-traces      Draft cases from trace exports.
   cases generate         Draft cases from source documents with a model.
 
-doctor: --dir <path>, --cassettes <dir>, --format text|json (default text)
-report: --format html|markdown|json (default html), --by, --mark, --eval,
-        --since, --last, --k, --out. --open requires the npm CLI.
-        --tags <prefix>: the latest completed run of each series, by tag; --format
-        text|markdown|json (default text); --mark, --k and --open are refused (exit 2).
-        --since takes an ISO 8601 date (UTC) or a date-time with Z or an offset,
-        as 2026-11-01T10:00:00Z.
-why: --format text|json (default text), --eval <name>, --run <id>
-compare: --format text|markdown|json, --by, --eval, --base-config, --head-config, --k, --out,
-         --fail-on-regression, --gate-flips, --no-gate-rate, --max-cost, --allow-missing-base,
-         --allow-removed, --min-coverage (default 0.8), --allow-dataset-change
+Run "trialkit <command> --help" for command options.
 Exit codes: 0 success, 1 failure, 2 invalid arguments.
 """
+
+
+def _help(command: str) -> str:
+    if command not in ("report", "compare", "why"):
+        return _USAGE
+    packaged = Path(__file__).with_name("cli-help.txt")
+    source = (
+        packaged
+        if packaged.is_file()
+        else Path(__file__).resolve().parents[5] / "spec/fixtures/cli/help.txt"
+    )
+    sections = re.split(r"\n(?=trialkit )", source.read_text(encoding="utf-8"))
+    section = next(section for section in sections if section.startswith(f"trialkit {command} "))
+    return (
+        f"Usage: {section.rstrip()}\n"
+        "  Exit code 2: invalid arguments. -h, --help shows this help.\n"
+    )
 
 
 def _stderr(text: str) -> None:
@@ -400,7 +408,8 @@ def _dispatch(arguments: list[str]) -> int:
         arguments[0] = "compare"
     args = parse(arguments)
     if args.command in ("help", "version"):
-        sys.stdout.write(_USAGE if args.command == "help" else f"{VERSION}\n")
+        command = args.paths[0] if args.paths else ""
+        _write(sys.stdout, _help(command) if args.command == "help" else f"{VERSION}\n")
         return 0
     if args.command == "why":
         from trialkit.cli._why import why

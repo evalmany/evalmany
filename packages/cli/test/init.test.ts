@@ -100,6 +100,25 @@ async function run(root: string, args: string[] = [], extra: Partial<Io> = {}) {
   return { code, stdout, stderr };
 }
 
+const rangeCases: { vitest: string; jest: string; accepted: boolean }[] = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/init/runner-ranges.json', import.meta.url), 'utf8'),
+);
+
+for (const runner of ['vitest', 'jest'] as const) {
+  it.each(rangeCases)(`checks the manifest range before writing ($${runner})`, async (row) => {
+    const root = scratch();
+    const manifest = JSON.stringify({ devDependencies: { [runner]: row[runner] } });
+    put(root, 'package.json', manifest);
+    const result = await run(root, ['--yes', '--ci', 'none']);
+    expect(result.code, result.stderr).toBe(row.accepted ? 0 : 1);
+    if (!row.accepted) {
+      expect(files(root)).toEqual({ 'package.json': manifest });
+      expect(result.stderr).toContain(`${runner} ${row[runner]}`);
+      expect(result.stderr).toContain(runner === 'vitest' ? '4.1.12' : '29.0.0');
+    }
+  });
+}
+
 describe('trialkit init', () => {
   it('plans without writing, then creates files and is unchanged on a second run', async () => {
     const root = scratch();

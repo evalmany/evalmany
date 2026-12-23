@@ -44,7 +44,7 @@ A misuse message names the function, the metric, the place, the case and the val
 {fn}: <id>@<version>: <place> must be <rule> for case <case id>, got <value>
 ```
 
-`<value>` is the `describeValue` (`describe_value`) text of the value, or `undefined` for an absent field or key in both languages. An index counts from 0.
+`<value>` is the `describeValue` (`describe_value`) text. For a missing key, both languages use `; the value is missing` instead of `, got <value>`. An index counts from 0.
 
 | `<place>`                                                                                            | `<rule>`                                                                                         |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -64,7 +64,7 @@ Other places and rules:
 - A conversation gives `a valid conversation: <reason>`, where `<reason>` is the reason of the [conversation reader](conversation.md#conversation-evidence). Its `<value>` is the conversation snapshot or the scalar given in its place. If no safe value is available, the message ends after the case ID.
 - A `target` gives `the ID of an assistant turn of evidence.conversation`: one message for a string that is no turn ID, the ID of a user or a tool turn, an empty string, and a value that is not a string. The message shows a scalar as given, but names an array, object or function without reading its contents. A `target` that is absent, `undefined` or `null` is not given; that is not misuse.
 - MCP evidence gives `valid MCP evidence: <reason>` (see [MCP evidence](mcp.md#shape-and-validation)). If no safe value is available, the message ends after the case ID.
-- A case without `expected` gives `{fn}: <id>@<version>: evidence.reference needs an expected value for case <case id>, got undefined`. `expected: null` and no `expected` are the same, as for every optional field.
+- A case without `expected` gives `{fn}: <id>@<version>: evidence.reference needs an expected value for case <case id>` and the same missing-value suffix. `expected: null` and no `expected` are the same, as for every optional field.
 - A metric that declares `spans` and gets none gives `{fn}: <id>@<version>: recorded spans are required`, with no case and no value. It is the message of the transcript of the trajectory judges.
 - A metric that requires a rubric gives `{fn}: <id>@<version> requires a rubric` without one. A blank rubric gives `{fn}: rubric must be a non-empty string, got <value>`, as for the other judges.
 

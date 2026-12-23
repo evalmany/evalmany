@@ -7,6 +7,7 @@ The output contracts of `compare` and `report` that both CLIs share, and the fix
 - `report` defaults to HTML and writes `trialkit-report.html` unless `--out` is set.
 - Markdown and JSON default to stdout.
 - `--out -` writes any format to stdout.
+- Both CLIs read [report, compare and why help](fixtures/cli/help.txt) from the same text.
 
 ## Shared rules
 

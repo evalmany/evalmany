@@ -76,7 +76,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: faithfulness@1: evidence.request must be a nonblank string for case case-1, got undefined"
+          "error": "{fn}: faithfulness@1: evidence.request must be a nonblank string for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -163,7 +163,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: faithfulness@1: evidence.answer must be a string for case case-1, got undefined"
+          "error": "{fn}: faithfulness@1: evidence.answer must be a string for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -228,7 +228,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: faithfulness@1: evidence.sources must be an array of strings for case case-1, got undefined"
+          "error": "{fn}: faithfulness@1: evidence.sources must be an array of strings for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -298,7 +298,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: context-ranking@1: evidence.reference must be a nonblank string for case case-1, got undefined"
+          "error": "{fn}: context-ranking@1: evidence.reference must be a nonblank string for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -467,7 +467,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: plan-quality@1: evidence.tools must be an array of { name, description, inputSchema } for case case-1, got undefined"
+          "error": "{fn}: plan-quality@1: evidence.tools must be an array of { name, description, inputSchema } for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -511,7 +511,7 @@
               "inputSchema": {}
             }
           ],
-          "error": "{fn}: plan-quality@1: evidence.tools[0].name must be a nonblank string for case case-1, got undefined"
+          "error": "{fn}: plan-quality@1: evidence.tools[0].name must be a nonblank string for case case-1; the value is missing"
         },
         {
           "why": "name blank",
@@ -554,7 +554,7 @@
               "inputSchema": {}
             }
           ],
-          "error": "{fn}: plan-quality@1: evidence.tools[0].description must be a string for case case-1, got undefined"
+          "error": "{fn}: plan-quality@1: evidence.tools[0].description must be a string for case case-1; the value is missing"
         },
         {
           "why": "description is a number",
@@ -586,7 +586,7 @@
               "description": "Read."
             }
           ],
-          "error": "{fn}: plan-quality@1: evidence.tools[0].inputSchema must be a JSON object for case case-1, got undefined"
+          "error": "{fn}: plan-quality@1: evidence.tools[0].inputSchema must be a JSON object for case case-1; the value is missing"
         },
         {
           "why": "inputSchema is a string",
@@ -771,7 +771,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: task-completion@1: evidence.successCriteria must be a nonempty array of strings for case case-1, got undefined"
+          "error": "{fn}: task-completion@1: evidence.successCriteria must be a nonempty array of strings for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -891,7 +891,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: plan-quality@1: evidence.plan must be a string for case case-1, got undefined"
+          "error": "{fn}: plan-quality@1: evidence.plan must be a string for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -976,7 +976,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: plan-adherence@1: evidence.planSpanId must be a nonblank string for case case-1, got undefined"
+          "error": "{fn}: plan-adherence@1: evidence.planSpanId must be a nonblank string for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -1227,7 +1227,7 @@
         {
           "why": "absent",
           "absent": true,
-          "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: conversation must be an object for case case-1, got undefined"
+          "error": "{fn}: knowledge-retention@1: evidence.conversation must be a valid conversation: conversation must be an object for case case-1; the value is missing"
         },
         {
           "why": "null",
@@ -1921,13 +1921,13 @@
       "metric": "context-ranking@1",
       "picker": true,
       "expected": null,
-      "error": "{fn}: context-ranking@1: evidence.reference needs an expected value for case case-1, got undefined"
+      "error": "{fn}: context-ranking@1: evidence.reference needs an expected value for case case-1; the value is missing"
     },
     {
       "why": "the same for a case that has no expected field",
       "metric": "context-ranking@1",
       "picker": true,
-      "error": "{fn}: context-ranking@1: evidence.reference needs an expected value for case case-1, got undefined"
+      "error": "{fn}: context-ranking@1: evidence.reference needs an expected value for case case-1; the value is missing"
     },
     {
       "why": "a metric that declares spans, scored when the trial recorded none",
@@ -2688,7 +2688,7 @@
           "request": "Which plan includes phone support?",
           "answer": "The Pro plan includes phone support [1]."
         },
-        "error": "{fn}: faithfulness@1: evidence.sources must be an array of strings for case case-1, got undefined"
+        "error": "{fn}: faithfulness@1: evidence.sources must be an array of strings for case case-1; the value is missing"
       },
       {
         "why": "a metric that grades spans still needs the recorded spans",

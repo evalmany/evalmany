@@ -332,7 +332,7 @@ describe('misuse', () => {
       scoreWith(judgeFor(model), { ...evidence, candidate: undefined }),
     );
     expect(error.message).toBe(
-      'pairwiseJudge: preference@1: evidence.candidate must be a string for case case-1, got undefined',
+      'pairwiseJudge: preference@1: evidence.candidate must be a string for case case-1; the value is missing',
     );
   });
 });

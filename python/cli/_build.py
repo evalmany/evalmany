@@ -21,6 +21,7 @@ _ROOT = Path(__file__).resolve().parent
 _VERSION = Path("src/trialkit/cli/_version.py")
 # The shared files of `spec/` that the package carries, and where each one goes.
 _SHARED = {
+    "spec/fixtures/cli/help.txt": Path("src/trialkit/cli/cli-help.txt"),
     "spec/report-v1.html": Path("src/trialkit/cli/_render/report-v1.html"),
     "spec/workflow-template.yml": Path("src/trialkit/cli/_init/workflow-template.yml"),
 }

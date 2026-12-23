@@ -232,11 +232,10 @@ def _refusal(prefix: str, case_id: str) -> _Refuse:
 
     def refuse(place: str, rule: str, value: object) -> TypeError:
         message = f"{prefix}: {place} must be {rule} for case {case_id}"
-        if value is not NO_SNAPSHOT:
-            if place == "evidence.target":
-                shown = _show_target(value)
-            else:
-                shown = "undefined" if value is _MISSING else describe_value(value)
+        if value is _MISSING:
+            message += "; the value is missing"
+        elif value is not NO_SNAPSHOT:
+            shown = _show_target(value) if place == "evidence.target" else describe_value(value)
             message += f", got {shown}"
         return misuse(TypeError(message))
 
@@ -256,7 +255,7 @@ def prepare_evidence(
             raise misuse(
                 TypeError(
                     f"{_JUDGE}: {version}: evidence.reference needs an expected value for case "
-                    f"{case.id}, got undefined"
+                    f"{case.id}; the value is missing"
                 )
             )
         return _read_evidence(

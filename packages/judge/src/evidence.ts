@@ -57,9 +57,13 @@ function showTarget(value: unknown): string {
  */
 export function evidenceMisuse(prefix: string, problem: Problem, caseId: string) {
   const { place, rule, value } = problem;
-  const shown = place === 'evidence.target' ? showTarget : describeValue;
-  const got = value === NO_SNAPSHOT ? '' : `, got ${shown(value)}`;
-  return misuseError(`${prefix}: ${place} must be ${rule} for case ${caseId}${got}`);
+  let detail = '';
+  if (value === undefined) detail = '; the value is missing';
+  else if (value !== NO_SNAPSHOT) {
+    const shown = place === 'evidence.target' ? showTarget : describeValue;
+    detail = `, got ${shown(value)}`;
+  }
+  return misuseError(`${prefix}: ${place} must be ${rule} for case ${caseId}${detail}`);
 }
 
 type Part = string | { value: unknown; text?: string };
@@ -81,7 +85,7 @@ export function prepareEvidence(
   ) => {
     if (needsReference && evalCase.expected == null)
       throw misuseError(
-        `${prefix}: evidence.reference needs an expected value for case ${evalCase.id}, got undefined`,
+        `${prefix}: evidence.reference needs an expected value for case ${evalCase.id}; the value is missing`,
       );
     const evidence = pick === undefined ? output : pick(evalCase, output);
     if (plain) return readPlainEvidence(fields, evidence, spans, prefix, evalCase.id);

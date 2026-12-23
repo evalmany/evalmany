@@ -424,6 +424,17 @@ def test_unrenderable_trajectory_is_misuse() -> None:
     assert not requests
 
 
+def test_suggests_running_the_task_when_a_judge_has_no_case_input() -> None:
+    model, requests = _model()
+    judge = rubric_judge(model=model, rubric="r")
+    with pytest.raises(
+        TypeError,
+        match=r"test-form eval call eval_run\(\) with a non-null input before scoring",
+    ):
+        _score(judge, input=None)
+    assert not requests
+
+
 @dataclass
 class _NotJson:
     text: str = "private"

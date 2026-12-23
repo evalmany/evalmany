@@ -119,9 +119,15 @@ def _default_text(name: str, key: str, value: Any, case_id: str) -> str:
             raise TypeError("the value is absent")
         return canonical_json(value)
     except (ValueError, TypeError, RecursionError) as error:
+        run_hint = (
+            ", or in a test-form eval call eval_run() with a non-null input before scoring"
+            if key == "input" and value is None
+            else ""
+        )
         raise misuse(
             TypeError(
-                f"{name}: cannot render the {key} for case {case_id}; add an explicit {key} picker"
+                f"{name}: cannot render the {key} for case {case_id}; "
+                f"add an explicit {key} picker{run_hint}"
             )
         ) from error
 
@@ -321,7 +327,7 @@ def _expected_labels(
         raise misuse(
             TypeError(
                 f"{prefix}: expected_labels needs an expected value for case "
-                f"{case.id}, got undefined"
+                f"{case.id}; the value is missing"
             )
         )
     result: object = picker(case.expected)

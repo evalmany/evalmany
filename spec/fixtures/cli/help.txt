@@ -1,0 +1,100 @@
+trialkit report <paths...> [options]
+
+  Reads the JSON Lines files of eval runs (each file path, and the .jsonl files under each
+  directory) and writes a report: per eval and series, the pass rate over time, histograms of case
+  consistency and scores, the latest run, and the cases that changed outcome. In the HTML report,
+  the start time of a run opens its config, its cases and their trials. HTML and Markdown show
+  recorded spans and logs within each trial, when present.
+
+  --by <names>       The labels whose values make a series, comma-separated. Default: model,prompt.
+                     config is the config hash of a run, and config.<path> a field of the config,
+                     for example config.model. An empty value (--by=) gives one series per eval.
+  --mark <labels>    The labels whose changes inside a series are marked, comma-separated.
+                     Default: prompt, when --by does not contain prompt. --mark= marks nothing.
+  --eval <name>      Report only this eval.
+  --since <date>     Use only the runs that started at or after this ISO 8601 date (UTC) or
+                     date-time with Z or an offset, as 2026-11-01T10:00:00Z.
+  --last <n>         Per series, use only the latest n runs.
+  --k <list>         Comma-separated positive integers for pass@k and pass^k.
+  --format <format>  html (default), markdown or json.
+  --out <file>       The output file, or - for stdout.
+                     Default: trialkit-report.html for HTML, stdout otherwise.
+  --open             Open the HTML file after writing it (npm CLI only).
+  --tags <prefix>    Instead of the history, show for each series its latest completed run, by tag:
+                     for each tag that starts with the prefix, the cases, the decided cases (pass or
+                     fail), the errors, and the pass rate, fail rate and trial fail rate with 95%
+                     intervals. For tags such as rt: (the fail rate is the attack success rate).
+                     --format is text (default), markdown or json. --mark, --k and --open are
+                     refused with --tags (exit code 2).
+
+  Exit codes: 0 the report is written; 1 there are no runs to report, or an error occurred.
+
+trialkit why <case> [paths...] [options]
+
+  Show the recorded case outcome, verdict rule, trials, scores, errors, and attachment names.
+  Reads eval-results unless paths are given.
+
+  --eval <name>      Search only this eval.
+  --run <id>         Search only this run id.
+  --format <format>  text (default) or json.
+
+  Exit codes: 0 the case is shown; 1 the case was not found or an error occurred.
+
+trialkit compare <base> <head> [options]
+
+  <base> and <head> are each a JSON Lines file or a directory of them. A series is the runs of one
+  eval that have the same values of the --by names. For each series that both sides have, it
+  takes the latest completed base run and the newest head run and shows the cases that changed outcome, the change
+  of the pass rates (overall and per tag) with 95% intervals, and what differs between the runs
+  (dataset, trial policy, scorers, judges, config, labels). A config that differs is shown, and it
+  does not make the runs not comparable: it is what you compare. It compares a case only when both
+  runs ran the same input: a case whose input hash differs is listed as input changed. It also
+  lists what it could not compare: a series that only one side has, and two runs that have no case
+  that passed or failed in both. When a side has several completed runs of a series and no run has
+  a value for a --by name, nothing tells the runs apart, and the command stops with an error.
+
+  --by <names>           The labels whose values pair the runs, comma-separated. Default: model.
+                         config is the config hash of a run, and config.<path> a field of the
+                         config, for example config.model. An empty value (--by=) pairs the
+                         latest base and head runs of each eval.
+  --base-config <match>  Use only the runs of <base> (--base-config) or of <head> (--head-config)
+  --head-config <match>  whose config matches: a config hash (sha256: and its first digits, as a
+                         report shows it) or <field>=<value>, for example model=gpt-5.2 or
+                         responseSchema.title=Ticket. A <value> that is JSON means that JSON
+                         value, and any other <value> is a string: x=1 is the number 1, x="1" is
+                         the string 1, x=null is null, x=low is the string low. A long text is
+                         chosen by its short hash, as a report shows it (x=sha256:8ed18d338ee2…).
+                         Repeat an option to require several matches. To compare two configs of
+                         one history, give the history as <base> and <head>. With either option,
+                         --by ignores config: the two sides differ in config on purpose.
+  --eval <name>          Compare only this eval.
+  --k <list>             Comma-separated positive integers for pass@k and pass^k.
+  --format <format>      text (default), markdown or json.
+  --out <file>           The output file, or - for stdout. Default: stdout.
+  --fail-on-regression   Exit with code 1 when a series fails its gate. The output names
+                         quality regressions, errors, coverage and cost separately:
+                         - a covered pass-to-fail flip, a failed set-check change,
+                           or a paired case-mean 95% interval below 0 is quality,
+                         - any errored head case or check is an error, not quality,
+                         - a missing or lost verdict, low baseline coverage, a partial
+                           or stopped head, or no comparable case is coverage.
+                         Other pass-to-fail flips are listed but do not fail the gate.
+  --gate-flips <tags>    Cases with one of these tags gate on pass-to-fail changes or a lost
+                         base verdict. Comma-separated; repeat for more tags.
+                         all: every case. none: no case. Default: regression.
+  --no-gate-rate         Disable the paired case-mean rate condition, not coverage.
+  --max-cost <usd>       Fail when the latest completed head run's cost exceeds this amount or
+                         is unknown. A finite number >= 0. Default: no cost gate.
+  --allow-missing-base   Exit with code 0, with a notice on stderr, when <base> does not exist or has
+                         no run (of the --eval). For the first pull request, which has no history
+                         yet. A <head> that has no run still fails.
+  --allow-removed <eval> Permit a deliberately removed eval with no head runs; repeatable.
+  --min-coverage <n>     Minimum compared fraction of baseline verdict cases, in (0, 1]. Default: 0.8.
+  --allow-dataset-change Accept changed inputs and removed cases, but never lost verdicts or zero comparisons.
+
+  Exit codes: 0 the comparison is written, and with --fail-on-regression no gate failed;
+  1 a gate failed with --fail-on-regression, a side has no completed run (of the --eval and the
+  config options), nothing was compared (no eval has a completed run on both sides with a case
+  that passed or failed in both runs), a side has several runs that no --by name tells apart, or
+  an error occurred. The output is written before a code 1 for a failed gate or for nothing
+  compared.

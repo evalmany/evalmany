@@ -19,6 +19,7 @@ from python.core.tests.support import assert_wheel_license
 ROOT = Path(__file__).resolve().parents[3]
 PIN = re.compile(r'ACTION_COMMIT = "([a-f0-9]{40})"')
 SHARED = {
+    "trialkit/cli/cli-help.txt": "spec/fixtures/cli/help.txt",
     "trialkit/cli/_render/report-v1.html": "spec/report-v1.html",
     "trialkit/cli/_init/workflow-template.yml": "spec/workflow-template.yml",
 }

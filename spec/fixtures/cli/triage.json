@@ -44,8 +44,8 @@
               "reason": "Expected refund"
             },
             {
-              "name": "rubric",
-              "version": "2",
+              "name": "quality",
+              "version": "rubric@1:reply",
               "value": 0.25,
               "pass": false,
               "reason": "Missing policy",
@@ -131,8 +131,8 @@
             "reason": "Expected refund"
           },
           {
-            "name": "rubric",
-            "version": "2",
+            "name": "quality",
+            "version": "rubric@1:reply",
             "value": 0.25,
             "pass": false,
             "reason": "Missing policy",

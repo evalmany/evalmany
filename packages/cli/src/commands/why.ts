@@ -256,9 +256,11 @@ function renderTrial(trial: ExplainedTrial, lines: string[]): void {
 }
 
 function scoreLine({ judge, name, version, value, pass, reason }: ExplainedScore): string {
-  const label = judge ? 'Judge' : 'Score';
+  const title = judge
+    ? `Judge ${shown(name)} (${shown(version).slice(1, -1)})`
+    : `Score ${shown(`${name}@${version}`)}`;
   const explanation = reason === undefined ? '' : ` — ${shown(reason)}`;
-  return `  ${label} ${shown(`${name}@${version}`)}: ${value} (${pass ? 'pass' : 'fail'})${explanation}`;
+  return `  ${title}: ${value} (${pass ? 'pass' : 'fail'})${explanation}`;
 }
 
 function errorLine({ error, errorClass }: ExplainedTrial): string {

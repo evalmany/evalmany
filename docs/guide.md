@@ -209,11 +209,13 @@ async function callTriage(url: string, ticket: string, ctx: TrialContext) {
 
 ## Python
 
-Run the [pytest example](#guide-write-your-first-eval), then open the HTML report from the installed Python CLI:
+Run the [pytest example](#guide-write-your-first-eval), then write the HTML report with the Python CLI:
 
 ```sh
 trialkit report eval-results
 ```
+
+Open `trialkit-report.html` in your browser.
 
 Python uses the same concepts with `snake_case` names (`describe_eval`, `eval_case`, `error_retries`). Use this table to find the Python reference for each section:
 
@@ -439,11 +441,11 @@ export const preference = pairwiseJudge({
 
 ## Calibrate before you trust a judge
 
-Check a judge against human labels before using it to gate a change. Run this script next to [`judges.ts`](#judges-for-free-text-with-a-calibration) with Vitest installed:
+Check a judge against human labels before gating a change. Save `calibrate.test.ts` next to [`judges.ts`](#judges-for-free-text-with-a-calibration):
 
 ```ts
 import { calibrate } from '@trialkit/judge';
-import { expect } from 'vitest';
+import { expect, test } from 'vitest';
 import { summary } from './judges.ts';
 
 const examples = [
@@ -467,10 +469,16 @@ const labeled = examples.flatMap(([ticket, summary], i) => {
   ];
 });
 
-const report = await calibrate(summary, labeled);
-expect(report.errors).toEqual([]);
-expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
-expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
+test('summary agrees with held-out labels', async () => {
+  const report = await calibrate(summary, labeled);
+  expect(report.errors).toEqual([]);
+  expect(report.agreementInterval.low).toBeGreaterThanOrEqual(0.7);
+  expect(report.kappaInterval.low).toBeGreaterThanOrEqual(0.4);
+});
+```
+
+```sh
+npx vitest run calibrate.test.ts
 ```
 
 The ten scripted labels pass both example bars. Use human labels from your own app to measure judge quality.
@@ -479,7 +487,7 @@ The ten scripted labels pass both example bars. Use human labels from your own a
 2. Reject judge errors. Set bars for both `agreementInterval.low` and `kappaInterval.low` so high agreement alone does not hide an always-pass judge. Use the [report contract](../spec/calibration.md#calibration-report) to choose sample size.
 3. Match the report's judge identity to the scores. Recalibrate after rubric, template or model changes. Use [repeats](../spec/calibration.md#stability) to check stability and replay judge calls in CI.
 
-To collect human labels for hard cases from a recording, use the [TypeScript](../packages/judge/README.md#label-recorded-outputs) or [Python](../python/judge/README.md#label-recorded-outputs) export.
+To collect human labels from a recorded definition-form run, use the [TypeScript](../packages/judge/README.md#label-recorded-outputs) or [Python](../python/judge/README.md#label-recorded-outputs) export.
 
 ## Optional metric recipes
 
@@ -971,7 +979,7 @@ For an intentional input edit or case removal, read the coverage line and apply 
 Gate a prompt or model setting from a database, file or service without changing code. Run the eval for each setting, record it as `config`, and compare the saved runs by config hash:
 
 ```sh
-npx trialkit compare history history --by config --base-config "$BASE_CONFIG" --head-config "$HEAD_CONFIG" --fail-on-regression
+npx trialkit compare history history --by= --base-config "$BASE_CONFIG" --head-config "$HEAD_CONFIG" --fail-on-regression
 ```
 
 Set the two variables to the hashes from a report grouped by `config`. The app applies the setting; trialkit records it. Keep secrets out of `config`. Try the [offline promotion example](../examples/config-from-db/README.md#the-promotion-check).

@@ -58,7 +58,7 @@ test_capital_cities.py::test_japan PASSED (3/3 trials passed)
 test_capital_cities.py::set checks PASSED
 ```
 
-- **Fixtures:** `eval_run` and `eval_score` are built-in fixtures; no asyncio plugin is needed. [Annotate them](#the-fixtures-eval_run-and-eval_score) with `RunFixture` and `AsyncRunFixture`.
+- **Fixtures:** `eval_run` and `eval_score` need no asyncio plugin. See [fixture types](#the-fixtures-eval_run-and-eval_score) and [scoring with a judge](#score-with-a-judge).
 - **Files and `.gitignore`:** The default reporter writes a JSON Lines file to `eval-results/` with every input and output. Add `eval-results/` to `.gitignore`.
 - **Policy and series:** `early_stop=False` runs every trial. `labels` name the series that reports and comparisons group together.
 
@@ -121,6 +121,33 @@ test_capital_cities.py::set checks PASSED
 - **Pass, fail, error, and skip:** Returning passes. Assertions, `pytest.fail()`, and non-infrastructure exceptions fail the trial; infrastructure exceptions end it in `error`. Catching a task error to test rejection works, but scorer infrastructure errors and trialkit misuse stay `error` even when caught. `pytest.skip()` skips the case unless the verdict is already decided. After a timeout, calls start no new work.
 - **Async and threads:** Await every `eval_run` and `eval_score` in `async def` tests (unawaited/unfinished calls and `def` tests returning awaitables end in `error`). `def` bodies run in a worker thread; `async def` bodies run on the eval's loop. Propagate context to spawned threads via `contextvars.copy_context().run(...)` or `asyncio.to_thread`.
 - **No `asyncio.run` with blocking fixtures:** Never call blocking fixtures inside `asyncio.run`; use an `async def` test with async fixtures instead (catching the refusal still ends the trial in `error`).
+
+### Score with a judge
+
+With `trialkit-judge` installed, save as `test_refunds.py` and run `pytest test_refunds.py`. The fake judge checks the task output without a network call.
+
+```python
+import json
+
+from trialkit.judge import ModelReply, ModelRequest, from_function, rubric_judge
+from trialkit.pytest import RunFixture, ScoreFixture, describe_eval
+
+
+def grade(request: ModelRequest) -> ModelReply:
+    passed = "<output>\nRefunds are available within 30 days." in request.messages[1].content
+    return ModelReply(json.dumps({"pass": passed, "reason": "Checks the refund window."}), "fake-1")
+
+
+judge = rubric_judge(model=from_function("fake:judge", grade), rubric="State the 30-day window.")
+pytestmark = describe_eval("refunds", task=lambda _: "Refunds are available within 30 days.")
+
+
+def test_refund_window(eval_run: RunFixture, eval_score: ScoreFixture) -> None:
+    output = eval_run("Can I get a refund?")
+    eval_score(judge, output)
+```
+
+See [using a judge in sync and async tests](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#example).
 
 ### Typed results
 

@@ -22,6 +22,10 @@ if (source.split(placeholder).length !== 2)
 writeFileSync(file, source.replace(placeholder, sha));
 copyFileSync(join(dir, '../../spec/report-v1.html'), join(dir, 'dist/esm/render/report-v1.html'));
 copyFileSync(
+  join(dir, '../../spec/fixtures/cli/help.txt'),
+  join(dir, 'dist/esm/commands/cli-help.txt'),
+);
+copyFileSync(
   join(dir, '../../spec/workflow-template.yml'),
   join(dir, 'dist/esm/commands/init/workflow-template.yml'),
 );

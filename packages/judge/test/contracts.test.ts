@@ -476,6 +476,20 @@ it('classifies an unrenderable trajectory as misuse without a model call', async
   expect(model.requests).toEqual([]);
 });
 
+it.each([undefined, null])(
+  'suggests a picker or a test-form run for absent input (%s)',
+  async (input) => {
+    const model = fakeModel([verdictText(true)]);
+    const judge = rubricJudge({ model, rubric: 'r' });
+    await expect(async () =>
+      judge.score({ evalCase: aCase('c', input), output: 'a', ctx: fakeContext() }),
+    ).rejects.toThrow(
+      'add an explicit input picker, or in a test-form eval call run() with a non-null input before scoring',
+    );
+    expect(model.requests).toEqual([]);
+  },
+);
+
 const cycle: { self?: unknown } = {};
 cycle.self = cycle;
 it.each([undefined, null, 1n, Symbol('s'), () => 1, new Map(), cycle, Number.NaN])(

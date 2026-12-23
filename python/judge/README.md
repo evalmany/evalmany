@@ -33,7 +33,7 @@ refunds = EvalDefinition(
 print(asyncio.run(run_eval(refunds)).summary.ok)  # True
 ```
 
-- In a pytest test, use `await eval_score(judge, output)` instead of listing the judge in `scorers`.
+- In a `def test_...`, call `eval_score(judge, output)` with `ScoreFixture`. In an `async def test_...`, use `await eval_score(judge, output)` with `AsyncScoreFixture`. Call `eval_run` first so the judge sees the input. See the [pytest example](https://github.com/lzehrung/trialkit/blob/main/python/pytest/README.md#score-with-a-judge).
 - For a live eval, inject your [model client](#model-clients). Judges do not cache replies.
 - Before you gate on a judge, [calibrate](#calibrate) it on held-out human labels.
 

@@ -5,6 +5,7 @@ import { errorMessage, isPlainObject } from '@trialkit/core/util';
 import { UsageError } from '../args.js';
 import { BRAND } from './branding.js';
 import type { PackageManager, Runner, Syntax } from './options.js';
+import { excludesRunner } from './runner-range.js';
 
 export interface Project {
   dir: string;
@@ -174,19 +175,30 @@ export function installedManifest(p: Project, name: string): string | undefined 
 
 export function installedRunner(p: Project, runner: Runner): string | undefined {
   if (runner === 'node-test') return undefined;
+  const declared =
+    object(p.packageJson['devDependencies'])[runner] ??
+    object(p.packageJson['dependencies'])[runner];
+  const floors = FLOORS[runner];
+  const support = floors.map((parts) => `^${parts.join('.')}`).join(' or ');
+  if (typeof declared === 'string' && excludesRunner(declared, floors))
+    throw new Error(
+      `${runner} ${declared} is outside the adapter's supported peer range; declare ${support}`,
+    );
   const file = installedManifest(p, runner);
   if (!file) return undefined;
   const version = object(readJsonFile(file))['version'];
   if (typeof version !== 'string') throw new Error(`${runner} has no installed version`);
   const match = /^(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?$/.exec(version);
   const numbers = match ? match.slice(1).map(Number) : [];
-  const floor = FLOORS[runner].find(([major]) => major === numbers[0]);
+  const floor = floors.find(([major]) => major === numbers[0]);
   if (
     !floor ||
     (numbers[1] ?? -1) < floor[1] ||
     (numbers[1] === floor[1] && (numbers[2] ?? -1) < floor[2])
   ) {
-    throw new Error(`${runner} ${version} is outside the adapter's supported peer range`);
+    throw new Error(
+      `${runner} ${version} is outside the adapter's supported peer range; install ${support}`,
+    );
   }
   return version;
 }

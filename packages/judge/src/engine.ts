@@ -142,7 +142,7 @@ export function labelsForCase<E>(
 ): string[] {
   if (evalCase.expected == null) {
     throw misuseError(
-      `${prefix}: expectedLabels needs an expected value for case ${evalCase.id}, got undefined`,
+      `${prefix}: expectedLabels needs an expected value for case ${evalCase.id}; the value is missing`,
     );
   }
   const result: unknown = picker(evalCase.expected);

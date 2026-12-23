@@ -19,7 +19,7 @@ import type { SourceDocument } from '@trialkit/judge/generate';
 import { UsageError } from './args.js';
 import type { Io } from './output.js';
 
-const TRACE_USAGE = `trialkit cases from-traces <paths...> --out <file.yaml|file.jsonl> (--redact <module> | --no-redact)
+const TRACE_USAGE = `trialkit cases from-traces <paths...> --out <file.yaml|file.yml|file.jsonl> (--redact <module> | --no-redact)
 
   --redact <module>          Module with a default redaction function.
   --no-redact                Explicitly keep production data unchanged.
