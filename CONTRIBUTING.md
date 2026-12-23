@@ -153,7 +153,7 @@ The full local gate runs `refresh:check`, lint, typecheck, build, the API snapsh
 
 Standalone `pnpm test` also syncs the Python workspace before it starts testing. Local tests run up to two example workspaces at once. Hosted `check` splits checks by language and runs one example workspace at a time.
 The local gates and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
-The pytest plugin tests and the other tests that start pytest run serially in a separate session.
+The pytest plugin tests and the other tests that start pytest run in a separate session, with at most four workers because each test starts more processes. Hosted `check` runs that session serially.
 
 - The hosted Python lane and the lowest-runtime `check-matrix` jobs test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
 - A missing Bun, Deno or Python test dependency fails CI; it never skips. The pytest plugin wheel test builds offline.

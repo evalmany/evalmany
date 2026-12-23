@@ -22,7 +22,7 @@
     "test": "node scripts/run-offline.mjs \"pnpm sync:python && pnpm test:prepared\"",
     "test:prepared": "node scripts/run-offline.mjs \"pnpm test:typescript && pnpm test:python\"",
     "test:typescript": "node scripts/run-offline.mjs \"vitest run && pnpm --filter site test && pnpm --filter=./examples/* --workspace-concurrency=2 test\"",
-    "test:python": "node scripts/run-offline.mjs \"uv run --no-sync pytest -n auto --maxprocesses=8 --ignore=python/pytest/tests --ignore=python/core/tests/test_boundary_regressions.py --ignore=python/cli/tests/test_init_e2e.py && uv run --no-sync pytest python/pytest/tests python/core/tests/test_boundary_regressions.py python/cli/tests/test_init_e2e.py\"",
+    "test:python": "node scripts/run-offline.mjs \"uv run --no-sync pytest -n auto --maxprocesses=8 --ignore=python/pytest/tests --ignore=python/core/tests/test_boundary_regressions.py --ignore=python/cli/tests/test_init_e2e.py && uv run --no-sync pytest -n 4 --dist loadfile python/pytest/tests python/core/tests/test_boundary_regressions.py python/cli/tests/test_init_e2e.py\"",
     "coverage": "vitest run --coverage && uv run pytest --cov",
     "test:contract": "node scripts/contract.mjs",
     "test:replay-sdks": "node scripts/run-offline.mjs \"node scripts/replay-sdks.mjs\"",

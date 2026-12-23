@@ -90,19 +90,20 @@ describe('the pytest worker cap', () => {
     expectXdistCap(args);
   });
 
-  it('runs nested pytest sessions in a serial lane without omitting their files', () => {
+  it('runs nested pytest sessions apart, on four workers, without omitting their files', () => {
     expect(pytestCommands).toHaveLength(2);
-    const [parallel, serial] = pytestCommands;
+    const [parallel, nested] = pytestCommands;
     for (const path of [
       'python/pytest/tests',
       'python/core/tests/test_boundary_regressions.py',
       'python/cli/tests/test_init_e2e.py',
     ]) {
       expect(values(parallel, '--ignore')).toContain(path);
-      expect(serial).toContain(path);
+      expect(nested).toContain(path);
     }
     expectXdistCap(parallel);
-    expect(serial.some((arg) => /^(?:-n|--numprocesses)(?:$|=|\d)/.test(arg))).toBe(false);
+    expect(values(nested, '-n')).toEqual(['4']);
+    expect(values(nested, '--dist')).toEqual(['loadfile']);
   });
 });
 
