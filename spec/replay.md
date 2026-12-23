@@ -118,7 +118,7 @@ Older native Python matching could map different non-ASCII header octets to the 
 - Each name must be a string that is non-empty after normalization.
 - Use the same list for recording and replay.
 
-A normalized name can hold a credential if it contains `authorization`, `cookie`, `key`, `password`, `secret`, `signature`, or `token`, or equals `auth` or `sig`.
+A normalized name can hold a credential if it contains `authorization`, `bearer`, `cookie`, `credential`, `csrf`, `jwt`, `key`, `passwd`, `password`, `pwd`, `secret`, `sessionid`, `signature`, `token`, or `xsrf`, or equals `auth` or `sig`. Names such as `sigma`, `signal`, `author`, `design` and `api-version` do not match.
 
 - The header option refuses these names at creation.
 - A request with such a query name is refused before upstream access unless the redaction option names it.
@@ -194,10 +194,10 @@ Capture strictly decodes UTF-8 and parses eligible JSON before saving.
 - A truncated final character is invalid.
 - `fixtures/replay/utf8.json` pins the exact bytes.
 
-Every recorder caps capture of eligible JSON and streams at **16 MiB (16,777,216 bytes)** after content decoding. A reply over the cap goes to the caller and is not recorded.
+Every recorder caps capture of eligible JSON and streams at **16 MiB (16,777,216 bytes)** after content decoding. A reply over the cap is not recorded. The low-level stdlib recorder raises an error instead of returning it.
 
 - Native Python also checks a separate 16 MiB raw-read cap when it can see wire bytes.
-- The caps limit recording, not the bytes returned to the caller.
+- Other recorders return the live bytes even past the capture cap.
 - `fixtures/replay/decoded-limit.json` tests gzip below, at, and above a reduced cap; `fixtures/replay/stream-close.json` pins the production byte bounds.
 
 Fetch recording returns the upstream `Response` itself and captures a clone, copying each chunk on read.
@@ -211,6 +211,8 @@ Fetch recording returns the upstream `Response` itself and captures a clone, cop
 - If the live branch transfers a shared buffer before capture reads it, capture fails rather than saving partial bytes.
 
 Python's stdlib `recording_http` and `replay_http` use the same validation, keys, counters, and modes but transfer complete responses: a non-empty stream becomes one text chunk. The optional `trialkit-replay[judge]` extra supplies that `HttpTransport` protocol. Model clients keep their status checks, retries, deadlines, and error-body parsing; see [model-clients.md](model-clients.md#app-owned-http-transports).
+
+`recording_http` raises `InfrastructureError` on the call that detects a capture or save failure. Later calls raise the first failure before checking the cassette or calling upstream. Ineligible and empty JSON replies still pass through.
 
 Replayed stdlib stream replies get their own header mapping. Changes to that mapping do not change the saved reply or what a later `auto` append writes.
 
@@ -242,6 +244,7 @@ While a record-mode close is running, another close raises misuse at once.
 - After close finishes, later closes report its outcome without repeating shutdown or the write.
 - A recorder refuses requests and context entry once close starts; on failure it gives the earlier diagnostic.
 - A capture, shutdown, or file-write failure leaves the previous file intact.
+- The stdlib `cassette_transport` returns the live reply on a capture failure. It reports the failure as `InfrastructureError` on the next request and on close.
 - The TypeScript file-write error keeps the original error, including any temporary-file cleanup path.
 - A Python context exit preserves the exception already unwinding the context, including cancellation.
 - A secondary close failure may add a note, but cannot replace that exception.

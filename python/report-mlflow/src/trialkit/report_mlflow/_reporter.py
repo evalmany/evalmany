@@ -238,14 +238,16 @@ class MlflowReporter:
             if run.existing is not None or stopped():
                 return
         tags = EntryCursor(run_tags(event))
+        params = EntryCursor(run_params(event))
         run.mlflow_run_id, run.warning_id = await self._api.create_run(
             experiment_id=experiment_id,
             name=self._settings.run_name or f"{event['evalName']} {event['time']}",
             start_time=millis(event["time"]),
             tags=tags,
+            params=params,
         )
         await self._log(
-            batches(params=EntryCursor(run_params(event)), tags=tags, run_id=run.mlflow_run_id),
+            batches(params=params, tags=tags, run_id=run.mlflow_run_id),
             stopped,
         )
         if not stopped() and self._on_run is not None:
@@ -264,7 +266,7 @@ class MlflowReporter:
         elif event["type"] == "TrialCompleted":
             for score in event["scores"]:
                 judge = judge_of(score)
-                if judge is not None and score["name"] not in run.judges:
+                if judge and score["name"] not in run.judges:
                     run.judges[score["name"]] = judge
             trace_id = event.get("traceId")
             if trace_id:

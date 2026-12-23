@@ -34,6 +34,8 @@ MAX_METRICS = 1000
 MAX_PARAMS = 100
 MAX_TAGS = 100
 MAX_TOTAL = 1000
+_MAX_REQUEST_BYTES = 1_000_000
+_EMPTY_RUN_ENVELOPE_BYTES = len('{"run_id":""}')
 
 _REDACTED = "[redacted]"
 
@@ -308,6 +310,7 @@ class EntryCursor:
         self._values = values
         self._index = 0
         self._encoded: str | None = None
+        self._prepared: dict[int, str] = {}
 
     @property
     def remaining(self) -> int:
@@ -315,12 +318,25 @@ class EntryCursor:
 
     def peek(self) -> str:
         if self._encoded is None:
-            self._encoded = _json(self._values[self._index])
+            self._encoded = self._prepared.pop(self._index, None)
+            if self._encoded is None:
+                self._encoded = _json(self._values[self._index])
         return self._encoded
 
     @property
     def size(self) -> int:
         return len(self.peek())
+
+    def prepare(self, kind: Literal["params", "tags"]) -> None:
+        """Check entries that must fit a batch before the server assigns a run ID."""
+        overhead = _EMPTY_RUN_ENVELOPE_BYTES + _first_entry_overhead(kind)
+        for index in range(self._index, len(self._values)):
+            if index == self._index and self._encoded is not None:
+                _require_batch_entry_fits(overhead + len(self._encoded))
+                continue
+            text = _json(self._values[index])
+            _require_batch_entry_fits(overhead + len(text))
+            self._prepared[index] = text
 
     def advance(self) -> None:
         self._index += 1
@@ -379,6 +395,7 @@ class MlflowApi:
         name: str,
         start_time: int,
         tags: EntryCursor,
+        params: EntryCursor | None = None,
     ) -> tuple[str, str | None]:
         """Create the run and leave tags that did not fit for initial log batches."""
         prefix = (
@@ -386,7 +403,7 @@ class MlflowApi:
             + ',"tags":['
         )
         size = len(prefix) + 2
-        if size > 1_000_000:
+        if size > _MAX_REQUEST_BYTES:
             raise ValueError(
                 f"mlflow: runs/create envelope requires {size} bytes, "
                 "limit is 1000000; shorten run_name or experiment_id"
@@ -395,11 +412,14 @@ class MlflowApi:
         while tags.remaining > 0 and len(selected) < MAX_TAGS:
             text = tags.peek()
             extra = tags.size + (1 if selected else 0)
-            if size + extra > 1_000_000:
+            if size + extra > _MAX_REQUEST_BYTES:
                 break
             selected.append(text)
             tags.advance()
             size += extra
+        tags.prepare("tags")
+        if params is not None:
+            params.prepare("params")
         path = "/api/2.0/mlflow/runs/create"
 
         def run_id(reply: _Reply) -> tuple[str, str | None]:
@@ -692,6 +712,19 @@ def _timed_out(error: BaseException, *, default: bool) -> bool:
     )
 
 
+def _first_entry_overhead(kind: str) -> int:
+    """The comma, quoted property name, colon and two array brackets."""
+    return len(kind) + len(',"":[]')
+
+
+def _require_batch_entry_fits(size: int) -> None:
+    if size > _MAX_REQUEST_BYTES:
+        raise ValueError(
+            f"mlflow: log-batch entry requires {size} bytes, "
+            "limit is 1000000; shorten its value or run_id"
+        )
+
+
 def batches(
     metrics: EntryCursor | None = None,
     params: EntryCursor | None = None,
@@ -713,13 +746,10 @@ def batches(
             return next_items
         while cursor.remaining > 0 and len(next_items) < limit and total < MAX_TOTAL:
             text = cursor.peek()
-            extra = cursor.size + (len(kind) + 6 if not next_items else 1)
-            if size + extra > 1_000_000:
+            extra = cursor.size + (_first_entry_overhead(kind) if not next_items else 1)
+            if size + extra > _MAX_REQUEST_BYTES:
                 if total == 0:
-                    raise ValueError(
-                        f"mlflow: log-batch entry requires {size + extra} bytes, "
-                        "limit is 1000000; shorten its value or run_id"
-                    )
+                    _require_batch_entry_fits(size + extra)
                 break
             next_items.append(text)
             cursor.advance()
@@ -759,13 +789,14 @@ def _shown_body(reply: _Reply) -> str:
     """The start of an error body that is safe to show: at most 300 characters of the first 65,536,
     with the token redacted.
 
-    A token that the read limit cuts survives as its start, so the characters at the end that a
-    token could fill (an escaped character takes up to six) go with it.
+    Each UTF-8 byte can become three percent-encoded characters, each with a six-character
+    JSON escape.
     """
     cut = len(reply.text) > _MAX_BODY_READ
     safe = _redact(reply.text[:_MAX_BODY_READ], reply.token)
     if cut and reply.token is not None:
-        safe = safe[: max(0, len(safe) - 6 * len(reply.token))]
+        tail = 18 * len(reply.token.encode("utf-8", errors="surrogatepass"))
+        safe = safe[: max(0, len(safe) - tail)]
     flat = " ".join(safe.split())
     return flat[:_MAX_BODY_SHOWN] + "…" if cut or len(flat) > _MAX_BODY_SHOWN else flat
 

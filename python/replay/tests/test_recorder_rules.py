@@ -113,7 +113,7 @@ def test_an_empty_json_reply_is_skipped_not_a_failure(kind: str, body: bytes) ->
     assert result.again() == b"live"
 
 
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", FAMILIES)
 @pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
 def test_a_reply_over_the_cap_is_returned_live_and_not_recorded(
     kind: str, media: str, monkeypatch: pytest.MonkeyPatch
@@ -141,21 +141,29 @@ def test_a_native_reply_read_before_capture_obeys_the_raw_read_cap(
         result.again()
 
 
-def test_a_file_recorder_reports_a_reply_over_the_cap_at_the_next_call_and_close(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("reply", "diagnostic"),
+    [
+        (b'{"data":"over the cap"}', "decoded-response cap"),
+        (b'"\xff"', "UnicodeDecodeError"),
+        (b"{", "JSONDecodeError"),
+    ],
+    ids=["over-cap", "invalid-utf8", "invalid-json"],
+)
+def test_a_file_recorder_reports_capture_errors_at_the_next_call_and_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reply: bytes, diagnostic: str
 ) -> None:
     monkeypatch.setattr(_state, "MAX_STREAM_BYTES", 8)
     path = tmp_path / "cassette.json"
-    reply = b'{"data":"over the cap"}'
     record = cassette_transport(
         mode="record",
         path=path,
         inner=lambda _: HttpResponse(200, {"content-type": "application/json"}, reply),
     )
     assert record(HttpRequest("GET", URL, {}, b"")).body == reply
-    with pytest.raises(InfrastructureError, match="decoded-response cap") as next_call:
+    with pytest.raises(InfrastructureError, match=diagnostic) as next_call:
         record(HttpRequest("GET", URL, {}, b""))
-    with pytest.raises(InfrastructureError, match="decoded-response cap") as closed:
+    with pytest.raises(InfrastructureError, match=diagnostic) as closed:
         record.close()
     assert str(next_call.value) == str(closed.value)
     assert str(next_call.value).startswith("cassette_transport: ")
@@ -208,12 +216,40 @@ def _json_upstream(body: bytes) -> Callable[[HttpRequest], HttpResponse]:
     return lambda _: HttpResponse(200, {"content-type": "application/json"}, body)
 
 
-@pytest.mark.parametrize("body", [b"{", b'"\xff"'], ids=["invalid-json", "invalid-utf8"])
-def test_the_stdlib_recorder_passes_an_unreadable_reply_through(body: bytes) -> None:
+@pytest.mark.parametrize("kind", ["invalid-json", "invalid-utf8", "over-cap", "save"])
+def test_recording_http_raises_and_latches_the_first_failure(
+    kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upstream_calls: list[HttpRequest] = []
+    saves: list[Cassette] = []
     rows: Cassette = []
-    record = recording_http(_json_upstream(body), rows)
-    assert record(HttpRequest("GET", URL, {}, b"")).body == body
-    assert rows == []
+    body = {"invalid-json": b"{", "invalid-utf8": b'"\xff"', "over-cap": b'"over"', "save": b"1"}[
+        kind
+    ]
+    if kind == "over-cap":
+        monkeypatch.setattr(_state, "MAX_STREAM_BYTES", 4)
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        upstream_calls.append(request)
+        return _json_upstream(body)(request)
+
+    def save(cassette: Cassette) -> None:
+        saves.append(cassette)
+        raise OSError("disk full")
+
+    record = recording_http(upstream, rows, mode="auto", save=save)
+    request = HttpRequest("GET", URL, {}, b"")
+    expected = (
+        "cannot save cassette: OSError: disk full" if kind == "save" else "cannot capture response"
+    )
+    with pytest.raises(InfrastructureError, match=expected) as first:
+        record(request)
+    for later in (request, HttpRequest("GET", URL + "/again", {}, b"")):
+        with pytest.raises(InfrastructureError) as next_call:
+            record(later)
+        assert str(next_call.value) == str(first.value)
+    assert upstream_calls == [request]
+    assert (len(rows), len(saves)) == ((1, 1) if kind == "save" else (0, 0))
 
 
 def test_a_stdlib_save_that_returns_an_awaitable_is_misuse_and_closed() -> None:

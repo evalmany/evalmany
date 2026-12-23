@@ -68,9 +68,10 @@ See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main
 ## What it sends
 
 - The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#mlflow-mapping) lists all tags, params, metrics, names, and assessments. Identical events produce identical requests.
-- **Case tag rates:** Rates group by sanitized tag. `a:b` and `a/b` both become `a_b` and share one rate group. Choose case tag names that stay distinct after sanitization.
+- **Case tag rates:** `a:b` and `a/b` have separate rate groups. A tag that changes on sanitization gets a hashed metric name and stops adding points to its old series.
 - **Adaptive-sampling bounds:** Under multi-trial early stopping, `trialkit.trials.sampling` and `trialkit.trials.interval` mark trial Wilson bounds inappropriate for adaptive-sampling inference (including tag groups). Use fixed trials (`early_stop=False`) for trial-based inference.
 - **Omitted data:** Keep JSON Lines for run config, trial metrics, and trial log attachments; the reporter omits them and expected values. Keep the versioned dataset for expected values (the run file records its id, hash, and size only).
+- The reporter refuses initial entries that cannot fit in a batch before it creates a run. Judge params use the first `data.judge` with a text `model`, `template` or `promptHash` for each scorer.
 
 See [keys and metrics](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#keys-and-metrics) for label order, truncation, value limits, and which cases and trials count.
 

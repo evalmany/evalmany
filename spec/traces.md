@@ -121,9 +121,8 @@ Sort matched traces newest first, with source order breaking equal times.
 - A validated, redacted candidate is discarded once if either its canonical input or its generated ID is already taken by `existing` or a newer candidate.
 - This keeps the new cases appendable to `existing`, even after a reviewer changes a case's input or ID.
 - A discarded candidate has no evidence.
-- A fresh candidate reserves both keys even when the limit excludes it.
-- The default limit is 50 cases; `stoppedBy` is `limit` only when it excluded a fresh candidate.
-- `matched` counts traces passing the filter.
+- The default limit is 50 cases. Set `stoppedBy` to `limit` at the first fresh candidate it excludes, then stop picking, redacting and validating candidates.
+- `matched` counts all traces passing the filter. `discarded` and `skipped` count candidates examined before the stop.
 - `fixtures/traces/projection-conflicts.json` pins both conflicts independently and checks the cap.
 
 Each case is `{ id, input, tags: ["trace"], metadata }`, with no `expected`.

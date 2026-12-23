@@ -78,6 +78,7 @@ const conflicts = JSON.parse(await readFile(join(folder, 'projection-conflicts.j
     repeat?: string;
     limit: number;
     accepted: string[];
+    examined?: number;
     discarded: number;
     stopped: boolean;
   }[];
@@ -730,7 +731,22 @@ describe('trace fixtures', () => {
       if (caseId === undefined) throw new Error(`missing fixture case ID for ${source}`);
       return { id: caseId, input };
     });
-    const result = await casesFromTraces(traces, { redact: null, existing, limit: row.limit });
+    const picked: string[] = [];
+    const redacted: string[] = [];
+    const result = await casesFromTraces(traces, {
+      existing,
+      limit: row.limit,
+      output: (trace) => {
+        picked.push(trace.traceId);
+        return undefined;
+      },
+      redact: (content) => {
+        redacted.push(content.traceId);
+        return content;
+      },
+    });
+    expect(redacted).toHaveLength(row.examined ?? traces.length);
+    expect(picked).toEqual(redacted);
     const ids = row.accepted.map((source) => expected[source]?.id);
     expect(result.cases.map(({ id }) => id)).toEqual(ids);
     expect(result.evidence.map(({ id, traceId }) => [id, traceId])).toEqual(

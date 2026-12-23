@@ -3,5 +3,41 @@
   "passingTag": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "emittedSegment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_279e8f01_2",
   "caseRate": 1,
-  "trialRate": 1
+  "trialRate": 1,
+  "distinct": {
+    "tags": [
+      {
+        "name": "a/b",
+        "prefix": "a_b",
+        "hash": "f5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+        "rate": 0.5
+      },
+      {
+        "name": "a:b",
+        "prefix": "a_b",
+        "hash": "8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e",
+        "rate": 0
+      },
+      { "name": "a_b", "prefix": "a_b", "rate": 0.5 },
+      {
+        "name": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+        "prefix": "a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+        "hash": "28665cc701cdefe948e2d9eb2e37d7bcf8fcbde489c468cd5116ecba7c21f86b",
+        "rate": 1
+      },
+      {
+        "name": "é",
+        "repeat": 300,
+        "prefix": "_",
+        "prefixRepeat": 158,
+        "hash": "711c1786f5628873308bd2c9c0cc4c3bd4e8381df608abbdb4d1dd31b9aca98d",
+        "rate": 1
+      }
+    ],
+    "cases": [
+      { "outcome": "pass", "tags": [0, 0, 2, 3, 4] },
+      { "outcome": "fail", "tags": [1, 2] },
+      { "outcome": "fail", "tags": [0] }
+    ]
+  }
 }

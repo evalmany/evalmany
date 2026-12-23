@@ -104,7 +104,7 @@ The first problem wins. `{fn}` is `expandCases` or `expand_cases` and `<value>` 
 - After case validation, check each case input, then each transform's result.
 - TypeScript adds ` or thenable; return the text, not a promise` to the awaitable error. It handles rejection of a returned promise.
 - Python disposes of a refused awaitable under the [synchronous callback rule](scenarios.md#guards-late-work-and-late-reporters).
-- Wrap an `Error` (Python: `Exception`) from `apply` in the same error class, with the message above and the original as `cause` (`__cause__`). Other thrown values, such as interrupts, propagate unchanged.
+- Wrap an `Error` (Python: `Exception`) from `apply` without calling its constructor. The wrapper names the transform and case and keeps the original as its cause. Use `Error` (Python: `RuntimeError`) for ordinary failures and preserve core's misuse and infrastructure classification. Other thrown values, skips and interrupts propagate unchanged.
 
 ## Best-of-N
 

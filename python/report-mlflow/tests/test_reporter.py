@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 from typing import Any
 
 import pytest
@@ -348,9 +349,7 @@ class TestTheMetrics:
         assert [key for key in metrics if "pass_rate" in key] == []
 
     @asynctest
-    async def test_use_a_tag_in_a_key_that_mlflow_accepts_and_count_tags_that_share_a_key_once(
-        self,
-    ) -> None:
+    async def test_sends_a_separate_rate_for_each_tag_that_needs_a_sanitized_key(self) -> None:
         fake, reporter = setup()
         odd = passing(
             "odd",
@@ -366,11 +365,13 @@ class TestTheMetrics:
         # The fake refuses a key that the real server refuses: a bad key is a reporter error.
         assert result.reporter_errors == ()
         metrics = latest_metrics(only_run(fake))
-        # `a+` and `a*` both become `a_`: x, y and z are in the group, z once.
-        assert metrics["tag.a_.cases.pass_rate"] == pytest.approx(2 / 3, abs=1e-10)
-        assert metrics["tag.c___edge case.cases.pass_rate"] == 1
-        assert metrics["tag._draft_.cases.pass_rate"] == 1
-        assert metrics["tag.na_ve.cases.pass_rate"] == 1
+        tag_rates = {
+            key: rate
+            for key, rate in metrics.items()
+            if key.startswith("tag.") and key.endswith(".cases.pass_rate")
+        }
+        assert sorted(tag_rates.values()) == [0.5, 1, 1, 1, 1]
+        assert all(re.search(r"_h[0-9a-f]{64}\.cases\.pass_rate$", key) for key in tag_rates)
 
     @asynctest
     async def test_are_all_finite_numbers(self) -> None:

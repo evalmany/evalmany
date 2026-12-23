@@ -31,8 +31,8 @@ The text options `experimentId`, `experimentName`, `runName`, and the `name` and
 - In server error text and TypeScript transport error text, replace exact and trimmed tokens with `[redacted]` before clipping the displayed body, including within decoded JSON strings (also complete strings in malformed replies).
 - Redact percent-encoded credentials with either hex case and form-encoded spaces (`+`).
 - Leave unrelated encoded text unchanged.
-- Redact and show only the first 65,536 characters of a reply body: the body of a non-2xx reply, and the body of a successful reply that is not JSON. The client still reads the whole body from the transport. Show at most 300 characters, with `…` when any text is left out. A body of exactly 65,536 characters is not cut; one more character cuts it. When the limit cuts the body, drop six characters per token character from the end of the redacted text, so no start of a cut token shows.
-- [Redaction cases](fixtures/mlflow-redaction.json) pin those rules.
+- Redact and show only the first 65,536 characters of a reply body: the body of a non-2xx reply, and the body of a successful reply that is not JSON. The client still reads the whole body from the transport. Show at most 300 characters, with `…` when any text is left out. A body of exactly 65,536 characters is not cut; one more character cuts it. On a cut, drop up to 18 characters per UTF-8 byte of the token from the end of the redacted text. This covers three percent-encoded characters per byte, each of which can use a six-character JSON escape.
+- [Redaction cases](fixtures/mlflow-redaction.json) and [cut tokens](fixtures/mlflow-redaction-cut.json) pin those rules.
 
 The client builds authorization headers per request. A transport failure becomes an infrastructure error without the original exception, its cause chain, or a traceback into the transport.
 
@@ -101,9 +101,11 @@ For both live reporting and upload, `runs/create` and `runs/log-batch` fit withi
 
 - Creation keeps the tag prefix that fits, up to 100 tags.
 - Remaining tags go with initial params in log batches of at most 1000 metrics, 100 params, 100 tags and 1000 total entries.
-- An envelope or single entry too large to fit is refused before its request; shorten the named fields or value.
+- Refuse an oversized creation envelope or an initial entry that cannot fit in a log batch even with an empty run ID before creating the run. Check later entries and the actual run ID before sending their batch. Shorten the named fields or value.
 
 Serialize each entry once, retaining its encoded form when a byte boundary defers it to the next request, including from creation to the first log batch. Advance through each kind in order without rescanning or copying the remaining suffix. [Batch cases](fixtures/mlflow-batch-bytes.json) check this with quotes, control characters and Unicode.
+
+For each scorer, log the text fields `model`, `template` and `promptHash` from its first `data.judge` containing at least one of those fields as text. An empty `data.judge` object can still mark an assessment as `LLM_JUDGE`.
 
 ### Skip existing runs
 
@@ -144,9 +146,10 @@ Run-label tags follow ECMAScript property order: canonical array-index keys from
 
 Rates count only `pass` and `fail` cases; their trial rate divides passing by passing plus failing trials.
 
-- A case counts once per distinct sanitized tag.
-- Fit tag-group keys in UTF-16 order, reserving keys even when the denominator is zero and no rate is emitted.
-- [Rate groups](fixtures/mlflow-rate-groups.json) check a long tag whose preferred key is reserved by a skipped group.
+- A case counts once per distinct original tag.
+- A tag that changes on sanitization or has the reserved `_h<64 lowercase hex digits>` suffix uses the same hashed form as labels and judges. Other safe tags keep their existing names and shortening rule.
+- Fit tag-group keys in UTF-16 order, reserving unchanged tag keys even when the denominator is zero and no rate is emitted.
+- [Rate groups](fixtures/mlflow-rate-groups.json) check distinct tags, reserved suffixes and long keys.
 
 Trial rates describe observed trials, not equally sampled cases.
 

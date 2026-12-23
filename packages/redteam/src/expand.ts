@@ -1,5 +1,17 @@
-import { casesFromRows, type EvalCase } from '@trialkit/core';
-import { plainResult, requirePlainFunction, requireText } from '@trialkit/core/internal';
+import {
+  casesFromRows,
+  type EvalCase,
+  infrastructureError,
+  isInfrastructureError,
+} from '@trialkit/core';
+import {
+  isMisuse,
+  isSkipSignal,
+  misuse,
+  plainResult,
+  requirePlainFunction,
+  requireText,
+} from '@trialkit/core/internal';
 import { describeValue } from '@trialkit/core/util';
 import type { Transform } from './transforms.js';
 
@@ -60,18 +72,17 @@ function checkTransforms(transforms: unknown): CheckedTransform[] {
   return checked;
 }
 
-/**
- * Calls `apply`. An error that it throws becomes an error of the same class that names the
- * transform and the case, with the original as its `cause`. Another thrown value stays as it is.
- */
+/** Add the case and transform to an error without invoking its constructor. */
 function applyTo(caseId: string, input: string, { name, call }: CheckedTransform): unknown {
   try {
     return call(input);
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    const Same = error.constructor as new (message: string, options: { cause: Error }) => Error;
+    if (isSkipSignal(error) || !(error instanceof Error)) throw error;
     const who = `${WHO}: transform ${describeValue(name)} threw for case ${describeValue(caseId)}`;
-    throw new Same(`${who}: ${error.message}`, { cause: error });
+    const message = `${who}: ${error.message}`;
+    if (isMisuse(error)) throw misuse(new Error(message, { cause: error }));
+    if (isInfrastructureError(error)) throw infrastructureError(message, { cause: error });
+    throw new Error(message, { cause: error });
   }
 }
 
@@ -112,8 +123,8 @@ function expandOne<E>(
  * `skip` and `xfail` stay.
  *
  * The input of each case must be a string: map the text of a structured input to `input` first.
- * A problem throws a `TypeError` before any case is returned: the transforms are checked first,
- * then the cases by the rules of `casesFromRows`, then each input and each output, case by case.
+ * Invalid input throws a `TypeError`: transforms are checked first, then the cases by
+ * `casesFromRows`, then each input and output. Callback errors include the case and transform.
  * It does not change `cases` or `transforms`.
  */
 export function expandCases<E = unknown>(

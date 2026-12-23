@@ -18,6 +18,9 @@ from trialkit.replay import Cassette, write_cassette
 from trialkit.replay.httpx import recording_transport, replay_transport
 
 URL = "https://model.test/v1/chat/completions"
+CREDENTIAL_NAMES = json.loads(
+    (Path(__file__).parents[3] / "spec/fixtures/replay/credential-names.json").read_bytes()
+)
 
 
 def entry(body: object = None, *answers: object) -> Cassette:
@@ -238,19 +241,7 @@ def test_no_body_is_not_json_null_or_empty_json() -> None:
         assert client.post(URL).json() == "empty"
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "authorization",
-        "X-Goog-Api-Key",
-        "x-amz-security-token",
-        "client_secret",
-        "password",
-        "Auth",
-        "sig",
-        "cookie",
-    ],
-)
+@pytest.mark.parametrize("name", CREDENTIAL_NAMES["blocked"])
 def test_refuses_credential_headers_at_creation(name: str) -> None:
     factories: tuple[Callable[[], object], Callable[[], object]] = (
         lambda: replay_transport([], match_headers=[name]),
@@ -263,19 +254,7 @@ def test_refuses_credential_headers_at_creation(name: str) -> None:
             factory()
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "authorization",
-        "api_key",
-        "X-Amz-Security-Token",
-        "client_secret",
-        "password",
-        "Auth",
-        "sig",
-        "cookie",
-    ],
-)
+@pytest.mark.parametrize("name", CREDENTIAL_NAMES["blocked"])
 def test_refuses_credential_query_before_upstream_and_hides_its_value(name: str) -> None:
     upstream = httpx.MockTransport(lambda _: pytest.fail("credential guard must run first"))
     for transport in (recording_transport(upstream, []), replay_transport([])):
@@ -285,6 +264,23 @@ def test_refuses_credential_query_before_upstream_and_hides_its_value(name: str)
         ):
             client.get(f"{URL}?{name}=private-value")
         assert "private-value" not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", CREDENTIAL_NAMES["allowed"])
+def test_keeps_ordinary_header_and_query_names(name: str) -> None:
+    cassette: Cassette = []
+    upstream = httpx.MockTransport(lambda _: httpx.Response(200, json="recorded"))
+    url = f"{URL}?{name}=ordinary"
+    transport = recording_transport(upstream, cassette, match_headers=[name])
+    with httpx.Client(transport=transport) as client:
+        assert client.get(url, headers={name: "one"}).json() == "recorded"
+    assert cassette[0]["request"] == {
+        "method": "GET",
+        "url": url,
+        "headers": {name.lower(): "one"},
+    }
+    with httpx.Client(transport=replay_transport(cassette, match_headers=[name])) as client:
+        assert client.get(url, headers={name: "one"}).json() == "recorded"
 
 
 @pytest.mark.parametrize(

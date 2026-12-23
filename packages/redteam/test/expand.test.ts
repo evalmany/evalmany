@@ -1,5 +1,6 @@
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
-import { defineEval, type EvalCase, rate, runEval, tag } from '@trialkit/core';
+import { defineEval, type EvalCase, infrastructureError, rate, runEval, tag } from '@trialkit/core';
+import { misuseError } from '@trialkit/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   base64,
@@ -26,7 +27,15 @@ interface Call {
 }
 
 // The Python tests run the same file with `expand_cases`.
-const { calls } = readFixture<{ calls: Call[] }>('expand-cases.json');
+const { calls, callbackErrors } = readFixture<{
+  calls: Call[];
+  callbackErrors: {
+    kind: 'custom' | 'misuse' | 'infrastructure';
+    message: string;
+    outcome: 'fail' | 'error';
+    errorClass?: 'misuse' | 'infrastructure';
+  }[];
+}>('expand-cases.json');
 
 const builtins: Record<string, Transform> = {
   plain,
@@ -76,30 +85,54 @@ describe('expandCases', () => {
     const call = () => expandCases(cases as EvalCase<unknown>[], list as Transform[]);
     if (error === undefined) {
       expect(call()).toStrictEqual(expanded);
-    } else {
+    } else if (cause === undefined) {
       expect(messageOf(call)).toBe(error.replaceAll('{fn}', 'expandCases'));
-      if (cause !== undefined) {
-        const original = thrownBy(call).cause;
-        expect(original).toBeInstanceOf(TypeError);
-        expect((original as Error).message).toBe(cause);
-      }
+    } else {
+      const wrapped = thrownBy(call);
+      expect(wrapped.message).toBe(error.replaceAll('{fn}', 'expandCases'));
+      expect(wrapped.cause).toBeInstanceOf(TypeError);
+      expect((wrapped.cause as Error).message).toBe(cause);
     }
   });
 
-  it('throws an error of the class of the error that apply threw, with that error as its cause', () => {
-    const original = new RangeError('too long');
-    const transform: Transform = {
-      name: 'long',
-      version: '1',
-      apply: () => {
-        throw original;
-      },
+  it.each(callbackErrors)('preserves callback errors and classification: $kind', async (row) => {
+    let original: Error;
+    if (row.kind === 'custom') original = new AggregateError([], row.message);
+    else if (row.kind === 'misuse') original = misuseError(row.message);
+    else {
+      original = infrastructureError(row.message);
+      for (let depth = 0; depth < 3; depth++)
+        original = new Error(row.message, { cause: original });
+    }
+    const cases = [{ id: 'a', input: 'x' }];
+    const apply = () => {
+      throw original;
     };
-
-    const thrown = thrownBy(() => expandCases([{ id: 'a', input: 'x' }], [transform]));
-
-    expect(thrown).toBeInstanceOf(RangeError);
-    expect(thrown.message).toBe('expandCases: transform "long" threw for case "a": too long');
+    const expand = () => expandCases(cases, [{ name: 'broken', version: '1', apply }]);
+    const result = await runEval(
+      defineEval({
+        name: 'callback errors',
+        dataset: { cases },
+        task: (input) => input,
+        scorers: [
+          {
+            name: 'expand',
+            version: '1',
+            score: () => {
+              expand();
+              return { value: 1, pass: true };
+            },
+          },
+        ],
+      }),
+    );
+    expect(result.cases[0]?.trials[0]?.outcome).toBe(row.outcome);
+    expect(result.cases[0]?.trials[0]?.errorClass).toBe(row.errorClass);
+    const thrown = thrownBy(expand);
+    expect(thrown.constructor).toBe(Error);
+    expect(thrown.message).toBe(
+      `expandCases: transform "broken" threw for case "a": ${row.message}`,
+    );
     expect(thrown.cause).toBe(original);
   });
 

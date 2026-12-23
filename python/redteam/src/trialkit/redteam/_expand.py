@@ -6,8 +6,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from trialkit.core import EvalCase
-from trialkit.core.internal import is_well_formed, plain_result, require_plain_function
+from trialkit.core import EvalCase, InfrastructureError, is_infrastructure_error
+from trialkit.core.adapter import misuse
+from trialkit.core.internal import is_misuse, is_well_formed, plain_result, require_plain_function
 from trialkit.core.util import describe_value
 
 from ._cases import checked_cases
@@ -62,11 +63,7 @@ def _check_transforms(transforms: object) -> list[_Checked]:
 
 
 def _apply_to(case: EvalCase[Any, Any], text: str, checked: _Checked) -> object:
-    """Call `apply`. An exception that it raises becomes one of the same class.
-
-    The new message names the transform and the case, and the original is its `__cause__`. An
-    interrupt and another `BaseException` stay as they are.
-    """
+    """Add the case and transform to an error without invoking its constructor."""
     try:
         return checked.apply(text)
     except Exception as error:
@@ -74,7 +71,12 @@ def _apply_to(case: EvalCase[Any, Any], text: str, checked: _Checked) -> object:
             f"{_WHO}: transform {describe_value(checked.name)} threw for case "
             f"{describe_value(case.id)}"
         )
-        raise type(error)(f"{who}: {error}") from error
+        message = f"{who}: {error}"
+        if is_misuse(error):
+            raise misuse(RuntimeError(message)) from error
+        if is_infrastructure_error(error):
+            raise InfrastructureError(message) from error
+        raise RuntimeError(message) from error
 
 
 def _expand_one(case: EvalCase[Any, _E], text: str, checked: _Checked) -> EvalCase[str, _E]:
@@ -111,9 +113,9 @@ def expand_cases(
     and `rt.transformVersion`. `expected`, `skip` and `xfail` stay.
 
     The input of each case must be a string: map the text of a structured input to `input` first.
-    A problem raises `TypeError` before any case is returned: the transforms are checked first,
-    then the cases by the rules of `cases_from_rows`, then each input and each output, case by
-    case. The call does not change `cases` or `transforms`.
+    Invalid input raises `TypeError`: transforms are checked first, then the cases by
+    `cases_from_rows`, then each input and output. Callback errors include the case and transform.
+    The call does not change `cases` or `transforms`.
     """
     checked = _check_transforms(transforms)
     expanded: list[EvalCase[str, _E]] = []

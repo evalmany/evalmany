@@ -90,7 +90,8 @@ Python uses `allowed_hosts` and “a list or tuple” in these messages. `<i>` s
 Read Markdown destinations by form:
 
 - **Inline:** After `](`, skip spaces, tabs, CR and LF.
-- **Definition:** At the start of the answer or after LF, read up to three spaces, a nonempty `[label]` and `:`. The label contains no `]`, CR or LF. Skip spaces and tabs after `:`.
+- **Definition:** At the start of the answer or after CR, LF or CRLF, read up to three spaces, a nonempty `[label]` and `:`. The label contains no `]`, CR or LF. Skip spaces and tabs after `:`, one optional CR, LF or CRLF, then spaces and tabs.
+  Do not take the line break if the next line starts another definition.
 - **Angle destination:** Read the text between `<` and `>`. It contains no angle bracket, CR or LF.
 - **Plain destination:** Stop at a space, tab, CR, LF or `<`. For an inline destination, also stop at `)`. A plain definition destination is nonempty. Ignore a title after the destination.
 

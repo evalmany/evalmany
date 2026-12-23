@@ -124,12 +124,12 @@ export async function casesFromTraces(
       result.discarded++;
       continue;
     }
-    inputs.add(canonical);
-    ids.add(id);
     if (result.cases.length >= limit) {
       result.stoppedBy = 'limit';
-      continue;
+      break;
     }
+    inputs.add(canonical);
+    ids.add(id);
     appendCase(result, checked, id);
   }
   return result;

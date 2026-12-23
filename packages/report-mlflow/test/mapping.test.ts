@@ -106,8 +106,8 @@ describe('runTags and runParams', () => {
     });
   });
 
-  it('exports known cached and reasoning tokens and cost from the summary', () => {
-    const metrics = runMetrics(
+  it('exports known cached and reasoning tokens and cost from the summary', async () => {
+    const metrics = await runMetrics(
       new RateTally(),
       completed({
         usage: {
@@ -253,20 +253,20 @@ describe('judgeOf', () => {
 });
 
 describe('runMetrics', () => {
-  it('leaves the tokens out when the writer of the events left them out', () => {
+  it('leaves the tokens out when the writer of the events left them out', async () => {
     // The event schema leaves `usage` optional. This is an event from another implementation.
     const noUsage = completed();
     const { usage: _, ...summary } = noUsage.summary;
     const foreign = { ...noUsage, summary } as RunCompleted;
 
-    const keys = runMetrics(new RateTally(), foreign).map(({ key }) => key);
+    const keys = (await runMetrics(new RateTally(), foreign)).map(({ key }) => key);
 
     expect(keys).toContain('cases.pass');
     expect(keys.some((key) => key.startsWith('tokens.'))).toBe(false);
   });
 
-  it('keeps a token count that is there, and leaves the one that is not', () => {
-    const keys = runMetrics(
+  it('keeps a token count that is there, and leaves the one that is not', async () => {
+    const keys = await runMetrics(
       new RateTally(),
       completed({ usage: { inputTokens: 5 } as RunCompleted['summary']['usage'] }),
     );
@@ -275,14 +275,14 @@ describe('runMetrics', () => {
     expect(keys.some(({ key }) => key === 'tokens.output')).toBe(false);
   });
 
-  it('counts a case that ended in xfail or xpass in no rate', () => {
+  it('counts a case that ended in xfail or xpass in no rate', async () => {
     const tally = new RateTally();
     for (const outcome of ['pass', 'xfail', 'xpass', 'skip', 'error'] as const) {
       tally.add({ outcome, passes: 1, failures: 0 }, ['t']);
     }
 
     const metrics = Object.fromEntries(
-      runMetrics(tally, completed()).map(({ key, value }) => [key, value]),
+      (await runMetrics(tally, completed())).map(({ key, value }) => [key, value]),
     );
 
     expect(metrics['cases.pass_rate']).toBe(1);
@@ -290,12 +290,12 @@ describe('runMetrics', () => {
     expect(metrics['tag.t.cases.pass_rate']).toBe(1);
   });
 
-  it('shortens the metric names of a long case tag, and keeps two long tags apart', () => {
+  it('shortens the metric names of a long case tag, and keeps two long tags apart', async () => {
     const tally = new RateTally();
     for (const suffix of ['1', '2']) {
       tally.add({ outcome: 'pass', passes: 1, failures: 0 }, [`${'t'.repeat(300)}${suffix}`]);
     }
-    const keys = runMetrics(tally, completed()).map(({ key }) => key);
+    const keys = (await runMetrics(tally, completed())).map(({ key }) => key);
 
     const tagKeys = keys.filter((key) => key.startsWith('tag.'));
     expect(tagKeys).toHaveLength(12);
@@ -303,19 +303,55 @@ describe('runMetrics', () => {
     for (const key of keys) expect(key.length).toBeLessThanOrEqual(250);
   });
 
-  it('stores one counter for repeated spellings of a sanitized tag', () => {
+  it('uses separate metric names for distinct tags and counts a repeated tag once', async () => {
+    const { distinct } = JSON.parse(
+      readFileSync(
+        new URL('../../../spec/fixtures/mlflow-rate-groups.json', import.meta.url),
+        'utf8',
+      ),
+    ) as {
+      distinct: {
+        tags: {
+          name: string;
+          repeat?: number;
+          prefix: string;
+          prefixRepeat?: number;
+          hash?: string;
+          rate: number;
+        }[];
+        cases: { outcome: 'pass' | 'fail'; tags: number[] }[];
+      };
+    };
+    const names = distinct.tags.map(({ name, repeat }) => name.repeat(repeat ?? 1));
     const tally = new RateTally();
-    for (let i = 0; i < 16; i++) {
-      tally.add({ outcome: 'pass', passes: 2, failures: 1 }, ['a+', 'a*']);
-    }
-    expect(tally.groups.size).toBe(1);
-    expect(tally.groups.get('a_')).toEqual({
-      cases: { passes: 16, n: 16 },
-      trials: { passes: 32, n: 48 },
-    });
+    for (const { outcome, tags } of distinct.cases)
+      tally.add(
+        { outcome, passes: Number(outcome === 'pass'), failures: Number(outcome === 'fail') },
+        tags.map((index) => names[index] ?? ''),
+      );
+
+    const metrics = (await runMetrics(tally, completed())).filter(({ key }) =>
+      key.startsWith('tag.'),
+    );
+    expect(metrics.map(({ key }) => key).every((key) => key.length <= 250)).toBe(true);
+    expect(new Set(metrics.map(({ key }) => key)).size).toBe(metrics.length);
+    expect(
+      Object.fromEntries(
+        metrics
+          .filter(({ key }) => key.endsWith('.cases.pass_rate'))
+          .map(({ key, value }) => [key, value]),
+      ),
+    ).toEqual(
+      Object.fromEntries(
+        distinct.tags.map(({ prefix, prefixRepeat, hash, rate }) => [
+          `tag.${prefix.repeat(prefixRepeat ?? 1)}${hash === undefined ? '' : `_h${hash}`}.cases.pass_rate`,
+          rate,
+        ]),
+      ),
+    );
   });
 
-  it.each([false, true])('reserves skipped tag keys (reversed=%s)', (reverse) => {
+  it.each([false, true])('reserves skipped tag keys (reversed=%s)', async (reverse) => {
     const fixture: {
       skippedTag: string;
       passingTag: string;
@@ -336,7 +372,9 @@ describe('runMetrics', () => {
     const tally = new RateTally();
     for (const row of reverse ? [...rows].reverse() : rows) tally.add(row, row.tags);
     const prefix = `tag.${emittedSegment}.`;
-    const grouped = runMetrics(tally, completed()).filter(({ key }) => key.startsWith('tag.'));
+    const grouped = (await runMetrics(tally, completed())).filter(({ key }) =>
+      key.startsWith('tag.'),
+    );
     expect(grouped.map(({ key }) => key)).toEqual(
       ['cases', 'trials'].flatMap((kind) =>
         ['', '.low', '.high'].map((part) => `${prefix}${kind}.pass_rate${part}`),

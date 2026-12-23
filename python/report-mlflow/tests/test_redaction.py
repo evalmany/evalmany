@@ -6,6 +6,7 @@ import asyncio
 import json
 import traceback
 from pathlib import Path
+from typing import Any
 
 import pytest
 from mlflow_support import asynctest
@@ -16,6 +17,9 @@ from trialkit.report_mlflow._api import EntryCursor, MlflowApi
 
 FIXTURES = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-redaction.json").read_text(encoding="utf-8")
+)
+CUT_TOKENS = json.loads(
+    (Path(__file__).parents[3] / "spec/fixtures/mlflow-redaction-cut.json").read_bytes()
 )
 
 
@@ -162,6 +166,18 @@ async def test_shows_an_error_body_only_up_to_its_first_65536_characters(
             experiment_id="1", name="redaction", start_time=0, tags=EntryCursor([])
         )
     assert str(raised.value) == f"mlflow: POST /api/2.0/mlflow/runs/create returned 500: {shown}"
+
+
+@asynctest
+@pytest.mark.parametrize("row", CUT_TOKENS, ids=lambda row: row["name"])
+async def test_hides_a_cut_encoded_token(row: dict[str, Any]) -> None:
+    body = (" " * row["padding"] + row["encoded"]).encode()
+    api = MlflowApi("http://mlflow.test", row["token"], lambda _: HttpResponse(500, body), 1000)
+    with pytest.raises(InfrastructureError) as raised:
+        await api.create_run(
+            experiment_id="1", name="redaction", start_time=0, tags=EntryCursor([])
+        )
+    assert str(raised.value) == "mlflow: POST /api/2.0/mlflow/runs/create returned 500: …"
 
 
 @asynctest

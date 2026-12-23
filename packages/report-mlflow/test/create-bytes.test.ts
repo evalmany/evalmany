@@ -54,3 +54,19 @@ it('refuses an oversized creation envelope before transport access', async () =>
   ).rejects.toThrow(/runs\/create.*1000000.*shorten/);
   expect(server.calls).toEqual([]);
 });
+
+it('refuses an oversized initial tag after the creation prefix before any run request', async () => {
+  const server = fakeMlflow({ experiments: [{ id: '7', name: 'bytes' }] });
+  const reporter = mlflowReporter({ host, experimentId: '7', fetch: server.fetch });
+  const row = rows[0];
+  if (row === undefined) throw new Error('missing quoted value fixture');
+  const labels = Object.fromEntries(
+    Array.from({ length: 101 }, (_, i) => [
+      `label${i}`,
+      i === 100 ? row.text.repeat(500_001) : 'short',
+    ]),
+  );
+  const { result } = await runWith(reporter, undefined, { labels });
+  expect(result.reporterErrors[0]?.message).toMatch(/log-batch entry.*1000000/);
+  expect(server.calls.map(({ path }) => path)).toEqual([]);
+});

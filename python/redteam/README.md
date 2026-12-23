@@ -62,6 +62,7 @@ See the [canary contract](https://github.com/lzehrung/trialkit/blob/main/spec/re
 ### Unsafe markup
 
 `unsafe_markup` detects `<script` and specific Markdown link or image destinations. It is not a sanitizer.
+The destination of a link definition can start on the next line.
 
 | Keyword         | Default           | Meaning                                                                              |
 | --------------- | ----------------- | ------------------------------------------------------------------------------------ |
@@ -85,6 +86,7 @@ See the [tool-result contract](https://github.com/lzehrung/trialkit/blob/main/sp
 ### Expand cases
 
 `expand_cases(cases, transforms)` returns one new case per case and transform. Its ID is `<id>~<name>`. The tag `rt:transform:<name>` selects cases for a per-transform report or set check.
+If a transform raises an exception, the error names the transform and case, and keeps the original as its cause.
 
 - Pass a list or tuple of `EvalCase` values with text inputs. For a structured input, map the text to `input` before expanding.
 - Pass transforms in a list or tuple. A custom `Transform` is a frozen dataclass with `name`, `version` and synchronous `apply(text)`. Change the version if its output changes.

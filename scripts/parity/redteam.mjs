@@ -122,14 +122,12 @@ const fromWireCases = (wire) =>
     ...Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, fromWire(field)])),
   }));
 
-/**
- * An answer with the two words that the languages spell differently: the function and the list. The
- * messages of `expand_cases`, `poison_result`, `best_of_n` and `many_shot` have no other difference.
- */
+/** Normalize the documented differences in function names, list names and expansion errors. */
 const likeTheOther = (answer) =>
   'err' in answer
     ? {
         err: answer.err
+          .replace(/^RuntimeError: (expand_cases: transform )/, 'Error: $1')
           .replaceAll(
             /expand_cases|expandCases|poison_result|poisonResult|best_of_n|bestOfN|many_shot|manyShot/g,
             '{fn}',

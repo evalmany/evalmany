@@ -56,6 +56,12 @@ describe('the body of a request', () => {
     expect(await isSameRequest(post('null'), post(' null '))).toBe(true);
   });
 
+  it('inherits a native Request body when the Fetch init body is null', async () => {
+    const source = new Request(CHAT, { method: 'POST', body: 'request text' });
+    const body = await new Request(source.clone(), { body: null }).text();
+    expect(await isSameRequest(post(body), [source, { body: null }])).toBe(true);
+  });
+
   it('is compared as text when it is not JSON', async () => {
     expect(await isSameRequest(post('a=1&b=2'), post('a=1&b=2'))).toBe(true);
     expect(await isSameRequest(post('a=1&b=2'), post('a=1&b=3'))).toBe(false);

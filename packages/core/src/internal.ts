@@ -12,10 +12,11 @@ export {
   readPcm16,
   speechSegmentsOf,
 } from './audio-model.js';
+export { misuse } from './brands.js';
 export { checkTrialDispatch } from './deadline.js';
 export { redactDiagnostic, redactError } from './diagnostic.js';
 export { readEmbeddingVectors } from './embedding-vectors.js';
-export { isSkipSignal } from './errors.js';
+export { isMisuse, isSkipSignal } from './errors.js';
 export { canonicalCases, sha256BytesHex } from './hash.js';
 export { Html, html, raw } from './html.js';
 export {

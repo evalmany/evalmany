@@ -53,3 +53,14 @@ async def test_refuses_an_oversized_creation_envelope_before_transport_access() 
             experiment_id="7", name='"' * 500_000, start_time=0, tags=EntryCursor([])
         )
     assert fake.calls == []
+
+
+@asynctest
+async def test_refuses_an_oversized_initial_tag_after_the_creation_prefix() -> None:
+    fake = FakeMlflow(experiments=[("7", "bytes")])
+    reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=fake.transport)
+    labels = {f"label{i}": "short" for i in range(100)}
+    labels["label100"] = ROWS[0]["text"] * 500_001
+    _, result = await run_with(reporter, labels=labels)
+    assert "log-batch entry" in result.reporter_errors[0].message
+    assert [call.path for call in fake.calls] == []

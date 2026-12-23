@@ -42,6 +42,8 @@ export type Token = string | (() => string | Promise<string>);
 
 /** What one `runs/log-batch` call takes: https://mlflow.org/docs/latest/api_reference/rest-api.html#log-batch */
 export const LIMITS = { metrics: 1000, params: 100, tags: 100, total: 1000 } as const;
+const MAX_REQUEST_BYTES = 1_000_000;
+const EMPTY_RUN_ENVELOPE_BYTES = '{"run_id":""}'.length;
 
 /** A param or a tag. */
 export interface Entry {
@@ -64,6 +66,7 @@ export class EntryCursor {
   #index = 0;
   #encoded: string | undefined;
   #size = 0;
+  #prepared?: Map<number, { text: string; size: number }>;
 
   constructor(values: readonly (Entry | Metric)[]) {
     this.#values = values;
@@ -75,8 +78,9 @@ export class EntryCursor {
 
   peek(): string {
     if (this.#encoded === undefined) {
-      this.#encoded = JSON.stringify(this.#values[this.#index]);
-      this.#size = this.#encoder.encode(this.#encoded).length;
+      const prepared = this.#prepared?.get(this.#index);
+      this.#encoded = prepared?.text ?? JSON.stringify(this.#values[this.#index]);
+      this.#size = prepared?.size ?? this.#encoder.encode(this.#encoded).length;
     }
     return this.#encoded;
   }
@@ -86,7 +90,24 @@ export class EntryCursor {
     return this.#size;
   }
 
+  /** Check entries that must fit a batch before the server assigns a run ID. */
+  prepare(kind: 'params' | 'tags'): void {
+    const overhead = EMPTY_RUN_ENVELOPE_BYTES + firstEntryOverhead(kind);
+    for (let index = this.#index; index < this.#values.length; index++) {
+      if (index === this.#index && this.#encoded !== undefined) {
+        requireBatchEntryFits(overhead + this.#size);
+        continue;
+      }
+      const text = JSON.stringify(this.#values[index]);
+      const size = this.#encoder.encode(text).length;
+      requireBatchEntryFits(overhead + size);
+      this.#prepared ??= new Map();
+      this.#prepared.set(index, { text, size });
+    }
+  }
+
   advance(): void {
+    this.#prepared?.delete(this.#index);
     this.#index++;
     this.#encoded = undefined;
   }
@@ -98,12 +119,18 @@ export interface Batch {
   tags?: EntryCursor;
 }
 
+/** The comma, quoted property name, colon and two array brackets. */
+function firstEntryOverhead(kind: keyof Batch): number {
+  return kind.length + ',"":[]'.length;
+}
+
 export interface NewRun {
   experimentId: string;
   name: string;
   /** Milliseconds since the epoch. */
   startTime: number;
   tags: EntryCursor;
+  params?: EntryCursor;
 }
 
 /** A version of a registered model: the part of it that `loadPrompt` needs. */
@@ -163,6 +190,7 @@ export class MlflowApi {
     name,
     startTime,
     tags,
+    params,
   }: NewRun): Promise<{ id: string; warningId: string | undefined }> {
     const prefix = `${JSON.stringify({
       experiment_id: experimentId,
@@ -170,7 +198,7 @@ export class MlflowApi {
       start_time: startTime,
     }).slice(0, -1)},"tags":[`;
     let bytes = new TextEncoder().encode(prefix).length + 2;
-    if (bytes > 1_000_000) {
+    if (bytes > MAX_REQUEST_BYTES) {
       throw new RangeError(
         `mlflow: runs/create envelope requires ${bytes} bytes, limit is 1000000; shorten run_name or experiment_id`,
       );
@@ -179,11 +207,13 @@ export class MlflowApi {
     while (tags.remaining > 0 && selected.length < LIMITS.tags) {
       const text = tags.peek();
       const size = tags.size + (selected.length > 0 ? 1 : 0);
-      if (bytes + size > 1_000_000) break;
+      if (bytes + size > MAX_REQUEST_BYTES) break;
       selected.push(text);
       tags.advance();
       bytes += size;
     }
+    tags.prepare('tags');
+    params?.prepare('params');
     const path = '/api/2.0/mlflow/runs/create';
     const { reply, token } = await this.#call('POST', path, `${prefix}${selected.join(',')}]}`);
     const id = required(reply, ['run', 'info', 'run_id'], `POST ${path}`);
@@ -382,6 +412,14 @@ export class MlflowApi {
   }
 }
 
+function requireBatchEntryFits(bytes: number): void {
+  if (bytes > MAX_REQUEST_BYTES) {
+    throw new RangeError(
+      `mlflow: log-batch entry requires ${bytes} bytes, limit is 1000000; shorten its value or run_id`,
+    );
+  }
+}
+
 /** Emits bounded encoded requests in order, retaining only the next batch and boundary entries. */
 export function* batches({ metrics, params, tags }: Batch, runId: string): Generator<string> {
   const envelope = JSON.stringify({ run_id: runId });
@@ -397,13 +435,9 @@ export function* batches({ metrics, params, tags }: Batch, runId: string): Gener
       total < LIMITS.total
     ) {
       const text = cursor.peek();
-      const extra = cursor.size + (next.length === 0 ? kind.length + 6 : 1);
-      if (bytes + extra > 1_000_000) {
-        if (total === 0) {
-          throw new RangeError(
-            `mlflow: log-batch entry requires ${bytes + extra} bytes, limit is 1000000; shorten its value or run_id`,
-          );
-        }
+      const extra = cursor.size + (next.length === 0 ? firstEntryOverhead(kind) : 1);
+      if (bytes + extra > MAX_REQUEST_BYTES) {
+        if (total === 0) requireBatchEntryFits(bytes + extra);
         break;
       }
       next.push(text);
@@ -454,14 +488,16 @@ function httpFailure(
 }
 
 /**
- * The start of an error body that is safe to show: at most 300 characters of the first 65,536, with
- * the token redacted. A token that the read limit cuts survives as its start, so the characters at
- * the end that a token could fill (an escaped character takes up to six) go with it.
+ * A cut can leave a token prefix. Each UTF-8 byte can become three percent-encoded characters,
+ * and each of those can take six characters in a JSON escape.
  */
 function shownBody(text: string, token: string | undefined): string {
   const cut = text.length > MAX_BODY_READ;
   let safe = redact(cut ? text.slice(0, MAX_BODY_READ) : text, token);
-  if (cut && token !== undefined) safe = safe.slice(0, Math.max(0, safe.length - 6 * token.length));
+  if (cut && token !== undefined) {
+    const tail = 18 * new TextEncoder().encode(token).length;
+    safe = safe.slice(0, Math.max(0, safe.length - tail));
+  }
   const flat = safe.replace(/\s+/g, ' ').trim();
   return cut || flat.length > MAX_BODY_SHOWN ? `${flat.slice(0, MAX_BODY_SHOWN)}…` : flat;
 }

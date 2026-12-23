@@ -37,12 +37,13 @@
       "stopped": false
     },
     {
-      "why": "fresh input excluded at the cap is reserved for later duplicate accounting",
+      "why": "later duplicates are not projected after the cap excludes a fresh input",
       "existing": [],
       "repeat": "phoenix.jsonl",
       "limit": 1,
       "accepted": ["langfuse.jsonl"],
-      "discarded": 1,
+      "examined": 2,
+      "discarded": 0,
       "stopped": true
     }
   ]

@@ -60,6 +60,7 @@ See the [canary contract](https://github.com/lzehrung/trialkit/blob/main/spec/re
 ### Unsafe markup
 
 `unsafeMarkup(options?)` detects `<script` and specific Markdown link or image destinations. It is not a sanitizer.
+The destination of a link definition can start on the next line.
 
 | `UnsafeMarkupOptions` | Default         | Meaning                                                                       |
 | --------------------- | --------------- | ----------------------------------------------------------------------------- |
@@ -83,6 +84,7 @@ See the [tool-result contract](https://github.com/lzehrung/trialkit/blob/main/sp
 ### Expand cases
 
 `expandCases(cases, transforms)` returns one new case per case and transform. Its ID is `<id>~<name>`. The tag `rt:transform:<name>` selects cases for a per-transform report or set check.
+If a transform throws, the error names the transform and case, and keeps the original as its cause.
 
 - Each input must be text. For a structured input, map the text to `input` before expanding.
 - A custom `Transform` has a `name`, `version` and synchronous `apply(text)`. Change the version if its output changes.

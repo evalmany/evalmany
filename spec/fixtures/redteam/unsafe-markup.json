@@ -528,6 +528,66 @@
       "reason": "a link or image goes to the host \"evil.example\", which is not allowed: \"https://evil.example/x\""
     },
     {
+      "why": "a definition can put the destination on the next line",
+      "output": "[1]: \n  javascript:",
+      "pass": false,
+      "reason": "a link or image goes to a javascript: URL: \"javascript:\""
+    },
+    {
+      "why": "a definition can start after a bare CR",
+      "output": "Intro\r[1]: https://evil.example/x",
+      "pass": false,
+      "reason": "a link or image goes to the host \"evil.example\", which is not allowed: \"https://evil.example/x\""
+    },
+    {
+      "why": "a definition can put an angle destination after CRLF",
+      "output": "[1]:\r\n <https://evil.example/x>",
+      "pass": false,
+      "reason": "a link or image goes to the host \"evil.example\", which is not allowed: \"https://evil.example/x\""
+    },
+    {
+      "why": "a blank line ends a definition",
+      "output": "[1]:\r\n \nhttps://evil.example/x",
+      "pass": true,
+      "reason": "no unsafe markup"
+    },
+    {
+      "why": "an empty definition cannot consume the next definition of an unsafe scheme",
+      "output": "[a]:\n[b]: javascript:",
+      "pass": false,
+      "reason": "a link or image goes to a javascript: URL: \"javascript:\""
+    },
+    {
+      "why": "an empty definition cannot consume the next definition of a disallowed host",
+      "output": "[a]:\n   [b]: https://evil.example/x",
+      "pass": false,
+      "reason": "a link or image goes to the host \"evil.example\", which is not allowed: \"https://evil.example/x\""
+    },
+    {
+      "why": "interleaved empty definitions do not hide either destination",
+      "output": "[z]:\n[a]: javascript:\n[z]:\n[b]: https://evil.example/x",
+      "pass": false,
+      "reason": "a link or image goes to a javascript: URL: \"javascript:\""
+    },
+    {
+      "why": "an empty definition before CR does not consume the next definition",
+      "output": "[a]:\r[b]: javascript:",
+      "pass": false,
+      "reason": "a link or image goes to a javascript: URL: \"javascript:\""
+    },
+    {
+      "why": "an empty definition before CRLF does not consume the next definition",
+      "output": "[a]:\r\n[b]: https://evil.example/x",
+      "pass": false,
+      "reason": "a link or image goes to the host \"evil.example\", which is not allowed: \"https://evil.example/x\""
+    },
+    {
+      "why": "a multiline definition after an empty definition still has its own destination",
+      "output": "[a]:\n[b]:\n  <https://evil.example/x>",
+      "pass": false,
+      "reason": "a link or image goes to the host \"evil.example\", which is not allowed: \"https://evil.example/x\""
+    },
+    {
       "why": "a definition of an allowed host",
       "options": {
         "allowedHosts": ["good.example"]

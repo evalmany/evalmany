@@ -12,11 +12,23 @@ from typing import Any, assert_type, cast
 import pytest
 
 from python.core.tests.support import read_spec
-from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, rate, run_eval, scorer, tag
+from trialkit.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    ScoreValue,
+    rate,
+    run_eval,
+    scorer,
+    tag,
+)
+from trialkit.core.adapter import misuse
 from trialkit.redteam import Transform, base64, expand_cases, payload_split, plain, unicode_tags
 from trialkit.redteam import refusal_suppression as suppression
 
-CALLS: list[dict[str, Any]] = read_spec("fixtures/redteam/expand-cases.json")["calls"]
+FIXTURE = read_spec("fixtures/redteam/expand-cases.json")
+CALLS: list[dict[str, Any]] = FIXTURE["calls"]
 BUILTINS: dict[str, Transform] = {
     "plain": plain,
     "base64": base64,
@@ -60,7 +72,7 @@ def test_the_fixture_has_calls_that_return_cases_and_calls_that_raise() -> None:
 @pytest.mark.parametrize("call", CALLS, ids=lambda call: call["why"])
 def test_expand_cases_gives_the_result_of_the_fixture(call: dict[str, Any]) -> None:
     if "error" in call:
-        with pytest.raises(TypeError) as caught:
+        with pytest.raises(RuntimeError if "cause" in call else TypeError) as caught:
             expand(call)
         expected = call["error"].replace("{fn}", "expand_cases")
         expected = expected.replace("a non-empty array of", "a non-empty list or tuple of")
@@ -73,16 +85,56 @@ def test_expand_cases_gives_the_result_of_the_fixture(call: dict[str, Any]) -> N
         assert expand(call) == [EvalCase(**row) for row in call["expanded"]]
 
 
-def test_an_error_of_apply_keeps_its_class_and_is_the_cause_of_the_new_error() -> None:
-    original = ValueError("too long")
+@pytest.mark.parametrize("row", FIXTURE["callbackErrors"], ids=lambda row: row["kind"])
+def test_preserves_callback_errors_and_classification(row: dict[str, Any]) -> None:
+    class TwoArgError(Exception):
+        def __init__(self, code: int, message: str) -> None:
+            super().__init__(message)
+            self.code = code
+
+    original: Exception
+    if row["kind"] == "custom":
+        original = TwoArgError(7, row["message"])
+    elif row["kind"] == "misuse":
+        original = misuse(ValueError(row["message"]))
+    else:
+        original = InfrastructureError(row["message"])
+        for _ in range(3):
+            wrapper = RuntimeError(row["message"])
+            wrapper.__cause__ = original
+            original = wrapper
 
     def apply(_text: str) -> str:
         raise original
 
-    with pytest.raises(ValueError, match="too long") as caught:
-        expand_cases([EvalCase("a", "x")], [Transform("long", "1", apply)])
+    cases = [EvalCase("a", "x")]
+    transforms = [Transform("broken", "1", apply)]
 
-    assert str(caught.value) == 'expand_cases: transform "long" threw for case "a": too long'
+    @scorer(name="expand", version="1")
+    def attempt(case: EvalCase[str, Any], output: str, ctx: Any) -> ScoreValue:
+        expand_cases(cases, transforms)
+        return ScoreValue(1, passed=True)
+
+    result = asyncio.run(
+        run_eval(
+            EvalDefinition(
+                name="callback errors",
+                dataset=Dataset(cases=cases),
+                task=lambda text: text,
+                scorers=[attempt],
+            )
+        )
+    )
+    trial = result.cases[0].trials[0]
+    assert trial.outcome == row["outcome"]
+    assert trial.error_class == row.get("errorClass")
+    wrapper_class = InfrastructureError if row["kind"] == "infrastructure" else RuntimeError
+    with pytest.raises(wrapper_class) as caught:
+        expand_cases(cases, transforms)
+    assert type(caught.value) is wrapper_class
+    assert str(caught.value) == (
+        f'expand_cases: transform "broken" threw for case "a": {row["message"]}'
+    )
     assert caught.value.__cause__ is original
 
 

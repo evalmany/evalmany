@@ -22,7 +22,23 @@ TOKEN = r"[!#$%&'*+.^_`|~0-9A-Za-z-]+"
 _HEADER = re.compile(TOKEN)
 _NONPORTABLE_HEADER = re.compile(r"[\x00\r\n\u0100-\U0010ffff]")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
-_WORDS = ("authorization", "cookie", "key", "password", "secret", "signature", "token")
+_WORDS = (
+    "authorization",
+    "bearer",
+    "cookie",
+    "credential",
+    "csrf",
+    "jwt",
+    "key",
+    "passwd",
+    "password",
+    "pwd",
+    "secret",
+    "sessionid",
+    "signature",
+    "token",
+    "xsrf",
+)
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _NOT_HTTP = "must use the http or https scheme"
 _LEGACY_REPLACEMENT_ESCAPE = "%EF%BF%BD"

@@ -115,5 +115,6 @@ if (draft.cases.length > 0) {
 - `redact` covers all trace data in the result, including skipped trace IDs and reasons. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) for the callback fields and limits.
 - A picker returns `undefined` for absence; `null` is a value. Missing input skips the trace; missing output omits that evidence field.
 - `TraceCasesResult` holds `cases`, `evidence`, `matched`, `discarded`, `skipped`, and `stoppedBy: 'limit'` only if the limit excluded a new case.
+- After the first excluded new case, projection stops calling pickers and `redact`. `matched` still counts all traces that pass the filter.
 
 `@trialkit/cases/traces` exports `CasesFromTracesOptions`, `ReadTracesResult`, `Trace`, `TraceCasesResult`, `TraceContent`, `TraceEvidence`, `TraceProblem`, and `TraceWhere`. Trace functions and draft writes are async; the file readers above are synchronous.

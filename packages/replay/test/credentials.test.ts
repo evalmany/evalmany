@@ -1,56 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { CHAT, numberedFetch } from './helpers.js';
 
-// A cassette is a file that people commit, so no value of a credential may reach it. Each name below
-// can hold a credential, whether an app sends it in a header or in the query of the URL.
-const CREDENTIAL_NAMES = [
-  'authorization',
-  'Proxy-Authorization',
-  'cookie',
-  'x-api-key',
-  'api-key',
-  'API-Key',
-  'apiKey',
-  'api_key',
-  'key',
-  'x-goog-api-key',
-  'x-amz-security-token',
-  'x-auth-token',
-  'ocp-apim-subscription-key',
-  'token',
-  'access_token',
-  'Access-Token',
-  'refresh_token',
-  'client_secret',
-  'x-client-secret',
-  'secret',
-  'password',
-  'X-Password',
-  'auth',
-  'sig',
-  'signature',
-  'X-Amz-Signature',
-];
-
-// Names that only look like a credential: no header or query parameter of them is refused.
-const ORDINARY_NAMES = [
-  'api-version',
-  'x-tenant',
-  'x-request-id',
-  'user-agent',
-  'accept-language',
-  'author',
-  'sigma',
-  'signal',
-  'design',
-  'page',
-  'limit',
-];
+const { blocked, allowed } = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/replay/credential-names.json', import.meta.url),
+    'utf8',
+  ),
+) as { blocked: string[]; allowed: string[] };
 
 const SECRET = 'S3CR3T-VALUE';
 
-describe.each(CREDENTIAL_NAMES)('the name %s', (name) => {
+describe.each(blocked)('the name %s', (name) => {
   it('is refused by matchHeaders, and a header of it that the app sends is not in the cassette', async () => {
     const message = `matchHeaders must not name a header that holds a credential, got "${name}"`;
     expect(() => replayFetch([], { matchHeaders: [name] })).toThrow(`replayFetch: ${message}`);
@@ -97,7 +59,7 @@ describe.each(CREDENTIAL_NAMES)('the name %s', (name) => {
   });
 });
 
-describe.each(ORDINARY_NAMES)('the name %s', (name) => {
+describe.each(allowed)('the name %s', (name) => {
   it('is no credential: matchHeaders takes it, and a query parameter of it is recorded as it is', async () => {
     expect(() => replayFetch([], { matchHeaders: [name] })).not.toThrow();
     const real = numberedFetch();

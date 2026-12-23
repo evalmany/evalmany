@@ -29,6 +29,7 @@ from trialkit.core.internal import (
     js_number,
     json_text,
     parse_time,
+    utf16_order,
 )
 from trialkit.core.util import is_plain_object
 
@@ -81,14 +82,14 @@ class PendingAssessment:
 
 @dataclass(slots=True)
 class RateTally:
-    """Count each completed case once in the run and once per distinct sanitized tag."""
+    """Count each completed case once in the run and once per distinct original tag."""
 
     total: PassRateCounts = field(default_factory=PassRateCounts)
     groups: dict[str, PassRateCounts] = field(default_factory=dict)
 
     def add(self, outcome: str, passes: int, failures: int, tags: Sequence[str] = ()) -> None:
         self.total.add(outcome, passes, failures)
-        for key in set(map(safe_key, tags)):
+        for key in set(tags):
             group = self.groups.get(key)
             if group is None:
                 group = PassRateCounts()
@@ -133,18 +134,11 @@ def _short_hash(text: str) -> str:
     return f"{value:08x}"
 
 
-def key_segment(name: str, room: int, taken: set[str]) -> str:
-    """The part of a metric key that comes from a case tag.
-
-    It is the name with `safe_key` applied, at most `room` characters long. A name that is too
-    long, or that gives a segment that `taken` already has, ends in `_` and a hash of the original
-    name, so that two names stay two keys, and the same name gives the same key in every run. The
-    first name that gets a segment keeps it. The function adds the segment to `taken`.
-    """
-    safe = safe_key(name)
+def key_segment(safe: str, room: int, taken: set[str]) -> str:
+    """Keep the legacy shortening and collision handling for unchanged case tags."""
     segment = safe
     if len(safe) > room or safe in taken:
-        suffix = f"_{_short_hash(name)}"
+        suffix = f"_{_short_hash(safe)}"
         segment = safe[: max(0, room - len(suffix))] + suffix
         # Only a clash of two 32-bit hashes gets here: a counter settles it.
         counter = 2
@@ -156,11 +150,14 @@ def key_segment(name: str, room: int, taken: set[str]) -> str:
     return segment
 
 
-def _dimension_segment(name: str, room: int) -> str:
-    """Label and judge dimensions do not depend on other observed names."""
+def _dimension_segment(name: str, room: int, legacy_tag_keys: set[str] | None = None) -> str:
+    """The common key rule, with legacy shortening for already-safe case tags."""
     safe = safe_key(name)
-    if safe == name and len(safe) <= room and re.search(r"_h[0-9a-f]{64}\Z", safe) is None:
-        return safe
+    if safe == name and re.search(r"_h[0-9a-f]{64}\Z", safe) is None:
+        if legacy_tag_keys is not None:
+            return key_segment(safe, room, legacy_tag_keys)
+        if len(safe) <= room:
+            return safe
     suffix = "_h" + hashlib.sha256(json_text(name).encode("utf-8")).hexdigest()
     return safe[: room - len(suffix)] + suffix
 
@@ -284,8 +281,8 @@ def run_metrics(tally: RateTally, event: RunCompleted | HistoryEnd) -> list[Metr
         *_rates("", tally.total),
     ]
     taken: set[str] = set()
-    for tag in sorted(tally.groups):
-        segment = key_segment(tag, _TAG_ROOM, taken)
+    for tag in sorted(tally.groups, key=utf16_order):
+        segment = _dimension_segment(tag, _TAG_ROOM, taken)
         values.extend(_rates(f"tag.{segment}.", tally.groups[tag]))
     return [
         {"key": key, "value": value, "timestamp": stamp, "step": 0}

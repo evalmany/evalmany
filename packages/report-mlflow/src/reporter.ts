@@ -242,16 +242,18 @@ export function createReporter(
         if (run.existing !== undefined) return;
       }
       const tags = new EntryCursor(await runTags(event));
+      const params = new EntryCursor(runParams(event));
       signal?.throwIfAborted();
       const created = await api.createRun({
         experimentId: experiment,
         name: settings.runName ?? `${event.evalName} ${event.time}`,
         startTime: requireTime(event.time),
         tags,
+        params,
       });
       run.mlflowRunId = created.id;
       run.warningId = created.warningId;
-      await log(run, { params: new EntryCursor(runParams(event)), tags });
+      await log(run, { params, tags });
       signal?.throwIfAborted();
       hooks?.onRun(event.runId, run.mlflowRunId);
     });
@@ -275,7 +277,15 @@ export function createReporter(
       case 'TrialCompleted':
         for (const score of event.scores) {
           const judge = judgeOf(score);
-          if (judge && !run.judges.has(score.name)) run.judges.set(score.name, judge);
+          if (
+            judge !== undefined &&
+            (judge.model !== undefined ||
+              judge.template !== undefined ||
+              judge.promptHash !== undefined) &&
+            !run.judges.has(score.name)
+          ) {
+            run.judges.set(score.name, judge);
+          }
         }
         if (event.traceId) run.assessments.push(...assessmentsOf(event, event.traceId, run));
         return;
@@ -289,9 +299,10 @@ export function createReporter(
   async function finish(run: RunState, event: HistoryEnd): Promise<void> {
     await deliver(run, event, async () => {
       const params = await judgeParams(run.judges);
+      const metrics = await runMetrics(run.rates, event);
       run.signal?.throwIfAborted();
       await log(run, {
-        metrics: new EntryCursor(runMetrics(run.rates, event)),
+        metrics: new EntryCursor(metrics),
         params: new EntryCursor(params),
         tags: new EntryCursor(completionTags(event)),
       });

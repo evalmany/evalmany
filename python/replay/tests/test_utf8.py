@@ -20,7 +20,7 @@ FIXTURE = json.loads(
 
 @pytest.mark.parametrize("row", FIXTURE, ids=lambda row: row["name"])
 @pytest.mark.parametrize("family", ["stdlib", "httpx", "httpx2"])
-def test_corrupt_live_json_passes_through_without_saving(row: dict[str, Any], family: str) -> None:
+def test_records_only_valid_utf8_json(row: dict[str, Any], family: str) -> None:
     body = bytes.fromhex(row["hex"])
     rows: Cassette = []
     saves: list[int] = []
@@ -30,7 +30,13 @@ def test_corrupt_live_json_passes_through_without_saving(row: dict[str, Any], fa
             rows,
             save=lambda _: saves.append(1),
         )
-        assert record(HttpRequest("GET", "https://model.test/", {}, b"")).body == body
+        request = HttpRequest("GET", "https://model.test/", {}, b"")
+        if row["record"]:
+            assert record(request).body == body
+        else:
+            with pytest.raises(InfrastructureError, match="cannot capture response") as caught:
+                record(request)
+            assert isinstance(caught.value.__cause__, UnicodeDecodeError)
     else:
         client = importlib.import_module(family)
         integration = importlib.import_module(f"trialkit.replay.{family}")

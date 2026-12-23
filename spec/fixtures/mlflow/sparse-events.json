@@ -157,7 +157,13 @@
       "outcome": "pass",
       "scores": [
         { "name": "partial", "version": "1", "value": 1, "pass": true },
-        { "name": "empty", "version": "1", "value": 1, "pass": true },
+        {
+          "name": "empty",
+          "version": "1",
+          "value": 1,
+          "pass": true,
+          "data": { "judge": { "model": "recorded-later" } }
+        },
         { "name": "listed", "version": "1", "value": 1, "pass": true },
         { "name": "texted", "version": "1", "value": 1, "pass": true },
         { "name": "blank", "version": "1", "value": 1, "pass": true }
@@ -256,7 +262,10 @@
           },
           { "key": "trials.pass_rate.high", "value": 1, "timestamp": 1768469408373, "step": 0 }
         ],
-        "params": [{ "key": "judge.partial.template", "value": "rubric@1" }],
+        "params": [
+          { "key": "judge.partial.template", "value": "rubric@1" },
+          { "key": "judge.empty.model", "value": "recorded-later" }
+        ],
         "tags": [{ "key": "trialkit.ok", "value": "false" }]
       }
     },

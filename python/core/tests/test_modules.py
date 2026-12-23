@@ -34,6 +34,15 @@ def test_a_public_module_lists_what_it_exports(name: str) -> None:
     assert all(hasattr(module, item) for item in exported)
 
 
+def test_internal_distinguishes_a_branded_mistake_from_an_ordinary_type_error() -> None:
+    from trialkit.core.adapter import misuse
+
+    error = TypeError("invalid option")
+    assert not internal.is_misuse(error)
+    assert internal.is_misuse(misuse(error))
+    assert "is_misuse" in internal.__all__
+
+
 def test_internal_exports_the_json_text_depth_scanner() -> None:
     assert "nests_too_deep" in internal.__all__
     assert internal.nests_too_deep is nests_too_deep

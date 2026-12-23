@@ -7,11 +7,11 @@ from collections.abc import Callable
 from typing import cast
 
 from trialkit.core import InfrastructureError
-from trialkit.core.util import describe_value, error_message
+from trialkit.core.util import describe_value
 from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
 
 from ._close import FileClose
-from ._errors import misuse_error
+from ._errors import failure_diagnostic, misuse_error
 from ._json import dumps, utf8
 from ._state import State, check_response_bytes, json_response, response_kind
 from ._types import Cassette, CassetteRequest, CassetteResponse, _StreamResponse
@@ -102,6 +102,14 @@ class HttpRecorder:
         self.inner = inner
         self.save = save
         self._close_file = close_file
+        self._failure: str | None = None
+
+    def _fail(self, action: str, error: Exception) -> InfrastructureError:
+        message = f"{self.state.who}: {action}: {failure_diagnostic(error)}"
+        with self.state.lock:
+            if self._failure is None:
+                self._failure = message
+            return InfrastructureError(self._failure)
 
     def _save(self) -> None:
         if self.save is None:
@@ -109,15 +117,15 @@ class HttpRecorder:
         try:
             result = self.save(self.state.cassette)
         except Exception as error:
-            raise InfrastructureError(
-                f"{self.state.who}: cannot save cassette: {error_message(error)}"
-            ) from error
+            raise self._fail("cannot save cassette", error) from error
         if inspect.isawaitable(result):
             if inspect.iscoroutine(result):
                 result.close()
             raise misuse_error(f"{self.state.who}: save must return synchronously")
 
     def __call__(self, request: HttpRequest, /) -> HttpResponse:
+        if (failure := self._failure) is not None:
+            raise InfrastructureError(failure)
         value, key = _request(self.state, request)
         selected = self.state.select(value, key)
         if selected is not None:
@@ -133,12 +141,7 @@ class HttpRecorder:
         kind, content_type = eligible
         try:
             check_response_bytes(len(response.body))
-        except OverflowError as error:
-            if self._close_file is not None:
-                self._close_file.fail(error)
-            return response
-        recorded: CassetteResponse | None
-        try:
+            recorded: CassetteResponse | None
             text = response.body.decode("utf-8")
             if kind == "json":
                 recorded = json_response(response.status, text)
@@ -148,7 +151,10 @@ class HttpRecorder:
                     "headers": {"content-type": content_type},
                     "chunks": [text] if text else [],
                 }
-        except ValueError:
+        except (OverflowError, ValueError) as error:
+            if self._close_file is None:
+                raise self._fail("cannot capture response", error) from error
+            self._close_file.fail(error)
             return response
         if recorded is not None:
             self.state.add(value, key, recorded)

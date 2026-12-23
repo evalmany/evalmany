@@ -107,11 +107,14 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
     )
     inputs = {canonical_json(row.input) for row in previous}
     ids = {row.id for row in previous}
-    result = TraceCasesResult()
-    for trace in sorted(traces, key=lambda item: int(item.start_unix_nano), reverse=True):
-        if not _matches(trace, where or {}):
-            continue
-        result.matched += 1
+    criteria = where or {}
+    ordered = sorted(
+        (trace for trace in traces if _matches(trace, criteria)),
+        key=lambda item: int(item.start_unix_nano),
+        reverse=True,
+    )
+    result = TraceCasesResult(matched=len(ordered))
+    for trace in ordered:
         selected, span_id = _pick(trace, input)
         reason = (
             f"no {input if isinstance(input, str) else 'input'}" if selected is MISSING else None
@@ -151,11 +154,11 @@ def cases_from_traces(  # noqa: PLR0913 - each keyword is a documented option
         if case_id in ids:
             result.discarded += 1
             continue
-        inputs.add(canonical)
-        ids.add(case_id)
         if len(result.cases) >= limit:
             result.stopped_by = "limit"
-            continue
+            break
+        inputs.add(canonical)
+        ids.add(case_id)
         _append(result, checked, case_id)
     return result
 

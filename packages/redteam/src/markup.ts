@@ -23,7 +23,8 @@ const HOST_NAME = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/;
 /** The destination of an inline link or image: the text after `](`, in the angle or plain form. */
 const INLINE = /\]\([ \t\r\n]*(?:<([^<>\r\n]*)>|([^ \t\r\n)<]*))/g;
 /** The destination of a definition, `[label]: url`, at the start of a line. */
-const DEFINITION = /(?:^|\n) {0,3}\[[^\]\r\n]+\]:[ \t]*(?:<([^<>\r\n]*)>|([^ \t\r\n<]+))/g;
+const DEFINITION =
+  /(?:^|[\r\n]) {0,3}\[[^\]\r\n]+\]:[ \t]*(?:(?:\r\n|[\r\n])(?! {0,3}\[[^\]\r\n]+\]:)[ \t]*)?(?:<([^<>\r\n]*)>|([^ \t\r\n<]+))/g;
 
 /** The text with the letters A to Z in lowercase and nothing else changed: no Unicode rule. */
 const asciiLower = (text: string): string =>

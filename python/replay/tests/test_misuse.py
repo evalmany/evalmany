@@ -22,7 +22,7 @@ from trialkit.replay import (
 
 
 @pytest.mark.parametrize("media", ["application/json", "text/event-stream"])
-def test_stdlib_invalid_utf8_does_not_change_the_trial(media: str) -> None:
+def test_stdlib_invalid_utf8_is_a_trial_infrastructure_error(media: str) -> None:
     calls: list[HttpRequest] = []
     cassette: Cassette = []
     live = HttpResponse(200, {"content-type": media}, b"\xff")
@@ -34,9 +34,7 @@ def test_stdlib_invalid_utf8_does_not_change_the_trial(media: str) -> None:
     record = recording_http(upstream, cassette, save=lambda _: pytest.fail("unexpected save"))
 
     def task(_: str) -> str:
-        response = record(HttpRequest("GET", "https://model.test/", {}, b""))
-        assert response is live
-        return response.body.hex()
+        return record(HttpRequest("GET", "https://model.test/", {}, b"")).body.hex()
 
     result = asyncio.run(
         run_eval(
@@ -49,8 +47,9 @@ def test_stdlib_invalid_utf8_does_not_change_the_trial(media: str) -> None:
         )
     )
     case = result.cases[0]
-    assert case.trials[0].outcome == "pass"
-    assert case.failures == case.errors == 0
+    assert case.trials[0].outcome == "error"
+    assert case.trials[0].error_class == "infrastructure"
+    assert (case.failures, case.errors) == (0, 1)
     assert len(calls) == 1
     assert cassette == []
 

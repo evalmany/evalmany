@@ -16,6 +16,7 @@ import pytest
 
 from trialkit.cases import (
     MISSING,
+    Trace,
     TraceContent,
     TraceProblem,
     cases_from_traces,
@@ -633,7 +634,22 @@ def test_projection_reserves_input_and_id_keys(row: dict[str, Any]) -> None:
         EvalCase[Any, Any](item.get("id", EXPECTED[item["source"]]["id"]), item["input"])
         for item in row["existing"]
     ]
-    result = cases_from_traces(traces, redact=None, existing=existing, limit=row["limit"])
+    picked: list[str] = []
+    redacted: list[str] = []
+
+    def output(trace: Trace) -> object:
+        picked.append(trace.trace_id)
+        return MISSING
+
+    def redact(content: TraceContent) -> TraceContent:
+        redacted.append(content["traceId"])
+        return content
+
+    result = cases_from_traces(
+        traces, redact=redact, output=output, existing=existing, limit=row["limit"]
+    )
+    assert len(redacted) == row.get("examined", len(traces))
+    assert picked == redacted
     ids = [EXPECTED[source]["id"] for source in row["accepted"]]
     assert [case.id for case in result.cases] == ids
     assert [(item["id"], item["traceId"]) for item in result.evidence] == [

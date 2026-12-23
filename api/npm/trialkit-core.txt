@@ -138,6 +138,13 @@ export declare function pcmFormat(channels: unknown, sampleRateHz: unknown): Omi
 export declare function readPcm16(value: unknown): Pcm16;
 export declare function speechSegmentsOf(value: unknown, low: number, high: number, invalid: (detail: string) => Error): SpeechSegment[];
 
+=== dist/cjs/brands.d.ts ===
+export declare const BRAND = "trialkit";
+export declare const QUIET_BRAND: unique symbol;
+export declare function hidden(value: unknown): PropertyDescriptor;
+export declare function misuse<T extends Error>(error: T, frames?: string): T;
+export declare function read(value: unknown, key: PropertyKey): unknown;
+
 === dist/cjs/cases.d.ts ===
 import type { EvalCase } from './types.js';
 export interface CaseRowsOptions {
@@ -451,8 +458,9 @@ export { checkPcmFrames, MAX_PCM_BYTES, MAX_SPEECH_SEGMENTS, pcmByteView, pcmDur
 export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { isMeteredResponseError, MeteredResponseError, readPortUsage, recordReplyUsage, } from './model-usage.js';
-export { isSkipSignal } from './errors.js';
+export { isMisuse, isSkipSignal } from './errors.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, plainResult, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
+export { misuse } from './brands.js';
 export { observePromiseRejection } from './promises.js';
 export { parseScore } from './score.js';
 export { parseTime, requireTime } from './time.js';
@@ -1657,6 +1665,13 @@ export declare function pcmFormat(channels: unknown, sampleRateHz: unknown): Omi
 export declare function readPcm16(value: unknown): Pcm16;
 export declare function speechSegmentsOf(value: unknown, low: number, high: number, invalid: (detail: string) => Error): SpeechSegment[];
 
+=== dist/esm/brands.d.ts ===
+export declare const BRAND = "trialkit";
+export declare const QUIET_BRAND: unique symbol;
+export declare function hidden(value: unknown): PropertyDescriptor;
+export declare function misuse<T extends Error>(error: T, frames?: string): T;
+export declare function read(value: unknown, key: PropertyKey): unknown;
+
 === dist/esm/cases.d.ts ===
 import type { EvalCase } from './types.js';
 export interface CaseRowsOptions {
@@ -1970,8 +1985,9 @@ export { checkPcmFrames, MAX_PCM_BYTES, MAX_SPEECH_SEGMENTS, pcmByteView, pcmDur
 export { checkTrialDispatch } from './deadline.js';
 export { formatLogs, isLogEntry, LOG_ATTACHMENT, type LogEntry, MAX_LOG_BYTES } from './logs.js';
 export { isMeteredResponseError, MeteredResponseError, readPortUsage, recordReplyUsage, } from './model-usage.js';
-export { isSkipSignal } from './errors.js';
+export { isMisuse, isSkipSignal } from './errors.js';
 export { labelMapKey, MAX_TIMER_MS, optionNames, plainResult, rejectUnknownKeys, requirePlainFunction, requireText, snapshotLabels, validateSignal, } from './validate.js';
+export { misuse } from './brands.js';
 export { observePromiseRejection } from './promises.js';
 export { parseScore } from './score.js';
 export { parseTime, requireTime } from './time.js';

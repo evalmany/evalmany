@@ -173,30 +173,16 @@ class TestKeySegment:
         assert key_segment("model", 100, taken) == "model"
         assert taken == {"model"}
 
-    def test_gives_a_second_name_with_the_same_safe_key_a_hash_of_its_own_name(self) -> None:
-        taken: set[str] = set()
-        assert key_segment("a/b", 100, taken) == "a_b"
-        assert key_segment("a:b", 100, taken) == "a_b_08bd8540"
-        assert len(taken) == 2
-
     def test_shortens_a_name_that_is_too_long_to_the_room_with_its_hash(self) -> None:
         segment = key_segment("k" * 300, 40, set())
         assert segment == f"{'k' * 31}_{_short_hash('k' * 300)}"
         assert len(segment) == 40
 
     def test_numbers_the_segment_when_two_hashes_clash(self) -> None:
-        name = "a:b"
+        name = "a_b"
         hash_ = _short_hash(name)
-        taken = {"a_b", f"a_b_{hash_}"}
-        assert key_segment(name, 100, taken) == f"a_b_{hash_}_2"
-
-    def test_gives_the_same_key_for_the_same_names_in_every_run(self) -> None:
-        def keys() -> list[str]:
-            taken: set[str] = set()
-            return [key_segment(name, 100, taken) for name in ("a/b", "a:b", "a|b")]
-
-        assert keys() == keys()
-        assert len(set(keys())) == 3
+        taken = {name, f"{name}_{hash_}"}
+        assert key_segment(name, 100, taken) == f"{name}_{hash_}_2"
 
 
 class TestMillis:
@@ -459,32 +445,6 @@ class TestRunMetrics:
 
         assert not [key for key in metrics if "pass_rate" in key]
 
-    def test_counts_tags_that_share_a_key_once_and_uses_a_key_that_mlflow_accepts(self) -> None:
-        tally = RateTally()
-        tally.add("pass", 1, 0, ("a+", "c++/edge case"))
-        tally.add("fail", 0, 1, ("a*",))
-        tally.add("pass", 1, 0, ("a+", "a*", "(draft)", "naïve"))
-        metrics = metrics_of(tally)
-
-        # `a+` and `a*` both become `a_`: the three cases are in the group, the third once.
-        assert metrics["tag.a_.cases.pass_rate"] == pytest.approx(2 / 3, abs=1e-10)
-        assert metrics["tag.c___edge case.cases.pass_rate"] == 1
-        assert metrics["tag._draft_.cases.pass_rate"] == 1
-        assert metrics["tag.na_ve.cases.pass_rate"] == 1
-
-    def test_gives_every_tag_with_other_than_ascii_characters_one_key(self) -> None:
-        tally = RateTally()
-        for key in ("\uff21", ASTRAL, "a"):
-            tally.add("pass", 1, 0, (key,))
-        keys = [m["key"] for m in run_metrics(tally, completed())]
-
-        tags = [
-            key.split(".")[1]
-            for key in keys
-            if key.startswith("tag.") and key.endswith("cases.pass_rate")
-        ]
-        assert tags == ["_", "a"]
-
     def test_shortens_the_metric_names_of_a_long_case_tag_and_keeps_two_long_tags_apart(
         self,
     ) -> None:
@@ -497,18 +457,33 @@ class TestRunMetrics:
         assert len(set(keys)) == len(keys)
         assert all(len(key) <= 250 for key in keys)
 
-    def test_stores_one_counter_for_repeated_spellings_of_a_sanitized_tag(self) -> None:
+    def test_uses_distinct_metric_names_and_counts_a_repeated_tag_once(self) -> None:
+        path = Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-rate-groups.json"
+        fixture = json.loads(path.read_bytes())["distinct"]
+        names = [row["name"] * row.get("repeat", 1) for row in fixture["tags"]]
         tally = RateTally()
-        for _ in range(16):
-            tally.add("pass", 2, 1, ("a+", "a*"))
-        assert list(tally.groups) == ["a_"]
-        group = tally.groups["a_"]
-        assert (group.case_passes, group.case_n, group.trial_passes, group.trial_n) == (
-            16,
-            16,
-            32,
-            48,
-        )
+        for row in fixture["cases"]:
+            outcome = row["outcome"]
+            tally.add(
+                outcome,
+                int(outcome == "pass"),
+                int(outcome == "fail"),
+                [names[index] for index in row["tags"]],
+            )
+
+        metrics = [m for m in run_metrics(tally, completed()) if m["key"].startswith("tag.")]
+        keys = {m["key"] for m in metrics}
+        assert len(keys) == len(metrics)
+        assert all(len(key) <= 250 for key in keys)
+        expected = {}
+        for row in fixture["tags"]:
+            segment = row["prefix"] * row.get("prefixRepeat", 1)
+            if "hash" in row:
+                segment += "_h" + row["hash"]
+            expected[f"tag.{segment}.cases.pass_rate"] = row["rate"]
+        assert {
+            m["key"]: m["value"] for m in metrics if m["key"].endswith(".cases.pass_rate")
+        } == expected
 
     @pytest.mark.parametrize("reverse", [False, True])
     def test_reserves_skipped_tag_keys_in_both_completion_orders(self, *, reverse: bool) -> None:

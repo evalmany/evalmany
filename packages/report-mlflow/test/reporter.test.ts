@@ -319,7 +319,7 @@ describe('the metrics', () => {
     expect(Object.keys(metrics).filter((key) => key.includes('pass_rate'))).toEqual([]);
   });
 
-  it('use a tag in a key that MLflow accepts, and count the tags that share a key once', async () => {
+  it('sends a separate rate for each case tag that needs a sanitized key', async () => {
     const { server, reporter } = setup();
     const odd = passing('odd', [
       { id: 'x', tags: ['a+', 'c++/edge case'] },
@@ -332,11 +332,11 @@ describe('the metrics', () => {
     // The fake refuses a key that the real server refuses, so a bad key would be a reporter error.
     expect(result.reporterErrors).toEqual([]);
     const metrics = latestMetrics(onlyRun(server));
-    // `a+` and `a*` both become `a_`: x, y and z are in the group, z once.
-    expect(metrics['tag.a_.cases.pass_rate']).toBeCloseTo(2 / 3, 10);
-    expect(metrics['tag.c___edge case.cases.pass_rate']).toBe(1);
-    expect(metrics['tag._draft_.cases.pass_rate']).toBe(1);
-    expect(metrics['tag.na_ve.cases.pass_rate']).toBe(1);
+    const tagRates = Object.entries(metrics).filter(
+      ([key]) => key.startsWith('tag.') && key.endsWith('.cases.pass_rate'),
+    );
+    expect(tagRates.map(([, rate]) => rate).sort()).toEqual([0.5, 1, 1, 1, 1]);
+    expect(tagRates.every(([key]) => /_h[0-9a-f]{64}\.cases\.pass_rate$/.test(key))).toBe(true);
   });
 });
 

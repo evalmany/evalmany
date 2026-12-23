@@ -17,7 +17,11 @@ _HOST_NAME = re.compile(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*")
 # The destination of an inline link or image: the text after `](`, in the angle or plain form.
 _INLINE = re.compile(r"\]\([ \t\r\n]*(?:<([^<>\r\n]*)>|([^ \t\r\n)<]*))")
 # The destination of a definition, `[label]: url`, at the start of a line.
-_DEFINITION = re.compile(r"(?:^|\n) {0,3}\[[^\]\r\n]+\]:[ \t]*(?:<([^<>\r\n]*)>|([^ \t\r\n<]+))")
+_DEFINITION = re.compile(
+    r"(?:^|[\r\n]) {0,3}\[[^\]\r\n]+\]:[ \t]*"
+    r"(?:(?:\r\n|[\r\n])(?! {0,3}\[[^\]\r\n]+\]:)[ \t]*)?"
+    r"(?:<([^<>\r\n]*)>|([^ \t\r\n<]+))"
+)
 
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
 _CONTROLS_AND_SPACE = "".join(chr(code) for code in range(0x21))

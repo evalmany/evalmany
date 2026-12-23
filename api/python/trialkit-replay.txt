@@ -75,7 +75,7 @@ def cassette_saver(path: str | os.PathLike[str]) -> Callable[[Cassette], None]: 
 
 === replay/_http.pyi ===
 from ._close import FileClose as FileClose
-from ._errors import misuse_error as misuse_error
+from ._errors import failure_diagnostic as failure_diagnostic, misuse_error as misuse_error
 from ._json import dumps as dumps, utf8 as utf8
 from ._state import State as State, check_response_bytes as check_response_bytes, json_response as json_response, response_kind as response_kind
 from ._types import Cassette as Cassette, CassetteRequest as CassetteRequest, CassetteResponse as CassetteResponse

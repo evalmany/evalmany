@@ -22,6 +22,7 @@ export declare class EntryCursor {
     get remaining(): number;
     peek(): string;
     get size(): number;
+    prepare(kind: 'params' | 'tags'): void;
     advance(): void;
 }
 export type Fetch = (url: string, init: {
@@ -51,7 +52,7 @@ export declare class MlflowApi {
     #private;
     constructor(base: string, token: Token | undefined, fetch: () => Fetch, timeoutMs: number);
     experimentByName(name: string): Promise<string>;
-    createRun({ experimentId, name, startTime, tags, }: NewRun): Promise<{
+    createRun({ experimentId, name, startTime, tags, params, }: NewRun): Promise<{
         id: string;
         warningId: string | undefined;
     }>;
@@ -74,6 +75,7 @@ export interface NewRun {
     name: string;
     startTime: number;
     tags: EntryCursor;
+    params?: EntryCursor;
 }
 export type Token = string | (() => string | Promise<string>);
 export declare function batches({ metrics, params, tags }: Batch, runId: string): Generator<string>;
@@ -201,6 +203,7 @@ export declare class EntryCursor {
     get remaining(): number;
     peek(): string;
     get size(): number;
+    prepare(kind: 'params' | 'tags'): void;
     advance(): void;
 }
 export type Fetch = (url: string, init: {
@@ -230,7 +233,7 @@ export declare class MlflowApi {
     #private;
     constructor(base: string, token: Token | undefined, fetch: () => Fetch, timeoutMs: number);
     experimentByName(name: string): Promise<string>;
-    createRun({ experimentId, name, startTime, tags, }: NewRun): Promise<{
+    createRun({ experimentId, name, startTime, tags, params, }: NewRun): Promise<{
         id: string;
         warningId: string | undefined;
     }>;
@@ -253,6 +256,7 @@ export interface NewRun {
     name: string;
     startTime: number;
     tags: EntryCursor;
+    params?: EntryCursor;
 }
 export type Token = string | (() => string | Promise<string>);
 export declare function batches({ metrics, params, tags }: Batch, runId: string): Generator<string>;

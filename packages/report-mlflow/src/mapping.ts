@@ -17,7 +17,7 @@ function emptyRates(): RateCounts {
   return { cases: { passes: 0, n: 0 }, trials: { passes: 0, n: 0 } };
 }
 
-/** Counts each completed case once in the run and once per distinct sanitized tag. */
+/** Counts each completed case once in the run and once per distinct original tag. */
 export class RateTally {
   readonly total = emptyRates();
   readonly groups = new Map<string, RateCounts>();
@@ -27,13 +27,12 @@ export class RateTally {
     if (tags === undefined || tags.length === 0) return;
     const seen = tags.length > 1 ? new Set<string>() : undefined;
     for (const tag of tags) {
-      const key = safeKey(tag);
-      if (seen?.has(key)) continue;
-      seen?.add(key);
-      let group = this.groups.get(key);
+      if (seen?.has(tag)) continue;
+      seen?.add(tag);
+      let group = this.groups.get(tag);
       if (group === undefined) {
         group = emptyRates();
-        this.groups.set(key, group);
+        this.groups.set(tag, group);
       }
       addPassRateCase(group, result);
     }
@@ -102,7 +101,7 @@ function cutUnits(text: string, units: number): string {
   return text.slice(0, splitsPair ? units - 1 : units);
 }
 
-/** Case-tag key segments retain sanitized grouping and bounded short-hash truncation. */
+/** Keep the legacy shortening and collision handling for unchanged case tags. */
 function keySegment(safe: string, room: number, taken: Set<string>): string {
   let segment = safe;
   if (safe.length > room || taken.has(safe)) {
@@ -118,10 +117,17 @@ function keySegment(safe: string, room: number, taken: Set<string>): string {
   return segment;
 }
 
-/** Label and judge dimensions never depend on which names were observed beside them. */
-function dimensionSegment(name: string, room: number): string | Promise<string> {
+/** The common key rule, with legacy shortening for already-safe case tags. */
+function dimensionSegment(
+  name: string,
+  room: number,
+  legacyTagKeys?: Set<string>,
+): string | Promise<string> {
   const safe = safeKey(name);
-  if (safe === name && safe.length <= room && !DIMENSION_HASH_SUFFIX.test(safe)) return safe;
+  if (safe === name && !DIMENSION_HASH_SUFFIX.test(safe)) {
+    if (legacyTagKeys !== undefined) return keySegment(safe, room, legacyTagKeys);
+    if (safe.length <= room) return safe;
+  }
   const prefix = safe.slice(0, room - 66);
   return sha256Hex(JSON.stringify(name)).then((hash) => `${prefix}_h${hash}`);
 }
@@ -222,7 +228,10 @@ export async function judgeParams(judges: ReadonlyMap<string, Judge>): Promise<E
  *
  * A rate over no case, or over no trial, is left out.
  */
-export function runMetrics(tally: RateTally, { summary, time }: HistoryEnd): Metric[] {
+export async function runMetrics(
+  tally: RateTally,
+  { summary, time }: HistoryEnd,
+): Promise<Metric[]> {
   const timestamp = requireTime(time);
   // The event schema leaves `usage` and its two counts optional, so another writer may omit them.
   const usage = summary.usage ?? {};
@@ -238,7 +247,8 @@ export function runMetrics(tally: RateTally, { summary, time }: HistoryEnd): Met
   ];
   const taken = new Set<string>();
   for (const [tag, group] of [...tally.groups].sort(([a], [b]) => byCodeUnits(a, b))) {
-    const segment = keySegment(tag, TAG_ROOM, taken);
+    const pending = dimensionSegment(tag, TAG_ROOM, taken);
+    const segment = typeof pending === 'string' ? pending : await pending;
     values.push(...rates(`tag.${segment}.`, group));
   }
   return values.flatMap(([key, value]) =>

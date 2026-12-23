@@ -6,6 +6,12 @@ import { EntryCursor, type Fetch, MlflowApi } from '../src/client.js';
 const fixtures = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/mlflow-redaction.json', import.meta.url), 'utf8'),
 ) as { name: string; token: string; body: string; shown: string }[];
+const cutTokens = JSON.parse(
+  readFileSync(
+    new URL('../../../spec/fixtures/mlflow-redaction-cut.json', import.meta.url),
+    'utf8',
+  ),
+) as { name: string; padding: number; token: string; encoded: string }[];
 
 function create(fetch: Fetch, token: string) {
   return new MlflowApi('http://mlflow.test', token, () => fetch, 1000).createRun({
@@ -94,6 +100,14 @@ describe('an error body that is longer than 64 KiB', () => {
       'mlflow: POST /api/2.0/mlflow/runs/create returned 500: …',
     );
   });
+});
+
+it.each(cutTokens)('hides a cut $name', async ({ token, padding, encoded }) => {
+  const error: unknown = await create(
+    async () => ({ ok: false, status: 500, text: async () => ' '.repeat(padding) + encoded }),
+    token,
+  ).catch((failure: unknown) => failure);
+  expect((error as Error).message).toBe('mlflow: POST /api/2.0/mlflow/runs/create returned 500: …');
 });
 
 it('cuts the text of a reply that is not JSON like an error body', async () => {
