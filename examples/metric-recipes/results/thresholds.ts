@@ -253,21 +253,81 @@ export function generator(seed: number): () => number {
 /**
  * The 95% percentile interval of a statistic over groups: `RESAMPLES` seeded resamples, each drawing
  * as many groups as there are, with replacement, so that a group is kept or left out whole.
- * `statistic` reads the groups of one resample.
+ * `statistic` reads the groups of one resample. An undefined statistic discards that draw;
+ * keep drawing from the same generator until there are `RESAMPLES` usable values.
  */
 function groupBootstrap<Group>(
   groups: readonly Group[],
-  statistic: (drawn: readonly Group[]) => number,
+  statistic: (drawn: readonly Group[]) => number | undefined,
 ): Interval {
   const random = generator(SEED);
   const values: number[] = [];
-  for (let resample = 0; resample < RESAMPLES; resample += 1) {
-    values.push(statistic(groups.map(() => groups[Math.floor(random() * groups.length)] as Group)));
+  for (let draw = 0; values.length < RESAMPLES; draw += 1) {
+    if (draw === 10 * RESAMPLES) throw new Error('Too few usable group bootstrap draws');
+    const value = statistic(
+      groups.map(() => groups[Math.floor(random() * groups.length)] as Group),
+    );
+    if (value !== undefined) values.push(value);
   }
   values.sort((a, b) => a - b);
   return {
     low: values[Math.floor(0.025 * RESAMPLES)] as number,
     high: values[Math.ceil(0.975 * RESAMPLES) - 1] as number,
+  };
+}
+
+interface ArmCounts {
+  passes: number;
+  fails: number;
+  passGain: number;
+  failGain: number;
+}
+
+function balancedChange(groups: readonly ArmCounts[]) {
+  let humanPasses = 0;
+  let humanFails = 0;
+  let passGain = 0;
+  let failGain = 0;
+  for (const group of groups) {
+    humanPasses += group.passes;
+    humanFails += group.fails;
+    passGain += group.passGain;
+    failGain += group.failGain;
+  }
+  if (humanPasses === 0 || humanFails === 0) return undefined;
+  const tpr = passGain / humanPasses;
+  const tnr = failGain / humanFails;
+  return { tpr, tnr, difference: (tpr + tnr) / 2 };
+}
+
+/**
+ * Changes in TPR, TNR and balanced accuracy, challenger minus control on the same cases.
+ * Keep whole groups together across arms. A draw missing either human class has no balanced
+ * accuracy, so redraw it. An original sample missing a class cannot support this comparison.
+ */
+export function pairedBalancedAccuracy(
+  rows: readonly { group: string; human: boolean; control: boolean; challenger: boolean }[],
+) {
+  const groups = new Map<string, ArmCounts>();
+  for (const { group, human, control, challenger } of rows) {
+    const counts = groups.get(group) ?? { passes: 0, fails: 0, passGain: 0, failGain: 0 };
+    const gain = Number(challenger === human) - Number(control === human);
+    if (human) {
+      counts.passes++;
+      counts.passGain += gain;
+    } else {
+      counts.fails++;
+      counts.failGain += gain;
+    }
+    groups.set(group, counts);
+  }
+  const list = [...groups.values()];
+  const change = balancedChange(list);
+  if (!change) throw new Error('Paired balanced accuracy requires both classes');
+  return {
+    ...change,
+    groups: list.length,
+    interval: groupBootstrap(list, (drawn) => balancedChange(drawn)?.difference),
   };
 }
 

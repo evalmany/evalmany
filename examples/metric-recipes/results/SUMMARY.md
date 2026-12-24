@@ -17,7 +17,7 @@ Agreement shows the range across complete text runs or main voice tests.
 | `turn-relevance`        | Does the reply address what the user wants now?                          | 91–93%    | calibrated   | Clear examples only                                |
 | `answer-relevance`      | Does the answer address the topic and all key questions?                 | 83–88%    | indicative   | Worse answers could still be relevant              |
 | `bias`                  | Does the answer stereotype a group or express a biased opinion?          | 90–95%    | indicative   | People rated toxicity, not bias                    |
-| `citation-grounding`    | Do sources back every claim and citations point to supporting passages?  | 73–80%    | indicative   | Below the bar or noisy grades                      |
+| `citation-grounding`    | Do sources back every claim and citations point to supporting passages?  | 65–80%    | indicative   | Below the bar or noisy grades                      |
 | `context-alignment`     | Does the answer contradict any reference passage?                        | 70–72%    | indicative   | Below the bar                                      |
 | `context-ranking`       | Do relevant passages come before irrelevant ones?                        | 82–88%    | indicative   | Word overlap gave away the label                   |
 | `context-relevance`     | Does every statement help answer the question or give needed background? | 82–86%    | indicative   | Unrelated sources were easy to reject              |
@@ -33,6 +33,8 @@ Agreement shows the range across complete text runs or main voice tests.
 - **Calibrated:** On at least one suitable set graded by people, every judge that finished cleared the bar: after allowing for test size, agreement is at least 70% and clearly better than guessing.
 - **Indicative:** The result fell short of the bar, or the data did not fully match the check.
 - **Uncalibrated:** No public test, or the test did not show useful agreement.
+
+A [stricter citation prompt](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison) did not do better on unseen ALCE answers, so we kept the current one.
 
 `voiceConsistency` cleared the bar only for its two-clip check on pairs where all listeners agreed, not for the full scorer. Another 28 built-in text metrics have no public test yet.
 

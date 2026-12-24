@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   metricEvidence,
+  pairedBalancedAccuracy,
   pairedDifference,
   type Rated,
   ratedCases,
@@ -25,6 +26,60 @@ const failsAbove = (count: number, prefix = 'f') =>
 /** `count` human passes that every threshold from 0.5 to 0.7 passes. */
 const passes = (count: number, prefix = 'p') =>
   Array.from({ length: count }, (_, index) => rated(`${prefix}${index}`, true, 0.9));
+
+describe('pairedBalancedAccuracy', () => {
+  it('recomputes the two rates on each draw and reverses the comparison with the arms', () => {
+    // A gains two of two passes; B loses one of two failures. AA, AB/BA, BB give
+    // +1/2, (2/3 - 1/3)/2, -1/4. Pooled accuracy would give +1/6 but different bounds.
+    const rows = [
+      { group: 'A', human: true, control: false, challenger: true },
+      { group: 'A', human: true, control: false, challenger: true },
+      { group: 'A', human: false, control: false, challenger: false },
+      { group: 'B', human: true, control: true, challenger: true },
+      { group: 'B', human: false, control: false, challenger: true },
+      { group: 'B', human: false, control: false, challenger: false },
+    ];
+    expect(pairedBalancedAccuracy(rows)).toEqual({
+      groups: 2,
+      tpr: 2 / 3,
+      tnr: -1 / 3,
+      difference: 1 / 6,
+      interval: { low: -0.25, high: 0.5 },
+    });
+    const swapped = rows.map(({ control, challenger, ...row }) => ({
+      ...row,
+      control: challenger,
+      challenger: control,
+    }));
+    expect(pairedBalancedAccuracy(swapped)).toEqual({
+      groups: 2,
+      tpr: -2 / 3,
+      tnr: 1 / 3,
+      difference: -1 / 6,
+      interval: { low: -0.5, high: 0.25 },
+    });
+  });
+
+  it('keeps opposite flips within the same group together', () => {
+    const rows = [
+      { group: 'A', human: true, control: false, challenger: true },
+      { group: 'A', human: true, control: true, challenger: false },
+      { group: 'B', human: false, control: false, challenger: false },
+    ];
+    expect(pairedBalancedAccuracy(rows).interval).toEqual({ low: 0, high: 0 });
+    const apart = rows.map((row, index) => ({ ...row, group: String(index) }));
+    expect(pairedBalancedAccuracy(apart).interval).toEqual({ low: -0.5, high: 0.5 });
+  });
+
+  it('redraws a missing class but refuses an original sample without both classes', () => {
+    const rows = [
+      { group: 'A', human: true, control: false, challenger: true },
+      { group: 'B', human: false, control: false, challenger: false },
+    ];
+    expect(pairedBalancedAccuracy(rows).interval).toEqual({ low: 0.5, high: 0.5 });
+    expect(() => pairedBalancedAccuracy(rows.slice(1))).toThrow(/both classes/);
+  });
+});
 
 describe('pairedDifference', () => {
   it('counts the cases that the candidate gets right and 0.5 does not, with an interval above 0 when every group gains', () => {

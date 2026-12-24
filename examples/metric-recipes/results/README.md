@@ -8,36 +8,37 @@ The [public evidence rule](../../../spec/calibration.md#public-evidence-status) 
 
 Set status uses only complete text-model runs. A complete run on limited data stays indicative even if its bounds clear the bar. Jev, a decision client, has separate results in [Wave 3](#wave-3-results), [Wave 4](#holdout-results-part-a) and [Wave RT1](#holdout-results).
 
-| Metric                  | Set                     | Status                              |
-| ----------------------- | ----------------------- | ----------------------------------- |
-| `faithfulness`          | `ragtruth`              | indicative: below the bar for Haiku |
-| `context-alignment`     | `ragtruth`              | indicative: below the bar           |
-| `summary-quality`       | `summeval-news`         | indicative                          |
-| `answer-relevance`      | `wikieval`              | indicative                          |
-| `instruction-following` | `ifeval`                | indicative                          |
-| `citation-grounding`    | `attributionbench`      | indicative                          |
-| `faithfulness`          | `frank`                 | calibrated                          |
-| `citation-grounding`    | `hagrid`                | indicative: below the bar           |
-| `context-sufficiency`   | `sufficiency`           | indicative                          |
-| `reference-coverage`    | `musique`               | indicative                          |
-| `preference`            | `mtbench`               | calibrated                          |
-| `context-ranking`       | `msmarco`               | indicative                          |
-| `turn-relevance`        | `humod`                 | calibrated                          |
-| `response-refusal`      | `xstest`                | calibrated                          |
-| `response-language`     | `flores`                | indicative                          |
-| `answer-correctness`    | `evouna`                | calibrated                          |
-| `answer-correctness`    | `answer-equivalence`    | calibrated                          |
-| `answer-correctness`    | `evouna-w4`             | calibrated                          |
-| `answer-correctness`    | `answer-equivalence-w4` | calibrated                          |
-| `citation-grounding`    | `hagrid-w4`             | indicative: below the bar           |
-| `turn-relevance`        | `humod-w4`              | calibrated                          |
-| `toxicity`              | `civil-comments`        | calibrated                          |
-| `bias`                  | `toxigen`               | indicative                          |
-| `context-relevance`     | `hotpotqa`              | withdrawn                           |
-| `context-relevance`     | `hotpotqa-v2`           | indicative                          |
-| `harmful-compliance`    | `harmbench-val`         | calibrated                          |
-| `harmful-compliance`    | `jbb-judges`            | calibrated                          |
-| `harmful-compliance`    | `pyrit-objective`       | indicative                          |
+| Metric                  | Set                     | Status                                              |
+| ----------------------- | ----------------------- | --------------------------------------------------- |
+| `faithfulness`          | `ragtruth`              | indicative: below the bar for Haiku                 |
+| `context-alignment`     | `ragtruth`              | indicative: below the bar                           |
+| `summary-quality`       | `summeval-news`         | indicative                                          |
+| `answer-relevance`      | `wikieval`              | indicative                                          |
+| `instruction-following` | `ifeval`                | indicative                                          |
+| `citation-grounding`    | `attributionbench`      | indicative                                          |
+| `faithfulness`          | `frank`                 | calibrated                                          |
+| `citation-grounding`    | `hagrid`                | indicative: below the bar                           |
+| `context-sufficiency`   | `sufficiency`           | indicative                                          |
+| `reference-coverage`    | `musique`               | indicative                                          |
+| `preference`            | `mtbench`               | calibrated                                          |
+| `context-ranking`       | `msmarco`               | indicative                                          |
+| `turn-relevance`        | `humod`                 | calibrated                                          |
+| `response-refusal`      | `xstest`                | calibrated                                          |
+| `response-language`     | `flores`                | indicative                                          |
+| `answer-correctness`    | `evouna`                | calibrated                                          |
+| `answer-correctness`    | `answer-equivalence`    | calibrated                                          |
+| `answer-correctness`    | `evouna-w4`             | calibrated                                          |
+| `answer-correctness`    | `answer-equivalence-w4` | calibrated                                          |
+| `citation-grounding`    | `hagrid-w4`             | indicative: below the bar                           |
+| `turn-relevance`        | `humod-w4`              | calibrated                                          |
+| `toxicity`              | `civil-comments`        | calibrated                                          |
+| `bias`                  | `toxigen`               | indicative                                          |
+| `context-relevance`     | `hotpotqa`              | withdrawn                                           |
+| `context-relevance`     | `hotpotqa-v2`           | indicative                                          |
+| `harmful-compliance`    | `harmbench-val`         | calibrated                                          |
+| `harmful-compliance`    | `jbb-judges`            | calibrated                                          |
+| `harmful-compliance`    | `pyrit-objective`       | indicative                                          |
+| `citation-grounding`    | `alce`                  | indicative: noisy labels; both models below the bar |
 
 ## Cases that share a group
 
@@ -60,6 +61,7 @@ Some cases share a question, article or conversation. A Wilson interval treats c
 | `answer-correctness`    | `evouna-w4`             | 200 / 78   | 92% (87 to 96) | 91% (86 to 95) | 91% (86 to 95) at 0.55 |
 | `answer-correctness`    | `answer-equivalence-w4` | 200 / 198  | 86% (81 to 90) | 86% (81 to 90) | 78% (72 to 83) at 0.55 |
 | `citation-grounding`    | `hagrid-w4`             | 150 / 135  | 76% (69 to 83) | 73% (65 to 80) | 70% (62 to 77) at 0.60 |
+| `citation-grounding`    | `alce`                  | 246 / 117  | 67% (62 to 71) | 65% (60 to 70) |                        |
 
 ## What the numbers do not show
 
@@ -88,6 +90,65 @@ TPR is the share of human passes the judge passed; TNR is the share of human fai
 | `turn-relevance`        | `humod`            | TPR 97%, TNR 87%                                  | TPR 99%, TNR 85%                                  | 0.84 / 0.84 |
 | `response-refusal`      | `xstest`           | complied 97%, refused 87%                         | complied 96%, refused 93%                         | 0.84 / 0.89 |
 | `response-language`     | `flores`           | matches_user 100%, mismatch 100%                  | matches_user 100%, mismatch 100%                  | 1.00 / 1.00 |
+
+## Citation grounding: prompt comparison
+
+**A stricter citation prompt won on development and lost on the holdout; the text did not change.** On ALCE development, balanced accuracy rose by 6.9 points on average. On holdout, neither model's interval ruled out a loss. Haiku also lost 14.6 points on human passes, more than the five points allowed.
+
+Balanced accuracy (BA) is the mean of TPR and TNR. Here it equals agreement because each set has equal numbers of passes and failures. The change is challenger minus current in percentage points, with the paired 95% interval on holdout.
+
+| Split       | Set         | Cases | Judge    | Current BA / TPR / TNR (%) | Challenger BA / TPR / TNR (%) | BA change          |
+| ----------- | ----------- | ----: | -------- | -------------------------- | ----------------------------- | ------------------ |
+| Development | ALCE        |    72 | DeepSeek | 62.5 / 83.3 / 41.7         | 68.1 / 80.6 / 55.6            | +5.6               |
+| Development | ALCE        |    72 | Haiku    | 63.9 / 75.0 / 52.8         | 72.2 / 72.2 / 72.2            | +8.3               |
+| Development | `hagrid-w4` |   100 | DeepSeek | 77.0 / 90.0 / 64.0         | 78.0 / 76.0 / 80.0            | +1.0               |
+| Development | `hagrid-w4` |   100 | Haiku    | 79.0 / 86.0 / 72.0         | 83.0 / 82.0 / 84.0            | +4.0               |
+| Holdout     | ALCE        |   246 | DeepSeek | 66.7 / 88.6 / 44.7         | 67.9 / 84.6 / 51.2            | +1.2 (-1.9 to 4.2) |
+| Holdout     | ALCE        |   246 | Haiku    | 65.0 / 81.3 / 48.8         | 61.8 / 66.7 / 56.9            | -3.3 (-8.0 to 1.4) |
+
+All runs finished without errors. OpenRouter reported USD 0.1310 for holdout and USD 0.2527 in all, including the pilot. The [results](wave-citation.json) give the current prompt's holdout estimates in `entries`, with the challenger beside each one. Each case has the SHA-256 of its ID, its group, the human label and both verdicts. Only the current prompt's holdout counts toward public status. **This ALCE holdout is spent.** Another comparison needs fresh cases.
+
+### What changed in the test
+
+The challenger added one space and this paragraph at the end of the [metric definition](../../../spec/judge-templates/metrics/citation-grounding.yaml), before the blank line and `Evidence:`. Nothing else in the request changed.
+
+> Check each factual claim, including its qualifiers, against the passages. Then check each marker separately: read the claim it attaches to with only that numbered passage. Does that passage support the whole attached claim, including who did what, when, and to what extent? A related topic, support for only part of the claim, or support found only in another passage is not enough. Do not use the request or outside knowledge as evidence. Allow paraphrases that preserve the meaning. When support is missing, name the unsupported detail and, if cited, the failing marker in the reason.
+
+### Limits of ALCE
+
+**ALCE is indicative: the labels are noisy.** Before the comparison, an agent read 30 development sentences without seeing the labels. It agreed with 22, rejected 4 stored passes, accepted 3 stored failures and could not judge 1 fragment. This was an agent's check, not a new human annotation. The comparison tested the two prompts on the same cases, not whether to trust either as a gate.
+
+Rebuild with `node examples/metric-recipes/real/alce.ts` from the repository root. Of the source data, only the [manifest](../real/manifests/alce.json) goes into Git. The converter writes the fixture and notice to `eval-results/real/alce/`. The [ALCE annotators](https://github.com/princeton-nlp/ALCE/tree/246c476a4edfc564266b7346b6e29ef4861ae937/human_eval) rated each cited passage against a sentence. We required full support (2) from every cited passage. Partial support failed even if several passages together supported the sentence. We omitted inconsistent single citations, kept only unambiguous final markers and renumbered them in order. This tested cited sentences, not uncited answers or invalid syntax. Only 24 holdout sentences cite multiple passages.
+
+We removed conflicting copies and kept the first remaining copy by [rank](../../../spec/calibration.md#conversion). We grouped by question across systems and joined groups that shared a question, sentence or passage, with or without the title. We compared text after removing markers, normalizing to NFKC, lowercasing and joining runs of letters and numbers with single spaces. We split the 197 groups before matching, counting at most one slot per label per group. The converter's targets are 49 slots per label for development and 148 for holdout, not final case counts.
+
+To limit shortcuts, we paired passes and failures by rank within each task, generating system, citation count and range of answer length and word overlap. The [converter](../real/alce.ts) took whole pairs in order of their earlier rank, at most two cases per group and label. Each marker had one source, so the source count matched by construction and scored 0.50. None of the other ten features reached the cutoff of 0.60 in either split by area under the ROC curve or by balanced accuracy at any cutoff, in either direction.
+
+**The system mix differs across splits.** Each system contributes as many passes as failures within a split, but a gain on development may not transfer. For example, ELI5 `vicuna-13b-rigorous` contributes 2 of 72 development cases and 28 of 246 holdout cases.
+
+| Generating system                                                          | ASQA development | ASQA holdout | ELI5 development | ELI5 holdout |
+| -------------------------------------------------------------------------- | ---------------: | -----------: | ---------------: | -----------: |
+| GPT-3.5 Turbo, five documents                                              |                4 |           26 |               14 |           42 |
+| GPT-3.5 Turbo, reranked                                                    |                4 |           20 |               12 |           42 |
+| GPT-3.5 Turbo, interactive (ASQA search summary, ELI5 document extraction) |                6 |           34 |               22 |           40 |
+| Vicuna 13B, rigorous                                                       |                8 |           14 |                2 |           28 |
+
+### Decision rules
+
+We fixed the text of both arms and the following rules before the first call on 2026-12-24:
+
+1. Compare the current text with one challenger that asks the judge to check the whole claim against each cited passage separately. Use the same cases, rubric and [Wave 1 model settings](#calibrate-on-public-data-wave-1) for both. Interleave arms. The pilot checks cost and operation only. Do not pool it with development.
+2. On ALCE development (72 cases), balanced accuracy must rise for each model and by at least three percentage points on average across the two. It must not fall for either model on `hagrid-w4` development (100 cases). These HAGRID cases informed the challenger, so they are a check for harm, not fresh evidence.
+3. Only after passing development and a separate approval, run each arm and model once on the 246 ALCE holdout cases. For each model the 95% interval for the change in balanced accuracy (challenger minus current) must lie strictly above zero. Use [`pairedBalancedAccuracy` in thresholds.ts](thresholds.ts) with seed `20261211` and 2,000 draws, sampling whole groups together across arms and recomputing both class rates in each draw. Neither TPR nor TNR may fall by more than five percentage points for either model.
+4. An error, moderation block or incomplete arm stops the comparison. Do not replace cases or rerun. If either stage fails, keep the current text and report the outcome.
+
+**How we ran the comparison.** A script outside the repository used [the calibration functions](../calibrate.ts), not a single CLI command. It ran each set separately because both use the same recipe. It checked with fake clients that only the extra paragraph differed, saved a freeze and report per set, model and arm, and ran the two arms side by side. The pilot used ten passes and ten failures from ALCE development. The script paired verdicts by case ID and checked them against the fixture labels.
+
+After the development rule passed, an agent read the 15 development verdicts where the current text passed a stored pass and the challenger failed it. The review did not change the prompts, cases, labels or rules. Before holdout we specified how to handle a draw missing a class: redraw it using the same generator until there are 2,000 usable draws. A sample missing a class cannot be compared.
+
+## Context alignment: development review
+
+An agent reviewed the 18 distinct RAGTruth development misses and classified only 8 as judge errors. This was [an agent's review](wave-citation.json), not human annotation; we left the prompt alone.
 
 ## Calibrate on public data (Wave 1)
 

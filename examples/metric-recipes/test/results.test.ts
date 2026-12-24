@@ -82,6 +82,14 @@ const summary = JSON.parse(await read('../results/wave1.json')) as Summary;
 const wave2 = JSON.parse(await read('../results/wave2.json')) as Summary;
 const wave3 = JSON.parse(await read('../results/wave3.json')) as Summary;
 const wave4 = JSON.parse(await read('../results/wave4.json')) as Summary;
+const citationWave = JSON.parse(await read('../results/wave-citation.json')) as {
+  entries: (Pick<
+    Entry,
+    'set' | 'recipe' | 'model' | 'agreement' | 'agreementInterval' | 'holdoutCases'
+  > & {
+    cases: { group: string; human: boolean; control: boolean }[];
+  })[];
+};
 
 interface Stat {
   estimate: number;
@@ -1154,6 +1162,9 @@ describe('the numbers of the README Wave 2 results', () => {
 });
 
 describe('the numbers of the comparison data', () => {
+  const measured = [...table, ...citationWave.entries];
+  const result = (recipe: string, model: string) =>
+    measured.find((item) => `${item.set}/${item.recipe}` === recipe && item.model === model);
   /** The rows of the checklist of DeepEval that quote a result, and the sets that they quote. */
   const ROWS: Record<string, string[]> = {
     answerRelevancy: ['wikieval/answer-relevance'],
@@ -1162,7 +1173,11 @@ describe('the numbers of the comparison data', () => {
     contextualPrecision: ['msmarco/context-ranking'],
     contextualRecall: ['musique/reference-coverage'],
     hallucination: ['ragtruth/context-alignment'],
-    citationFaithfulness: ['hagrid/citation-grounding', 'attributionbench/citation-grounding'],
+    citationFaithfulness: [
+      'hagrid/citation-grounding',
+      'attributionbench/citation-grounding',
+      'alce/citation-grounding',
+    ],
     summarization: ['summeval-news/summary-quality'],
     promptAlignment: ['ifeval/instruction-following'],
   };
@@ -1186,7 +1201,18 @@ describe('the numbers of the comparison data', () => {
     expect(faithfulness).toContain('indicative on RAGTruth');
     const citation =
       comparison.checklists['DeepEval']?.['citationFaithfulness']?.trialkit.value ?? '';
-    expect(citation).toContain('HAGRID (below the bar) and AttributionBench');
+    expect(citation).toContain('HAGRID (below the bar)');
+    expect(citation).toContain('ALCE (n = 246)');
+  });
+
+  it('reports the failed prompt comparison in both public summaries and links the evidence', () => {
+    const evidence =
+      'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison';
+    const outcome = `A [stricter citation prompt](${evidence}) did not do better on unseen ALCE answers, so we kept the current one.`;
+    expect(summaryPage).toContain(outcome);
+    expect(comparison.checklists['DeepEval']?.['citationFaithfulness']?.trialkit.value).toContain(
+      outcome,
+    );
   });
 
   it.each(Object.entries(ROWS))(
@@ -1196,14 +1222,14 @@ describe('the numbers of the comparison data', () => {
       expect(row).toBeDefined();
       const value = row?.value ?? '';
       const wanted = recipes.flatMap((recipe) =>
-        MODELS.map((model) => numbersOf(entryOf(recipe, model) as Entry)).filter(
+        MODELS.map((model) => numbersOf(result(recipe, model) as Entry)).filter(
           (numbers): numbers is number[] => numbers !== undefined,
         ),
       );
       expect(rowsOf(agreementsIn(value))).toEqual(rowsOf(wanted));
       const sizes = [...value.matchAll(/n = (\d+)/g)].map(([, size]) => Number(size));
       expect(sizes.sort()).toEqual(
-        recipes.map((recipe) => (entryOf(recipe, 'haiku') as Entry).holdoutCases).sort(),
+        recipes.map((recipe) => result(recipe, 'haiku')?.holdoutCases).sort(),
       );
       expect(row?.also).toContain(
         'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-1-results',
@@ -1211,6 +1237,11 @@ describe('the numbers of the comparison data', () => {
       expect(row?.also).toContain(
         'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json',
       );
+      if (key === 'citationFaithfulness') {
+        expect(row?.also).toContain(
+          'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave-citation.json',
+        );
+      }
     },
   );
 });
@@ -1671,11 +1702,11 @@ describe('the public calibration page', () => {
       'One set fell below the bar',
     );
     const balanced = sets.filter(({ runs: [run] }) => {
-      const cases = run?.cases ?? [];
+      const cases = (run?.cases ?? []).map((item) => ('human' in item ? item.human : item.label));
       return (
         cases.length > 0 &&
-        cases.filter(({ label }) => label === true).length * 2 === cases.length &&
-        cases.filter(({ label }) => label === false).length * 2 === cases.length
+        cases.filter((label) => label === true).length * 2 === cases.length &&
+        cases.filter((label) => label === false).length * 2 === cases.length
       );
     });
     expect(balanced.length).toBeGreaterThan(sets.length / 2);
@@ -1707,7 +1738,15 @@ describe('the text numbers and statuses of the full evidence', () => {
       const key = `${set}/${metric}`.replaceAll('`', '');
       const evidence = publicEvidence.get(key);
       expect(status?.split(':')[0], key).toBe(evidence?.status);
-      expect(status?.includes('below the bar'), key).toBe(evidence?.reason === 'below the bar');
+      if (key === 'alce/citation-grounding') {
+        expect(status).toContain('noisy labels; both models below the bar');
+        expect(evidence?.runs.map((run) => holdoutStatus([run]).reason)).toEqual([
+          'below the bar',
+          'below the bar',
+        ]);
+      } else {
+        expect(status?.includes('below the bar'), key).toBe(evidence?.reason === 'below the bar');
+      }
       if (evidence?.reason !== undefined && evidence.reason !== 'below the bar') {
         expect(readme.includes(evidence.reason), `${key}: ${evidence.reason}`).toBe(true);
       }
@@ -1905,6 +1944,20 @@ describe('the text numbers and statuses of the full evidence', () => {
           : `${(await grouped(jev)).cell} at ${(threshold as number).toFixed(2)}`,
       ]);
     }
+    const alce = citationWave.entries.map((run) => {
+      const { low, high } = groupInterval(
+        run.cases.map(({ group, human, control }) => ({ group, agreed: human === control })),
+      );
+      return `${percent(run.agreement as number)}% (${percent(low)} to ${percent(high)})`;
+    });
+    const cases = citationWave.entries[0]?.cases ?? [];
+    wanted.push([
+      '`citation-grounding`',
+      '`alce`',
+      `${cases.length} / ${new Set(cases.map((x) => x.group)).size}`,
+      ...alce,
+      '',
+    ]);
     expect(cellsOfRows(text, '| `')).toEqual(wanted);
     expect(wanted.length).toBeGreaterThan(10);
   });

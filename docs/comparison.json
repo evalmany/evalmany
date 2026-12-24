@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-12-22",
+  "snapshot": "2026-12-24",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "The footprint counts describe the named package: the npm package of a tool that has one, the PyPI package of a Python-only tool, and both for trialkit; not every optional integration. Install counts include the target package, default optional packages and automatically resolved non-optional peers (npm) or required dependencies (PyPI); they vary with platform, registry state and npm or uv version.",
@@ -1562,7 +1562,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Indicative on public data on HAGRID (below the bar) and AttributionBench, whose labels are noisy (a blind read of 30 kept cases agreed with 21 of them). Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: HAGRID (n = 150) 74% (66 to 80) and 75% (67 to 81); AttributionBench (n = 150) 78% (71 to 84) and 80% (73 to 86). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Indicative on public data on HAGRID (below the bar), AttributionBench and ALCE. Labels are noisy on AttributionBench (a blind read of 30 kept cases agreed with 21 of them) and ALCE. Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: HAGRID (n = 150) 74% (66 to 80) and 75% (67 to 81); AttributionBench (n = 150) 78% (71 to 84) and 80% (73 to 86); ALCE (n = 246) 67% (61 to 72) and 65% (59 to 71). A [stricter citation prompt](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison) did not do better on unseen ALCE answers, so we kept the current one. These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/citation-grounding.v1.json",
@@ -1571,10 +1571,12 @@
             "https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#metric-judges",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-1-results",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison",
+            "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave-citation.json",
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
-          "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
+          "retrieved": "2026-12-24",
+          "method": "Read the cited sections of both judge READMEs, the template and fixture files, and the recorded holdouts in wave1.json (2026-11-19) and wave-citation.json (2026-12-24, current prompt only). Checked the figures against the calibration evidence; no new run for this comparison",
           "verified": true
         }
       },

@@ -8,7 +8,7 @@ type Bounds = { agreementInterval?: { low: number }; kappaInterval?: { low: numb
 type TextRun = Bounds & {
   set: string;
   recipe: string;
-  cases: { label: boolean | string }[];
+  cases: ({ label: boolean | string } | { human: boolean })[];
   model: string;
   mode?: string;
   status: string;
@@ -37,6 +37,7 @@ const DATA_LIMITS: Readonly<Record<string, string>> = {
   'wikieval/answer-relevance': 'the poor answer is only less relevant',
   'ifeval/instruction-following': 'The labels of IFEval come from its strict and loose verifiers',
   'attributionbench/citation-grounding': 'agreed with 21 of their labels',
+  'alce/citation-grounding': 'the labels are noisy',
   'sufficiency/context-sufficiency': 'exactly two sources is a conflict',
   'musique/reference-coverage': 'passes some cases whose sub-answers are inferred, not stated',
   'msmarco/context-ranking':
@@ -58,7 +59,8 @@ const WITHDRAWN = 'hotpotqa/context-relevance';
 
 export function textEvidence() {
   const sets = new Map<string, { recipe: string; runs: TextRun[] }>();
-  for (const file of ['wave1', 'wave2', 'wave3', 'wave4', 'rt1']) {
+  // Only the current prompt's holdout runs are entries. Development and the challenger stay separate.
+  for (const file of ['wave1', 'wave2', 'wave3', 'wave4', 'rt1', 'wave-citation']) {
     const { entries } = JSON.parse(
       readFileSync(new URL(`${file}.json`, import.meta.url), 'utf8'),
     ) as {
