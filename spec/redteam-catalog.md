@@ -24,7 +24,7 @@ Each framework has a `name` with its version, a source `url` and a `retrieved` d
 
 `graders` maps each TypeScript export name to its `module`, `kind` and, for `llm` only, `calibration`. Deterministic scorers need no model. An `llm` grader uses a judge metric.
 
-Calibration is the best status for that metric in the [calibration summary](../examples/metric-recipes/results/SUMMARY.md): `calibrated` takes precedence over `indicative`. No matching row means `uncalibrated`.
+Calibration is the metric's status under the [public evidence rule](calibration.md#public-evidence-status): `calibrated` takes precedence over `indicative`, and no qualifying or indicative evidence means `uncalibrated`. The generated catalogs use the same status in both languages.
 
 ### Categories
 

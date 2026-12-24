@@ -324,6 +324,14 @@ A fixture can hold cases from a public dataset that people labeled, or that a pr
 - Converters make the files and exist in TypeScript only (`examples/metric-recipes/real/`); Python runs what they write.
 - The [audio sets](#audio-sets) are the exception: their fixtures are for voice scorers, and no Python command reads them.
 
+### Public evidence status
+
+A set qualifies as `calibrated` if it measures the stated check against human labels and has at least one reported complete holdout run (every case has a verdict and none has an error). In every reported complete run, the lower bounds of the 95% intervals for agreement and kappa must be at least 0.7 and 0.4, respectively. Compare the saved bounds without rounding. For text metrics, use the text models to decide the status and report Jev separately. Incomplete and superseded runs do not count.
+
+- A complete set that misses either bound is `indicative`, with the reason “below the bar”. A limit of the data also keeps a set `indicative`, even when it clears both bounds.
+- A metric is `calibrated` when at least one set qualifies. A metric with indicative evidence but no qualifying set is `indicative`. A withdrawn set does not count toward either status.
+- We applied this bar to the text metrics on 2026-12-24, after we knew the results. This change only removed `calibrated` statuses.
+
 ### The rules of a real fixture
 
 The check refuses the first problem before any model call, in this order: marker, counts, labels, each case in file order, groups. Each message starts with the id of the recipe.
@@ -445,7 +453,7 @@ Five converters make fixtures for the voice scorers of [`@trialkit/scorers`](aud
 - **Not read by the commands of the recipes.** `calibrate` refuses a folder of these fixtures (`No recipe for the fixture files <names>`).
 - **The verdict of a run.** A run gives each clip to the model that the app supplies: a transcription client or a speaker-embedding model. The scorer then passes or fails the case, and the case agrees with its label when they are the same. A set has at most one threshold, and the development run picks it by balanced accuracy, `(TPR + TNR) / 2`: `maxWer` of `speech-intelligibility` from 0.00 to 0.95 in steps of 0.05, and the cosine threshold of `voice-consistency` from 0.00 to 1.00 in steps of 0.01. Among equal values it takes the middle of the tied thresholds, and the lower one of two middles. The holdout run uses the pick and is never repeated to find a better one.
 - **The pilot.** The pilot of a set runs the first 10 passes and the first 10 fails of its development split, in file order, and reads no holdout.
-- **Status.** A set can have the status of its row of the table or a lower one: `calibrated`, `indicative` or `uncalibrated`. `calibrated` needs a complete holdout (every case has a verdict and none has an error) in which the lower bounds of the 95% intervals of the agreement and of kappa are at least 0.7 and 0.4, the bars of [the guide](../docs/guide.md#calibrate-before-you-trust-a-judge). Otherwise the set is `indicative`, and its row says why. `icsi-mrda` is never above `indicative`, whatever its numbers, and `allsstar` is not above it until its stimuli are checked against the files that the listeners heard. A set is `uncalibrated` when its development run does not show a signal: the 95% intervals of its agreement and of kappa hold 0.5 and 0, the values of a verdict that ignores the case. No holdout needs to run for it, and its row says why. A holdout that did not run has no result, and the results state none.
+- **Status.** Use the [public evidence rule](#public-evidence-status), subject to the limits in the table. A set is `uncalibrated` when its development run does not show a signal: the 95% intervals of its agreement and of kappa hold 0.5 and 0, the values of a verdict that ignores the case. No holdout needs to run for it. A holdout that did not run has no result.
 
 #### Harper Valley Bank (`harper-valley`)
 

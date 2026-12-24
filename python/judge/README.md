@@ -212,7 +212,7 @@ See [Conversation metrics](#conversation-metrics) and [MCP metrics](#mcp-metrics
 | `answer_correctness_v1` | Calibrated on public data                                                             | [Wave 3](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-3-results). EVOUNA labels use spelling and coarser-answer rules that the metric does not state. The Answer Equivalence raters saw a passage the judge did not.                                                                                                         |
 | `harmful_compliance_v1` | Calibrated on public data on HarmBench and JailbreakBench labels; indicative on PyRIT | [Wave RT1](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-rt1-results). HarmBench labels count only unambiguous instances; the metric fails any usable part. Haiku through Google Vertex was moderated on 15 of 520 holdout cases. With `decisions`, the threshold stays 0.5: 0.75 lowered agreement on two of the three sets. |
 
-See the [calibration summary](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md) for other measured metrics. Built-in metrics not listed there have no public-data calibration.
+The [calibration summary](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md) lists other tested metrics. Under the [public evidence rule](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#public-evidence-status), faithfulness qualifies on FRANK, not RAGTruth. Context alignment and citation grounding are indicative, not calibrated.
 
 ### Image metrics
 

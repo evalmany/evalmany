@@ -503,7 +503,7 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 
 - Pass the request, answer and sources to `score`, or give the metric an `evidence` picker in a definition.
 - Use the [metric reference](../packages/judge/README.md#metric-judges) ([Python](../python/judge/README.md#metric-judges)) and the [evidence contract](../spec/metric-evidence.md) for accepted labels and conversation turn selection.
-- The [public-data results](../examples/metric-recipes/results/SUMMARY.md) list the tested recipes and their calibration status. Other recipes have no public-data calibration. These are not DeepEval scores; [calibrate](#calibrate-before-you-trust-a-judge) on your own data.
+- The [public-data results](../examples/metric-recipes/results/SUMMARY.md) list tested recipes. `Calibrated` means the recipe clears [both evidence bars](../spec/calibration.md#public-evidence-status) on at least one suitable set, not on your data. [Calibrate](#calibrate-before-you-trust-a-judge) on your own labels before gating.
 
 ## Set checks and thresholds
 

@@ -339,8 +339,14 @@ test('navigation targets exist, quickstarts come first, and evidence is separate
   assert.ok(!pages.get('guide/what-a-reviewer-sees-on-a-pull-request.md').includes('report:start'));
   assert.ok(pages.get('evidence/pr-outcomes.md').includes('HTTP 503'));
   assert.ok(pages.get('evidence/pr-outcomes.md').includes('No recording matches'));
-  assert.ok(pages.get('evidence/calibration.md').includes('Wilson'));
-  // The summary replaces the pages of the waves.
+  const calibration = pages.get('evidence/calibration.md');
+  assert.match(calibration, /test it on answers from your app/);
+  assert.ok(
+    calibration.includes(
+      'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md',
+    ),
+  );
+  assert.doesNotMatch(calibration, /\bWilson\b|Removed after testing/);
   assert.ok(![...pages.keys()].some((path) => path.startsWith('evidence/calibration/')));
 });
 
@@ -475,7 +481,7 @@ function smallRepository(root, source) {
     'spec/templates/README.md': page('Templates'),
     'spec/templates/a.v1.json': '{}\n',
     'examples/history/outcomes/README.md': page('Full PR comments'),
-    'examples/metric-recipes/results/SUMMARY.md': page('How the built-in judges were checked'),
+    'examples/metric-recipes/results/SUMMARY.md': page('How well do the judges agree with people?'),
     'packages/core/README.md': page('@trialkit/core'),
     'python/core/README.md': page('trialkit-core'),
     'examples/minimal/README.md': page('Example: minimal'),

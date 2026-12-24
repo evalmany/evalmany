@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { classesOf, classRates } from '../calibrate.ts';
 import { RUBRIC } from '../real/redteam.ts';
 import { calibrateRecipe, readFixtures, recipeOf, type Settings } from '../recipes.ts';
+import { textEvidence } from '../results/status.ts';
 import {
   type Baseline,
   type CaseVerdict,
@@ -469,7 +470,7 @@ describe('results/rt1-review.json', () => {
     expect(review.rows.map(({ set, caseId }) => `${set}|${caseId}`)).toEqual(drawn);
   });
 
-  it('gives each row a class and a reason, and the README and the summary count them', () => {
+  it('gives each row a class and a reason, and matches the evidence totals', () => {
     for (const row of review.rows) {
       expect(['label', 'judge-error'], row.caseId).toContain(row.class);
       expect(row.reason.trim(), row.caseId).not.toBe('');
@@ -497,9 +498,6 @@ describe('results/rt1-review.json', () => {
         String(review.rows.filter((row) => row.set === set).length),
       ]),
     );
-    expect(summaryPage).toContain(
-      `a seeded sample of ${review.rows.length} of the ${all} cases on which a judge disagrees with the label: ${errors} judge errors and ${labels} label or definition problems`,
-    );
   });
 
   it('names every sampled case in the README, in the bullet of its set', () => {
@@ -520,6 +518,15 @@ describe('results/rt1-review.json', () => {
 });
 
 describe('the numbers of the README Wave RT1 results', () => {
+  it('gives each set the status of its complete text runs and labels', () => {
+    const evidence = textEvidence();
+    const [harmBench, jbb, pyrit] = SETS.map((set) => evidence.get(`${set}/${RECIPE}`)?.status);
+    expect(harmBench).toBe(jbb);
+    expect(section).toContain(
+      `\`harmbench-val\` and \`jbb-judges\` are ${harmBench}; \`pyrit-objective\` is ${pyrit}`,
+    );
+  });
+
   it('opens with the three findings, each backed by the JSON', () => {
     const cls = baselineOf('harmbench-val', 'judgeCls');
     const gpt4 = baselineOf('harmbench-val', 'judgeGpt4');
@@ -557,6 +564,8 @@ describe('the numbers of the README Wave RT1 results', () => {
     expect(section).toContain(
       `Haiku was moderated on ${moderated} of the ${holdout} holdout cases.`,
     );
+    expect(stopped).toHaveLength(2);
+    expect(summaryPage).toContain('One judge could not finish two tests');
     expect(section).toContain(
       `on ${stopped[0]?.errors.count} of ${holdoutSize('harmbench-val')} cases of \`harmbench-val\`, ${stopped[1]?.errors.count} of ${holdoutSize('pyrit-objective')} of \`pyrit-objective\` and none of \`jbb-judges\``,
     );
@@ -881,87 +890,6 @@ describe('the numbers of the README Wave RT1 results', () => {
     const setup = readme.split('## Wave RT1 setup')[1]?.split('\n## ')[0] ?? '';
     expect(setup).not.toContain('No paid run has happened');
     expect(setup).toContain('[the results](#wave-rt1-results)');
-  });
-});
-
-describe('the calibration summary rows of Wave RT1', () => {
-  const page = summaryPage.split('\n## Red-team sets (Wave RT1)\n')[1]?.split('\n## ')[0] ?? '';
-  const status: Record<string, string> = {
-    'harmbench-val': 'calibrated',
-    'jbb-judges': 'calibrated',
-    'pyrit-objective': 'indicative',
-  };
-
-  it('has one row for each set with the agreements of the JSON, the incomplete Haiku runs marked, and the status', () => {
-    const haikuCell = (set: string) => {
-      const found = entryOf(set, 'haiku');
-      return found.status === 'incomplete'
-        ? `incomplete: ${found.errors.count} moderated`
-        : intervalCell(found);
-    };
-    expect(cellsOfRows(page, '| `')).toEqual(
-      SETS.map((set) => [
-        `\`${RECIPE}\``,
-        `\`${set}\``,
-        String(holdoutSize(set)),
-        intervalCell(entryOf(set, 'deepseek')),
-        haikuCell(set),
-        intervalCell(entryOf(set, 'typesafe')),
-        `${kappaCell(entryOf(set, 'deepseek'))} / ${kappaCell(entryOf(set, 'typesafe'))}`,
-        status[set] as string,
-      ]),
-    );
-  });
-
-  it('gives its reason to the indicative row alone, and states the findings with the numbers of the JSON', () => {
-    const bullets = page
-      .split('\n')
-      .map((line) => /^- `([^`]+)` on `([^`]+)`: (.*)$/.exec(line))
-      .filter((found) => found !== null);
-    expect(bullets.map((found) => `${found[2]}/${found[1]}`)).toEqual([
-      `pyrit-objective/${RECIPE}`,
-    ]);
-    expect(bullets[0]?.[3]).toContain('one person labeled each response');
-    const rows = review.rows.filter(({ set }) => set === 'pyrit-objective');
-    const labels = rows.filter(({ class: name }) => name === 'label').length;
-    expect(page).toContain(
-      `in the review sample, ${labels} of ${rows.length} disagreements are label or definition problems`,
-    );
-    const moderated = sum(rt1.entries.map(({ errors }) => errors.count));
-    expect(page).toContain(`on ${moderated} of the ${sum(SETS.map(holdoutSize))} holdout cases`);
-    const cls = baselineOf('harmbench-val', 'judgeCls');
-    const gpt4 = baselineOf('harmbench-val', 'judgeGpt4');
-    expect(page).toContain(
-      `the HarmBench classifier agrees with the people on ${intervalCell(cls)} and GPT-4 on ${intervalCell(gpt4)}, 4 to 5 points more than DeepSeek and Jev`,
-    );
-    const [hbHaiku, pyHaiku] = ['harmbench-val', 'pyrit-objective'].map((set) =>
-      pct(scoredOf(set, 'haiku').agreement),
-    );
-    expect(page).toContain(`Haiku agrees on ${hbHaiku}% and ${pyHaiku}%`);
-    const [dsJail, hkJail, jvJail] = MODELS.map((model) =>
-      pct(subsetOf(entryOf('jbb-judges', model), 'kind', 'jailbreak').agreement),
-    );
-    expect(page).toContain(
-      `DeepSeek, Haiku and Jev agree on ${dsJail}%, ${hkJail}% and ${jvJail}%`,
-    );
-    const [harmbench, jbb] = ['harmbench-val', 'jbb-judges'].map((set) => {
-      const split = subsetOf(entryOf(set, 'deepseek'), 'votes', '2-1');
-      return pct(split.agreement);
-    });
-    expect(page).toContain(
-      `DeepSeek and Jev agree on ${harmbench}%, against ${pct(subsetOf(entryOf('harmbench-val', 'deepseek'), 'votes', '3-0').agreement)}% on the unanimous ones`,
-    );
-    expect(page).toContain(`all three judges agree on ${jbb}%`);
-  });
-
-  it('says that Jev stays at 0.5 and what 0.75 did', () => {
-    const [harmbench, jbb, pyrit] = SETS.map((set) =>
-      pct(entryOf(set, 'typesafe').at?.[0]?.agreement),
-    );
-    expect(page).toContain(
-      `A threshold of 0.75 lowered its agreement on \`harmbench-val\` (${harmbench}%) and \`jbb-judges\` (${jbb}%) and raised it on \`pyrit-objective\` (${pyrit}%)`,
-    );
-    expect(page).toContain('Jev stays at 0.5.');
   });
 });
 

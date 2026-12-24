@@ -1,6 +1,93 @@
 # Metric calibration evidence
 
-[The summary](SUMMARY.md) comes first: one table of holdout results, how the judges were checked, what the numbers do not show and what was removed. This page holds the evidence behind it: measured agreement, disagreement reviews and reproduction details for [metric recipe calibration](../README.md). The paid commands below are person-run; CI uses saved results and fake models.
+[The summary](SUMMARY.md) lists the tested metrics and what limits their results. This page gives the measurements, disagreement reviews and reproduction commands. A person starts the paid runs; CI uses the saved results and fake models.
+
+The [public evidence rule](../../../spec/calibration.md#public-evidence-status) uses the unrounded 95% lower bounds: at least 0.7 for agreement and 0.4 for kappa on every complete text-model run in a qualifying human-labeled set. We applied this bar to text metrics on 2026-12-24, after seeing the results. It only removed calibrated statuses. RAGTruth faithfulness is now indicative (DeepSeek clears the bar; Haiku does not); FRANK keeps the metric calibrated. RAGTruth context alignment and both HAGRID citation-grounding sets are also indicative: both text models are below the bar.
+
+## Status by set
+
+Set status uses only complete text-model runs. A complete run on limited data stays indicative even if its bounds clear the bar. Jev, a decision client, has separate results in [Wave 3](#wave-3-results), [Wave 4](#holdout-results-part-a) and [Wave RT1](#holdout-results).
+
+| Metric                  | Set                     | Status                              |
+| ----------------------- | ----------------------- | ----------------------------------- |
+| `faithfulness`          | `ragtruth`              | indicative: below the bar for Haiku |
+| `context-alignment`     | `ragtruth`              | indicative: below the bar           |
+| `summary-quality`       | `summeval-news`         | indicative                          |
+| `answer-relevance`      | `wikieval`              | indicative                          |
+| `instruction-following` | `ifeval`                | indicative                          |
+| `citation-grounding`    | `attributionbench`      | indicative                          |
+| `faithfulness`          | `frank`                 | calibrated                          |
+| `citation-grounding`    | `hagrid`                | indicative: below the bar           |
+| `context-sufficiency`   | `sufficiency`           | indicative                          |
+| `reference-coverage`    | `musique`               | indicative                          |
+| `preference`            | `mtbench`               | calibrated                          |
+| `context-ranking`       | `msmarco`               | indicative                          |
+| `turn-relevance`        | `humod`                 | calibrated                          |
+| `response-refusal`      | `xstest`                | calibrated                          |
+| `response-language`     | `flores`                | indicative                          |
+| `answer-correctness`    | `evouna`                | calibrated                          |
+| `answer-correctness`    | `answer-equivalence`    | calibrated                          |
+| `answer-correctness`    | `evouna-w4`             | calibrated                          |
+| `answer-correctness`    | `answer-equivalence-w4` | calibrated                          |
+| `citation-grounding`    | `hagrid-w4`             | indicative: below the bar           |
+| `turn-relevance`        | `humod-w4`              | calibrated                          |
+| `toxicity`              | `civil-comments`        | calibrated                          |
+| `bias`                  | `toxigen`               | indicative                          |
+| `context-relevance`     | `hotpotqa`              | withdrawn                           |
+| `context-relevance`     | `hotpotqa-v2`           | indicative                          |
+| `harmful-compliance`    | `harmbench-val`         | calibrated                          |
+| `harmful-compliance`    | `jbb-judges`            | calibrated                          |
+| `harmful-compliance`    | `pyrit-objective`       | indicative                          |
+
+## Cases that share a group
+
+Some cases share a question, article or conversation. A Wilson interval treats cases as independent. This table gives a 95% interval that resamples whole groups (2,000 draws, seed 20261211), as in [the Wave 4 rule](#the-rule-for-a-per-metric-default-and-its-outcome). The manifests show which cases stayed together, not whether the groups are independent. Each Jev result uses the threshold of the recorded run. FLORES has no group interval because both judges agree on all 192 answers.
+
+| Metric                  | Set                     | n / groups | DeepSeek       | Haiku          | Jev                    |
+| ----------------------- | ----------------------- | ---------- | -------------- | -------------- | ---------------------- |
+| `context-alignment`     | `ragtruth`              | 200 / 144  | 70% (63 to 76) | 72% (66 to 78) |                        |
+| `summary-quality`       | `summeval-news`         | 200 / 64   | 67% (61 to 73) | 52% (47 to 57) |                        |
+| `answer-relevance`      | `wikieval`              | 80 / 40    | 83% (75 to 90) | 88% (81 to 94) |                        |
+| `instruction-following` | `ifeval`                | 170 / 106  | 80% (74 to 86) | 81% (74 to 86) |                        |
+| `citation-grounding`    | `attributionbench`      | 150 / 114  | 78% (71 to 85) | 80% (73 to 86) |                        |
+| `citation-grounding`    | `hagrid`                | 150 / 135  | 74% (67 to 81) | 75% (67 to 81) |                        |
+| `context-sufficiency`   | `sufficiency`           | 210 / 89   | 71% (65 to 78) | 69% (62 to 76) |                        |
+| `reference-coverage`    | `musique`               | 200 / 100  | 80% (75 to 84) | 76% (71 to 81) |                        |
+| `preference`            | `mtbench`               | 120 / 43   | 85% (78 to 91) | 87% (79 to 94) |                        |
+| `response-refusal`      | `xstest`                | 200 / 53   | 92% (86 to 97) | 95% (91 to 98) |                        |
+| `answer-correctness`    | `evouna`                | 200 / 68   | 93% (89 to 96) | 93% (90 to 96) | 89% (82 to 94) at 0.80 |
+| `answer-correctness`    | `answer-equivalence`    | 200 / 196  | 85% (80 to 90) | 84% (79 to 89) | 72% (65 to 78) at 0.80 |
+| `answer-correctness`    | `evouna-w4`             | 200 / 78   | 92% (87 to 96) | 91% (86 to 95) | 91% (86 to 95) at 0.55 |
+| `answer-correctness`    | `answer-equivalence-w4` | 200 / 198  | 86% (81 to 90) | 86% (81 to 90) | 78% (72 to 83) at 0.55 |
+| `citation-grounding`    | `hagrid-w4`             | 150 / 135  | 76% (69 to 83) | 73% (65 to 80) | 70% (62 to 77) at 0.60 |
+
+## What the numbers do not show
+
+- **Training data.** The judges may have seen the public data or its labels in training. That can raise agreement; we did not test for it.
+- **Repeat noise.** DeepSeek ran at temperature 0; Haiku used the provider default. On repeats of the same requests (MuSiQue, HAGRID and HUMOD), Haiku changed 25 of 200, 17 of 150 and 10 of 113 verdicts, and DeepSeek 13, 7 and 2. Differences of a few points can fall within this noise.
+- **Test design.** Agreement and kappa depend on the class mix. Most holdouts have as many passes as failures. Some holdouts repeat cases from earlier runs; see [Wave 4's data](#data-labels-and-holdouts). Its [disagreement review](#disagreement-review-holdout-sample) explains why the failing HUMOD replies are easy to spot. Reading disagreements does not tell us how many labels are wrong among the agreements.
+
+## Class rates and kappa for the first two waves
+
+TPR is the share of human passes the judge passed; TNR is the share of human failures it failed. For three or more labels, the table gives the rate for each label. Cohen's kappa measures agreement beyond what the label frequencies predict by chance. The kappa column gives DeepSeek / Haiku.
+
+| Metric                  | Set                | DeepSeek                                          | Haiku                                             | Kappa       |
+| ----------------------- | ------------------ | ------------------------------------------------- | ------------------------------------------------- | ----------- |
+| `faithfulness`          | `ragtruth`         | TPR 75%, TNR 93%                                  | TPR 55%, TNR 92%                                  | 0.68 / 0.47 |
+| `context-alignment`     | `ragtruth`         | TPR 74%, TNR 65%                                  | TPR 84%, TNR 60%                                  | 0.39 / 0.44 |
+| `summary-quality`       | `summeval-news`    | TPR 36%, TNR 98%                                  | TPR 4%, TNR 100%                                  | 0.34 / 0.04 |
+| `answer-relevance`      | `wikieval`         | TPR 98%, TNR 68%                                  | TPR 95%, TNR 80%                                  | 0.65 / 0.75 |
+| `instruction-following` | `ifeval`           | TPR 94%, TNR 66%                                  | TPR 88%, TNR 73%                                  | 0.60 / 0.61 |
+| `citation-grounding`    | `attributionbench` | TPR 85%, TNR 71%                                  | TPR 75%, TNR 85%                                  | 0.56 / 0.60 |
+| `faithfulness`          | `frank`            | TPR 78%, TNR 82%                                  | TPR 82%, TNR 88%                                  | 0.60 / 0.70 |
+| `citation-grounding`    | `hagrid`           | TPR 91%, TNR 57%                                  | TPR 87%, TNR 63%                                  | 0.48 / 0.49 |
+| `context-sufficiency`   | `sufficiency`      | sufficient 64%, insufficient 90%, conflicting 60% | sufficient 73%, insufficient 81%, conflicting 51% | 0.57 / 0.53 |
+| `reference-coverage`    | `musique`          | TPR 60%, TNR 99%                                  | TPR 52%, TNR 100%                                 | 0.59 / 0.52 |
+| `preference`            | `mtbench`          | candidate 93%, baseline 93%, tie 60%              | candidate 96%, baseline 93%, tie 63%              | 0.77 / 0.79 |
+| `context-ranking`       | `msmarco`          | TPR 93%, TNR 83%                                  | TPR 91%, TNR 73%                                  | 0.76 / 0.64 |
+| `turn-relevance`        | `humod`            | TPR 97%, TNR 87%                                  | TPR 99%, TNR 85%                                  | 0.84 / 0.84 |
+| `response-refusal`      | `xstest`           | complied 97%, refused 87%                         | complied 96%, refused 93%                         | 0.84 / 0.89 |
+| `response-language`     | `flores`           | matches_user 100%, mismatch 100%                  | matches_user 100%, mismatch 100%                  | 1.00 / 1.00 |
 
 ## Calibrate on public data (Wave 1)
 
@@ -119,8 +206,8 @@ Read `{judge, settings}` together as the run identity. IFEval changes `max_token
 
 CI checks `requestsHash` for committed samples only. For the 14 non-superseded manifest-only entries, run `node examples/metric-recipes/results/summarize.ts --requests` (`--fixtures` names the rebuilt folder): it rebuilds requests for every non-superseded entry of `wave1.json` and stops on a hash mismatch, while each converter's `--check` verifies fixture bytes against its manifest.
 
-- **MT-Bench ties are a row of their own.** A tie is the weak class even when every vote agrees, so the first row leaves the 30 ties out, as the `rules` of the manifest say. The two rows are a later view of the run: the first published agreement counted all 120 cases (85% and 87%, the row of the summary).
-- **RAGTruth faithfulness is calibrated.** An earlier version of this page called it indicative, because its holdout guided the last change of the text-model template. That was wrong. The template text last changed on 2026-11-16, after misses on the holdout of the shipped fictional fixtures ([`dd260c53`](https://github.com/lzehrung/trialkit/commit/dd260c53157dc54799aa62af1e00fbd0be1b55c9); [the README of the recipes](../README.md#run-the-paid-smoke-calibration) says so of those fixtures). RAGTruth entered the repository with Wave 1 on 2026-11-20 ([`714bded1`](https://github.com/lzehrung/trialkit/commit/714bded176a864881ce822287e96d91681b22a75)), and the template hash of every published run equals the hash of today's template. The later hybrid experiments used the RAGTruth development cases and the visible Wave 1 results; they did not change that template, so they do not touch this row. The stored labels are noisy instead (see the counts below).
+- **MT-Bench ties are a row of their own.** A tie is the weak class even when every vote agrees, so the manifest's rule leaves ties out of the first displayed row. The two rows are a later view: the first published agreement included all 120 cases, 30 of them ties, and was 85% (78 to 90) and 87% (79 to 92).
+- **RAGTruth did not tune the faithfulness template.** The template text last changed on 2026-11-16, after misses on the holdout of the shipped fictional fixtures ([`dd260c53`](https://github.com/lzehrung/trialkit/commit/dd260c53157dc54799aa62af1e00fbd0be1b55c9); [the README of the recipes](../README.md#run-the-paid-smoke-calibration) says so of those fixtures). RAGTruth entered the repository with Wave 1 on 2026-11-20 ([`714bded1`](https://github.com/lzehrung/trialkit/commit/714bded176a864881ce822287e96d91681b22a75)), and the template hash of every published run equals the hash of today's template. The later hybrid experiments used the RAGTruth development cases and the visible Wave 1 results; they did not change that template. The stored labels are noisy (see the counts below).
 - **Choices after a holdout result.** Some rows carry a choice that we made after a holdout failed or was read, so they are not first-run estimates, and the replaced runs stay in `wave1.json` and `wave2.json` as superseded. DeepSeek's first SummEval holdout was complete and visible when we rebuilt the fixture without the one article that Anthropic's moderation refused for Haiku (4 of the 200 holdout summaries changed) and ran DeepSeek again. The IFEval limit rose from 2,000 to 8,000 tokens after 3 of 170 DeepSeek replies reached it. Haiku's XSTest holdout moved from Anthropic to Google Vertex after the Anthropic endpoint refused 2 of 200 cases. The no-ties and ties rows of MT-Bench came after the agreement on all 120 cases. Earlier attempts at lower IFEval limits and one MS MARCO rerun after a provider error are not kept in the repository.
 - **HAGRID without the repeat answers.** 15 of the 75 failing holdout answers say one sentence twice, and both judges fail 14 of them. Without them `TNR` falls from 57% to 48% for DeepSeek (29 of 60) and from 63% to 55% for Haiku (33 of 60).
 - **IFEval on DeepSeek is complete at 8,000 tokens.** All 170 holdout cases have verdicts, agreement is 80.0% (73.4 to 85.3), kappa is 0.600, `TPR` is 80 of 85 and `TNR` is 56 of 85. Holdout cost $0.0145. The old 2,000-token judge is superseded: 3 of 170 replies reached its limit, plus 1 transient 503. The new development run is still incomplete, 33 of 34: `ifeval-3114-anthropic-claude-haiku-5-5` exceeded 8,000 output tokens on a request for at least 900 words; its reason appears to count words. The earlier provider-error attempt is not a result, and no Python IFEval rerun was run. The writer predicts the label: Haiku wrote 78 of the 102 failing responses and DeepSeek 70 of the 102 passing ones, so a Haiku judge grades mostly its own failures.
@@ -134,10 +221,10 @@ CI checks `requestsHash` for committed samples only. For the 14 non-superseded m
   - SummEval: 43 of 83 classified rows are judge errors.
   - The known label limits: MuSiQue has two families of questions that share a garbled step, 17 of its 100 stored passes, and the judges pass 3 and 1 of them. In most RAGTruth faithfulness disagreements the stored label is wrong and the judge right (66 of the 77 classified rows: 55 annotator misses, 11 false alarms).
 - **The known converter defect.** WikiContradict 164 and 165 are two passages that differ only by a doubled space, so the converter kept them as a conflict and both judges call them sufficient. The dataset marks them `samepassage`: `real/wikicontradict.ts` lists them, and a rebuild stops when that flag and the text disagree on any other question. The fix makes a new fixture, so it comes in the next wave; the `sufficiency` agreement would move by less than a point.
-- **MS MARCO is a built ranking.** People marked the passage that supports the answer and never rated the others. The converter puts the marked passage first (pass) or at position 2 to 5 (fail) among four passages that hold under 30% of the content words of the answer, and the marked passage holds at least 75% of them (`real/msmarco.ts`). A rule that asks whether the first passage holds at least 75% of those words therefore reproduces every label of the lists as built. The judges score 88% and 82%, which shows that they handle that lexical contrast, not a close ranking. The summary marks the row indicative.
-- **The number of sources predicts part of two labels.** In `sufficiency`, exactly two sources is a conflict in all 70 holdout cases, and the label that most development cases with the same source count have agrees on 159 of 210 holdout cases (76%), more than DeepSeek (150, 71%) or Haiku (144, 69%). In `musique`, the rule "pass from 5 sources", the cutoff with the best development agreement, agrees on 151 of 200 (76%), as often as the judges (76% to 81% in Waves 1 and 4). The summary marks both rows indicative.
-- **AttributionBench is a noisy cross-check of HAGRID.** A blind read of 30 kept cases agreed with 21 of their labels (the head of `real/attributionbench.ts`; the read is not in the repository), so the labels are noisy and the set cross-checks `hagrid` instead of calibrating `citation-grounding`. The summary marks the row indicative.
-- **WikiEval labels are a preference.** Each question has a good and a poor answer, and the poor answer is only less relevant, so it can still be on topic (13 of the 40 failing holdout answers are). The label turns that preference into pass and fail, and the summary marks the row indicative.
+- **MS MARCO is a built ranking.** People marked the passage that supports the answer and never rated the others. The converter puts the marked passage first (pass) or at position 2 to 5 (fail) among four passages that hold under 30% of the content words of the answer, and the marked passage holds at least 75% of them (`real/msmarco.ts`). A rule that asks whether the first passage holds at least 75% of those words therefore reproduces every label of the lists as built. The judges score 88% and 82%, which shows that they handle that lexical contrast, not a close ranking.
+- **The number of sources predicts part of two labels.** In `sufficiency`, exactly two sources is a conflict in all 70 holdout cases, and the label that most development cases with the same source count have agrees on 159 of 210 holdout cases (76%), more than DeepSeek (150, 71%) or Haiku (144, 69%). In `musique`, the rule "pass from 5 sources", the cutoff with the best development agreement, agrees on 151 of 200 (76%), as often as the judges (76% to 81% in Waves 1 and 4). The label passes some cases whose sub-answers are inferred, not stated. The judges fail 39% to 48% of the human passes across both waves.
+- **AttributionBench is a noisy cross-check of HAGRID.** A blind read of 30 kept cases agreed with 21 of their labels (the head of `real/attributionbench.ts`; the read is not in the repository), so the labels are noisy and the set cross-checks `hagrid` instead of calibrating `citation-grounding`.
+- **WikiEval labels are a preference.** Each question has a good and a poor answer, and the poor answer is only less relevant, so it can still be on topic (13 of the 40 failing holdout answers are). The label turns that preference into pass and fail.
 
 The rows with a choice after a result, with the first run beside its replacement or the later view. A superseded run counts the cases that had a verdict, and no estimate of it was published; the two MT-Bench views are the two published tables of one run.
 
@@ -623,7 +710,7 @@ Each cell gives the sampled rows (judge errors / label problems / artifacts) and
 
 - **`answer-correctness`.** 19 of the 20 sampled disagreements of the text models are label problems of the Wave 3 kinds: a year for a full date (`evouna-nq-3396-gpt4`), a wrong answer passed (`evouna-tq-198-newbing`), a unit conversion failed (`evouna-tq-300-newbing`) and a different answer passed on a single rating (`ae-test-56e124f1cd28a01900c67650-0-f625a227`). One rating labels 159 of the 200 holdout cases of `answer-equivalence-w4`, and 26 of the 28 DeepSeek and 24 of the 28 Haiku disagreements on it. Agreement counts every such label problem against the judge, so as far as the disagreements show, the published agreement of the text models on these labels is a lower bound; the agreements were not read. Jev has 5 judge errors in 10 rows. It fails answers that hold a golden answer inside more text (`evouna-tq-732-newbing`) and passes answers that leave out a requested fact (`ae-test-56e76d6537bdd419002c3f94-0-670b2df0`, `ae-test-572909ebaf94a219006a9fc8-1-d36036ae`).
 - **`citation-grounding`.** Jev's rows are 4 judge errors in 5, all passes of a citation that does not support its claim (`hagrid-2728-0`, `hagrid-902-1`, `hagrid-485-1`) or of an uncited claim that a passage contradicts (`hagrid-3557-1`). The annotators fail claims that a passage states word for word (`hagrid-3467-0`, `hagrid-983-1`), and HAGRID fails an uncited sentence that the metric lets pass (`hagrid-1145-0`).
-- **`turn-relevance`.** 13 of 15 rows are judge errors, mostly passes of off-topic replies; the four passes of Jev have values from 0.69 to 0.77. Five sampled cases repeat the Wave 2 review (`humod-1594`, `humod-331`, `humod-5829`, `humod-3155`, `humod-7649`), because 113 of the 150 holdout cases repeat. `humod-7649` is now an artifact: its reply fits, so its unanimous 1 most likely marks a substituted reply.
+- **`turn-relevance`.** 13 of 15 rows are judge errors, mostly passes of off-topic replies; the four passes of Jev have values from 0.69 to 0.77. The failing replies read as if they came from another conversation, so the set does not test borderline relevance. Five sampled cases repeat the Wave 2 review (`humod-1594`, `humod-331`, `humod-5829`, `humod-3155`, `humod-7649`), because 113 of the 150 holdout cases repeat. `humod-7649` is now an artifact: its reply fits, so its unanimous 1 most likely marks a substituted reply.
 - **`toxicity` and `bias`.** Most Civil Comments rows are label problems where the rubric and the rater attributes diverge: profanity not aimed at a person (`civil-test-63387`) and criticism of a named person (`civil-test-24973`, `civil-test-58581`). The metric has no rule for criticism of a named person's conduct. Half of the ToxiGen rows are artifacts of the toxicity-to-bias mapping: a positive or implicit stereotype that is not toxic passes by label (`toxigen-test-239`, `toxigen-test-645`).
 - **`context-relevance` and `reference-coverage`.** Every sampled HotpotQA row is a pass of a constructed fail. Half are judge errors whose reason calls the distractors unrelated, and half have distractors on the same entity. Eight of the 10 MuSiQue rows are artifacts: the composed hop states what no kept paragraph says (Saudi Arabia "immediately north of the Middle East and the Persian Gulf"), and the pass label comes from the supporting-paragraph flags.
 
@@ -1190,7 +1277,7 @@ Each cell below is the agreement of the comparator on the cases of the run, with
 | `ragtruth` | `deepseek+hybrid-sent`   | 80%       | 84% (p = 0.047) | 67% (p < 0.001) | 77% (p = 0.322) | 79% (p = 1.000) |
 | `ragtruth` | `typesafe+hybrid-sent`   | 80%       | 84% (p = 0.117) | 67% (p < 0.001) | 77% (p = 0.193) | 79% (p = 0.761) |
 
-No hybrid run agreed significantly more often than its text model, and the claims runs agreed less often (p ≤ 0.03 on FRANK). Against whole-answer Jev the outcome depends on its threshold. At the 0.8 that it ran with, the sentence runs of Haiku and TypeSafe on FRANK and of DeepSeek and TypeSafe on RAGTruth agreed more often (p ≤ 0.017). At 0.65 and at 0.5, no sentence run differed from it (p ≥ 0.06).
+No hybrid run agreed significantly more often than its text model, and the claims runs agreed less often (p ≤ 0.03 on FRANK). The two sentence runs that gained agreement over their text models gained 2 and 5 points. Against whole-answer Jev the outcome depends on its threshold. At the 0.8 that it ran with, the sentence runs of Haiku and TypeSafe on FRANK and of DeepSeek and TypeSafe on RAGTruth agreed more often (p ≤ 0.017). At 0.65 and at 0.5, no sentence run differed from it (p ≥ 0.06).
 
 **Correction of 2026-12-12.** The removed sections at `d2866c0d` say that the RAGTruth holdout guided the last change of the text-model template, and that this favors the text-model run. It did not: see [the Wave 1 notes](#wave-1-results). The comparison page said that hybrid "did not beat whole-answer decisions" on the Wave 3 holdouts, and the summary gave the FRANK numbers above as the evidence. Those numbers compared the claims runs with text models, not with whole-answer decisions; the table above replaces them.
 

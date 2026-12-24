@@ -372,7 +372,9 @@ describe('the links and the home page that the site needs', () => {
       'CONTRIBUTING.md': page('Contributing'),
       'spec/README.md': page('Shared contracts'),
       'examples/history/outcomes/README.md': page('Full PR comments'),
-      'examples/metric-recipes/results/SUMMARY.md': page('How the built-in judges were checked'),
+      'examples/metric-recipes/results/SUMMARY.md': page(
+        'How well do the judges agree with people?',
+      ),
       'packages/core/README.md': page('@trialkit/core'),
       'python/core/README.md': page('trialkit-core'),
       'examples/minimal/README.md': page('Example: minimal'),
@@ -383,7 +385,7 @@ describe('the links and the home page that the site needs', () => {
   it('are fine when every link names a file and a heading that exist', async () => {
     const root = markdown({
       'docs/guide.md':
-        '# Guide\n\nIntro.\n\n## Part\n\nSee [the design](design.md#a-part) and [the core](../packages/core/README.md).\n',
+        '# Guide\n\nIntro.\n\n## Part\n\nSee [the design](design.md#a-part), [the core](../packages/core/README.md) and [the calibration page](../examples/metric-recipes/results/SUMMARY.md#a-part).\n',
     });
 
     expect(await siteLinkProblems(root)).toEqual([]);

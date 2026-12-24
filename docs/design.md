@@ -252,6 +252,8 @@ Generate one draft for a person to review. Refills hide repeats and cost money; 
 
 A metric fixes one semantic rule instead of averaging unrelated qualities. The app supplies evidence and chooses when the metric applies. Behavior classifiers separate what the response did from whether it was right for the case, because a refusal can be right for one request and wrong for another. See [metric templates](../spec/judge-templates/README.md#metric-templates) and [evidence](../spec/metric-evidence.md).
 
+Public calibration status follows the [same evidence bar](../spec/calibration.md#public-evidence-status) for text and voice. A complete run alone does not qualify a metric, and the status does not change its verdict or default threshold.
+
 ### Default thresholds
 
 A decision model returns a probability for each question, and the `threshold` turns their weighted mean into a verdict. Every decision metric that returns a verdict defaults to 0.5, as in DeepEval; a metric that picks a label passes by label and takes no threshold. The default stays 0.5 for these reasons:
@@ -261,7 +263,7 @@ A decision model returns a probability for each question, and the `threshold` tu
   - An exact paired test gives p = 0.057 for `answer-correctness`.
   - Neither pick holds after a correction for three metrics.
   - Balanced holdouts do not transfer to real prevalence: 0.55 loses accuracy once more than about 79% of answers are correct.
-  - In a sample of the `humod-w4` holdout (turn relevance), the failing replies read as off-topic replies that look swapped in from elsewhere, which are easy to spot ([limits](../examples/metric-recipes/results/SUMMARY.md#what-the-numbers-do-not-show)).
+  - In a sample of the `humod-w4` holdout (turn relevance), the failing replies read as off-topic replies that look swapped in from elsewhere, which are easy to spot ([review](../examples/metric-recipes/results/README.md#disagreement-review-holdout-sample)).
 - The picks below are starting points for your own tuning, not defaults.
 
 | Metric               | Picked on development | Holdout agreement at 0.5 | At the pick   | n   |

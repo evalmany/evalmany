@@ -1,7 +1,6 @@
 """The calibration status of an LLM grader in the red-team catalog (`spec/redteam/catalog.json`).
 
-It is the best status of the rows of its metric in the calibration summary: `calibrated`, then
-`indicative`, and `uncalibrated` when the summary has no such row.
+The public calibration page gives one status per tested metric. An unlisted grader is uncalibrated.
 """
 
 from __future__ import annotations
@@ -26,17 +25,16 @@ def metric_of(name: str) -> str:
     return re.sub(r"[A-Z]", lambda letter: "-" + letter[0].lower(), re.sub(r"V\d+$", "", name))
 
 
-def statuses_of(metric: str) -> list[str]:
-    """The statuses that the tables of the summary give to the rows of a metric."""
-    row = re.compile(rf"^\| `{metric}`\s+\|.*\| (calibrated|indicative)\s+\|$")
-    return [found[1] for line in SUMMARY.splitlines() if (found := row.match(line))]
+def status_of(metric: str) -> str:
+    """The status of a metric in the public table, or uncalibrated if absent."""
+    for line in SUMMARY.splitlines():
+        if line.startswith(f"| `{metric}`"):
+            return line.split("|")[4].strip()
+    return "uncalibrated"
 
 
 @pytest.mark.parametrize("name", LLM)
-def test_the_status_of_an_llm_grader_is_the_best_status_of_its_metric_in_the_summary(
+def test_the_status_of_an_llm_grader_matches_the_public_page(
     name: str,
 ) -> None:
-    statuses = statuses_of(metric_of(name))
-    best = next((s for s in ("calibrated", "indicative") if s in statuses), "uncalibrated")
-
-    assert GRADERS[name]["calibration"] == best
+    assert GRADERS[name]["calibration"] == status_of(metric_of(name))

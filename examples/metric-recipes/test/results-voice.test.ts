@@ -9,6 +9,7 @@ import { rateDifference, wilson } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { AFTER_MS, BEFORE_MS } from '../real/icsi-mrda.ts';
 import { countBy } from '../real/support.ts';
+import { BARS, holdoutStatus, VOICE_DATA_LIMITS } from '../results/status.ts';
 import { generator, groupInterval, RESAMPLES, SEED } from '../results/thresholds.ts';
 import { kappaStats, mcnemar } from './support.ts';
 
@@ -436,15 +437,10 @@ const defaultStays = (...names: string[]) =>
 
 // --- The status of each scorer ------------------------------------------------------------------
 
-/** The bars of `calibrated`, and the values of a verdict that ignores the case (spec/calibration.md). */
-const BARS = { agreement: 0.7, kappa: 0.4 };
 const CHANCE = { agreement: 0.5, kappa: 0 };
 
 const holds = ({ low, high }: { low: number; high: number }, value: number) =>
   low <= value && value <= high;
-
-/** The sets that the spec never puts above `indicative`: ICSI measures tags, ALLSSTAR rebuilds its clips. */
-const CAPPED = ['icsi-mrda', 'allsstar'];
 
 /** The status of a scorer on its set by the rule of the spec. `holdout` is its complete holdout run. */
 function statusOf(set: string, development: Tally, holdout?: Tally) {
@@ -454,11 +450,12 @@ function statusOf(set: string, development: Tally, holdout?: Tally) {
   ) {
     return 'uncalibrated';
   }
-  const bars =
-    holdout !== undefined &&
-    holdout.interval.low >= BARS.agreement &&
-    holdout.kappaInterval.low >= BARS.kappa;
-  return bars && !CAPPED.includes(set) ? 'calibrated' : 'indicative';
+  return holdoutStatus(
+    holdout === undefined
+      ? []
+      : [{ agreementInterval: holdout.interval, kappaInterval: holdout.kappaInterval }],
+    VOICE_DATA_LIMITS[set],
+  ).status;
 }
 
 const status = {
@@ -501,8 +498,6 @@ const agreementCell = (found: Tally) =>
 const rateCell = (hits: number, total: number) => `${pct(hits / total)} (${hits}/${total})`;
 const tprCell = (found: Tally) => rateCell(found.tp, found.tp + found.fn);
 const tnrCell = (found: Tally) => rateCell(found.tn, found.fp + found.tn);
-const wholeCell = (found: Tally) =>
-  `${whole(found.agreement)} (${(found.interval.low * 100).toFixed(0)} to ${(found.interval.high * 100).toFixed(0)})`;
 // The kappa of the development run of `vcc2020` is 0.525, a tie: round to 6 digits first, so that
 // the noise of the last bit does not decide the second digit.
 const kappaCell = (found: Tally) => Number(found.kappa.toFixed(6)).toFixed(2);
@@ -524,7 +519,11 @@ const cellsOfRows = (text: string) =>
 
 const results = readme.split('\n## Voice results\n')[1]?.split('\n## ')[0] ?? '';
 const part = (heading: string) => results.split(`\n### ${heading}\n`)[1]?.split('\n### ')[0] ?? '';
-const voiceSummary = summary.split('\n## Voice scorers\n')[1]?.split('\n## ')[0] ?? '';
+const publicRows = cellsOfRows(summary).map(([name, , agreement, rowStatus]) => [
+  name,
+  agreement,
+  rowStatus,
+]);
 
 /** The text has each quote. A quote holds a number that the rows give, with the words around it. */
 function expectQuotes(text: string, ...quotes: string[]) {
@@ -629,6 +628,10 @@ describe('the voice results of the README', () => {
     ]) {
       expect(part(heading).length, heading).toBeGreaterThan(100);
     }
+  });
+
+  it('states why the limited voice sets cannot qualify', () => {
+    expectQuotes(readme, ...Object.values(VOICE_DATA_LIMITS));
   });
 
   it('gives the status of each scorer and separates the scoped unanimous result', async () => {
@@ -1345,7 +1348,6 @@ describe('the voice results of the README', () => {
         `The \`allsstar\` costs are the sums of the cost that OpenRouter reported for each request: its ${holdoutSeconds} s of holdout audio would cost USD ${(holdoutSeconds * price).toFixed(4)} at the list price, and the holdout cost USD ${allsstar.holdout}`,
         `OpenRouter's usage counter for the key moved by USD ${costs.openrouterKeyUsage} over the calls of the three earlier sets. The budget was USD ${costs.budgetUsd} for them. The \`allsstar\` charges in the table are what OpenRouter reported for each request. The counter is a separate check on them: it moved by USD ${costs.allsstarKeyUsage} between a reading before the pilot and a reading after the last run, taken once the counter had caught up, and that matches the sum of the reported charges. The counter lags behind the calls, so a reading right after a call is low. The cap for \`allsstar\` was USD ${costs.allsstarBudgetUsd}`,
       );
-      expectQuotes(summary, `USD ${costs.total.toFixed(2)} on OpenRouter`);
     });
 
     it('says what the shipped client did, and that the contract now clamps the segment ends', async () => {
@@ -1436,69 +1438,17 @@ describe('the pages that quote the voice results', () => {
     expect(status.harperValley).toBe(uncalibrated);
   });
 
-  it('has the rows of the summary', () => {
-    const scorers = [
-      [
-        '`voiceConsistency` (pair-cosine step)',
-        '`vcc2020`',
-        'holdout',
-        vccHold,
-        status.voiceConsistency,
-      ],
-      [
-        '`speechIntelligibility`',
-        '`allsstar`',
-        `holdout, \`maxWer\` ${allPick.pick.toFixed(2)}`,
-        allHold,
-        status.speechIntelligibility,
-      ],
-      [
-        '`speechIntelligibility`',
-        '`harper-valley`',
-        'development, no holdout',
-        hvbAt(0.2),
-        status.harperValley,
-      ],
-      [
-        '`turnTakingNaturalness`',
-        '`icsi-mrda`',
-        'development, no holdout',
-        icsi('hosted'),
-        status.turnTakingNaturalness,
-      ],
-    ] as const;
-    expect(cellsOfRows(voiceSummary)).toEqual(
-      expect.arrayContaining(
-        scorers.map(([scorer, set, run, found, rowStatus]) => [
-          scorer,
-          set,
-          run,
-          String(found.n),
-          wholeCell(found),
-          kappaCell(found),
-          rowStatus,
-        ]),
-      ),
-    );
-  });
-
-  it('quotes the numbers in the bullets of the summary', () => {
-    const [intra, cross] = [byTask(vccHoldout, 'intra'), byTask(vccHoldout, 'cross')];
-    const [hosted, window] = [icsi('hosted'), icsi('window')];
-    expectQuotes(
-      voiceSummary,
-      `The pair-cosine step, with ECAPA-TDNN at the cosine ${vccPick.pick} that development picked, gave ${whole(vccHold.agreement)} on ${vccHold.n} holdout pairs`,
-      `(lower bounds ${whole(vccHold.interval.low)} and ${vccHold.kappaInterval.low.toFixed(2)})`,
-      `(AUC ${vccDevAuc.toFixed(3)} on development, ${vccHoldAuc.toFixed(3)} on holdout)`,
-      `Intra-lingual pairs agree on ${whole(intra.agreement)} and cross-lingual pairs on ${whole(cross.agreement)}`,
-      `in ${calls.length} development calls: the AUC of a low WER for a call rated 5 is ${hvbAuc.toFixed(3)}`,
-      `the median WER is ${pct(median(rated5))} for the calls rated 5 and ${pct(median(rated3))} for the calls rated 3`,
-      `At the \`maxWer\` ${allPick.pick} that development picked, the ${allHold.n} holdout stimuli agree on ${whole(allHold.agreement)} (kappa ${kappaCell(allHold)})`,
-      `The lower bounds, ${whole(allHold.interval.low)} and ${allHold.kappaInterval.low.toFixed(2)}, clear the bars of \`calibrated\`, and the status is \`${intelligibility}\` because the clips are rebuilt, not the files that the listeners heard`,
-      `The AUC of a low WER for a stimulus that the listeners passed is ${allAuc.holdout.value.toFixed(3)}. ${notBetter} (paired ${signed(allPaired.difference)} points, ${signed(allPaired.interval.low)} to ${signed(allPaired.interval.high)}, exact McNemar p = ${allPaired.p.toFixed(3)}). ${startingPoint('maxWer')}. The stimuli share talkers and sentences, so these intervals can be too narrow; an interval that resamples talkers gives ${(talkerHoldout.low * 100).toFixed(0)} to ${(talkerHoldout.high * 100).toFixed(0)} for the holdout agreement`,
-      `the scorer raised no interruption in ${hosted.cases.length} cases`,
-      `it agreed on ${whole(window.agreement)} of the ${window.n} cases that it could measure`,
-    );
+  it('shows the measured voice ranges and separates a limited test from one that did not qualify', () => {
+    expect(publicRows).toContainEqual([
+      '`speechIntelligibility`',
+      `${whole(hvbAt(0.2).agreement).replace('%', '')}–${whole(allHold.agreement)}`,
+      intelligibility,
+    ]);
+    expect(publicRows).toContainEqual([
+      '`turnTakingNaturalness`',
+      whole(icsi('hosted').agreement),
+      uncalibrated,
+    ]);
   });
 
   it('states the results in the audio spec', async () => {
@@ -1515,10 +1465,10 @@ describe('the pages that quote the voice results', () => {
   it('states the rules of the status in the calibration spec and in the bars of the guide', async () => {
     expectQuotes(
       await read('../../../spec/calibration.md'),
-      `the lower bounds of the 95% intervals of the agreement and of kappa are at least ${BARS.agreement} and ${BARS.kappa}`,
+      `the lower bounds of the 95% intervals for agreement and kappa must be at least ${BARS.agreement} and ${BARS.kappa}`,
       `the 95% intervals of its agreement and of kappa hold ${CHANCE.agreement} and ${CHANCE.kappa}`,
-      '`icsi-mrda` is never above `indicative`',
-      'and `allsstar` is not above it until its stimuli are checked against the files that the listeners heard',
+      '**Status: `indicative` at most.** The numbers measure agreement with the interruptions and backchannels that people tagged',
+      '**Status: `indicative` at most.** The rebuilt stimuli are not the files that the listeners heard',
     );
     expectQuotes(
       await read('../../../docs/guide.md'),
@@ -1712,11 +1662,10 @@ describe('the unanimous VCC pair follow-up', () => {
       agreementCell(overall),
       kappaCell(overall),
     ];
-    expect(cellsOfRows(voiceSummary)).toContainEqual([
-      key[0],
-      '`vcc2020-unanimous`',
-      ...key.slice(1),
-      newStatus,
+    expect(publicRows).toContainEqual([
+      '`voiceConsistency`',
+      `${whole(vccHold.agreement).replace('%', '')}–${whole(overall.agreement)}`,
+      status.voiceConsistency,
     ]);
     expect(cellsOfRows(part('Voice results by set'))).toContainEqual([
       '`vcc2020-unanimous`',
@@ -1736,12 +1685,8 @@ describe('the unanimous VCC pair follow-up', () => {
       tnrCell(development),
       'selection only',
     ]);
-    expectQuotes(
-      voiceSummary,
-      `\`voiceConsistency\` stays \`${status.voiceConsistency}\``,
-      `The pair step is \`${newStatus}\` ${scoped}`,
-      `The ${pct(overall.interval.low)} overall lower bound narrowly clears the bar; the descriptive target-clustered lower bound is ${pct(descriptiveCluster.low)}`,
-      'Cross-language alone does not clear the bars',
+    expect(summary).toContain(
+      '`voiceConsistency` cleared the bar only for its two-clip check on pairs where all listeners agreed, not for the full scorer.',
     );
   });
 
@@ -1777,11 +1722,6 @@ describe('the unanimous VCC pair follow-up', () => {
       'At this threshold the model flags a change more often when listeners hear the same voice than it misses a change when listeners hear different voices',
       `ResNet agreed on ${overall.agreed}/${overall.n} and ECAPA on ${ecapaOverall.agreed}/${ecapaOverall.n} (exact McNemar p = ${p}). The run does not show either model is better`,
       `${startingPoints} No threshold was picked on the holdout`,
-    );
-    expectQuotes(
-      voiceSummary,
-      `ResNet raises more false alarms than it misses voice changes (TPR ${pct(overall.tpr)}, TNR ${pct(overall.tnr)})`,
-      `The holdout does not show either model is better: ${overall.agreed}/${overall.n} for ResNet and ${ecapaOverall.agreed}/${ecapaOverall.n} for ECAPA (exact McNemar p = ${p})`,
     );
   });
 

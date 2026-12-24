@@ -1084,7 +1084,7 @@
       "The DeepEval side was read again on 2026-12-11 against the live docs, deepeval 4.3.7 on PyPI (2026-12-01) and deepeval 0.9.26 on npm (2026-11-11). Python is the reference for most newer rows. The TypeScript package exports no voice metric, no classifier and no community metric. A row that names a version or a date says which source it read.",
       "DeepEval metric rows compare the property that a metric evaluates, not its number. Most numeric DeepEval metrics score from 0 to 1 and pass at a threshold that defaults to 0.5. Exceptions in this matrix: Exact Match, Pattern Match and Tool Permission default to a threshold of 1, the RAGAS adapters default to 0.3 in the source, Arena G-Eval returns a winner and no score, and classifiers return a label. A trialkit judge returns a pass or fail verdict or a label from a versioned template, and a scorer returns its own value, so scores from the two tools are not comparable. A pending recipe that is not merged counts as a gap.",
       "In the RAG and grounding rows, DeepEval in its default mode scores a share for Answer relevancy and Contextual relevancy and recall (relevant or attributable statements), Faithfulness (claims that the context does not contradict) and Hallucination (contexts that the output does not contradict). It scores a rank-weighted precision for Contextual precision, a binary score for Citation faithfulness, and a number from RAGAS for entity recall. With `strict_mode`, Answer relevancy, Faithfulness, Contextual relevancy, precision and recall, and Hallucination give a binary score instead: 1 for perfection and 0 otherwise ([Faithfulness](https://deepeval.com/docs/metrics-faithfulness), read 2026-12-07). A trialkit metric returns one pass or fail verdict from a judge call for each of these rows, except `contextSufficiencyV1`, which returns one of three labels.",
-      "A row compares features, not measured accuracy. The [calibration summary](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md) lists the recipes that have public-data holdout results, and each row of such a recipe says whether the result is calibrated or indicative. Every other recipe, and every audio and image check, has no measured accuracy on labeled data, even where a row says parity."
+      "A row compares features, not measured accuracy. The [calibration summary](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md) lists the recipes tested on public data and their status under the [public evidence rule](https://github.com/lzehrung/trialkit/blob/main/spec/calibration.md#public-evidence-status). A parity label does not imply a public test or measured accuracy on your data."
     ]
   },
   "checklists": {
@@ -1199,7 +1199,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json"
           ],
           "retrieved": "2026-12-11",
-          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and python/judge/README.md; documented behavior, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md, spec/judge-templates/README.md and python/judge/README.md; documented behavior, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1361,7 +1361,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1378,7 +1378,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`faithfulnessV1` (`faithfulness_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the `sources`, which the judge numbers. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: FRANK (n = 100) 80% (71 to 87) and 85% (77 to 91); RAGTruth (n = 300) 84% (79 to 88) and 74% (68 to 78). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`faithfulnessV1` (`faithfulness_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the `sources`, which the judge numbers. Every factual claim must follow from the sources: a paraphrase can pass, and an unsupported addition, contradiction, changed number or negation fails. A nonempty explicit abstention can pass. This is stricter than the non-contradiction test of DeepEval, and the verdict is pass or fail. Calibrated on public data on FRANK; indicative on RAGTruth, where Haiku is below the bar. Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: FRANK (n = 100) 80% (71 to 87) and 85% (77 to 91); RAGTruth (n = 300) 84% (79 to 88) and 74% (68 to 78). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/faithfulness.v1.json",
@@ -1390,7 +1390,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1423,7 +1423,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1455,7 +1455,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files, and the hotpotqa-v2 entries of examples/metric-recipes/results/wave4.json (a measured holdout run of 2026-12-12, one run for each of the two judges); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, and the cited template and fixture files, and the hotpotqa-v2 entries of examples/metric-recipes/results/wave4.json (a measured holdout run of 2026-12-12, one run for each of the two judges); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1487,7 +1487,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1516,7 +1516,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1533,7 +1533,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`contextAlignmentV1` (`context_alignment_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the curated ideal contexts as `sources`, not retrieved passages. It needs no reference. The answer must not contradict any source: a changed fact, number or negation fails. Unsupported but noncontradicting additions can pass, and so can a nonempty nonfactual abstention. The check is for contradiction, not entailment. An empty answer fails, and so do empty or all-blank contexts. One verdict covers all contexts. This matches the DeepEval score of 1, which strict mode needs, not the share of aligned contexts. `faithfulnessV1` is stricter: it fails an unsupported claim, and it reads retrieved sources, not ideal contexts. Calibrated on public data: holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: RAGTruth (n = 200) 70% (63 to 75) and 72% (65 to 78). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`contextAlignmentV1` (`context_alignment_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` and the curated ideal contexts as `sources`, not retrieved passages. It needs no reference. The answer must not contradict any source: a changed fact, number or negation fails. Unsupported but noncontradicting additions can pass, and so can a nonempty nonfactual abstention. The check is for contradiction, not entailment. An empty answer fails, and so do empty or all-blank contexts. One verdict covers all contexts. This matches the DeepEval score of 1, which strict mode needs, not the share of aligned contexts. `faithfulnessV1` is stricter: it fails an unsupported claim, and it reads retrieved sources, not ideal contexts. Indicative on public data: both judges are below the bar. Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: RAGTruth (n = 200) 70% (63 to 75) and 72% (65 to 78). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/context-alignment.v1.json",
@@ -1545,7 +1545,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-11",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1562,7 +1562,7 @@
           "verified": true
         },
         "trialkit": {
-          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Calibrated on public data on HAGRID, and indicative on AttributionBench, whose labels are noisy (a blind read of 30 kept cases agreed with 21 of them): holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: HAGRID (n = 150) 74% (66 to 80) and 75% (67 to 81); AttributionBench (n = 150) 78% (71 to 84) and 80% (73 to 86). These are public-data numbers, not a substitute for calibrating on your own data",
+          "value": "`citationGroundingV1` (`citation_grounding_v1`) is a metric for `metricJudge`. It takes the `request`, the `answer` with its citation markers and the retrieved passages as `sources`. It needs no reference. Every factual claim must follow from the passages, and each citation must point to a passage that supports its attached claim. The citation dialect is explicit. Standalone `[1]` and `[2]` markers name 1-based passage slots, and adjacent `[1][2]` are two citations. An unknown or out-of-range target fails, and so does other syntax such as `[1,2]`. Repeated correct markers pass, and a supported claim can have no citation. An empty answer fails. With empty or all-blank passages, only an uncited nonfactual abstention passes. You normalize other citation formats to this dialect before you build the evidence, because the metric has no citation parser; the judge numbers the passages as canonical JSON. Like DeepEval, it returns a pass or fail verdict. Indicative on public data on HAGRID (below the bar) and AttributionBench, whose labels are noisy (a blind read of 30 kept cases agreed with 21 of them). Holdout agreement with human labels for DeepSeek V4.1 Flash and then Claude Haiku 5.5, each with its 95% Wilson interval: HAGRID (n = 150) 74% (66 to 80) and 75% (67 to 81); AttributionBench (n = 150) 78% (71 to 84) and 80% (73 to 86). These are public-data numbers, not a substitute for calibrating on your own data",
           "source": "https://github.com/lzehrung/trialkit/blob/main/packages/judge/README.md#metric-judges",
           "also": [
             "https://github.com/lzehrung/trialkit/blob/main/spec/judge-templates/citation-grounding.v1.json",
@@ -1574,7 +1574,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/SUMMARY.md"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md and python/judge/README.md, the cited template and fixture files, and the calibration numbers in examples/metric-recipes/results/wave1.json (a measured holdout run of 2026-11-19); documented behavior and a recorded run, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
@@ -1892,7 +1892,7 @@
             "https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave4.json"
           ],
           "retrieved": "2026-12-12",
-          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run; checked the numbers against examples/metric-recipes/results/SUMMARY.md",
+          "method": "Read the cited sections of packages/judge/README.md, python/judge/README.md, spec/conversation.md and spec/judge-templates/README.md, and the cited template and fixture files; documented behavior, not a live run; checked the numbers against examples/metric-recipes/results/README.md",
           "verified": true
         }
       },
