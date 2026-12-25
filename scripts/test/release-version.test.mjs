@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import semver from 'semver';
 import { expect, it, vi } from 'vitest';
 import { main } from '../../packages/cli/src/cli.js';
-import { checkVersion, setVersion, versionReport } from '../release-version.mjs';
+import {
+  checkVersion,
+  readPythonProjects,
+  setVersion,
+  versionReport,
+} from '../release-version.mjs';
 import { withVerificationScratch } from '../verify-packages.mjs';
 
 vi.mock('../../packages/cli/src/version.js', () => ({ VERSION: '0.1.0-alpha.1' }));
@@ -83,15 +88,30 @@ it('changes a clean checkout together, including internal extras, and refuses pa
       ]);
     const before = snapshot();
     expect(() =>
-      setVersion(root, '0.1.0-alpha.1', () => {
-        writeFileSync(join(root, 'uv.lock'), 'partial lock');
-        throw new Error('lock failed');
+      setVersion(root, '0.1.0-alpha.1', (file, text) => {
+        if (!file.endsWith('uv.lock')) return writeFileSync(file, text);
+        writeFileSync(file, 'partial lock');
+        throw new Error('disk full');
       }),
-    ).toThrow(/lock failed/);
+    ).toThrow(/disk full/);
     expect(snapshot()).toEqual(before);
     expect(git('status', '--porcelain')).toBe('');
+    const lock = join(root, 'uv.lock');
+    const lines = readFileSync(lock, 'utf8').split('\n');
     setVersion(root, '0.1.0-alpha.1');
     expect(checkVersion(root)).toBe('0.1.0-alpha.1');
+    // Only the workspace projects move: a release must not upgrade a third-party package.
+    const changed = readFileSync(lock, 'utf8')
+      .split('\n')
+      .flatMap((line, i) => (line === lines[i] ? [] : [`${lines[i - 1].trim()} ${line.trim()}`]));
+    expect(changed.sort()).toEqual(
+      readPythonProjects(root)
+        .map(({ name }) => `name = "${name}" version = "0.1.0a1"`)
+        .sort(),
+    );
+    writeFileSync(lock, readFileSync(lock, 'utf8').replace('version = "0.1.0a1"', 'version = "0"'));
+    expect(() => checkVersion(root)).toThrow(/uv\.lock/);
+    writeFileSync(lock, readFileSync(lock, 'utf8').replace('version = "0"', 'version = "0.1.0a1"'));
     expect(readFileSync(join(root, 'python/judge/pyproject.toml'), 'utf8')).toContain(
       '[yaml]>=0.1.0a1,<0.2',
     );

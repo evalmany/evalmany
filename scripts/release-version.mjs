@@ -75,6 +75,19 @@ function changes(root, projects, version, packages = publishedPackages(root)) {
       py,
     );
   }
+  // The lock records only the version of a workspace project, so no resolver or network is needed,
+  // and no other package can move.
+  const locked = new Set();
+  edit(
+    join(root, 'uv.lock'),
+    /^(name = "([^"]+)"\r?\nversion = ")[^"]+(?="\r?\nsource = \{ editable = )/gm,
+    (_, start, name) => {
+      locked.add(name);
+      return start + py;
+    },
+  );
+  const unlocked = [...names].filter((name) => !locked.has(name));
+  if (unlocked.length) throw new Error(`Missing from uv.lock: ${unlocked.join(', ')}`);
   return edits;
 }
 export function checkVersion(root, projects = readPythonProjects(root)) {
@@ -102,31 +115,24 @@ export function versionReport(root, projects) {
   }
 }
 
-export function setVersion(
-  root,
-  version,
-  lock = () => execFile('uv', ['lock', '--offline'], { cwd: root }),
-) {
+export function setVersion(root, version, write = writeFileSync) {
   validate(version);
   cleanHead(root);
   const projects = readPythonProjects(root);
   checkVersion(root, projects);
   const edits = changes(root, projects, version);
-  const path = join(root, 'uv.lock');
-  const original = readFileSync(path);
   const written = [];
   try {
     for (const [file, { after }] of edits) {
       written.push(file);
-      writeFileSync(file, after);
+      write(file, after);
     }
-    lock();
     if (checkVersion(root) !== version) throw new Error(`Could not set version ${version}`);
   } catch (error) {
     const errors = [error];
-    for (const file of [...written, path]) {
+    for (const file of written) {
       try {
-        writeFileSync(file, file === path ? original : edits.get(file).before);
+        writeFileSync(file, edits.get(file).before);
       } catch (failure) {
         errors.push(failure);
       }
