@@ -59,9 +59,9 @@ test('the HTML report of a history is one file with a link back to the docs', ()
     const html = readFileSync(file, 'utf8');
     assert.ok(html.startsWith('<!doctype html>'));
     assert.match(html, /<h1>trialkit report<\/h1>/);
-    assert.match(
-      html,
-      /<body>\n<p style="[^"]*"><a href="\/trialkit\/guide\/history-and-reports\/" target="_top">/,
+    assert.equal(
+      /<body>\n<p style="[^"]*"><a href="([^"]+)" target="_top">/.exec(html)?.[1],
+      `${BASE}/guide/history-and-reports/`,
     );
     // Self-contained: it needs no script and no other file.
     assert.doesNotMatch(html, /<script|https?:\/\/|\ssrc=/);
@@ -112,10 +112,13 @@ test('a block gets a box around its text and a frame after it, and nothing else 
     page,
     `# Title\n\n<!-- report:start support-triage -->\n<div class="report-text">\ncontent\n</div>\n<!-- report:end -->\n\n${frame}\n\n\nAfter.\n`,
   );
-  assert.match(frame, /\[Open it on its own page\]\(\/trialkit\/reports\/support-triage\.html\)/);
-  assert.match(
-    frame,
-    /<iframe class="report-frame" src="\/trialkit\/reports\/support-triage\.html" title="[^"]+" loading="lazy" sandbox="[^"]+"><\/iframe>/,
+  const url = `${BASE}/reports/support-triage.html`;
+  assert.ok(frame.includes(`[Open it on its own page](${url})`));
+  assert.equal(
+    /<iframe class="report-frame" src="([^"]+)" title="[^"]+" loading="lazy" sandbox="[^"]+"><\/iframe>/.exec(
+      frame,
+    )?.[1],
+    url,
   );
 });
 

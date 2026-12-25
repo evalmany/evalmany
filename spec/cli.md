@@ -746,6 +746,7 @@ synthetic cases for numeric and Unicode names, errors, gated flips and Markdown 
 
 `packages/cli/scripts/generate-cli-fixtures.mjs` writes the expected files from the TypeScript CLI.
 
+- It also writes the `sha256` fields of `report-html-numbers.json` and `report-html-attention.json`. The other fields of those files are written by hand.
 - Run it with `--check` to reject stale output without changing files.
 - Build the `trialkit` package first.
 - The tests of both CLIs consume the same inputs and output files.

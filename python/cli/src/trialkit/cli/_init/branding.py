@@ -1,5 +1,6 @@
-"""The names that the generated files carry. The CLI name, the distribution names and the repository
-name change together."""
+"""The names that the generated files carry."""
 
+# The CLI name and the prefix of the distribution names.
 BRAND = "trialkit"
-ACTION_REPOSITORY = f"lzehrung/{BRAND}/action"
+# The GitHub address of the comment action. It follows the repository, not the CLI name.
+ACTION_REPOSITORY = "lzehrung/trialkit/action"

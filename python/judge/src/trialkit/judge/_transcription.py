@@ -51,7 +51,7 @@ def _multipart(clip: Pcm16, raw_model: str) -> tuple[bytes, str]:
         "utf-16-le", errors="replace"
     )
     pcm = clip.pcm
-    prefix = f"trialkit-{sha256(pcm).hexdigest()[:32]}"
+    prefix = f"waveform-{sha256(pcm).hexdigest()[:32]}"
     boundary = prefix
     suffix = 1
     while boundary in model or _contains(pcm, boundary.encode()):

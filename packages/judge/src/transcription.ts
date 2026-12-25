@@ -95,7 +95,7 @@ async function multipart(clip: Pcm16, rawModel: string) {
     pcm.buffer instanceof ArrayBuffer
       ? new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)
       : new Uint8Array(pcm);
-  const prefix = `trialkit-${(await sha256BytesHex(bytes)).slice(0, 32)}`;
+  const prefix = `waveform-${(await sha256BytesHex(bytes)).slice(0, 32)}`;
   let boundary = prefix;
   for (
     let suffix = 1;

@@ -4,8 +4,8 @@
   "model": "whisper-1",
   "pcmHex": "0001fffe000251ff",
   "wavHex": "524946462c00000057415645666d74201000000001000100e8030000d00700000200100064617461080000000001fffe000251ff",
-  "boundary": "trialkit-72560e0792ac0be78042ed210366f111",
-  "bodySha256": "e185ab5a3bd3d95a42cc0ba59e3c8b8a1187730dc6ba9bf06aed83bafd847aef",
+  "boundary": "waveform-72560e0792ac0be78042ed210366f111",
+  "bodySha256": "f4d8131291ef5fce02e08a7e362236f217fc8cd48f58094974965e792ecd8ec6",
   "replies": [
     {
       "id": "timestamped transcript and reported usage",

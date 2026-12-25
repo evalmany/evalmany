@@ -63,7 +63,9 @@ describe('renderComparison', () => {
   it('writes plain text with aligned columns and no Markdown', () => {
     const text = renderComparison(comparison);
     expect(renderComparison(comparison, 'text')).toBe(text);
-    expect(text.startsWith('trialkit compare\n================\n')).toBe(true);
+    const [title, underline] = text.split('\n', 2);
+    expect(title).toBe('trialkit compare');
+    expect(underline).toBe('='.repeat(title?.length ?? 0));
     expect(text).toContain('\nclassify · openai:gpt-5.2\n');
     expect(text).toContain(
       'Gate failed: quality regression, errors (infrastructure). 1 case tagged regression changed from pass to fail (b); 1 case ended in error in head (c).',

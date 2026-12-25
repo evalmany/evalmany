@@ -59,7 +59,8 @@ test('sidebar links start at the site root, because Starlight adds the base', ()
   }
   assert.ok(links.length > 0);
   for (const link of links) {
-    assert.ok(link.startsWith('/') && !link.startsWith(`${BASE}/`), link);
+    assert.ok(link.startsWith('/') && !link.startsWith('//'), link);
+    if (BASE) assert.ok(!link.startsWith(`${BASE}/`), link);
   }
 });
 
