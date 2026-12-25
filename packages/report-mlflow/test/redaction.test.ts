@@ -1,7 +1,10 @@
+import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EntryCursor, type Fetch, MlflowApi } from '../src/client.js';
+import { loadPrompt } from '../src/prompt.js';
 
 const fixtures = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/mlflow-redaction.json', import.meta.url), 'utf8'),
@@ -21,6 +24,55 @@ function create(fetch: Fetch, token: string) {
     tags: new EntryCursor([]),
   });
 }
+
+describe('Basic auth from the README', () => {
+  it.each(['refused request', 'transport failure'])(
+    'keeps credentials out of a %s',
+    async (mode) => {
+      const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+      const snippet = /### Basic auth[\s\S]*?```ts\n([\s\S]*?)\n```/.exec(readme)?.[1];
+      if (snippet === undefined) throw new Error('Basic auth example not found');
+      const source = stripTypeScriptTypes(`${snippet}\nexport { basicFetch };`);
+      const href = `data:text/javascript,${encodeURIComponent(source)}`;
+      // Load the snippet extracted at runtime, not a copy of it in the test.
+      const { basicFetch } = (await import(/* @vite-ignore */ href)) as {
+        basicFetch: (username: string, password: string) => Fetch;
+      };
+      const username = 'readme-user';
+      const password = 'secret:\ncafé';
+      const seen: Headers[] = [];
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        seen.push(new Request(url, init).headers);
+        if (mode === 'transport failure') throw new TypeError('fetch failed');
+        return new Response('authentication refused', { status: 401 });
+      });
+      try {
+        const error: unknown = await loadPrompt({
+          host: 'http://mlflow.test',
+          name: 'triage',
+          version: 1,
+          fetch: basicFetch(username, password),
+        }).catch((failure: unknown) => failure);
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message).toContain(
+          mode === 'transport failure'
+            ? 'failed: fetch failed'
+            : 'returned 401: authentication refused',
+        );
+        expect(seen).toHaveLength(1);
+        const encoded = /^Basic ([A-Za-z0-9+/]+={0,2})$/.exec(
+          seen[0]?.get('authorization') ?? '',
+        )?.[1];
+        if (encoded === undefined) throw new Error('request did not carry a legal Basic header');
+        expect(Buffer.from(encoded, 'base64').toString('utf8')).toBe(`${username}:${password}`);
+        const shown = inspect(error, { depth: 8 });
+        for (const secret of [username, password, encoded]) expect(shown).not.toContain(secret);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+});
 
 describe.each(fixtures)('$name', ({ token, body, shown }) => {
   it('redacts JSON strings before displaying HTTP errors', async () => {

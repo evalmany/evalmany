@@ -52,6 +52,7 @@ If Python's JSON decoder reaches its nesting limit on an HTTP reply, distinguish
 Abandoning delivery does not interrupt a request already in flight, including its token lookup. The reporter does not deliver another event or start another ordinary request for that run. A shared experiment lookup can continue for its other waiters.
 
 After the in-flight request settles, the reporter attempts at most one `FAILED` update if it knows the run ID and has not accepted a successful `FINISHED` reply.
+The `FAILED` end time is the wall-clock time when the reporter abandons the run, or the recorded start time if later ([failure-time cases](fixtures/mlflow-failed-times.json)).
 
 - This request has its own budget: the shorter of 250 ms and the configured request timeout.
 - It uses the configured token provider or literal token like any request.
@@ -189,6 +190,7 @@ The model-version and alias endpoints return a prompt only when `mlflow.prompt.i
 - Aliases use the returned immutable version.
 
 [Prompt cases](fixtures/mlflow-prompts.json) pin loader requests, results and errors. A fixture `reply` replaces the normal response with that JSON at status 200. `peerCases` call both fake registries directly with raw GET paths and queries and check HTTP status and either the refusal code and message or expected model-version fields.
+An `httpError` fixture supplies the status and raw response body of a non-success reply, such as the reserved-`latest` error before MLflow 3.3.
 
 [Prompt JSON cases](fixtures/mlflow-prompt-json.json) pin both JSON parse sites and config limits.
 

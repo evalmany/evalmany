@@ -25,6 +25,99 @@ const deadline = JSON.parse(
   replyCases: { replyAtMs: number; resumeAtMs: number; accepted: boolean }[];
 };
 
+const failedTimes = JSON.parse(
+  readFileSync(new URL('../../../spec/fixtures/mlflow-failed-times.json', import.meta.url), 'utf8'),
+) as {
+  start: string;
+  cases: {
+    phase: 'inFlight' | 'idle' | 'failure' | 'handoff' | 'collection';
+    why: string;
+    abandonedMs: number;
+    settledMs?: number;
+    endMs: number;
+  }[];
+};
+
+it.each(failedTimes.cases)('records the FAILED end time when $why', async (row) => {
+  const abort = new AbortController();
+  const reason = new Error('fixture abandonment');
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const cleanedUp = Promise.withResolvers<void>();
+  const fake = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(failedTimes.start));
+  const abandon = () => {
+    clock.mockReturnValue(row.abandonedMs);
+    abort.abort(reason);
+    if (row.settledMs !== undefined) clock.mockReturnValue(row.settledMs);
+  };
+  const reporter = createReporter(
+    {
+      host,
+      experimentId: '7',
+      fetch: async (url, init) => {
+        const response = await fake.fetch(url, init);
+        if (url.endsWith(UPDATE)) cleanedUp.resolve();
+        if (url.endsWith(LOG)) {
+          if (row.phase === 'failure') {
+            clock.mockReturnValue(row.abandonedMs);
+            return Response.json({ error_code: 'INVALID_PARAMETER_VALUE' }, { status: 400 });
+          }
+          if (row.phase === 'inFlight') {
+            entered.resolve();
+            await release.promise;
+          }
+        }
+        return response;
+      },
+    },
+    'mlflowReporter',
+    {
+      onRun() {
+        if (row.phase === 'handoff') queueMicrotask(() => queueMicrotask(abandon));
+      },
+    },
+  );
+  const delivery = reporter.onEvent(
+    { ...start, time: failedTimes.start },
+    row.phase === 'failure' ? undefined : abort.signal,
+  );
+  try {
+    switch (row.phase) {
+      case 'inFlight':
+        await entered.promise;
+        abandon();
+        release.resolve();
+        await expect(delivery).rejects.toBe(reason);
+        break;
+      case 'handoff':
+        await expect(delivery).rejects.toBe(reason);
+        break;
+      case 'idle':
+        await delivery;
+        abandon();
+        await cleanedUp.promise;
+        break;
+      case 'failure':
+        await expect(delivery).rejects.toThrow('returned 400');
+        break;
+      case 'collection': {
+        await delivery;
+        clock.mockReturnValue(row.abandonedMs);
+        const signal = AbortSignal.abort();
+        await expect(reporter.onEvent(eventOf(events, 'CaseStarted'), signal)).rejects.toBe(
+          signal.reason,
+        );
+        break;
+      }
+    }
+    expect(fake.runs[0]).toMatchObject({ status: 'FAILED', endTime: row.endMs });
+  } finally {
+    release.resolve();
+    clock.mockRestore();
+  }
+});
+
 it.each(deadline.cases)(
   'dispatches create only before the request deadline: $atMs ms',
   async ({ atMs, dispatched }) => {

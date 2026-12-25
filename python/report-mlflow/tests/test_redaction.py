@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import re
 import traceback
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from mlflow_support import asynctest
 
 from trialkit.core import InfrastructureError
-from trialkit.report_mlflow import HttpRequest, HttpResponse
+from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
 from trialkit.report_mlflow._api import EntryCursor, MlflowApi
 
 FIXTURES = json.loads(
@@ -21,6 +24,49 @@ FIXTURES = json.loads(
 CUT_TOKENS = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-redaction-cut.json").read_bytes()
 )
+
+
+@asynctest
+@pytest.mark.parametrize("mode", ["refused request", "transport failure"])
+async def test_readme_basic_auth_does_not_expose_credentials(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    snippet = re.search(r"### Basic auth[\s\S]*?```python\n([\s\S]*?)\n```", readme)
+    assert snippet is not None, "Basic auth example not found"
+    scope: dict[str, Any] = {}
+    exec(compile(snippet[1], "python/report-mlflow/README.md", "exec"), scope)
+    username, password = "readme-user", "secret:\ncafé"
+    requests: list[httpx.Request] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if mode == "transport failure":
+            raise httpx.ConnectError("socket closed", request=request)
+        return httpx.Response(401, text="authentication refused")
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        httpx, "Client", lambda **kwargs: client(transport=httpx.MockTransport(respond), **kwargs)
+    )
+    wanted = (
+        "failed: transport failed"
+        if mode == "transport failure"
+        else "returned 401: authentication refused"
+    )
+    with pytest.raises(InfrastructureError, match=wanted) as raised:
+        await load_prompt(
+            host="http://mlflow.test",
+            name="triage",
+            version=1,
+            transport=scope["basic_transport"](username, password),
+        )
+    (request,) = requests
+    header = re.fullmatch(r"Basic ([A-Za-z0-9+/]+={0,2})", request.headers["authorization"])
+    assert header is not None, "request did not carry a legal Basic header"
+    assert base64.b64decode(header[1], validate=True).decode("utf-8") == f"{username}:{password}"
+    shown = "".join(traceback.format_exception(raised.value))
+    assert all(secret not in shown for secret in (username, password, header[1]))
 
 
 @asynctest

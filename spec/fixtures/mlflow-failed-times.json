@@ -1,0 +1,45 @@
+{
+  "start": "2025-01-01T00:00:00.000Z",
+  "cases": [
+    {
+      "phase": "inFlight",
+      "why": "delivery drains after abandonment",
+      "abandonedMs": 1735689600123,
+      "settledMs": 1735689600456,
+      "endMs": 1735689600123
+    },
+    {
+      "phase": "inFlight",
+      "why": "the wall clock went back before the start",
+      "abandonedMs": 1735689599999,
+      "settledMs": 1735689600456,
+      "endMs": 1735689600000
+    },
+    {
+      "phase": "idle",
+      "why": "an idle run is abandoned",
+      "abandonedMs": 1735689600612,
+      "settledMs": 1735689600712,
+      "endMs": 1735689600612
+    },
+    {
+      "phase": "failure",
+      "why": "a request fails without cancellation",
+      "abandonedMs": 1735689600900,
+      "endMs": 1735689600900
+    },
+    {
+      "phase": "handoff",
+      "why": "the caller is cancelled after work succeeds",
+      "abandonedMs": 1735689601000,
+      "settledMs": 1735689601200,
+      "endMs": 1735689601000
+    },
+    {
+      "phase": "collection",
+      "why": "an event arrives with its own aborted signal",
+      "abandonedMs": 1735689601300,
+      "endMs": 1735689601300
+    }
+  ]
+}

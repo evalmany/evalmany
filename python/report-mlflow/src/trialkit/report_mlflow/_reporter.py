@@ -9,6 +9,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from time import time_ns
 
 from trialkit.core import Event, InfrastructureError, Reporter, RunCompleted, RunStarted
 from trialkit.core.internal import retrieve_exception
@@ -47,6 +48,7 @@ class _RunState:
 
     # Who made the assessment of an error: the library that ran the eval.
     source: str
+    start_time: int
     # Empty until create succeeds, and again after a terminal update is acknowledged.
     mlflow_run_id: str = ""
     warning_id: str | None = None
@@ -106,7 +108,10 @@ class MlflowReporter:
                 await asyncio.sleep(0)
             if event["type"] == "RunStarted":
                 library = event["library"]
-                run = _RunState(source=f"{library['name']}@{library['version']}")
+                run = _RunState(
+                    source=f"{library['name']}@{library['version']}",
+                    start_time=millis(event["time"]),
+                )
             if run is None:
                 return
             if event["type"] == "RunCompleted":
@@ -124,7 +129,7 @@ class MlflowReporter:
             abandoned = True
             if run is not None:
                 self._forget(run_id, run)
-                await self._drain(work, run, millis(event["time"]))
+                await self._drain(work, run, time_ns() // 1_000_000)
             raise
 
     async def _experiment_id(self) -> str:
@@ -168,16 +173,17 @@ class MlflowReporter:
     def _cleanup_timeout_ms(self) -> int:
         return min(250, self._settings.connection.timeout_ms)
 
-    async def _fail(self, run: _RunState, time: int) -> None:
+    async def _fail(self, run: _RunState, time: int | None = None) -> None:
         if not run.mlflow_run_id or run.cleanup_started:
             return
         run.cleanup_started = True
+        end_time = time_ns() // 1_000_000 if time is None else time
         connection = self._settings.connection
         api = MlflowApi(
             connection.base, connection.token, connection.transport, self._cleanup_timeout_ms
         )
         try:
-            await api.update_run(run.mlflow_run_id, "FAILED", time)
+            await api.update_run(run.mlflow_run_id, "FAILED", max(end_time, run.start_time))
         except (Exception, asyncio.CancelledError):
             self._warn_running(run)
         else:
@@ -224,7 +230,7 @@ class MlflowReporter:
                 run.cleanup_started = True
                 self._warn_running(run)
             elif not stopped():
-                await self._fail(run, millis(event["time"]))
+                await self._fail(run)
             raise
 
     async def _start(
@@ -242,7 +248,7 @@ class MlflowReporter:
         run.mlflow_run_id, run.warning_id = await self._api.create_run(
             experiment_id=experiment_id,
             name=self._settings.run_name or f"{event['evalName']} {event['time']}",
-            start_time=millis(event["time"]),
+            start_time=run.start_time,
             tags=tags,
             params=params,
         )

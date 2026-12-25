@@ -55,6 +55,7 @@ const REPORTER_OPTIONS = optionNames<MlflowReporterOptions>({
 interface RunState {
   /** Empty until creation, and again after a terminal update is acknowledged. */
   mlflowRunId: string;
+  startTime: number;
   warningId: string | undefined;
   /** Who made the assessment of an error: the library that ran the eval. */
   source: string;
@@ -127,7 +128,7 @@ export function createReporter(
     }
   }
 
-  async function fail(run: RunState, time: number): Promise<void> {
+  async function fail(run: RunState, time = Date.now()): Promise<void> {
     if (!run.mlflowRunId) return;
     if (performance.now() >= run.drainDeadline) {
       warnRunning(run);
@@ -135,7 +136,7 @@ export function createReporter(
     }
     cleanupApi ??= new MlflowApi(settings.base, settings.token, settings.fetch, cleanupTimeout);
     try {
-      await cleanupApi.updateRun(run.mlflowRunId, 'FAILED', time);
+      await cleanupApi.updateRun(run.mlflowRunId, 'FAILED', Math.max(time, run.startTime));
       run.mlflowRunId = '';
     } catch {
       warnRunning(run);
@@ -148,7 +149,7 @@ export function createReporter(
     if (!signal) return;
     const abort = () => {
       forget(runId, run);
-      void fail(run, Date.now());
+      void fail(run);
     };
     signal.addEventListener('abort', abort, { once: true });
     run.detachIdle = () => signal.removeEventListener('abort', abort);
@@ -172,13 +173,14 @@ export function createReporter(
     work: () => Promise<void>,
   ): Promise<void> {
     const { signal } = run;
+    let abandonedAt: number | undefined;
     const guarded = async () => {
       try {
         signal?.throwIfAborted();
         await work();
         signal?.throwIfAborted();
       } catch (error) {
-        await fail(run, requireTime(event.time));
+        await fail(run, abandonedAt);
         signal?.throwIfAborted();
         throw error;
       }
@@ -190,6 +192,7 @@ export function createReporter(
       const { promise: expired, resolve } = Promise.withResolvers<false>();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const abort = () => {
+        abandonedAt = Date.now();
         const budget = Math.min(settings.timeoutMs + cleanupTimeout, 2_147_483_647);
         run.drainDeadline = performance.now() + budget;
         timer = setTimeout(() => {
@@ -203,7 +206,7 @@ export function createReporter(
         const completed = await Promise.race([guarded().then(() => true), expired]);
         // Abort can arrive after guarded work succeeds but before this waiter resumes.
         if (completed && signal.aborted) {
-          await Promise.race([fail(run, requireTime(event.time)), expired]);
+          await Promise.race([fail(run, abandonedAt), expired]);
         }
         signal.throwIfAborted();
       } finally {
@@ -224,6 +227,7 @@ export function createReporter(
     const run: RunState = {
       mlflowRunId: '',
       warningId: undefined,
+      startTime: requireTime(event.time),
       source: `${event.library.name}@${event.library.version}`,
       caseTags: new Map(),
       rates: new RateTally(),
@@ -247,7 +251,7 @@ export function createReporter(
       const created = await api.createRun({
         experimentId: experiment,
         name: settings.runName ?? `${event.evalName} ${event.time}`,
-        startTime: requireTime(event.time),
+        startTime: run.startTime,
         tags,
         params,
       });
@@ -353,7 +357,7 @@ export function createReporter(
           } catch (error) {
             runs.delete(event.runId);
             run.detachIdle?.();
-            await fail(run, requireTime(event.time));
+            await fail(run);
             (signal ?? run.signal)?.throwIfAborted();
             throw error;
           }

@@ -297,6 +297,23 @@
       }
     },
     {
+      "why": "MLflow before 3.3 refuses the reserved latest alias without a retry",
+      "options": { "name": "triage", "alias": "latest" },
+      "request": {
+        "method": "GET",
+        "path": "/api/2.0/mlflow/registered-models/alias",
+        "query": { "name": "triage", "alias": "latest" }
+      },
+      "httpError": {
+        "status": 400,
+        "body": "{\"error_code\": \"INVALID_PARAMETER_VALUE\", \"message\": \"'latest' alias name (case insensitive) is reserved.\"}"
+      },
+      "error": {
+        "infrastructure": true,
+        "message": "mlflow: GET /api/2.0/mlflow/registered-models/alias?name=triage&alias=latest returned 400: {\"error_code\": \"INVALID_PARAMETER_VALUE\", \"message\": \"'latest' alias name (case insensitive) is reserved.\"}"
+      }
+    },
+    {
       "why": "a chat prompt: the template is the list of messages",
       "options": { "name": "triage", "version": 3 },
       "request": {

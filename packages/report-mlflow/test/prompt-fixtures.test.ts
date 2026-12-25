@@ -14,6 +14,7 @@ interface Case {
   why: string;
   options: { name: string; version?: number; alias?: string };
   reply?: unknown;
+  httpError?: { status: number; body: string };
   request: { method: string; path: string; query: Record<string, string> };
   result?: Prompt;
   error?: { infrastructure: boolean; message: string };
@@ -39,8 +40,12 @@ describe('the MLflow prompt fixtures', () => {
   });
 
   it.each(cases.map((fixture) => [fixture.why, fixture] as const))('%s', async (_why, fixture) => {
-    const intercept = fixture.reply === undefined ? undefined : () => Response.json(fixture.reply);
-    const server = fakeMlflow({ models, ...(intercept && { intercept }) });
+    const { httpError, reply } = fixture;
+    const intercept = () => {
+      if (httpError) return new Response(httpError.body, { status: httpError.status });
+      return reply === undefined ? undefined : Response.json(reply);
+    };
+    const server = fakeMlflow({ models, intercept });
     const options = { host: 'http://mlflow.test', fetch: server.fetch, ...fixture.options };
 
     // Exactly one of the two says what the call must do.

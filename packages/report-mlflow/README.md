@@ -10,6 +10,19 @@ npm install --save-dev @trialkit/report-mlflow @trialkit/core
 
 Requires Node.js 22.23.4 or later and TypeScript 5.4 or later. `@trialkit/core` is a peer. The root entry uses web APIs (`fetch`, `URL`, `Date`); `@trialkit/report-mlflow/node` also uses files.
 
+## Tested MLflow versions
+
+Live checks on 2026-12-24 covered open-source MLflow 2.22.0, 3.2.0, and 3.19.0. MLflow 3.1.0 (chat), 3.3.0 (`latest`), and 3.4.0 (OTLP) were feature probes only, not full checks.
+
+| Feature                                   | Earliest version verified |
+| ----------------------------------------- | ------------------------- |
+| Runs, JSON Lines upload, and text prompts | 2.22.0 (oldest tested)    |
+| Chat prompt templates as message arrays   | 3.1.0                     |
+| Trace assessments                         | 3.2.0                     |
+| Prompt lookup with `latest`               | 3.3.0                     |
+
+On 2.22.0, a chat prompt comes back as text. Limits and failure checks ran on 3.19.0 only. Databricks: not tested.
+
 ## Example
 
 ```ts
@@ -55,6 +68,23 @@ await runEval(triageEval, {
 
 See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#connection-and-cancellation) for host validation, anonymous requests, redaction, and when a run gets a `FAILED` attempt.
 
+### Basic auth
+
+Open-source MLflow started with `--app-name basic-auth` expects HTTP Basic auth, not the Bearer header that `token` sends. In Node.js, omit `token` and pass `fetch: basicFetch(username, password)` to the reporter, uploader, or prompt loader. Read the credentials from your app's secret store. Use HTTPS outside localhost.
+
+```ts
+import { Buffer } from 'node:buffer';
+import type { MlflowReporterOptions } from '@trialkit/report-mlflow';
+
+function basicFetch(
+  username: string,
+  password: string,
+): NonNullable<MlflowReporterOptions['fetch']> {
+  const authorization = `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}`;
+  return (url, init) => fetch(url, { ...init, headers: { ...init.headers, authorization } });
+}
+```
+
 ## MLflow mapping
 
 On `RunStarted`, the reporter creates the MLflow run and logs initial params. On `RunCompleted`, it logs final tags, metrics, judge params, marks the run `FINISHED`, then sends trace assessments. A reporter failure stops reporting that core run, records a reporter error, and never changes its eval outcome.
@@ -94,7 +124,7 @@ All metrics use step 0 and the `RunCompleted` time.
 - **Omitted data:** Keep JSON Lines for run config and trial metrics; the reporter omits them, JSONL artifacts, datasets, and expected values. Keep your versioned dataset for expected values (the run file records its id, hash, and size only).
 - **Trace assessments:** A trial with `traceId` sends one assessment per score. It records scorer name, source (`LLM_JUDGE` or `CODE`), `<name>@<version>`, value, rationale, and time. Metadata adds `mlflow.assessment.sourceRunId`, core run id, case id, trial number, and pass.
 - **Error trials with traces:** Error trials with a trace send `trialkit_error` (`CODE` source, no value), plus error name, message, and up to 1000 stack characters.
-- **No automatic tracing:** Trials without `traceId` still count in metrics. Create traces in your app and assign `ctx.traceId`.
+- **Trace IDs:** Create traces in your app, then set `ctx.traceId` to the `tr-…` ID MLflow returns. For a trace sent over OTLP (MLflow 3.4.0 or later for HTTP/protobuf), prefix its 32-hex ID with `tr-`. A bare hex ID returns 404. Trials without `traceId` still count in metrics.
 
 See [assessment ordering, failures and timestamps](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#assessments).
 
@@ -134,14 +164,15 @@ const prompt = await loadPrompt({
 
 `loadPrompt` returns `Prompt` (`{ template, version, uri }`) from an open-source MLflow Prompt Registry. Put that plain JSON result in core `config`; loading by alias records the resolved immutable version.
 
-| Option                                       | Default                    | Meaning                                                                      |
-| -------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------- |
-| `name`                                       | Required                   | Non-empty prompt name.                                                       |
-| `alias`                                      | Required without `version` | Non-empty alias, such as `production`; `latest` is MLflow's highest version. |
-| `version`                                    | Required without `alias`   | Safe integer from 1.                                                         |
-| `host`, `token`, `requestTimeoutMs`, `fetch` | As above                   | Shared connection options.                                                   |
+| Option                                       | Default                    | Meaning                                                                                               |
+| -------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `name`                                       | Required                   | Non-empty prompt name.                                                                                |
+| `alias`                                      | Required without `version` | Non-empty alias, such as `production`. `latest` selects the highest version on MLflow 3.3.0 or later. |
+| `version`                                    | Required without `alias`   | Safe integer from 1.                                                                                  |
+| `host`, `token`, `requestTimeoutMs`, `fetch` | As above                   | Shared connection options.                                                                            |
 
 - **Selector rule:** Give exactly one of `alias` and `version`. The returned URI is `prompts:/<name>/<version>`.
+- **Older servers:** Use a version or a named alias before MLflow 3.3.0. The loader does not retry a refused `latest` lookup.
 - **Template formats:** Text templates stay strings; chat templates are arrays of message objects. `{{variables}}` stay unfilled.
 - **Validation and errors:** Invalid options reject before any request. Request failures or identity mismatches throw an infrastructure error; non-prompts, missing templates, or invalid/unrecordable templates throw `Error`.
 - **Limits:** The loader never retries or caches. Databricks Unity Catalog prompts are not supported. See [prompt lookup](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#prompt-lookup) for registry and config rules.

@@ -48,8 +48,11 @@ class TestTheCases:
         self, case: dict[str, Any]
     ) -> None:
         reply = case.get("reply")
+        http_error = case.get("httpError")
 
         def intercept(call: Any, fake: FakeMlflow) -> HttpResponse | None:
+            if http_error is not None:
+                return HttpResponse(http_error["status"], http_error["body"].encode("utf-8"))
             return None if reply is None else HttpResponse(200, json.dumps(reply).encode("utf-8"))
 
         fake = FakeMlflow(models=FIXTURE["models"], intercept=intercept)

@@ -10,6 +10,10 @@ pip install trialkit-report-mlflow
 
 Requires Python 3.11 or later and `trialkit-core`. HTTP uses the standard library; the `mlflow` package is not needed.
 
+## Tested MLflow versions
+
+Tested with open-source MLflow 2.22.0 to 3.19.0; some features need a newer server (see the [version table](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#tested-mlflow-versions)). Databricks: not tested.
+
 ## Example
 
 Start a tracking server with `mlflow server`, then give the reporter to `run_eval`:
@@ -65,6 +69,29 @@ See [connection and cancellation](https://github.com/lzehrung/trialkit/blob/main
 - **Default transport:** Uses `urllib` proxy settings, makes one connection per request, and follows no redirects. Its socket timeout applies per operation, while the client bounds total reply wait separately. Supply a custom transport for retries, custom proxies, sessions, or client certificates.
 - **Cancellation:** Leaves the active request alone, starts no new ordinary request, and waits at most request timeout plus cleanup timeout. Once the exchange settles, it sends one short `FAILED` update (using `token`) if `FINISHED` was not acknowledged. If the wait expires first or `FAILED` is not acknowledged, it skips or warns that the run may remain `RUNNING`. Timed-out work may still overlap a `FAILED` update.
 
+### Basic auth
+
+Open-source MLflow started with `--app-name basic-auth` expects HTTP Basic auth, not the Bearer header that `token` sends. Omit `token` and pass `transport=basic_transport(username, password)` to the reporter, uploader, or prompt loader. This example uses `httpx`. Read the credentials from your app's secret store. Use HTTPS outside localhost.
+
+```python
+from base64 import b64encode
+
+import httpx
+from trialkit.report_mlflow import HttpRequest, HttpResponse, Transport
+
+
+def basic_transport(username: str, password: str) -> Transport:
+    authorization = "Basic " + b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+
+    def send(req: HttpRequest) -> HttpResponse:
+        headers = {**req.headers, "Authorization": authorization}
+        with httpx.Client(headers=headers, timeout=req.timeout) as client:
+            res = client.request(req.method, req.url, content=req.body)
+        return HttpResponse(res.status_code, res.content)
+
+    return send
+```
+
 ## What it sends
 
 - The [TypeScript mapping](https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#mlflow-mapping) lists all tags, params, metrics, names, and assessments. Identical events produce identical requests.
@@ -77,7 +104,7 @@ See [keys and metrics](https://github.com/lzehrung/trialkit/blob/main/spec/mlflo
 
 ## Traces
 
-- Create and export your own MLflow trace in your app, then set `ctx.trace_id` to its string ID.
+- Create and export your own trace, then set `ctx.trace_id` to the `tr-…` ID MLflow returns. For a trace sent over OTLP (MLflow 3.4.0 or later for HTTP/protobuf), prefix its 32-hex ID with `tr-`. A bare hex ID returns 404.
 - The reporter sends one assessment per score after the run ends, using the scorer's reason as rationale.
 - Flush the tracing exporter before the task returns, or upload the JSON Lines file after the trace arrives.
 - Trials without `trace_id` still count in metrics without assessments. Error trials get an error assessment, not a failing score.
@@ -124,7 +151,7 @@ prompt = asyncio.run(load_prompt(host="http://localhost:5000", name="triage", al
 
 - **Signature:** `await load_prompt(*, host, name, alias=None, version=None, token=None, request_timeout_ms=30_000, transport=None)`. Put the returned `Prompt` in a run's `config` to record what you tested.
 - **Required options:** `host` and `name` are required. `token`, `request_timeout_ms`, and `transport` work as above.
-- **Selector rule:** Give exactly one of `alias` and `version`. `version` is an integer from 1 to $2^{53}-1$. An alias (such as `production`) resolves to a version at call time; MLflow reserves `latest` for the highest version.
+- **Selector rule:** Give exactly one of `alias` and `version`. `version` is an integer from 1 to $2^{53}-1$. An alias resolves to a version at call time. `latest` selects the highest version on MLflow 3.3.0 or later. Use a version or a named alias on older servers; the loader does not retry a refused `latest` lookup.
 - **Return value:** `Prompt` is a `dict` with `template` (text or list of chat messages), `version` (`int`), and `uri` (`prompts:/<name>/<version>`). Placeholders stay unfilled.
 - **Errors:** Identity mismatches or malformed HTTP JSON raise `InfrastructureError`; malformed or unrecordable templates raise `RuntimeError`. See [prompt lookup](https://github.com/lzehrung/trialkit/blob/main/spec/mlflow.md#prompt-lookup) for registry, number, and config rules.
 

@@ -23,10 +23,84 @@ from trialkit.core import InfrastructureError
 
 # This integration test needs the bus's explicit short deadline, which run_eval does not expose.
 from trialkit.core._events import EventBus
-from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
+from trialkit.report_mlflow import HttpRequest, HttpResponse, _reporter, mlflow_reporter
 
-_DEADLINE_FIXTURE = Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-deadlines.json"
+_FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
+_DEADLINE_FIXTURE = _FIXTURES / "mlflow-deadlines.json"
 _DEADLINE_CASES = json.loads(_DEADLINE_FIXTURE.read_text("utf-8"))
+_FAILED_TIME_FIXTURE = _FIXTURES / "mlflow-failed-times.json"
+_FAILED_TIMES = json.loads(_FAILED_TIME_FIXTURE.read_text("utf-8"))
+_FAILED_TIME_CASES = [
+    row for row in _FAILED_TIMES["cases"] if row["phase"] != "collection"
+]  # Only TypeScript accepts a separate abort signal for a collecting event.
+
+
+@pytest.mark.parametrize("row", _FAILED_TIME_CASES, ids=lambda row: row["why"])
+@asynctest
+async def test_failed_end_time_is_the_time_of_abandonment(
+    row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event = traced_events()[0]
+    event["time"] = _FAILED_TIMES["start"]
+    fake = FakeMlflow(experiments=[("7", "evals")])
+    entered, release = asyncio.Event(), asyncio.Event()
+    phase = row["phase"]
+    now_ms = 0
+    monkeypatch.setattr(_reporter, "time_ns", lambda: now_ms * 1_000_000)
+
+    async def transport(request: HttpRequest) -> HttpResponse:
+        nonlocal now_ms
+        response = fake.transport(request)
+        if request.url.endswith(LOG):
+            if phase == "failure":
+                now_ms = row["abandonedMs"]
+                return HttpResponse(400, b'{"error_code":"INVALID_PARAMETER_VALUE"}')
+            if phase == "inFlight":
+                entered.set()
+                await release.wait()
+        return response
+
+    reporter = mlflow_reporter(host=HOST, experiment_id="7", transport=transport)
+    if phase == "idle":
+        await deliver(reporter, event)
+        caller = asyncio.current_task()
+        assert caller is not None
+        now_ms = row["abandonedMs"]
+        caller.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await deliver(reporter, traced_events()[-1])
+    else:
+
+        def cancel_after_work(_run_id: str, _mlflow_run_id: str) -> None:
+            work = asyncio.current_task()
+            assert work is not None
+
+            def cancel_waiter(finished: asyncio.Task[None]) -> None:
+                nonlocal now_ms
+                assert finished.exception() is None
+                now_ms = row["abandonedMs"]
+                delivery.cancel()
+
+            work.add_done_callback(cancel_waiter)
+
+        if phase == "handoff":
+            monkeypatch.setattr(reporter, "_on_run", cancel_after_work)
+        delivery = asyncio.create_task(deliver(reporter, event))
+        if phase == "inFlight":
+            await entered.wait()
+            now_ms = row["abandonedMs"]
+            delivery.cancel()
+            await asyncio.sleep(0)  # Deliver cancellation before releasing the in-flight request.
+            now_ms = row["settledMs"]
+            release.set()
+        if phase == "failure":
+            with pytest.raises(InfrastructureError, match="returned 400"):
+                await delivery
+        else:
+            with pytest.raises(asyncio.CancelledError):
+                await delivery
+    assert fake.runs[0].status == "FAILED"
+    assert fake.runs[0].end_time == row["endMs"]
 
 
 @asynctest

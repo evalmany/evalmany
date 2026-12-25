@@ -3915,8 +3915,11 @@
         "trialkit": {
           "value": "No hosted service or account: a non-goal. Reports are local files. The MLflow and OpenTelemetry reporters send results to a backend that you choose",
           "source": "https://github.com/lzehrung/trialkit/blob/main/docs/design.md#3-goals-and-non-goals",
-          "retrieved": "2026-11-09",
-          "method": "Read the goals and non-goals of docs/design.md; documented design, not a live run",
+          "also": [
+            "https://github.com/lzehrung/trialkit/blob/main/packages/report-mlflow/README.md#tested-mlflow-versions"
+          ],
+          "retrieved": "2026-12-24",
+          "method": "Read the documented design; checked both MLflow reporters against local open-source MLflow 2.22.0, 3.2.0 and 3.19.0 and read the stored runs back with the MLflow SDK. Used 3.1.0 (chat prompts), 3.3.0 (latest alias) and 3.4.0 (OTLP) for feature probes, not full checks. The OpenTelemetry claim in this row comes from the design",
           "verified": true
         }
       },
