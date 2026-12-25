@@ -1,0 +1,105 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import semver from 'semver';
+import { expect, it, vi } from 'vitest';
+import { main } from '../../packages/cli/src/cli.js';
+import { checkVersion, setVersion, versionReport } from '../release-version.mjs';
+import { withVerificationScratch } from '../verify-packages.mjs';
+
+vi.mock('../../packages/cli/src/version.js', () => ({ VERSION: '0.1.0-alpha.1' }));
+
+it('the npm install command printed by an alpha CLI accepts its own alpha', async () => {
+  await withVerificationScratch(async (dir) => {
+    writeFileSync(join(dir, 'package.json'), '{}');
+    let output = '';
+    const code = await main(
+      ['init', '--dir', dir, '--yes', '--runner', 'node-test', '--pm', 'npm', '--dry-run'],
+      {
+        actionCommit: '1'.repeat(40),
+        stdout: (text) => {
+          output += text;
+        },
+        stderr: (text) => {
+          output += text;
+        },
+      },
+    );
+    expect(code, output).toBe(0);
+    const install = output.split('\n').find((line) => line.startsWith('install '));
+    for (const name of ['@trialkit/core', '@trialkit/node-test', 'trialkit']) {
+      const range = install
+        .split(/\s+/)
+        .find((arg) => arg.startsWith(`${name}@`))
+        .slice(name.length + 1);
+      expect(semver.satisfies('0.1.0-alpha.1', range), range).toBe(true);
+    }
+  });
+});
+
+it('changes a clean checkout together, including internal extras, and refuses partial changes', async () => {
+  await withVerificationScratch((base) => {
+    const root = join(base, 'repo');
+    execFileSync('git', ['clone', '--quiet', '--shared', '--no-checkout', '.', root]);
+    const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+    git('sparse-checkout', 'set', 'packages', 'python', 'scripts');
+    git('checkout', '--quiet', '--detach', 'HEAD');
+    const path = join(root, 'packages/core/src/version.ts');
+    const original = readFileSync(path, 'utf8');
+    expect(() => setVersion(root, '1.2.0-INVALID')).toThrow(/version/);
+    expect(git('status', '--porcelain')).toBe('');
+    writeFileSync(path, `${original} `);
+    expect(() => setVersion(root, '0.1.0-alpha.1')).toThrow(/clean/);
+    expect(() =>
+      execFileSync(process.execPath, [join(process.cwd(), 'scripts/release.mjs')], {
+        cwd: root,
+        stdio: 'pipe',
+      }),
+    ).toThrow(/clean checkout/);
+    writeFileSync(path, original);
+    const studio = join(root, 'packages/studio/package.json');
+    const hidden = readFileSync(studio, 'utf8');
+    writeFileSync(studio, hidden.replace('"private": true', '"private": false'));
+    expect(() => checkVersion(root)).toThrow(/private/);
+    writeFileSync(studio, hidden);
+    const files = git(
+      'ls-files',
+      '-z',
+      'uv.lock',
+      'packages/*/package.json',
+      'python/*/pyproject.toml',
+      'packages/*/src/version.ts',
+      'python/*/src/*/*/_version.py',
+    )
+      .split('\0')
+      .filter(Boolean);
+    const snapshot = () =>
+      files.map((file) => [
+        file,
+        createHash('sha256')
+          .update(readFileSync(join(root, file)))
+          .digest('hex'),
+      ]);
+    const before = snapshot();
+    expect(() =>
+      setVersion(root, '0.1.0-alpha.1', () => {
+        writeFileSync(join(root, 'uv.lock'), 'partial lock');
+        throw new Error('lock failed');
+      }),
+    ).toThrow(/lock failed/);
+    expect(snapshot()).toEqual(before);
+    expect(git('status', '--porcelain')).toBe('');
+    setVersion(root, '0.1.0-alpha.1');
+    expect(checkVersion(root)).toBe('0.1.0-alpha.1');
+    expect(readFileSync(join(root, 'python/judge/pyproject.toml'), 'utf8')).toContain(
+      '[yaml]>=0.1.0a1,<0.2',
+    );
+    writeFileSync(path, original.replace(/'[^']+';/, "'99.0.0';"));
+    expect(() => checkVersion(root)).toThrow(/version.ts/);
+    expect(versionReport(root)).toEqual({
+      version: undefined,
+      problems: [expect.stringMatching(/version.ts/)],
+    });
+  });
+}, 120000);

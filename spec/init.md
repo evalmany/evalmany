@@ -297,7 +297,8 @@ Python's replay template keeps its `trialkit.judge` client.
 The manifest rows differ in what an addition is and in what init cannot edit:
 
 - TypeScript adds two scripts. A script that exists with another text is a conflict that `--force` replaces, and so is a `scripts` value that is not an object. A duplicate key in `package.json` is an error (exit 1): init cannot tell which value counts.
-- Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the range of the lockstep release of `trialkit` (`>=0.1.0,<0.2`). A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
+- An alpha CLI keeps the alpha in the dependency floor (`^0.1.0-alpha.1` or `>=0.1.0a1,<0.2`). A stable floor would exclude the CLI's own release.
+- Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the [release range](../docs/design.md#versions-and-metadata) of `trialkit`. A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
 - A manifest that is not valid JSON or TOML is an error (exit 1), not a conflict. The message names the file by its path (the TypeScript CLI uses an absolute path in every read error). A `package.json` may start with a byte order mark, as npm allows; `init` keeps it.
 
 ### Install commands

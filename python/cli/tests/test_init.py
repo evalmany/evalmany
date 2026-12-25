@@ -27,7 +27,7 @@ from trialkit.cli import _version
 from trialkit.cli._args import UsageError
 from trialkit.cli._init.command import Io, init
 from trialkit.cli._init.options import parse_init
-from trialkit.cli._init.plan import FilePlan, write_plan
+from trialkit.cli._init.plan import FilePlan, release_range, write_plan
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 WORKFLOW = ".github/workflows/trialkit.yml"
@@ -108,6 +108,10 @@ def actions(stdout: str) -> dict[str, str]:
 
 def temporary_files(root: Path) -> list[str]:
     return [path.name for path in root.iterdir() if path.name.endswith(".tmp")]
+
+
+def test_alpha_install_includes_its_own_release() -> None:
+    assert release_range("0.1.0a1") == ">=0.1.0a1,<0.2"
 
 
 def test_plans_without_writing_then_creates_files_and_a_second_run_changes_nothing(

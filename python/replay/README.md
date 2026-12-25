@@ -123,11 +123,11 @@ asyncio.run(example())
 
 ## Reference
 
-| Adapter                  | Integration range                              | Tested versions   | Tested SDKs                      |
-| ------------------------ | ---------------------------------------------- | ----------------- | -------------------------------- |
-| `trialkit.replay.httpx2` | `httpx2>=2.12,<3`                              | 2.12.0 and 2.16.2 | OpenAI 3.59.0; Anthropic 2.14.0  |
-| `trialkit.replay.httpx`  | `httpx>=0.28.1,<0.29`                          | 0.28.1            | OpenAI 2.54.0; Anthropic 0.125.0 |
-| `trialkit.replay`        | `trialkit-judge>=0.1.0,<0.2` for model clients | Workspace version | trialkit model clients           |
+| Adapter                  | Integration range                           | Tested versions   | Tested SDKs                      |
+| ------------------------ | ------------------------------------------- | ----------------- | -------------------------------- |
+| `trialkit.replay.httpx2` | `httpx2>=2.12,<3`                           | 2.12.0 and 2.16.2 | OpenAI 3.59.0; Anthropic 2.14.0  |
+| `trialkit.replay.httpx`  | `httpx>=0.28.1,<0.29`                       | 0.28.1            | OpenAI 2.54.0; Anthropic 0.125.0 |
+| `trialkit.replay`        | Matching `trialkit-judge` for model clients | Workspace version | trialkit model clients           |
 
 The floors exclude versions affected by [the httpx2 advisory](https://github.com/advisories/GHSA-8xx6-hgc6-gc2m) and [the httpx advisory](https://github.com/advisories/GHSA-h8pj-cxx2-jfg2). See the [offline test matrix setup](https://github.com/lzehrung/trialkit/blob/main/CONTRIBUTING.md#development).
 

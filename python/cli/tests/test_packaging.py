@@ -133,7 +133,8 @@ def test_source_build_rejects_commit_without_the_action(tmp_path: Path) -> None:
 
 # Two 180 s builds and two 30 s Git probes, plus 60 s for setup and archive inspection.
 @pytest.mark.timeout(2 * 180 + 2 * 30 + 60)
-def test_wheel_and_sdist_embed_release_commit(tmp_path: Path) -> None:
+@pytest.mark.parametrize("cache_marker", [False, True])
+def test_wheel_and_sdist_embed_release_commit(tmp_path: Path, *, cache_marker: bool) -> None:
     uv = shutil.which("uv")
     assert uv is not None
     common = ["--no-build-isolation", "--offline", "--python", sys.executable]
@@ -199,8 +200,16 @@ def test_wheel_and_sdist_embed_release_commit(tmp_path: Path) -> None:
         assert match is not None
         assert match[1] == commit
     outside = tmp_path / "from-sdist"
+    # uv can unpack into a cache with its own .git marker two levels above the sdist.
+    project = sdist
+    if cache_marker:
+        (tmp_path / ".git").touch()
+        unpacked = tmp_path / "cache"
+        with tarfile.open(sdist) as archive:
+            archive.extractall(unpacked, filter="data")
+        (project,) = unpacked.iterdir()
     subprocess.run(
-        [uv, "build", "--wheel", "--out-dir", str(outside), *common, str(sdist)],
+        [uv, "build", "--wheel", "--out-dir", str(outside), *common, str(project)],
         cwd=tmp_path,
         check=True,
         capture_output=True,

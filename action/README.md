@@ -47,7 +47,7 @@ comment:
       with:
         artifact-ids: ${{ needs.compare.outputs.comparison_artifact }}
         path: ${{ runner.temp }}/comparison
-    - uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # v0.1.0
+    - uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # <release tag>
       continue-on-error: true # a comment that fails to post must not fail the job
       with:
         file: ${{ steps.download_comparison.outcome == 'success' && format('{0}/comparison/comparison.md', runner.temp) || '' }}
@@ -87,10 +87,10 @@ The output `url` is the address of the comment.
 A tag can move, and a commit SHA cannot. Pin `uses:` to the full SHA of a release commit, and write the version after it in a comment:
 
 ```yaml
-- uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # v0.1.0
+- uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # <release tag>
 ```
 
-1. Find the commit of the release. For an annotated tag, `git ls-remote https://github.com/lzehrung/trialkit 'refs/tags/v0.1.0^{}'` prints it. `gh api repos/lzehrung/trialkit/commits/v0.1.0 --jq .sha` prints it for any tag.
+1. Set `TAG` to the release tag. For an annotated tag, `git ls-remote https://github.com/lzehrung/trialkit "refs/tags/$TAG^{}"` prints its commit. `gh api "repos/lzehrung/trialkit/commits/$TAG" --jq .sha` prints it for any tag.
 2. Write all 40 characters. A policy that requires pinned actions accepts nothing shorter.
 3. Keep the comment with the version. Dependabot (`package-ecosystem: github-actions`, see [dependabot.yml](../.github/dependabot.yml)) opens a pull request for each new release and changes the SHA and the comment together.
 

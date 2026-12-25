@@ -34,7 +34,7 @@ _NO_PIN = (
 
 def _release_commit() -> str | None:
     repository = _ROOT.parent.parent
-    if not (repository / ".git").exists():
+    if (_ROOT / "PKG-INFO").is_file() or not (repository / ".git").exists():
         return None
     try:
         commit = subprocess.run(
@@ -69,6 +69,7 @@ def _build(
     if metadata is not None:
         metadata = str(Path(metadata).resolve())
     commit = _release_commit()
+    from_checkout = commit is not None
     text = (_ROOT / _VERSION).read_text(encoding="utf-8")
     pins = _PIN.findall(text)
     if len(pins) != 1:
@@ -91,7 +92,7 @@ def _build(
         version.write_text(
             _PIN.sub(f'ACTION_COMMIT = "{commit}"', text), encoding="utf-8", newline="\n"
         )
-        if (_ROOT.parent.parent / ".git").exists():
+        if from_checkout:
             for source, target in _SHARED.items():
                 shutil.copyfile(_ROOT.parent.parent / source, project / target)
         previous = Path.cwd()

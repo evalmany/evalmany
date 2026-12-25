@@ -123,7 +123,7 @@ Every package has the same Node.js floor, `>=22.23.4` ([requirements](../README.
 
 ### Versions and metadata
 
-The npm packages and Python distributions release together under one version, from `0.1.0`. The core peer range accepts `0.1.x` only, so a new core minor needs a release of every package. [`verify-packages`](../scripts/verify-packages.mjs) checks the metadata.
+The npm packages and Python distributions [release together](../CONTRIBUTING.md#release-rehearsal). One version includes the core and CLI constants. An alpha uses SemVer on npm and PEP 440 on PyPI. Internal ranges start at that release and end before the next minor for `0.x` or the next major from `1.0`. [`verify-packages`](../scripts/verify-packages.mjs) checks the metadata.
 
 ### CI and package verification
 

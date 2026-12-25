@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
@@ -29,6 +30,54 @@ const WRITES = {
 const PUSHING = { 'evals.yml': ['publish'] };
 
 const workflows = readWorkflows();
+
+function dryOnly(release) {
+  expect(release.on).toEqual({ workflow_dispatch: null });
+  expect(Object.keys(release.jobs)).toEqual(['dry']);
+  const job = release.jobs.dry;
+  expect(job.permissions).toBeUndefined();
+  expect(job.environment).toBeUndefined();
+  expect(job['timeout-minutes']).toBeGreaterThan(0);
+  expect(JSON.stringify(release)).not.toMatch(/secrets|id-token|publish/i);
+  expect(job.steps.map((step) => step.run ?? step.uses.split('@')[0])).toEqual([
+    'actions/checkout',
+    'pnpm/action-setup',
+    'actions/setup-node',
+    'astral-sh/setup-uv',
+    'pnpm install --frozen-lockfile',
+    'pnpm sync:python',
+    'pnpm release:dry',
+    'actions/upload-artifact',
+  ]);
+}
+
+it('allows no publication path from the manual release rehearsal', () => {
+  const { workflow: release } = workflows.find((file) => file.name === 'release.yml');
+  dryOnly(release);
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
+  expect(scripts['release:dry']).toBe('node scripts/release.mjs');
+  expect(scripts['prerelease:dry'] ?? scripts['postrelease:dry']).toBeUndefined();
+  // The rehearsal has no registry writer. Network reads use fetch's default GET.
+  const writePath =
+    /\b(?:publish|upload|twine|NPM_TOKEN|NODE_AUTH_TOKEN|UV_PUBLISH_TOKEN|gh\W+release|git\W+(?:push|tag))\b|\bmethod['"]?\s*[:=](?!\s*['"]GET['"])|\b(?:requests|httpx|axios)\.(?!get\b)\w+\(|['"](?:POST|PUT|PATCH|DELETE|OPTIONS)['"]/;
+  const sources = new Map(
+    globSync('scripts/release*').map((path) => [
+      path.replaceAll('\\', '/'),
+      readFileSync(path, 'utf8'),
+    ]),
+  );
+  for (const [path, source] of sources) expect(source, path).not.toMatch(writePath);
+  for (const [path, mutation] of [
+    ['scripts/release.mjs', `execFile('npm', ['publish', file])`],
+    ['scripts/release-plan.mjs', `fetch(url, { method: 'PUT', body })`],
+  ]) {
+    expect(sources.has(path)).toBe(true);
+    expect(`${sources.get(path)}\n${mutation}`).toMatch(writePath);
+  }
+  const unsafe = structuredClone(release);
+  unsafe.jobs.dry.steps.push({ run: 'npm publish' });
+  expect(() => dryOnly(unsafe)).toThrow();
+});
 
 describe('the workflows of the repository', () => {
   it('are read: the rules below have something to check', () => {

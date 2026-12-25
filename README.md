@@ -87,7 +87,7 @@ npx vitest run evals --reporter=verbose
 ```sh
 git clone https://github.com/lzehrung/trialkit && cd trialkit
 pnpm install && pnpm build
-TRIALKIT_DIST="$PWD/dist"
+TRIALKIT_DIST="$(mktemp -d)"
 pnpm --filter './packages/*' --filter '!@trialkit/studio' pack --pack-destination "$TRIALKIT_DIST"
 ```
 
@@ -100,16 +100,16 @@ uv build --all-packages --out-dir "$TRIALKIT_DIST"
 Switch to your app and install the tarballs or wheels. A Node.js project needs a `package.json` first ([Install](packages/cli/README.md#install)). For Vitest and the npm CLI:
 
 ```sh
-npm install --save-dev "$TRIALKIT_DIST"/trialkit-core-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-vitest-0.1.0.tgz "$TRIALKIT_DIST"/trialkit-0.1.0.tgz vitest
+npm install --save-dev "$TRIALKIT_DIST"/trialkit-core-[0-9]*.tgz "$TRIALKIT_DIST"/trialkit-vitest-[0-9]*.tgz "$TRIALKIT_DIST"/trialkit-[0-9]*.tgz vitest
 ```
 
 For pytest and the Python CLI:
 
 ```sh
-python -m pip install "$TRIALKIT_DIST"/trialkit_core-0.1.0-py3-none-any.whl "$TRIALKIT_DIST"/pytest_trialkit-0.1.0-py3-none-any.whl "$TRIALKIT_DIST"/trialkit-0.1.0-py3-none-any.whl
+python -m pip install "$TRIALKIT_DIST"/trialkit_core-[0-9]*.whl "$TRIALKIT_DIST"/pytest_trialkit-[0-9]*.whl "$TRIALKIT_DIST"/trialkit-[0-9]*.whl
 ```
 
-Other packages follow the same file names: `@trialkit/<name>` packs as `trialkit-<name>-0.1.0.tgz`, and the distribution `trialkit-<name>` builds as `trialkit_<name>-0.1.0-py3-none-any.whl`.
+Use `ls "$TRIALKIT_DIST"` to find the other archives. The fresh directory keeps each pattern above to one version.
 
 To run the [examples](examples) inside the clone, run `pnpm install && pnpm build` (TypeScript) or `uv sync` (Python) at its root first.
 

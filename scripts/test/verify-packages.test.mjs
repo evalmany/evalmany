@@ -3,6 +3,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import * as child from '../child-process.mjs';
+import { readPythonProjects } from '../release-version.mjs';
 import {
   actionPinProblems,
   attw,
@@ -11,7 +12,6 @@ import {
   pack as packPackage,
   peerRangeProblems,
   pythonRules,
-  readPythonProjects,
   relativeLinks,
   rules,
   scanImports,

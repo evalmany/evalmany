@@ -13,6 +13,7 @@ pnpm refresh            # before every commit: build, write every derived file, 
 pnpm check:affected     # while you work: lints and tests what changed
 pnpm check:merge        # local merge gate; skips packaging and runner contracts when no release input changed
 pnpm check              # full release gate; CONTRIBUTING.md lists its steps
+pnpm release:dry        # rehearse from clean HEAD; pnpm release:version X.Y.Z sets versions, pnpm release:check checks them
 pnpm lint               # warnings fail; info is advice
 pnpm check:api          # the public API against api/; build first. After an intended API change run pnpm api:update and commit api/
 pnpm check:docs         # check names, links and selected code blocks; build and fill the replay SDK cache first

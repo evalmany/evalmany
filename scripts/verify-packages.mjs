@@ -12,7 +12,6 @@ import {
 import { builtinModules, createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { publint } from 'publint';
 import { formatMessage } from 'publint/utils';
@@ -22,6 +21,7 @@ import { exec, execFile, formatChildFailure } from './child-process.mjs';
 import { installTest } from './install-test.mjs';
 import { moduleName, moduleReferences, moduleSourceReader } from './module-references.mjs';
 import { publishedPackages } from './published-packages.mjs';
+import { nextBreaking, readPythonProjects, versionReport } from './release-version.mjs';
 
 const requireHere = createRequire(import.meta.url);
 
@@ -183,22 +183,28 @@ export const pythonRules = [
   // has a lower and an upper bound. An extra is a requirement too.
   (project, names) => {
     const allowed = [...names, ...(PYTHON_INTEGRATIONS[project.name] ?? [])].map(normalizeName);
-    return project.requirements.flatMap(({ text, name, problem }) => {
+    return project.requirements.flatMap(({ text, name, problem, clauses }) => {
       const problems = [];
       if (name !== undefined && !allowed.includes(name))
         problems.push(
           `requirement ${text}: not a trialkit distribution or an integration of ${project.name}`,
         );
-      if (problem) problems.push(`requirement ${text} ${problem}`);
+      // The next rule checks both bounds of the internal alpha interval.
+      const alpha =
+        names.includes(name) &&
+        /a\d+$/.test(project.version) &&
+        clauses?.includes(`>=${project.version}`);
+      if (problem && !alpha) problems.push(`requirement ${text} ${problem}`);
       return problems;
     });
   },
   // The distributions release with the npm packages, under one version. A requirement on another
   // trialkit distribution accepts that version up to the next minor (the next major from 1.0): the
   // range that the npm peers on @trialkit/core have.
-  (project, names, version) => {
-    if (version === undefined) return [];
+  (project, names, npmVersion) => {
+    if (npmVersion === undefined) return [];
     const problems = [];
+    const version = npmVersion.replace('-alpha.', 'a');
     if (project.version !== version) {
       problems.push(`version ${project.version} differs from the npm packages' ${version}`);
     }
@@ -254,13 +260,7 @@ export function typecheckWorkspaceProblems(root) {
 
 let failed = false;
 
-if (import.meta.main) await main();
-
-async function main() {
-  failed = false;
-  await withVerificationScratch(verify);
-  process.exitCode = failed ? 1 : 0;
-}
+if (import.meta.main) process.exitCode = (await withVerificationScratch(verify)) ? 0 : 1;
 
 /** Keep canonical scratch paths and report a folder that remains after removal retries. */
 export async function withVerificationScratch(run) {
@@ -281,7 +281,9 @@ function removeVerificationScratch(scratch) {
   }
 }
 
-async function verify(scratchDir) {
+/** Capture release hashes before handing any tarball to the consumer checks. */
+export async function verify(scratchDir, onPack) {
+  failed = false;
   report('workspaces', 'typecheck scripts', typecheckWorkspaceProblems(process.cwd()));
   const packages = publishedPackages();
   const tarballs = [];
@@ -298,6 +300,7 @@ async function verify(scratchDir) {
     if (packed.problem) problems.push(packed.problem);
     else {
       tarballs.push(packed.tarball);
+      onPack?.(packed.tarball);
       problems.push(...attw(pkg, packed.tarball));
       problems.push(...packedFilesProblems(pkg, packed.tarball));
       if (pkg.name === 'trialkit')
@@ -306,15 +309,9 @@ async function verify(scratchDir) {
     report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
   }
 
-  // All packages release together, so they have one version.
-  const versions = [...new Set(packages.map(({ pkg }) => pkg.version))];
-  report(
-    'all packages',
-    `one version, ${versions[0]}`,
-    versions.length === 1
-      ? []
-      : [`${versions.length} versions (${versions.join(', ')}): the packages release together`],
-  );
+  const pythonProjects = readPythonProjects();
+  const { version, problems: versionProblems } = versionReport('.', pythonProjects);
+  report('all packages', `one version, ${version}`, versionProblems);
 
   const installed =
     tarballs.length === packages.length
@@ -327,14 +324,12 @@ async function verify(scratchDir) {
     installed.report,
   );
 
-  const pythonProjects = readPythonProjects();
   const pythonNames = pythonProjects.map((project) => normalizeName(project.name));
   for (const project of pythonProjects) {
-    const problems = pythonRules.flatMap((rule) =>
-      rule(project, pythonNames, versions.length === 1 ? versions[0] : undefined),
-    );
+    const problems = pythonRules.flatMap((rule) => rule(project, pythonNames, version));
     report(project.name, 'requirements, version, metadata, README links', problems);
   }
+  return !failed;
 }
 
 /** Prints the result of one check: its lines, then a ✗ for each problem, or one ✓. */
@@ -705,22 +700,9 @@ function attwCommand() {
   return join(dirname(manifest), bin.attw);
 }
 
-/** Read project metadata and normalized PEP 508 requirements through the synced uv environment. */
-export function readPythonProjects(root = '.') {
-  const script = fileURLToPath(new URL('python-projects.py', import.meta.url));
-  const stdout = execFile('uv', ['run', '--no-sync', 'python', script, root], { encoding: 'utf8' });
-  return JSON.parse(stdout);
-}
-
 /** The name as PEP 503 writes it: lower case, and one hyphen for each run of `-`, `_` and `.`. */
 function normalizeName(name) {
   return name.toLowerCase().replace(/[-_.]+/g, '-');
-}
-
-/** The first version that a release of this one may break: the next minor, or from 1.0 the next major. */
-function nextBreaking(version) {
-  const [major, minor] = version.split('.').map(Number);
-  return major === 0 ? `0.${minor + 1}` : `${major + 1}`;
 }
 
 /**

@@ -55,7 +55,7 @@ class FilePlan:
 def release_range(version: str) -> str:
     """The range of the releases that go with this one: `>=0.1.0,<0.2` for 0.1.0, `>=1.2.3,<2` for
     1.2.3. The distributions of trialkit share their version."""
-    match = re.match(r"(\d+)\.(\d+)\.\d+", version)
+    match = re.fullmatch(r"(\d+)\.(\d+)\.\d+(?:a\d+)?", version)
     if match is None:
         raise ValueError(f"the CLI version {version!r} is not a release")
     major, minor = int(match.group(1)), int(match.group(2))
