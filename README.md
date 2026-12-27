@@ -1,6 +1,6 @@
 # evalmany
 
-**Run LLM evals as regression tests in the Vitest or pytest suite you already run. Gate pull requests.**
+**Run LLM evals as regression tests in the Vitest or pytest suite you already run. No extra dependencies.**
 
 evalmany runs repeated trials and records the results in the test runner you already use. Score each answer, then compare runs before you merge a change.
 
