@@ -70,6 +70,25 @@ A doc marks the place of a report with `<!-- report:start <name> -->` and `<!-- 
 
 Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a block is out of date, and the site build fails when it cannot make a report (for example, when `pnpm build` has not run).
 
+## llms.txt and the Markdown copies
+
+`scripts/llms.mjs` makes the edition of the site for coding agents ([llmstxt.org](https://llmstxt.org/)) from the same pages, each time the pages are made. `astro build` writes it into `site/dist` at the end, and fails when a built page does not link its copy. `astro dev` does not serve these files.
+
+| File                                       | What it holds                                                                                              |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `/<route>/index.md`                        | The Markdown copy of the docs page at `/<route>/`: its title and its source text, without report frames    |
+| `/llms.txt`                                | A summary of the README, and a link to each copy with a note, in the groups of the sidebar                 |
+| `/llms-typescript.txt`, `/llms-python.txt` | One file for one language: the four README pages, the guide and the package reference (no private package) |
+
+- A link in a copy is an absolute address: the copy of a page, or the public address of what has no copy (the home page, a report).
+- A bundle leaves out a guide page that is about the other language: a page whose title is that language, or that has its code and never names this one.
+- A new page needs no edit here. A page that the sidebar does not name is in the "Other pages" section of `llms.txt`.
+- The note of a link is the start of the page description. A description that is no sentence (a label such as "Goals") gives way to the first sentence of the page. To change a note, change the source.
+- The build fails for a page with no sentence for its note, and for a README requirements table without the `Runner`, `Install` or `Run` column.
+- Each docs page links its copy (`rel="alternate"`) and `llms.txt` (`rel="describedby"`) in its head.
+
+`test/llms.test.mjs` checks that each page has a copy, that a copy keeps the code and the tables of its source, that each link of the edition goes to a file of the site, and what each bundle holds.
+
 ## Pages written in `site/`
 
 - `src/pages/index.astro` is the home page. It is a page of its own, not a page of the docs, and it uses the layout of Starlight.

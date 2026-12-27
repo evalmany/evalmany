@@ -50,6 +50,7 @@ NAMES = fixture("workflow-names.json")
 DIFFS = fixture("diff.json")
 PLAN = fixture("plan-states.json")
 GLOBS = fixture("workspace-globs.json")
+AGENT_DOCS = fixture("agent-docs.json")
 
 
 @pytest.fixture(autouse=True)
@@ -92,6 +93,15 @@ def test_gitignore_rows_say_whether_the_folder_is_ignored(row: dict[str, Any]) -
 @pytest.mark.parametrize("row", UPDATES, ids=lambda row: row["why"])
 def test_adds_eval_results_to_a_gitignore(row: dict[str, Any]) -> None:
     assert update_gitignore(row["before"]) == row["after"]
+
+
+@pytest.mark.parametrize("row", AGENT_DOCS, ids=lambda row: row["line"])
+def test_prints_the_line_for_coding_agents_once_in_a_dry_run_and_in_a_run(
+    tmp_path: Path, row: dict[str, Any]
+) -> None:
+    for args in (["--dry-run"], []):
+        _, stdout, _ = run(tmp_path, "--pm", "uv", *args)
+        assert stdout.splitlines().count(row["line"]) == 1
 
 
 @pytest.mark.parametrize("row", MARKERS, ids=lambda row: row["why"])

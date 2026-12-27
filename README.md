@@ -119,6 +119,7 @@ To run the [examples](examples) inside the clone, run `pnpm install && pnpm buil
 - [Share trial-policy defaults](docs/guide.md#share-a-policy-across-evals) across eval files without changing runner configuration.
 - [Read your first report](#reports-and-ci), then [compare runs](docs/guide.md#history-and-reports).
 - [Gate a pull request](docs/guide.md#gate-a-pull-request) with recorded replies. Browse all [examples](examples) or [migration notes](docs/migrating.md).
+- Using a coding agent? Point it at [llms.txt](https://evalmany.com/llms.txt), the index of the docs in Markdown.
 
 ## Reports and CI
 

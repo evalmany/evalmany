@@ -5,3 +5,4 @@ create    .gitignore
 update    pyproject.toml
 install   uv sync
 Every run calls the provider and can cost money.
+Docs for coding agents: https://evalmany.com/llms.txt

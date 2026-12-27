@@ -4,3 +4,4 @@ create    .github/workflows/evalmany.yml
 update    .gitignore
 update    pyproject.toml
 install   uv sync
+Docs for coding agents: https://evalmany.com/llms.txt

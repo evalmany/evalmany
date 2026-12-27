@@ -122,6 +122,7 @@ def _print_plan(
     io.stdout(f"{'install':<9} {' '.join(command)}\n")
     if choice.model != "fake":
         io.stdout(f"{cost_notice(choice.model, replay=choice.replay)}\n")
+    io.stdout("Docs for coding agents: https://evalmany.com/llms.txt\n")
     if dry_run:
         for file in files:
             shown = file.action != "unchanged" and file.before != file.after

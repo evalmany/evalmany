@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { repoRoot } from '../scripts/generate.mjs';
-import { sidebar } from '../scripts/navigation.mjs';
+import { sidebarOf } from '../scripts/navigation.mjs';
 import { BASE } from '../scripts/repo.mjs';
 import { contractsOnDisk } from './contract-files.mjs';
+
+const sidebar = sidebarOf(repoRoot);
 
 test('the expanded Start path leads from install to the first report', () => {
   assert.deepEqual(

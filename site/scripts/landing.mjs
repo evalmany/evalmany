@@ -93,6 +93,20 @@ export function taglineOf(source) {
 }
 
 /**
+ * What `llms.txt` says of the project, as plain text: the tagline, the paragraph after it, and the
+ * first sentence of the pre-release note.
+ */
+export function summaryOf(source) {
+  const nodes = parse(source).children;
+  const head = headOf(nodes);
+  const note = indexFrom(nodes, head.next, (n) => n.type === 'blockquote', 'a pre-release note');
+  const [status] = toText(nodes[note])
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?]) /);
+  return { tagline: head.tagline, intro: toText(head.intro).replace(/\s+/g, ' '), status };
+}
+
+/**
  * The parts of the landing page, from the text of the README. `resolve(from, url)` gives the
  * address that a link needs on the site (see `createResolver` in `links.mjs`).
  */

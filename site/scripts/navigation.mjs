@@ -1,7 +1,7 @@
 import { contractRoute, readContracts } from './contracts.mjs';
-import { repoRoot } from './generate.mjs';
 
-export const sidebar = [
+/** The sidebar of the docs, with the contracts of the repository at `root`. */
+export const sidebarOf = (root) => [
   {
     label: 'Start',
     collapsed: false,
@@ -84,7 +84,7 @@ export const sidebar = [
     items: [
       { slug: 'spec', label: 'Overview' },
       // One group for each section of the index (spec/README.md), with its contracts in index order.
-      ...readContracts(repoRoot).map(({ title, files }) => ({
+      ...readContracts(root).map(({ title, files }) => ({
         label: title,
         collapsed: true,
         items: files.map((file) => ({ slug: contractRoute(file) })),

@@ -191,6 +191,7 @@ function printPlan(
     io.stdout(`${file.action.padEnd(9)} ${file.display}${file.detail ? `  ${file.detail}` : ''}\n`);
   io.stdout(`install   ${pm.value} ${commandArgs.join(' ')}\n`);
   if (model !== 'fake') io.stdout(`${costNotice(model, replay)}\n`);
+  io.stdout('Docs for coding agents: https://evalmany.com/llms.txt\n');
   if (dryRun) {
     printDiff(io, files);
     io.stdout('Dry run: nothing written.\n');

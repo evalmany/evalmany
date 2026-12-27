@@ -38,10 +38,10 @@ const framedReports = (text) =>
 // site build makes them for the real site, so the tests do not have to render every report.
 const { paths, pages } = inTempDir((dir) => {
   const out = join(dir, 'docs');
-  const generatedPaths = generate({ out, landing: join(dir, 'landing.json') });
+  const made = generate({ out, landing: join(dir, 'landing.json') });
   return {
-    paths: generatedPaths,
-    pages: new Map(generatedPaths.map((path) => [path, readFileSync(join(out, path), 'utf8')])),
+    paths: made.paths,
+    pages: new Map(made.paths.map((path) => [path, readFileSync(join(out, path), 'utf8')])),
   };
 });
 

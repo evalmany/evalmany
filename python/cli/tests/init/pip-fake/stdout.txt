@@ -4,3 +4,4 @@ create    .github/workflows/evalmany.yml
 create    .gitignore
 update    pyproject.toml
 install   pip install --group dev
+Docs for coding agents: https://evalmany.com/llms.txt

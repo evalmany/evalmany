@@ -147,6 +147,7 @@ def test_the_plan_prints_one_row_for_each_file_and_the_install_command(tmp_path:
         "create    .gitignore\n"
         "update    pyproject.toml\n"
         "install   uv sync\n"
+        "Docs for coding agents: https://evalmany.com/llms.txt\n"
         "--- /dev/null\n"
     )
     assert result.stdout.endswith("Dry run: nothing written.\n")

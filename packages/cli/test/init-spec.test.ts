@@ -103,6 +103,18 @@ describe('the shared rules of evalmany init', () => {
     expect(workflowStatus(text)).toBe(status);
   });
 
+  it.each(fixture<{ line: string }[]>('agent-docs.json'))(
+    'prints the line for coding agents once, in a dry run and in a run: $line',
+    async ({ line }) => {
+      const root = scratch();
+      put(root, 'package.json', '{"name":"x","devDependencies":{"vitest":"^4.1.12"}}\n');
+      for (const args of [['--dry-run'], []]) {
+        const { stdout } = await run(root, ['--pm', 'npm', ...args]);
+        expect(stdout.split('\n').filter((printed) => printed === line)).toHaveLength(1);
+      }
+    },
+  );
+
   it.each(fillRows)('fills a workflow template: $why', ({ template, values, result, error }) => {
     if (error === undefined) expect(fill(template, values)).toBe(result);
     else expect(() => fill(template, values)).toThrow(error);

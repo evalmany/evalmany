@@ -1,8 +1,10 @@
 // Builds the pages of the site from the Markdown of the repository, so that the docs have one
 // source. `generate` writes the pages to the docs collection of Starlight (`src/content/docs`) and
 // the copy of the landing page to `src/generated/landing.json`. They are generated files that git
-// ignores: change the source, never the copy. The comparison pages have no Markdown file: they are
-// made from the data (`docs/comparison.json`) by `scripts/comparison.mjs` at the root.
+// ignores: change the source, never the copy. It also returns the Markdown edition of the site
+// (`llms.txt`, a bundle for each language and a copy of each page, see `llms.mjs`), which the build
+// writes into its output. The comparison pages have no Markdown file: they are made from the data
+// (`docs/comparison.json`) by `scripts/comparison.mjs` at the root.
 //
 //   docs/guide.md, docs/design.md             ->  guide/, design/  (one page for each `##` section)
 //   docs/migrating.md                         ->  migrating
@@ -33,8 +35,9 @@ import { renderComparisonPages } from '../../scripts/comparison.mjs';
 import { contractRoute, readContracts } from './contracts.mjs';
 import { readLanding } from './landing.mjs';
 import { createResolver, linkEdits } from './links.mjs';
+import { LLMS_FILES, llmsFiles } from './llms.mjs';
 import { applyEdits, describe, parse, span, toText } from './markdown.mjs';
-import { descriptionOf, document, planSource, renderPlan } from './pages.mjs';
+import { descriptionOf, planSource, renderPlan, sitePage } from './pages.mjs';
 import { BRANCH, GITHUB_URL, siteUrl } from './repo.mjs';
 
 /** The folder of the repository (the parent of `site/`). */
@@ -180,6 +183,10 @@ function folderSources(root, dir, group, ordered, labelled) {
     .sort()
     .map((name) => ({ name, file: `${dir}/${name}/README.md` }))
     .filter(({ file }) => existsSync(join(root, file)));
+  const unpublished = (name) => {
+    const manifest = join(root, dir, name, 'package.json');
+    return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).private === true;
+  };
   return found.map(({ name, file }, position) => {
     const listed = ordered.indexOf(labelled ? name : file);
     let label;
@@ -194,6 +201,7 @@ function folderSources(root, dir, group, ordered, labelled) {
       split: dir !== 'examples' && name === 'judge',
       order: 1 + (listed === -1 ? ordered.length + position : listed),
       label,
+      private: unpublished(name),
     };
   });
 }
@@ -249,6 +257,7 @@ function planSite(root) {
   const resolve = createResolver({
     pages,
     routes: routesOf(plans, sections),
+    files: new Set(LLMS_FILES),
     exists: (path) => existsSync(join(root, path)),
     isDirectory: (path) => existsSync(join(root, path)) && statSync(join(root, path)).isDirectory(),
   });
@@ -265,17 +274,15 @@ function packagesPage({ readme, table, resolve, problems }) {
     resolve,
     problems,
   }).map((edit) => ({ ...edit, start: edit.start - start, end: edit.end - start }));
-  return {
+  return sitePage({
+    route: 'reference',
     path: 'reference/index.md',
-    content: document({
-      title: 'Packages',
-      description: 'The npm packages and the Python distributions of evalmany.',
-      editUrl: `${GITHUB_URL}/edit/${BRANCH}/README.md`,
-      order: 0,
-      generatedFrom: 'README.md',
-      body: `Each package has a page, which is its README.\n\n${applyEdits(readme.slice(start, end), edits)}`,
-    }),
-  };
+    title: 'Packages',
+    description: 'The npm packages and the Python distributions of evalmany.',
+    editUrl: `${GITHUB_URL}/edit/${BRANCH}/README.md`,
+    generatedFrom: 'README.md',
+    body: `Each package has a page, which is its README.\n\n${applyEdits(readme.slice(start, end), edits)}`,
+  });
 }
 
 /** Text as the content of a table cell: no mark in it means anything to Markdown. */
@@ -290,47 +297,39 @@ function examplesPage(plans) {
       const link = `[${cell(spec.label)}](${siteUrl(spec.route)})`;
       return `| ${link} | ${cell(descriptionOf(tree, pages[0]))} | \`${posix.dirname(spec.file)}\` |`;
     });
-  return {
+  return sitePage({
+    route: 'examples',
     path: 'examples/index.md',
-    content: document({
-      title: 'Examples',
-      description:
-        'The examples of evalmany: what each one shows, and its folder in the repository.',
-      editUrl: false,
-      order: 0,
-      label: 'Overview',
-      generatedFrom: 'examples/*/README.md',
-      body: [
-        'Each example is a folder of the repository with a README, which is its page.',
-        '',
-        '| Example | What it shows | Folder |',
-        '| --- | --- | --- |',
-        ...rows,
-      ].join('\n'),
-    }),
-  };
+    title: 'Examples',
+    description: 'The examples of evalmany: what each one shows, and its folder in the repository.',
+    editUrl: false,
+    label: 'Overview',
+    generatedFrom: 'examples/*/README.md',
+    body: [
+      'Each example is a folder of the repository with a README, which is its page.',
+      '',
+      '| Example | What it shows | Folder |',
+      '| --- | --- | --- |',
+      ...rows,
+    ].join('\n'),
+  });
 }
 
 /**
  * Writes the pages of the site and the copy of the landing page, and removes the pages that no
- * source makes any more. It returns the paths of the pages. A link that cannot work (a target or a
- * heading that does not exist) makes it throw, and the message lists all of them.
+ * source makes any more. It returns `{ paths, edition }`: the paths of the pages, and the files of
+ * the Markdown edition. A link that cannot work (a target or a heading that does not exist) makes
+ * it throw, and the message lists all of them.
  */
 export function generate({ root = repoRoot, out = docsDir, landing = landingFile } = {}) {
   const { plans, resolve, readme, table, sections } = planSite(root);
   const problems = [];
-  const files = new Map();
-  for (const plan of plans) {
-    for (const file of renderPlan(plan, { resolve, problems })) files.set(file.path, file.content);
-  }
-  const hub = packagesPage({ readme, table, resolve, problems });
-  files.set(hub.path, hub.content);
-  const examples = examplesPage(plans);
-  files.set(examples.path, examples.content);
-  for (const section of sections) {
-    const page = readmeSectionPage({ readme, section, resolve, problems });
-    files.set(page.path, page.content);
-  }
+  const pages = [
+    ...plans.flatMap((plan) => renderPlan(plan, { resolve, problems })),
+    packagesPage({ readme, table, resolve, problems }),
+    examplesPage(plans),
+    ...sections.map((section) => readmeSectionPage({ readme, section, resolve, problems })),
+  ];
   const copy = readLanding(readme, (from, url) => {
     try {
       return resolve(from, url);
@@ -345,9 +344,12 @@ export function generate({ root = repoRoot, out = docsDir, landing = landingFile
       `The Markdown of the repository has links that the site cannot follow:\n${list}`,
     );
   }
+  const files = new Map(pages.map((page) => [page.path, page.content]));
+  const sectionRoutes = sections.map((section) => section.slug);
+  const edition = llmsFiles({ root, readme, pages, sectionRoutes });
   write(out, files);
   writeIfChanged(landing, `${JSON.stringify(copy, null, 2)}\n`);
-  return [...files.keys()];
+  return { paths: [...files.keys()], edition };
 }
 
 /** README sections that are their own pages. The slug is the GitHub id of the heading. */
@@ -457,17 +459,14 @@ function readmeSectionPage({ readme, section, resolve, problems }) {
     end: edit.end - section.start,
   }));
   const paragraph = children.find((node) => node.type === 'paragraph');
-  return {
-    path: `${section.slug}.md`,
-    content: document({
-      title: section.title,
-      description: paragraph ? describe(paragraph) : '',
-      editUrl: `${GITHUB_URL}/edit/${BRANCH}/README.md`,
-      order: 0,
-      generatedFrom: 'README.md',
-      body: applyEdits(readme.slice(section.start, section.end), edits).trim(),
-    }),
-  };
+  return sitePage({
+    route: section.slug,
+    title: section.title,
+    description: paragraph ? describe(paragraph) : '',
+    editUrl: `${GITHUB_URL}/edit/${BRANCH}/README.md`,
+    generatedFrom: 'README.md',
+    body: applyEdits(readme.slice(section.start, section.end), edits).trim(),
+  });
 }
 
 function writeIfChanged(file, content) {

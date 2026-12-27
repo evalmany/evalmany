@@ -4,3 +4,4 @@ create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
 install   yarn add --dev @evalmany/core@^0.1.0 @evalmany/vitest@^0.1.0 evalmany@^0.1.0 vitest@^5.0.3
+Docs for coding agents: https://evalmany.com/llms.txt

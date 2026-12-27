@@ -4,3 +4,4 @@ create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
 install   pnpm add --save-dev @evalmany/core@^0.1.0 @evalmany/node-test@^0.1.0 evalmany@^0.1.0
+Docs for coding agents: https://evalmany.com/llms.txt

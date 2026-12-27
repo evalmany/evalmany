@@ -96,8 +96,9 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 3. One line for each row: the action, padded with spaces to 9 characters, one space, the path, and, for a row with a detail, two spaces and the detail.
 4. `install   ` and the install command, in one line.
 5. For a real model, a cost notice. With replay, name the provider key and both [recording switches](#the-example-eval). Without replay, say that every run calls the provider and can cost money.
-6. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
-7. After the files are written: `removed   <path>` for each removed file.
+6. `Docs for coding agents: https://evalmany.com/llms.txt`, the same text in both CLIs ([agent-docs.json](fixtures/init/agent-docs.json)).
+7. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
+8. After the files are written: `removed   <path>` for each removed file.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
@@ -328,6 +329,7 @@ The tests of both CLIs read [fixtures/init/](fixtures/init/). Each file is an ar
 | [write-conflicts.json](fixtures/init/write-conflicts.json)   | A planned `action`, original `before` text and intervening `current` text; `null` means absent; every conflict preserves all destinations         |
 | [workspace-globs.json](fixtures/init/workspace-globs.json)   | A workspace `pattern`, a folder `path` from the workspace folder, and whether the pattern `selects` it                                            |
 | [pnpm-workspace.json](fixtures/init/pnpm-workspace.json)     | The `text` of a `pnpm-workspace.yaml` and the `packages` that init reads from it (only the TypeScript CLI reads this file)                        |
+| [agent-docs.json](fixtures/init/agent-docs.json)             | The `line` that init prints for coding agents                                                                                                     |
 
 `plan-states.json` names a file by its role, because the paths differ by ecosystem: `eval`, `workflow`, `ignore` and `manifest`.
 

@@ -5,3 +5,4 @@ create    .gitignore
 update    pyproject.toml
 install   pip install --group dev
 Replay is offline. With OPENROUTER_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).
+Docs for coding agents: https://evalmany.com/llms.txt

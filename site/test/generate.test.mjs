@@ -19,9 +19,12 @@ import { test } from 'node:test';
 import GithubSlugger from 'github-slugger';
 import { generate } from '../scripts/generate.mjs';
 import { parse, toText, walk } from '../scripts/markdown.mjs';
-import { sidebar } from '../scripts/navigation.mjs';
+import { sidebarOf } from '../scripts/navigation.mjs';
 import { BASE, GITHUB_URL, RETIRED_ADDRESSES, siteUrl } from '../scripts/repo.mjs';
 import { contractsOnDisk } from './contract-files.mjs';
+import { smallRepository } from './small-repository.mjs';
+
+const sidebar = sidebarOf(REPO);
 
 /** Makes the pages of this repository in a temporary folder, and returns what it made. */
 function generateHere() {
@@ -29,7 +32,7 @@ function generateHere() {
   try {
     const out = join(dir, 'docs');
     const landing = join(dir, 'landing.json');
-    const paths = generate({ out, landing });
+    const { paths } = generate({ out, landing });
     const pages = new Map(paths.map((path) => [path, readFileSync(join(out, path), 'utf8')]));
     return { paths, pages, landing: JSON.parse(readFileSync(landing, 'utf8')) };
   } finally {
@@ -386,112 +389,6 @@ test('the CLI reference pages are labelled evalmany (CLI) and keep the package t
   }
 });
 
-/** A repository of the smallest shape that `generate` accepts, whose checklist row cites `source`. */
-function smallRepository(root, source) {
-  const page = (title) => `# ${title}\n\nA paragraph.\n\n## A part\n\nMore.\n`;
-  const readme = [
-    '# evalmany',
-    '',
-    '**Evals in your own tests.**',
-    '',
-    'The first paragraph.',
-    '',
-    '> Pre-release: nothing is published yet.',
-    '',
-    '```sh',
-    'npm install evalmany',
-    '```',
-    '',
-    '```ts',
-    '// example.test.ts',
-    'run();',
-    '```',
-    '',
-    '```sh',
-    'npx vitest run evals',
-    '```',
-    '',
-    '```text',
-    'output',
-    '```',
-    '',
-    '## Why evalmany',
-    '',
-    '- **A reason.** Because.',
-    '',
-    '## Start here',
-    '',
-    '- [The guide](docs/guide.md)',
-    '',
-    '## Packages',
-    '',
-    'Most projects need the core.',
-    '',
-    '| Package | Role |',
-    '| --- | --- |',
-    '| [`@evalmany/core`](packages/core/README.md) | The core. |',
-    '',
-  ].join('\n');
-  const fact = (url) => ({
-    value: 'A claim',
-    source: url,
-    retrieved: '2026-01-01',
-    method: 'Read it',
-    verified: true,
-  });
-  const row = {
-    feature: 'First',
-    status: 'parity',
-    tool: fact('https://example.com/a'),
-    evalmany: fact(source),
-  };
-  const comparison = {
-    snapshot: '2026-01-01',
-    notes: [],
-    tools: [{ name: 'DeepEval', facts: { version: fact('https://example.com/deepeval') } }],
-    checklistNotes: {},
-    checklists: { DeepEval: { first: row } },
-    features: {},
-  };
-  const files = {
-    'README.md': readme,
-    'docs/guide.md': page('Guide'),
-    // The status legend of a comparison page links this heading.
-    'docs/design.md': `${page('Design')}\n## 3. Goals and non-goals\n\nText.\n`,
-    'docs/migrating.md': page('Migrating'),
-    'docs/comparison.json': JSON.stringify(comparison),
-    'CONTRIBUTING.md': page('Contributing'),
-    'spec/README.md': [
-      '# Shared contracts',
-      '',
-      'A paragraph.',
-      '',
-      '## Runs and values',
-      '',
-      '| Contract | What it fixes |',
-      '| --- | --- |',
-      '| [values.md](values.md) | Values |',
-      '',
-      '## Folders',
-      '',
-      '- `templates/`: [its README](templates/README.md) is a contract.',
-      '',
-    ].join('\n'),
-    'spec/values.md': page('Values'),
-    'spec/templates/README.md': page('Templates'),
-    'spec/templates/a.v1.json': '{}\n',
-    'examples/history/outcomes/README.md': page('Full PR comments'),
-    'examples/metric-recipes/results/SUMMARY.md': page('How well do the judges agree with people?'),
-    'packages/core/README.md': page('@evalmany/core'),
-    'python/core/README.md': page('evalmany-core'),
-    'examples/minimal/README.md': page('Example: minimal'),
-  };
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, name)), { recursive: true });
-    writeFileSync(join(root, name), text);
-  }
-}
-
 test('a link of the comparison data that cannot work fails the build, and the message names the page', () => {
   const dir = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
@@ -502,7 +399,7 @@ test('a link of the comparison data that cannot work fails the build, and the me
       return () => generate({ root, out: join(dir, 'docs'), landing: join(dir, 'landing.json') });
     };
     assert.ok(
-      made(`${GITHUB_URL}/blob/main/docs/guide.md#a-part`)().includes(
+      made(`${GITHUB_URL}/blob/main/docs/guide.md#a-part`)().paths.includes(
         'comparison/deepeval-checklist.md',
       ),
     );
@@ -526,7 +423,7 @@ function generateSmall(files = {}) {
       writeFileSync(join(root, name), text);
     }
     const out = join(dir, 'docs');
-    const paths = generate({ root, out, landing: join(dir, 'landing.json') });
+    const { paths } = generate({ root, out, landing: join(dir, 'landing.json') });
     return new Map(paths.map((path) => [path, readFileSync(join(out, path), 'utf8')]));
   } finally {
     rmSync(dir, { recursive: true });

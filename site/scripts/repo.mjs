@@ -30,3 +30,6 @@ export const BRANCH = 'main';
 export function siteUrl(route, hash = '') {
   return `${BASE}/${route ? `${route}/` : ''}${hash ? `#${hash}` : ''}`;
 }
+
+/** The Markdown copy of the page at `route`, as a path below the root of the site. */
+export const copyPath = (route) => `${route}/index.md`;

@@ -2,21 +2,23 @@
 // A long source (the guide, the design) is cut at its `##` headings, one page for each, so a page
 // stays short and the sidebar shows the parts. The text of the source is kept as it is, except for
 // the heading that becomes the page title, the depth of the headings in a cut page, the address of
-// each link, and the box and the frame of each report block (see `report-pages.mjs`).
+// each link, and the box and the frame of each report block (see `report-pages.mjs`). The body of
+// the Markdown copy of a page (see `llms.mjs`) is the same text without the boxes and the frames.
 import GithubSlugger from 'github-slugger';
 import { linkEdits } from './links.mjs';
 import { applyEdits, describe, parse, span, toText, walk } from './markdown.mjs';
-import { BRANCH, GITHUB_URL, siteUrl } from './repo.mjs';
+import { BASE, BRANCH, copyPath, GITHUB_URL, siteUrl } from './repo.mjs';
 import { blockEdits } from './report-pages.mjs';
 
 /**
  * Plans the pages of a source, without rewriting its links yet: the links need the plans of all
  * sources first (a link in the guide can point to a heading of the design).
  *
- * `spec` is `{ file, route, split?, label?, order?, where? }`: the repository path of the source,
- * the route of its page (of its first page, when `split` cuts it), how the sidebar shows the page,
- * and `where`, which names the source in a message when it is not `file` (the pages that are made
- * from data have lines that are not those of their file).
+ * `spec` is `{ file, route, split?, label?, order?, where?, private? }`: the repository path of
+ * the source, the route of its page (of its first page, when `split` cuts it), how the sidebar
+ * shows the page, `where`, which names the source in a message when it is not `file` (the pages
+ * that are made from data have lines that are not those of their file), and `private` for a
+ * package that is not published.
  */
 export function planSource(spec, source) {
   const { file } = spec;
@@ -68,34 +70,46 @@ function anchorsOf(headings, pages) {
   return anchors;
 }
 
-/** The files `{ path, content }` of the pages of a plan, with the links rewritten and the report blocks made up. */
+/** The pages of a plan (see `sitePage`), with the links rewritten and the report blocks made up. */
 export function renderPlan(plan, { resolve, problems }) {
   const { spec, source, tree, headings, pages } = plan;
-  const shared = [
-    ...linkEdits({ file: spec.file, label: spec.where, source, root: tree, resolve, problems }),
-    ...blockEdits(source, spec.file),
-  ];
-  const files = [];
+  const links = linkEdits({
+    file: spec.file,
+    label: spec.where,
+    source,
+    root: tree,
+    resolve,
+    problems,
+  });
+  const frames = blockEdits(source, spec.file);
+  const rendered = [];
   for (const [index, page] of pages.entries()) {
-    const edits = [...shared, ...demotions(spec.file, source, headings, page)]
-      .filter((edit) => edit.start >= page.start && edit.end <= page.end)
-      .map((edit) => ({ ...edit, start: edit.start - page.start, end: edit.end - page.start }));
-    let body = applyEdits(source.slice(page.start, page.end), edits).trim();
-    if (spec.split && index === 0) body += `\n\n${sectionList(pages.slice(1))}`;
-    files.push({
-      path: spec.split && index === 0 ? `${page.route}/index.md` : `${page.route}.md`,
-      content: document({
+    const rewrites = [...links, ...demotions(spec.file, source, headings, page)];
+    const textOf = (edits) => {
+      const local = edits
+        .filter((edit) => edit.start >= page.start && edit.end <= page.end)
+        .map((edit) => ({ ...edit, start: edit.start - page.start, end: edit.end - page.start }));
+      const text = applyEdits(source.slice(page.start, page.end), local).trim();
+      return spec.split && index === 0 ? `${text}\n\n${sectionList(pages.slice(1))}` : text;
+    };
+    rendered.push(
+      sitePage({
+        route: page.route,
+        path: spec.split && index === 0 ? `${page.route}/index.md` : `${page.route}.md`,
         title: page.title,
         description: descriptionOf(tree, page),
         editUrl: `${GITHUB_URL}/edit/${BRANCH}/${spec.file}`,
         order: spec.split ? index : spec.order,
+        rank: spec.order,
         label: index === 0 ? spec.label : undefined,
         generatedFrom: spec.file,
-        body,
+        private: spec.private,
+        body: textOf([...rewrites, ...frames]),
+        markdown: textOf(rewrites),
       }),
-    });
+    );
   }
-  return files;
+  return rendered;
 }
 
 /** A page that comes from a `##` section shows its headings one level higher. */
@@ -130,18 +144,53 @@ export function descriptionOf(tree, page) {
 }
 
 /**
- * The text of a page file: the frontmatter that Starlight reads, a note, and the body. `editUrl` is
- * the address of the edit link, or `false` for a page that has no one source to edit.
+ * One page of the site. `content` is the text of its file at `path` in the docs collection: the
+ * frontmatter that Starlight reads, a note, and `body`. The frontmatter also links the Markdown
+ * copy of the page and `llms.txt`. `editUrl` is the address of the edit link, or `false` for a page
+ * that has no one source to edit. The other fields are what `llms.mjs` needs: `markdown` is the
+ * body of the copy, `order` places the page among the pages of its source, and `rank` places its
+ * source among the sources of its folder.
  */
-export function document({ title, description, editUrl, order, label, generatedFrom, body }) {
+export function sitePage({
+  route,
+  path = `${route}.md`,
+  title,
+  description,
+  editUrl,
+  order = 0,
+  rank = 0,
+  label,
+  generatedFrom,
+  body,
+  markdown = body,
+  private: unpublished = false,
+}) {
+  const link = (attrs) => ({ tag: 'link', attrs });
+  const head = [
+    link({ rel: 'alternate', type: 'text/markdown', href: `${BASE}/${copyPath(route)}` }),
+    link({ rel: 'describedby', href: `${BASE}/llms.txt` }),
+  ];
   const fields = [
     `title: ${JSON.stringify(title)}`,
     ...(description ? [`description: ${JSON.stringify(description)}`] : []),
     `editUrl: ${JSON.stringify(editUrl)}`,
+    `head: ${JSON.stringify(head)}`,
     'sidebar:',
-    `  order: ${order ?? 0}`,
+    `  order: ${order}`,
     ...(label ? [`  label: ${JSON.stringify(label)}`] : []),
   ];
   const note = `<!-- Generated from ${generatedFrom} by site/scripts. Change that file: the next build overwrites this one. -->`;
-  return `---\n${fields.join('\n')}\n---\n\n${note}\n\n${body}\n`;
+  const content = `---\n${fields.join('\n')}\n---\n\n${note}\n\n${body}\n`;
+  return {
+    path,
+    content,
+    route,
+    title,
+    description,
+    label,
+    order,
+    rank,
+    markdown,
+    private: unpublished,
+  };
 }

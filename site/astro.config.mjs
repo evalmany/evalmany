@@ -6,9 +6,10 @@ import { defineConfig } from 'astro/config';
 import starlightBlog from 'starlight-blog';
 import starlightLinksValidator from 'starlight-links-validator';
 import { hasPublicPost } from './scripts/blog.mjs';
+import { repoRoot } from './scripts/generate.mjs';
 import { repoContent } from './scripts/integration.mjs';
 import { taglineOf } from './scripts/landing.mjs';
-import { sidebar } from './scripts/navigation.mjs';
+import { sidebarOf } from './scripts/navigation.mjs';
 import { BASE, BRANCH, GITHUB_URL, SITE_URL, siteUrl } from './scripts/repo.mjs';
 
 // The description of the site is the tagline of the README, so the words live in one place.
@@ -41,7 +42,7 @@ export default defineConfig({
       editLink: { baseUrl: `${GITHUB_URL}/edit/${BRANCH}/site/` },
       customCss: ['./src/styles/custom.css'],
       components: { SiteTitle: './src/components/SiteTitle.astro' },
-      sidebar,
+      sidebar: sidebarOf(repoRoot),
       plugins: [
         // Starlight cannot inspect the custom home page. Exclude only its known link targets.
         starlightLinksValidator({

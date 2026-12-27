@@ -55,9 +55,16 @@ const isRetired = (url) =>
  * `routes` maps the route of every page of the site, also a page that no repository file has, to
  * the set of its heading ids, or to `null` when the ids are not known (the home page). A link by
  * public address (the site address, `BASE` and a route, such as `comparison/`) is checked against it.
+ * `files` names the other files that the site serves, such as `llms.txt`.
  * A link to an address that the site left (`RETIRED_ADDRESSES`) is an error.
  */
-export function createResolver({ pages, exists, isDirectory, routes = new Map() }) {
+export function createResolver({
+  pages,
+  exists,
+  isDirectory,
+  routes = new Map(),
+  files = new Set(),
+}) {
   const pageOf = (path) =>
     pages.get(path) ?? (isDirectory(path) ? pages.get(posix.join(path, 'README.md')) : undefined);
 
@@ -86,6 +93,7 @@ export function createResolver({ pages, exists, isDirectory, routes = new Map() 
   /** A public address of the site: the same page on the site, if the page and its heading exist. */
   function resolveSiteUrl(url) {
     const [path, ...hashes] = url.slice(SITE_PREFIX.length).split('#');
+    if (files.has(path)) return `${BASE}/${url.slice(SITE_PREFIX.length)}`;
     const route = path.replace(/\/$/, '');
     const hash = decode(hashes.join('#'));
     const ids = routes.get(route);
