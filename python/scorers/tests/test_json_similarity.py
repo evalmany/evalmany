@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.scorers import json_similarity
 from python.scorers.tests.support import read_fixture, score
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.scorers import json_similarity
 
 
 @pytest.mark.parametrize("row", read_fixture("json-similarity.json"), ids=lambda row: row["why"])

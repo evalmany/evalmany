@@ -13,8 +13,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.judge.tests.support import score_judge
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -26,9 +25,9 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._errors import to_error_info
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core._errors import to_error_info
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     DagNode,
     LabeledOutput,
     ModelClient,
@@ -39,6 +38,7 @@ from trialkit.judge import (
     dag_judge,
     from_function,
 )
+from python.judge.tests.support import score_judge
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/dag.json").read_text(encoding="utf-8"))

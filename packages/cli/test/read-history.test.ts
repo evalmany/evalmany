@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { runEval, type Scorer } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { runEval, type Scorer } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { describe, expect, it, vi } from 'vitest';
 import { type History, readHistory, readTrials } from '../src/index.js';
 import * as decoder from '../src/read/decode.js';
@@ -27,7 +27,7 @@ let budgeted: Sides & { ids: BudgetedIds };
 let budgetedBase: History;
 let budgetedHead: History;
 
-useFixtures('trialkit-read-history-', async (made) => {
+useFixtures('evalmany-read-history-', async (made) => {
   dir = made;
   scenario = await writeScenario(dir);
   base = await readHistory([scenario.base]);
@@ -46,7 +46,7 @@ async function writeRun(file: string, runId: string, summary: unknown): Promise<
       type: 'RunStarted',
       evalName: 'e',
       dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
-      library: { name: '@trialkit/core', version: '0.0.0' },
+      library: { name: '@evalmany/core', version: '0.0.0' },
       policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
       labels: {},
     },
@@ -122,7 +122,7 @@ describe('readHistory', () => {
         type: 'RunStarted',
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 3 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
+        library: { name: '@evalmany/core', version: '0.0.0' },
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },
@@ -199,7 +199,7 @@ describe('readHistory', () => {
         type: 'RunStarted',
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 1 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
+        library: { name: '@evalmany/core', version: '0.0.0' },
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },
@@ -232,7 +232,7 @@ describe('readHistory', () => {
         type: 'RunStarted',
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: -1 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
+        library: { name: '@evalmany/core', version: '0.0.0' },
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },
@@ -300,7 +300,7 @@ describe('readHistory', () => {
         type: 'AttachmentAdded',
         caseId: 'a',
         trial: number,
-        name: 'trialkit.log.v1',
+        name: 'evalmany.log.v1',
         value: { sequence: 1, offsetMs: 0, message: 'hello' },
       },
     ];
@@ -310,7 +310,7 @@ describe('readHistory', () => {
         type: 'RunStarted',
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 1 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
+        library: { name: '@evalmany/core', version: '0.0.0' },
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },
@@ -322,7 +322,7 @@ describe('readHistory', () => {
     const warnings: string[] = [];
     const trials = await readTrials(runs, (warning) => warnings.push(warning));
     expect(warnings).toEqual([
-      `${file}: run r5: 1 malformed or over-limit trialkit.log.v1 attachment(s); skipped`,
+      `${file}: run r5: 1 malformed or over-limit evalmany.log.v1 attachment(s); skipped`,
     ]);
     const records = trials.get('r5')?.get('a') ?? [];
     expect(records.map((record) => [record.trial, record.logs?.length])).toEqual([

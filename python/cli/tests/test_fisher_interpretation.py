@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import HistoryRun
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._render.comparison import render_comparison
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import HistoryRun
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 EXPECTED = json.loads((ROOT / "fisher-interpretation.json").read_text(encoding="utf-8"))

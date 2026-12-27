@@ -3,9 +3,9 @@ import type { TokenUsage } from './types.js';
 
 /**
  * The port to a model provider. Only judges and model-based scorers use it; the task calls the
- * app's own client. Adapters: `openaiModel` from `@trialkit/judge/openai` (also Databricks Unity
+ * app's own client. Adapters: `openaiModel` from `@evalmany/judge/openai` (also Databricks Unity
  * Gateway, OpenRouter, vLLM and other OpenAI-compatible servers), `aiSdkModel` from
- * `@trialkit/judge/ai-sdk`, or `fromFunction`.
+ * `@evalmany/judge/ai-sdk`, or `fromFunction`.
  */
 export interface ModelClient {
   /** `<provider>:<model>`, for example `openrouter:z-ai/glm-5.3-flash`. Judge scores record it. */

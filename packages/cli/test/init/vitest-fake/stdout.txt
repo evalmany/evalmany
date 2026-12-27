@@ -1,6 +1,6 @@
 Detected: npm (--pm), vitest, mjs (default)
 create    evals/example.eval.test.mjs
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/vitest@^0.1.0 trialkit@^0.1.0 vitest@^5.0.3
+install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/vitest@^0.1.0 evalmany@^0.1.0 vitest@^5.0.3

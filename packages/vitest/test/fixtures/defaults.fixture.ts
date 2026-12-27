@@ -1,4 +1,4 @@
-import { defineEval, infrastructureError, type Reporter, type RunStarted } from '@trialkit/core';
+import { defineEval, infrastructureError, type Reporter, type RunStarted } from '@evalmany/core';
 import { afterAll, describe, expect } from 'vitest';
 import { describeEval, type EvalIt, evalSuite, withDefaults } from '../../src/index.js';
 

@@ -1,14 +1,14 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readYamlCases } from '@trialkit/cases/yaml';
+import { readYamlCases } from '@evalmany/cases/yaml';
 import { afterAll, describe, expect, it } from 'vitest';
 import { draftCases } from './src/draft.ts';
 
 const folders: string[] = [];
 
 function newFolder(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-draft-test-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-draft-test-'));
   folders.push(folder);
   return folder;
 }

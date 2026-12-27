@@ -1,6 +1,6 @@
 from typing import TypedDict
 
-from trialkit.judge import Conversation
+from evalmany.judge import Conversation
 
 class Dialogue(TypedDict):
     conversation: Conversation

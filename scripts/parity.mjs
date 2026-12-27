@@ -8,9 +8,9 @@
 // files and their hashes, the YAML and JSON Lines drafts that each language writes and both read,
 // the scorers (the shared corpus, and generated rows for text, list, JSON, loop, numeric, audio and
 // voice scorers), the traces and cases that `readTraces` and `casesFromTraces` make of changed
-// fixture files, Fisher tails, the text, Markdown and JSON of `trialkit compare` and `trialkit
+// fixture files, Fisher tails, the text, Markdown and JSON of `evalmany compare` and `evalmany
 // report`, init workspace globs, JUnit XML, OpenTelemetry spans, the transforms and expanded cases
-// of `@trialkit/redteam`, and runs of scenarios (outcomes, counts, set checks, summary, and whole
+// of `@evalmany/redteam`, and runs of scenarios (outcomes, counts, set checks, summary, and whole
 // events). The comparison of an event replaces only a run id, a timestamp, a duration, the offset
 // of a log line, an error stack and the package name of the core. When concurrency is above 1, it
 // groups events of cases that ran together by case. A serial run keeps the event order, and events
@@ -41,7 +41,7 @@ import { traceProperties } from './parity/traces.mjs';
 import { valueProperties } from './parity/values.mjs';
 
 const parts = process.argv.slice(2);
-const directory = mkdtempSync(join(tmpdir(), 'trialkit-parity-'));
+const directory = mkdtempSync(join(tmpdir(), 'evalmany-parity-'));
 const oracle = startOracle();
 let passed = false;
 try {

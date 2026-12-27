@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import type { Span } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import type { Span } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   type Conversation,

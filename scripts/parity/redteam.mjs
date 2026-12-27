@@ -1,4 +1,4 @@
-// Properties: the built-in transforms of @trialkit/redteam and trialkit-redteam give the same text, or
+// Properties: the built-in transforms of @evalmany/redteam and evalmany-redteam give the same text, or
 // the same refusal, for any value. An expansion of cases has one canonical text and one dataset hash
 // in both languages, or the same error. Best-of-N gives the same variant of a text, or the same error.
 import fc from 'fast-check';

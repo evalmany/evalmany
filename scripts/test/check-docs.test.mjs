@@ -44,8 +44,8 @@ const DESIGN = [
   '',
   '| Package | Role |',
   '| --- | --- |',
-  '| `@trialkit/core` | The core. |',
-  '| `trialkit-core` | The Python core. |',
+  '| `@evalmany/core` | The core. |',
+  '| `evalmany-core` | The Python core. |',
   '',
   '## 6. Core API',
   '',
@@ -78,10 +78,10 @@ const NAMED = {
   'spec/README.md': 'The schema is events.schema.json.\n',
   'spec/schemas/events.schema.json':
     '{\n  "properties": { "type": { "const": "RunStarted" } }\n}\n',
-  'packages/core/package.json': JSON.stringify({ name: '@trialkit/core' }),
-  'packages/core/README.md': '# @trialkit/core\n',
+  'packages/core/package.json': JSON.stringify({ name: '@evalmany/core' }),
+  'packages/core/README.md': '# @evalmany/core\n',
   'packages/core/src/events.ts': "export interface RunStarted {\n  type: 'RunStarted';\n}\n",
-  'python/core/pyproject.toml': '[project]\nname = "trialkit-core"\n',
+  'python/core/pyproject.toml': '[project]\nname = "evalmany-core"\n',
 };
 
 describe('the names that the docs must have', () => {
@@ -161,35 +161,35 @@ describe('the names that the docs must have', () => {
   it('include a README with the title of each package, and a line in the design', () => {
     const root = repository({
       ...NAMED,
-      'packages/thing/package.json': JSON.stringify({ name: '@trialkit/thing' }),
+      'packages/thing/package.json': JSON.stringify({ name: '@evalmany/thing' }),
       'packages/thing/README.md': '# Thing\n',
     });
 
     expect(nameProblems(root)).toEqual([
-      'packages/thing/README.md: missing, or its title is not "# @trialkit/thing"',
-      'docs/design.md §5: package list has no line for @trialkit/thing',
+      'packages/thing/README.md: missing, or its title is not "# @evalmany/thing"',
+      'docs/design.md §5: package list has no line for @evalmany/thing',
     ]);
   });
 
   it('include a package that has no README at all', () => {
     const root = repository({
       ...NAMED,
-      'packages/thing/package.json': JSON.stringify({ name: '@trialkit/thing' }),
+      'packages/thing/package.json': JSON.stringify({ name: '@evalmany/thing' }),
     });
 
     expect(nameProblems(root)).toContain(
-      'packages/thing/README.md: missing, or its title is not "# @trialkit/thing"',
+      'packages/thing/README.md: missing, or its title is not "# @evalmany/thing"',
     );
   });
 
   it('include a line in the design for each Python distribution', () => {
     const root = repository({
       ...NAMED,
-      'python/thing/pyproject.toml': '[project]\nname = "trialkit-thing"\n',
+      'python/thing/pyproject.toml': '[project]\nname = "evalmany-thing"\n',
     });
 
     expect(nameProblems(root)).toEqual([
-      'docs/design.md §5: package list has no line for trialkit-thing',
+      'docs/design.md §5: package list has no line for evalmany-thing',
     ]);
   });
 
@@ -310,7 +310,7 @@ describe('the AGENTS.md files that tools read', () => {
 
 describe('the links and the home page that the site needs', () => {
   const README = [
-    '# trialkit',
+    '# evalmany',
     '',
     '**Evals in your own tests.**',
     '',
@@ -319,7 +319,7 @@ describe('the links and the home page that the site needs', () => {
     '> Pre-release: nothing is published yet.',
     '',
     '```sh',
-    'npm install trialkit',
+    'npm install evalmany',
     '```',
     '',
     '```ts',
@@ -335,7 +335,7 @@ describe('the links and the home page that the site needs', () => {
     'output',
     '```',
     '',
-    '## Why trialkit',
+    '## Why evalmany',
     '',
     '- **A reason.** Because.',
     '',
@@ -347,7 +347,7 @@ describe('the links and the home page that the site needs', () => {
     '',
     '| Package | Role |',
     '| --- | --- |',
-    '| [`@trialkit/core`](packages/core/README.md) | The core. |',
+    '| [`@evalmany/core`](packages/core/README.md) | The core. |',
     '',
   ].join('\n');
 
@@ -375,8 +375,8 @@ describe('the links and the home page that the site needs', () => {
       'examples/metric-recipes/results/SUMMARY.md': page(
         'How well do the judges agree with people?',
       ),
-      'packages/core/README.md': page('@trialkit/core'),
-      'python/core/README.md': page('trialkit-core'),
+      'packages/core/README.md': page('@evalmany/core'),
+      'python/core/README.md': page('evalmany-core'),
       'examples/minimal/README.md': page('Example: minimal'),
       ...files,
     });
@@ -413,7 +413,7 @@ describe('the links and the home page that the site needs', () => {
 
   it('name a README that the home page cannot read', async () => {
     const root = markdown({
-      'README.md': README.replace('```sh\nnpm install trialkit\n```\n', ''),
+      'README.md': README.replace('```sh\nnpm install evalmany\n```\n', ''),
     });
 
     const problems = await siteLinkProblems(root);

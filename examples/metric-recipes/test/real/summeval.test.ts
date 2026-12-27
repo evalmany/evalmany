@@ -411,7 +411,7 @@ describe('the converter', () => {
   });
 
   it('writes the fixture to the folder that Git ignores, records the hash of the rubric, and --check finds it again', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'trialkit-summeval-'));
+    const root = await mkdtemp(join(tmpdir(), 'evalmany-summeval-'));
     try {
       const options = {
         cache: join(root, 'cache'),

@@ -1,6 +1,6 @@
-import { isInfrastructureError, type Scorer, type ScoreValue } from '@trialkit/core';
-import { isSkipSignal, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
+import { isInfrastructureError, type Scorer, type ScoreValue } from '@evalmany/core';
+import { isSkipSignal, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, errorMessage, isPlainObject, misuseError } from '@evalmany/core/util';
 import { assertUnit, checkName, expectedFrom, isArrayLength, pickOutput } from './common.js';
 import {
   type Call,

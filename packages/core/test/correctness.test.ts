@@ -6,6 +6,7 @@ import { createTestSuite, startRun } from '../src/adapter.js';
 import { EventBus } from '../src/events.js';
 import {
   defineEval,
+  type EvalmanyEvent,
   infrastructureError,
   jsonlSink,
   type RunOptions,
@@ -13,7 +14,6 @@ import {
   rate,
   runEval,
   type TrialContext,
-  type TrialkitEvent,
   type UsageInput,
   wilson,
   withUsage,
@@ -68,7 +68,7 @@ const reporterClose = readSpec<{
 /** What the `error` work of the shared rows throws: an error about infrastructure. */
 class ScriptedError extends Error {
   override name = 'ScriptedError';
-  readonly trialkit = 'infrastructure';
+  readonly evalmany = 'infrastructure';
 }
 
 const usageCases = readSpec<{
@@ -143,7 +143,7 @@ describe('record snapshots', () => {
       name: 'reply',
       value: { list: ['first'] },
     });
-    const events = lines.map((line) => JSON.parse(line) as TrialkitEvent);
+    const events = lines.map((line) => JSON.parse(line) as EvalmanyEvent);
     expect(
       events.find((event) => event.type === 'AttachmentAdded' && event.name === 'reply'),
     ).toMatchObject({ value: { list: ['first'] } });
@@ -152,7 +152,7 @@ describe('record snapshots', () => {
 
   it('serializes a stateful attachment once and records the same snapshot everywhere', async () => {
     let calls = 0;
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const result = await runEval(
       definition((_input, ctx) => {
         ctx.attach('stateful', { toJSON: () => ({ call: ++calls }) });
@@ -186,7 +186,7 @@ describe('record snapshots', () => {
   });
 
   it('returns copyable frozen span snapshots and events', async () => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const result = await runEval(
       definition((_input, ctx) => {
         ctx.span({ name: 'chat', spanId: 'one', attributes: { nested: [1] }, status: 'ok' });
@@ -202,7 +202,7 @@ describe('record snapshots', () => {
   it('copies labels and tags into events and case results before task mutation', async () => {
     const labels = { model: 'before' };
     const tags = ['before'];
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const result = await runEval(
       {
         ...definition(() => {
@@ -478,7 +478,7 @@ describe('trial deadlines and case identity', () => {
       let now = 100;
       vi.spyOn(performance, 'now').mockImplementation(() => now);
       const abort = new AbortController();
-      const events: TrialkitEvent[] = [];
+      const events: EvalmanyEvent[] = [];
       const suite = createTestSuite(
         `settled-${kind}`,
         {
@@ -508,7 +508,7 @@ describe('trial deadlines and case identity', () => {
     async (kind) => {
       const failure = new Error('native hook failed', { cause: new Error('runner details') });
       const body = vi.fn();
-      const events: TrialkitEvent[] = [];
+      const events: EvalmanyEvent[] = [];
       const suite = createTestSuite(
         `hook failure ${kind}`,
         {
@@ -660,7 +660,7 @@ describe('trial deadlines and case identity', () => {
   );
 
   it('times out a blocking test-form body, as in the shared scenario', async () => {
-    const reporter: TrialkitEvent[] = [];
+    const reporter: EvalmanyEvent[] = [];
     const suite = createTestSuite(
       'deadline-body',
       {
@@ -1059,7 +1059,7 @@ describe('usage and null options', () => {
         expect((await isolatedTests(suite)[0]?.run())?.status).toBe('fail');
         await suite.close();
       }
-      const events = lines.map((line) => JSON.parse(line) as TrialkitEvent);
+      const events = lines.map((line) => JSON.parse(line) as EvalmanyEvent);
       const trial = events.find((event) => event.type === 'TrialCompleted');
       if (trial?.type !== 'TrialCompleted') throw new Error('trial did not complete');
       expect(trial.error?.message).toBe(error);

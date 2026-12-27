@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { defineEval, runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { defineEval, runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { describe, expect, it } from 'vitest';
 import { readHistory, readTrials, renderReport, summarizeHistory } from '../src/index.js';
 import { summaryRuns } from '../src/model/summary.js';
@@ -10,7 +10,7 @@ const longResult = `${'x'.repeat(350)}<script>alert('bad')</script>`;
 let historyDir: string;
 let plainDir: string;
 
-useFixtures('trialkit-tools-', async (dir) => {
+useFixtures('evalmany-tools-', async (dir) => {
   historyDir = join(dir, 'with-spans');
   plainDir = join(dir, 'without-spans');
   for (const [path, record] of [
@@ -64,7 +64,7 @@ useFixtures('trialkit-tools-', async (dir) => {
   }
 });
 
-describe('trialkit report traces', () => {
+describe('evalmany report traces', () => {
   it('reads the full span forest and logs, and renders escaped HTML per trial', async () => {
     const { runs } = await readHistory([historyDir]);
     const summary = summarizeHistory(runs);

@@ -1,5 +1,4 @@
-import { afterAll, describe, expect, test } from '@jest/globals';
-import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
+import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
 import {
   bindSuiteDefaults,
   createSuite,
@@ -12,11 +11,12 @@ import {
   type SuiteOptions,
   type TestReport,
   type TrialHooks,
-} from '@trialkit/core/adapter';
-import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
+} from '@evalmany/core/adapter';
+import { createEvalMatchers, withDefaultReporters } from '@evalmany/core/node';
+import { afterAll, describe, expect, test } from '@jest/globals';
 import { jestSelectionActive, rememberEvalBlock, testTarget } from './selectors.js';
 
-export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@evalmany/core/adapter';
 
 /**
  * Jest's default `testTimeout` is 5 s, and `0` means that default. A case runs up to

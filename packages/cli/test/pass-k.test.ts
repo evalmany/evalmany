@@ -29,7 +29,7 @@ const fixture = JSON.parse(
 let dir: string;
 let ids: RunIds;
 let history: History;
-useFixtures('trialkit-pass-k-', async (made) => {
+useFixtures('evalmany-pass-k-', async (made) => {
   dir = made;
   ids = await writeHistory(dir);
   history = await readHistory([dir]);

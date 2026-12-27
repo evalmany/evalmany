@@ -1,5 +1,5 @@
-import { plainJsonContainerKind } from '@trialkit/core/internal';
-import { isPlainObject, misuseError } from '@trialkit/core/util';
+import { plainJsonContainerKind } from '@evalmany/core/internal';
+import { isPlainObject, misuseError } from '@evalmany/core/util';
 
 type Container = unknown[] | Record<string, unknown>;
 

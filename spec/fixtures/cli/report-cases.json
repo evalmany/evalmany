@@ -667,9 +667,9 @@
       }
     ],
     "stderr": [
-      "trialkit: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: invalid spans in case \"c3\" trial 1; spans omitted",
-      "trialkit: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: 6 malformed or over-limit trialkit.log.v1 attachment(s); skipped",
-      "trialkit: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: log sequence has a gap in case \"c2\" trial 2"
+      "evalmany: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: invalid spans in case \"c3\" trial 1; spans omitted",
+      "evalmany: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: 6 malformed or over-limit evalmany.log.v1 attachment(s); skipped",
+      "evalmany: warning: hist/b.jsonl: run 00000000-0000-4000-8000-000000000002: log sequence has a gap in case \"c2\" trial 2"
     ],
     "expected": "expected/report-evidence.txt"
   },
@@ -823,7 +823,7 @@
       }
     ],
     "stderr": [
-      "trialkit: warning: hist/a.jsonl: run 00000000-0000-4000-8000-000000000001: 373 malformed or over-limit trialkit.log.v1 attachment(s); skipped"
+      "evalmany: warning: hist/a.jsonl: run 00000000-0000-4000-8000-000000000001: 373 malformed or over-limit evalmany.log.v1 attachment(s); skipped"
     ],
     "expected": "expected/report-limit-log-bytes.txt"
   },

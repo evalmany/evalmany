@@ -1,4 +1,4 @@
-import { defineEval, rate, type Scorer, type TrialContext } from '@trialkit/core';
+import { defineEval, rate, type Scorer, type TrialContext } from '@evalmany/core';
 
 export type Step = 'right' | 'wrong' | 'throw' | 'skip';
 

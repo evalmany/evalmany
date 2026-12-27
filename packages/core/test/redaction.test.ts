@@ -122,7 +122,7 @@ it.each<[string, (record: RedactionRecord) => unknown]>([
   expect(run.summary.usage.inputTokens).toBe(5);
   expect(reporter.events.filter(({ type }) => type === 'AttachmentAdded')).toMatchObject([
     { name: 'notes', value: { raw: 'redacted' } },
-    { name: 'trialkit.log.v1', value: { sequence: 1, message: 'redacted' } },
+    { name: 'evalmany.log.v1', value: { sequence: 1, message: 'redacted' } },
     { name: 'run', value: { input: marker, output: marker } },
   ]);
   expect(reporter.events.at(-1)).toMatchObject({ type: 'RunCompleted', summary: misuseSummary });
@@ -491,7 +491,7 @@ it('keeps a skipped trial private and marks a failed attachment replacement with
   const rejected = await runEval(definition, {
     reporters: [reporter],
     redact(record) {
-      if (record.type === 'AttachmentAdded' && record.name === 'trialkit.log.v1')
+      if (record.type === 'AttachmentAdded' && record.name === 'evalmany.log.v1')
         throw Error(sentinel);
       return redactFixture(record);
     },

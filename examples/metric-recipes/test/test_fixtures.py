@@ -31,8 +31,8 @@ from support import (
     reply_for,
 )
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.judge import LabeledOutput, calibrate
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.judge import LabeledOutput, calibrate
 
 LOADED = read_fixtures()
 FIXTURES = [item["fixture"] for item in LOADED]

@@ -10,7 +10,7 @@ from types import ModuleType
 import httpx
 import httpx2
 
-MATRIX_GROUP = os.environ.get("TRIALKIT_REPLAY_SDK_GROUP")
+MATRIX_GROUP = os.environ.get("EVALMANY_REPLAY_SDK_GROUP")
 _BACKEND_BY_GROUP = {
     "replay-httpx": "httpx",
     "replay-httpx2-floor": "httpx2",
@@ -20,7 +20,7 @@ FAMILIES = ("httpx", "httpx2") if MATRIX_GROUP is None else (_BACKEND_BY_GROUP[M
 
 
 def native_backend(name: str) -> tuple[ModuleType, ModuleType]:
-    return importlib.import_module(name), importlib.import_module(f"trialkit.replay.{name}")
+    return importlib.import_module(name), importlib.import_module(f"evalmany.replay.{name}")
 
 
 class ByteChunks(

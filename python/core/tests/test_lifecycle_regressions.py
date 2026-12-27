@@ -13,13 +13,13 @@ from typing import Any, cast
 
 import pytest
 
+from evalmany.core import EvalCase, Event, TrialContext, run_eval
+from evalmany.core import _events as events_module
+from evalmany.core import _trial as trial_module
+from evalmany.core import _util as util_module
+from evalmany.core._events import EventBus
+from evalmany.core.adapter import start_run
 from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
-from trialkit.core import EvalCase, Event, TrialContext, run_eval
-from trialkit.core import _events as events_module
-from trialkit.core import _trial as trial_module
-from trialkit.core import _util as util_module
-from trialkit.core._events import EventBus
-from trialkit.core.adapter import start_run
 
 
 def hold_cleanup_deadlines(
@@ -229,7 +229,7 @@ def test_fresh_run_loop_finishes_cancelled_client_cleanup_without_resource_warni
         import gc
         import sys
         import warnings
-        from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
+        from evalmany.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
 
         closed = []
 
@@ -308,7 +308,7 @@ def test_hung_reporter_shutdown_has_no_unhandled_errors(kind: str) -> None:
         import asyncio
         import sys
         import threading
-        from trialkit.core._events import EventBus
+        from evalmany.core._events import EventBus
 
         class Plain:
             def on_event(self, event):
@@ -588,6 +588,6 @@ async def test_frozen_monotonic_clock_is_refused_before_a_run_starts(
         patch.setattr(time, "monotonic", lambda: 1.0)
         with pytest.raises(TypeError, match=r"clock|timer") as caught:
             await start_run(definition, trial_timeout_ms=20)
-    from trialkit.core._errors import error_class
+    from evalmany.core._errors import error_class
 
     assert error_class(caught.value) == "error"

@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import CaseRecord
-from trialkit.cli._main import main
-from trialkit.cli._model._counts import UnsafeCountError
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.tags import TagReport, summarize_tags
-from trialkit.cli._render.tags import render_tags
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import CaseRecord
+from evalmany.cli._main import main
+from evalmany.cli._model._counts import UnsafeCountError
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.tags import TagReport, summarize_tags
+from evalmany.cli._render.tags import render_tags
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 

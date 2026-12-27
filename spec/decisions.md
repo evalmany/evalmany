@@ -41,7 +41,7 @@ In strict mode each applicable yes/no question passes if its probability is at l
 
 Non-strict decision scores also record `data.threshold` for [human-label selection](calibration.md#label-recorded-outputs).
 
-`data.judge` records `template: "decision@<version>"`, `promptSource: "built-in"`, the client id, reply model, version, and canonical SHA-256 hash of normalized questions (`questionsHash`, also recorded as `promptHash`), including weights and credits. Its settings hash also covers threshold and strict. The calibration identity includes the reply model for a decision judge. The state picker is application code; change version when it changes. The score remains an ordinary score in trialkit reports.
+`data.judge` records `template: "decision@<version>"`, `promptSource: "built-in"`, the client id, reply model, version, and canonical SHA-256 hash of normalized questions (`questionsHash`, also recorded as `promptHash`), including weights and credits. Its settings hash also covers threshold and strict. The calibration identity includes the reply model for a decision judge. The state picker is application code; change version when it changes. The score remains an ordinary score in evalmany reports.
 
 ## Built-in metric questions
 

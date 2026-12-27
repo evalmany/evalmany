@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
-import { defineEval, isInfrastructureError, type ModelReply, runEval } from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { defineEval, isInfrastructureError, type ModelReply, runEval } from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { expect, it } from 'vitest';
 import {
   type ContextualImageEvidence,

@@ -5,14 +5,14 @@
   "description": "Runs the contract suite (fixtures/contract) with node:test, on the Node.js that runs scripts/contract.mjs.",
   "type": "module",
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/node-test": "workspace:*"
+    "@evalmany/core": "workspace:*",
+    "@evalmany/node-test": "workspace:*"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/node-test": {
+    "@evalmany/node-test": {
       "injected": true
     }
   }

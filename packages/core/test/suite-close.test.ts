@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as suites from '../src/adapter.js';
-import type { Reporter, RunResult, SetCheck, TrialkitEvent } from '../src/index.js';
+import type { EvalmanyEvent, Reporter, RunResult, SetCheck } from '../src/index.js';
 import { startDefinitionRun, startRun } from '../src/run.js';
 import { buildSuite } from '../src/suite.js';
 import { validate, validateRunOptions } from '../src/validate.js';
@@ -365,9 +365,9 @@ it('joins the same test reentered by a payload hook during lazy start', async ()
 });
 
 it('publishes the finish promise before a check can reenter it', async () => {
-  const events: TrialkitEvent['type'][] = [];
+  const events: EvalmanyEvent['type'][] = [];
   const reporter = {
-    onEvent(event: TrialkitEvent) {
+    onEvent(event: EvalmanyEvent) {
       events.push(event.type);
     },
     close: vi.fn(),

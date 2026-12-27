@@ -3,7 +3,7 @@ import {
   APIConnectionError as AnthropicConnection,
   APIConnectionTimeoutError as AnthropicTimeout,
 } from '@anthropic-ai/sdk';
-import { isInfrastructureError } from '@trialkit/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { APICallError, generateText, RetryError as RetryError7 } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { RetryError as RetryError6 } from 'ai6';

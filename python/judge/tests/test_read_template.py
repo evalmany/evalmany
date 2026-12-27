@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import EvalCase, TrialContext
-from trialkit.judge import (
+from evalmany.core import EvalCase, TrialContext
+from evalmany.judge import (
     JudgeTemplate,
     Metric,
     ModelReply,
@@ -21,8 +21,8 @@ from trialkit.judge import (
     load_template,
     metric_judge,
 )
-from trialkit.judge.metrics import faithfulness_v1
-from trialkit.judge.yaml import read_template
+from evalmany.judge.metrics import faithfulness_v1
+from evalmany.judge.yaml import read_template
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-template-files"
 FILES: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))[
@@ -70,12 +70,12 @@ def test_a_missing_cases_package_names_the_extra(monkeypatch: pytest.MonkeyPatch
     original = builtins.__import__
 
     def missing(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "trialkit.cases":
-            raise ModuleNotFoundError("No module named 'trialkit.cases'", name="trialkit.cases")
+        if name == "evalmany.cases":
+            raise ModuleNotFoundError("No module named 'evalmany.cases'", name="evalmany.cases")
         return original(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", missing)
-    with pytest.raises(ImportError, match=r"^read_template requires trialkit-cases; pip install"):
+    with pytest.raises(ImportError, match=r"^read_template requires evalmany-cases; pip install"):
         read_template(FOLDER / "metric.yaml")
 
 

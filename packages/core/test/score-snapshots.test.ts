@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
-import { jsonlSink, runEval, type ScoreValue, type TrialkitEvent } from '../src/index.js';
+import { type EvalmanyEvent, jsonlSink, runEval, type ScoreValue } from '../src/index.js';
 import { readRuns } from '../src/node/index.js';
 import { isolatedTests } from './adapter-support.js';
 import { readSpec } from './helpers.js';
@@ -66,7 +66,7 @@ it('snapshots scorer and check data before a delayed reporter writes it', async 
   expect(result.summary.ok).toBe(true);
   expect(result.cases[0]?.trials.map((trial) => trial.scores[0]?.data)).toEqual(fixture.trialData);
   expect(result.checks[0]?.data).toEqual(fixture.checkData);
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-score-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-score-'));
   try {
     const file = join(dir, 'run.jsonl');
     await writeFile(file, lines.join(''));
@@ -103,7 +103,7 @@ it.each(
     },
   });
   const reporter = {
-    onEvent(event: TrialkitEvent) {
+    onEvent(event: EvalmanyEvent) {
       if (event.type === 'TrialCompleted') {
         const score = event.scores.find((candidate) => candidate.name === 'order');
         if (score !== undefined) seen.push(score.data);
@@ -188,10 +188,10 @@ it.each(
       };
     };
     const bad = { name: 'broken', version: '1', score: evaluate };
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const reporters = [
       {
-        onEvent: (event: TrialkitEvent) => {
+        onEvent: (event: EvalmanyEvent) => {
           events.push(event);
         },
       },

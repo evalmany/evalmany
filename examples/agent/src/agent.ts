@@ -1,4 +1,4 @@
-import type { TrialContext } from '@trialkit/core';
+import type { TrialContext } from '@evalmany/core';
 import type OpenAI from 'openai';
 import type {
   ChatCompletionMessageParam,

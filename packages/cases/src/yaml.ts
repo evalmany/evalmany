@@ -1,5 +1,5 @@
-import type { EvalCase } from '@trialkit/core';
-import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/internal';
+import type { EvalCase } from '@evalmany/core';
+import { MAX_CASE_FILE_DEPTH } from '@evalmany/core/internal';
 import type * as YAML from 'yaml';
 import {
   CASE_FILE_TOO_DEEP,

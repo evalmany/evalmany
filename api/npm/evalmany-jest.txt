@@ -1,0 +1,43 @@
+# @evalmany/jest
+
+exports:
+. import.types: dist/esm/index.d.ts
+. require.types: dist/cjs/index.d.ts
+
+=== dist/cjs/index.d.ts ===
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@evalmany/core/adapter';
+import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
+import { type EvalIt, type EvalOptions, type SuiteOptions } from '@evalmany/core/adapter';
+export declare function describeEval<I, O>(name: string, options: EvalOptions<I, O>, declare: (it: EvalIt<I, O>) => void): void;
+export declare const evalMatchers: {
+    toPass(this: {
+        isNot?: boolean;
+    }, received: unknown, scorer: unknown, expected?: unknown): Promise<{
+        pass: boolean;
+        message(): string;
+    }>;
+};
+export declare function evalSuite<I, O, E>(definition: EvalDefinition<I, O, E>, options?: SuiteOptions): void;
+export declare function withDefaults(defaults: TrialPolicy): {
+    describeEval: typeof describeEval;
+    evalSuite: typeof evalSuite;
+};
+
+=== dist/esm/index.d.ts ===
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@evalmany/core/adapter';
+import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
+import { type EvalIt, type EvalOptions, type SuiteOptions } from '@evalmany/core/adapter';
+export declare function describeEval<I, O>(name: string, options: EvalOptions<I, O>, declare: (it: EvalIt<I, O>) => void): void;
+export declare const evalMatchers: {
+    toPass(this: {
+        isNot?: boolean;
+    }, received: unknown, scorer: unknown, expected?: unknown): Promise<{
+        pass: boolean;
+        message(): string;
+    }>;
+};
+export declare function evalSuite<I, O, E>(definition: EvalDefinition<I, O, E>, options?: SuiteOptions): void;
+export declare function withDefaults(defaults: TrialPolicy): {
+    describeEval: typeof describeEval;
+    evalSuite: typeof evalSuite;
+};

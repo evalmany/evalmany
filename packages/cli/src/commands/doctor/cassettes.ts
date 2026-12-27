@@ -1,23 +1,23 @@
 import { type Dirent, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
-import type * as ReplayApi from '@trialkit/replay/node';
+import { errorMessage } from '@evalmany/core/util';
+import type * as ReplayApi from '@evalmany/replay/node';
 import { UsageError } from '../args.js';
 import { type Check, count, listed, passed, problem } from './check.js';
 
 /** Loads the optional peer when a command needs it, so the other commands do not. */
 async function replayApi(): Promise<typeof ReplayApi> {
   try {
-    return await import('@trialkit/replay/node');
+    return await import('@evalmany/replay/node');
   } catch (error) {
     if (
       (error as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND' &&
-      /Cannot find (?:package|module) ['"]@trialkit\/replay(?:\/node)?['"]/.test(
+      /Cannot find (?:package|module) ['"]@evalmany\/replay(?:\/node)?['"]/.test(
         errorMessage(error),
       )
     ) {
       throw new UsageError(
-        'doctor --cassettes needs @trialkit/replay; install it with npm i @trialkit/replay',
+        'doctor --cassettes needs @evalmany/replay; install it with npm i @evalmany/replay',
       );
     }
     throw error;

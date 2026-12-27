@@ -7,9 +7,9 @@ from typing import Any, Literal
 
 import pytest
 
+from evalmany.core import AtLeast, rate
+from evalmany.core.adapter import create_suite
 from python.core.tests.support import SPEC, MemoryReporter, asynctest, scripted_eval
-from trialkit.core import AtLeast, rate
-from trialkit.core.adapter import create_suite
 
 SAMPLING = json.loads((SPEC / "fixtures/trial-rate-completeness.json").read_text("utf-8"))
 

@@ -1,4 +1,4 @@
-"""The goldens of `trialkit init` (`python/cli/tests/init/`): the files, the output and the
+"""The goldens of `evalmany init` (`python/cli/tests/init/`): the files, the output and the
 exit code of each case, and the generator that keeps them current.
 
     python python/cli/tests/test_init_goldens.py          # write the goldens
@@ -30,9 +30,9 @@ from typing import Any
 import pytest
 from ruamel.yaml import YAML
 
-from trialkit.cli import _version
-from trialkit.cli._init.command import Io, init
-from trialkit.cli._init.options import parse_init
+from evalmany.cli import _version
+from evalmany.cli._init.command import Io, init
+from evalmany.cli._init.options import parse_init
 
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / "init"
@@ -161,7 +161,7 @@ def write_tree(directory: Path, files: Mapping[str, str]) -> None:
 
 
 def run_in(scratch: Path, argv: Sequence[str]) -> tuple[int, str, str]:
-    """Runs `trialkit init <argv>` in the scratch folder, which is a Git root. A relative `--dir`
+    """Runs `evalmany init <argv>` in the scratch folder, which is a Git root. A relative `--dir`
     starts there; without one, the project is the folder itself."""
     (scratch / ".git").mkdir(exist_ok=True)
     arguments = list(argv)
@@ -193,7 +193,7 @@ def generated() -> dict[str, str]:
     try:
         for case in sorted(CASES, key=lambda case: case.name):
             workflows[case.name] = None
-            with tempfile.TemporaryDirectory(prefix="trialkit-init-golden-") as folder:
+            with tempfile.TemporaryDirectory(prefix="evalmany-init-golden-") as folder:
                 scratch = Path(os.path.realpath(folder))
                 write_tree(scratch, case.files)
                 code, stdout, stderr = run_in(scratch, case.argv)
@@ -359,7 +359,7 @@ def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
             assert re.fullmatch(r"[\w./-]+@[a-f0-9]{40}", step["uses"]), step["uses"]
         if step.get("uses", "").startswith("actions/checkout@"):
             assert step["with"]["persist-credentials"] is False
-    assert f"lzehrung/trialkit/action@{SHA} # v0.1.0\n" in text
+    assert f"evalmany/evalmany/action@{SHA} # v0.1.0\n" in text
     assert re.search(r"API_KEY|pull_request_target|secrets\.", text) is None
 
 
@@ -417,8 +417,8 @@ def test_every_golden_eval_is_formatted_typed_and_clean(tmp_path: Path) -> None:
         except (OSError, subprocess.CalledProcessError):
             lacking(f"{tool} is not installed")
             return
-    if importlib.util.find_spec("trialkit.replay") is None:
-        lacking("trialkit-replay is not installed, and the replay evals import it")
+    if importlib.util.find_spec("evalmany.replay") is None:
+        lacking("evalmany-replay is not installed, and the replay evals import it")
         return
     names: list[str] = []
     for path in sorted(GOLDEN.glob("*/expected/evals/test_example_eval.py.txt")):

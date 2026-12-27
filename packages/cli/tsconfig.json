@@ -4,19 +4,19 @@
     "noEmit": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
-      "@trialkit/cases/traces": ["../cases/src/traces.ts"],
-      "@trialkit/cases/write": ["../cases/src/write.ts"],
-      "@trialkit/cases/yaml": ["../cases/src/yaml.ts"],
-      "@trialkit/cases/toml": ["../cases/src/toml.ts"],
-      "@trialkit/core": ["../core/src/index.ts"],
-      "@trialkit/core/internal": ["../core/src/internal.ts"],
-      "@trialkit/core/internal/node": ["../core/src/node/internal.ts"],
-      "@trialkit/core/node": ["../core/src/node/index.ts"],
-      "@trialkit/core/otel": ["../core/src/otel.ts"],
-      "@trialkit/core/util": ["../core/src/util.ts"],
-      "@trialkit/judge/generate": ["../judge/src/generate.ts"],
-      "@trialkit/judge/openai": ["../judge/src/openai.ts"],
-      "@trialkit/replay/node": ["../replay/src/node/index.ts"]
+      "@evalmany/cases/traces": ["../cases/src/traces.ts"],
+      "@evalmany/cases/write": ["../cases/src/write.ts"],
+      "@evalmany/cases/yaml": ["../cases/src/yaml.ts"],
+      "@evalmany/cases/toml": ["../cases/src/toml.ts"],
+      "@evalmany/core": ["../core/src/index.ts"],
+      "@evalmany/core/internal": ["../core/src/internal.ts"],
+      "@evalmany/core/internal/node": ["../core/src/node/internal.ts"],
+      "@evalmany/core/node": ["../core/src/node/index.ts"],
+      "@evalmany/core/otel": ["../core/src/otel.ts"],
+      "@evalmany/core/util": ["../core/src/util.ts"],
+      "@evalmany/judge/generate": ["../judge/src/generate.ts"],
+      "@evalmany/judge/openai": ["../judge/src/openai.ts"],
+      "@evalmany/replay/node": ["../replay/src/node/index.ts"]
     }
   },
   "include": ["src", "test"],

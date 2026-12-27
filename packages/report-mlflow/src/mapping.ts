@@ -1,6 +1,6 @@
-import { type ErrorInfo, type Score, wilson } from '@trialkit/core';
-import { addPassRateCase, requireTime } from '@trialkit/core/internal';
-import { isPlainObject, sha256Hex } from '@trialkit/core/util';
+import { type ErrorInfo, type Score, wilson } from '@evalmany/core';
+import { addPassRateCase, requireTime } from '@evalmany/core/internal';
+import { isPlainObject, sha256Hex } from '@evalmany/core/util';
 import type { Entry, Metric } from './client.js';
 import {
   CASE_OUTCOMES,
@@ -56,7 +56,7 @@ export interface AssessmentRun {
 }
 
 /** The name of the assessment of a trial that ended in `error`: no scorer made it. */
-const ERROR_ASSESSMENT = 'trialkit_error';
+const ERROR_ASSESSMENT = 'evalmany_error';
 /** The longest stack trace of an assessment error: https://github.com/mlflow/mlflow/blob/master/mlflow/protos/assessments.proto */
 const MAX_STACK = 1000;
 /** The metadata key with which MLflow links an assessment to the run that made it. */
@@ -75,7 +75,7 @@ export function safeKey(text: string): string {
 /** MLflow refuses a key of more than 250 characters: `MAX_ENTITY_KEY_LENGTH` in `mlflow/utils/validation.py`. */
 const MAX_KEY = 250;
 /** The room that a name has in a key: 250 characters, less the fixed text around the name. */
-const LABEL_ROOM = MAX_KEY - 'trialkit.label.'.length;
+const LABEL_ROOM = MAX_KEY - 'evalmany.label.'.length;
 const JUDGE_ROOM = MAX_KEY - 'judge..promptHash'.length;
 const TAG_ROOM = MAX_KEY - 'tag..trials.pass_rate.high'.length;
 const DIMENSION_HASH_SUFFIX = /_h[0-9a-f]{64}$/;
@@ -141,23 +141,23 @@ export async function runTags({
   policy,
 }: HistoryStart): Promise<Entry[]> {
   const tags: Entry[] = [
-    { key: 'trialkit.eval', value: evalName },
-    { key: 'trialkit.run_id', value: runId },
-    { key: 'trialkit.dataset.hash', value: dataset.hash },
-    ...(configHash === undefined ? [] : [{ key: 'trialkit.config_hash', value: configHash }]),
+    { key: 'evalmany.eval', value: evalName },
+    { key: 'evalmany.run_id', value: runId },
+    { key: 'evalmany.dataset.hash', value: dataset.hash },
+    ...(configHash === undefined ? [] : [{ key: 'evalmany.config_hash', value: configHash }]),
   ];
   for (const [name, value] of Object.entries(labels)) {
     const segment = dimensionSegment(name, LABEL_ROOM);
     tags.push({
-      key: `trialkit.label.${typeof segment === 'string' ? segment : await segment}`,
+      key: `evalmany.label.${typeof segment === 'string' ? segment : await segment}`,
       value,
     });
   }
   if (policy.earlyStop && policy.trials > 1) {
     tags.push(
-      { key: 'trialkit.trials.sampling', value: 'adaptive' },
+      { key: 'evalmany.trials.sampling', value: 'adaptive' },
       {
-        key: 'trialkit.trials.interval',
+        key: 'evalmany.trials.interval',
         value: 'inappropriate for adaptive sampling; descriptive observed-trial fraction only',
       },
     );
@@ -184,10 +184,10 @@ export function runParams({ dataset, policy, library }: HistoryStart): Entry[] {
 /** The tags that the end of the run sets. `stopped_by` is there only when the run stopped early. */
 export function completionTags({ summary }: HistoryEnd): Entry[] {
   return [
-    { key: 'trialkit.ok', value: String(summary.ok) },
+    { key: 'evalmany.ok', value: String(summary.ok) },
     ...(summary.stoppedBy === undefined
       ? []
-      : [{ key: 'trialkit.stopped_by', value: summary.stoppedBy }]),
+      : [{ key: 'evalmany.stopped_by', value: summary.stoppedBy }]),
   ];
 }
 
@@ -223,7 +223,7 @@ export async function judgeParams(judges: ReadonlyMap<string, Judge>): Promise<E
  * - `tokens.input` and `tokens.output`.
  * - `cases.pass_rate` and `trials.pass_rate`, each with its 95% Wilson bounds (`.low` and
  *   `.high`). They count the cases that ended in `pass` or `fail`, as `rate()` of
- *   `@trialkit/core` does, and the trials of those cases.
+ *   `@evalmany/core` does, and the trials of those cases.
  * - The same rate metrics for each case tag, under `tag.<tag>.`.
  *
  * A rate over no case, or over no trial, is left out.
@@ -310,9 +310,9 @@ export function assessmentsOf(
 ): PendingAssessment[] {
   const metadata = {
     [SOURCE_RUN]: mlflowRunId,
-    'trialkit.run_id': trial.runId,
-    'trialkit.case_id': trial.caseId,
-    'trialkit.trial': String(trial.trial),
+    'evalmany.run_id': trial.runId,
+    'evalmany.case_id': trial.caseId,
+    'evalmany.trial': String(trial.trial),
   };
   const time = trial.time.replace(ASSESSMENT_TIME_PART, assessmentTimePart);
   const common = { trace_id: traceId, create_time: time, last_update_time: time };
@@ -337,7 +337,7 @@ export function assessmentsOf(
       },
       feedback: { value: score.value },
       ...(score.reason !== undefined && { rationale: score.reason }),
-      metadata: { ...metadata, 'trialkit.pass': String(score.pass) },
+      metadata: { ...metadata, 'evalmany.pass': String(score.pass) },
     };
     return { traceId, body: { assessment } };
   });

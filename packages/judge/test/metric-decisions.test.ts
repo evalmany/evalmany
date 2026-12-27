@@ -7,8 +7,8 @@ import {
   isInfrastructureError,
   runEval,
   type Span,
-} from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { calibrate, type DecisionJudgeQuestion, metricJudge } from '../src/index.js';
 import { metricDecisionSets } from '../src/metric-decisions.js';

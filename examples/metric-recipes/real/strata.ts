@@ -3,7 +3,7 @@
 // `selectBalanced` balances (`sufficient|2-hop`), so the groups of a split are chosen for each
 // stratum of each label, and a small split still gets all of them. The strata of `selectBalanced`
 // itself follow what the pool can give, and need a pool larger than the split.
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 
 /** The `stratum` of a candidate whose strata are in its label. */
 export const NO_STRATUM = 'all';

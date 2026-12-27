@@ -16,7 +16,7 @@ const fixture = JSON.parse(
 for (const row of fixture.responses) {
   it(`reads, replays, records and rewrites ${row.levels} response levels`, async () => {
     const body = `${'['.repeat(row.levels)}0${']'.repeat(row.levels)}`;
-    const path = join(tempFolder('trialkit-deep-response-'), 'cassette.json');
+    const path = join(tempFolder('evalmany-deep-response-'), 'cassette.json');
     writeFileSync(
       path,
       `{"version":1,"entries":[{"request":{"method":"GET","url":"${fixture.url}"},"responses":[{"status":200,"body":${body}}]}]}`,

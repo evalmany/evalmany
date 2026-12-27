@@ -1,4 +1,4 @@
-trialkit compare
+evalmany compare
 ================
 
 Total coverage: 1 of 2 baseline cases compared (0 input changed, 1 removed, 0 added, 0 uncounted); dataset change accepted.

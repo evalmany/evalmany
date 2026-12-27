@@ -14,10 +14,10 @@ import pytest
 from anthropic import Anthropic, AsyncAnthropic
 from openai import AsyncOpenAI, OpenAI
 
+from evalmany.core import InfrastructureError
+from evalmany.replay import Cassette, _state
+from evalmany.replay._types import _StreamResponse
 from python.replay.tests.support import FAMILIES, MATRIX_GROUP, ByteChunks, native_backend
-from trialkit.core import InfrastructureError
-from trialkit.replay import Cassette, _state
-from trialkit.replay._types import _StreamResponse
 
 GROUP = MATRIX_GROUP or "replay-httpx2-current"
 HTTP, ADAPTER = native_backend("httpx2" if MATRIX_GROUP is None else FAMILIES[0])

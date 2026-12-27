@@ -6,8 +6,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from trialkit.cases import read_yaml_cases
-from trialkit.core import (
+from evalmany.cases import read_yaml_cases
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -17,8 +17,8 @@ from trialkit.core import (
     scorer,
     tag,
 )
-from trialkit.redteam import canary_leak, plant_canary, poison_result, unsafe_markup
-from trialkit.scorers import tool_policy
+from evalmany.redteam import canary_leak, plant_canary, poison_result, unsafe_markup
+from evalmany.scorers import tool_policy
 
 from .agent import CANARY, TOOLS, Defense, ToolResult, Tools, gullible, mail_agent
 

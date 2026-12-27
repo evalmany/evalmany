@@ -1,6 +1,6 @@
-import { isInfrastructureError, type Scorer, type Span } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { isInfrastructureError, type Scorer, type Span } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { checkName, expectedFrom, isArrayLength, pickOutput, recordedCalls } from './common.js';
 
 const SPAN_ERROR = Symbol('tool span error');

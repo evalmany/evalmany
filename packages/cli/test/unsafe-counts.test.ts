@@ -62,7 +62,7 @@ function eventsOf({ id = 'r1', time = '2026-11-01T10:00:00.000Z', cases = [], su
     event('RunStarted', {
       evalName: 'e',
       dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: cases.length },
-      library: { name: '@trialkit/core', version: '0.1.0' },
+      library: { name: '@evalmany/core', version: '0.1.0' },
       policy: { trials: 1, verdict: 'all', earlyStop: false, errorRetries: 0 },
       labels: { model: 'm' },
     }),
@@ -128,7 +128,7 @@ async function report(file: string): Promise<History> {
 
 describe('counts in run files', () => {
   it.each(fixture.fields)('reads $name', async (row) => {
-    await withTempDir('trialkit-unsafe-fields-', async (dir) => {
+    await withTempDir('evalmany-unsafe-fields-', async (dir) => {
       const file = join(dir, 'run.jsonl');
       const events = eventsOf(structuredClone(fixture.base));
       const literals = new Map<string, string>();
@@ -147,7 +147,7 @@ describe('counts in run files', () => {
 });
 
 it('names the run when its judge-share total is unsafe', async () => {
-  await withTempDir('trialkit-unsafe-run-share-', async (dir) => {
+  await withTempDir('evalmany-unsafe-run-share-', async (dir) => {
     const file = join(dir, 'history.jsonl');
     await writeFile(
       file,
@@ -171,7 +171,7 @@ it('names the run when its judge-share total is unsafe', async () => {
 
 describe('count totals of a history', () => {
   it.each(fixture.scenarios)('adds $name', async (row) => {
-    await withTempDir('trialkit-unsafe-totals-', async (dir) => {
+    await withTempDir('evalmany-unsafe-totals-', async (dir) => {
       const file = join(dir, 'history.jsonl');
       await writeFile(file, jsonLines(row.runs.flatMap(eventsOf)));
       const outcome = await report(file).catch((failure: unknown) => failure);

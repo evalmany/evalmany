@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
+from evalmany.scorers import edit_distance, exact, includes
 from python.core.tests.support import SPEC, asynctest
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
-from trialkit.scorers import edit_distance, exact, includes
 
 FIXTURE = json.loads((SPEC / "fixtures/scorer-booleans.json").read_text("utf-8"))
 FACTORIES: dict[str, Callable[..., Scorer[Any, Any, Any]]] = {

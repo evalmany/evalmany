@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, statSync } from 'node:fs';
-import { plural } from '@trialkit/core/internal';
+import { plural } from '@evalmany/core/internal';
 import { evalText } from '../format.js';
 import { compareSelected } from '../model/compare.js';
 import { type ConfigSelector, type RunSelection, selectConfigs } from '../model/config.js';
@@ -20,7 +20,7 @@ import { type CompareArgs, UsageError } from './args.js';
 import { type Io, toJson, warn, writeOutput } from './output.js';
 
 /**
- * `trialkit compare`. Returns the exit code: 1 when a side has no completed run, after the output
+ * `evalmany compare`. Returns the exit code: 1 when a side has no completed run, after the output
  * for a failed gate (see `gateFailure`), and after the output when nothing was compared.
  */
 export async function compare(
@@ -33,7 +33,7 @@ export async function compare(
     throw new UsageError('_compare-workflow requires --out <file>, not stdout');
   const { before, after, problems, noBase, inputFiles } = await readSides(args, io);
   if (problems.length > 0) {
-    for (const problem of problems) io.stderr(`trialkit: ${problem}\n`);
+    for (const problem of problems) io.stderr(`evalmany: ${problem}\n`);
     return 1;
   }
   const comparison = compareSelected(before, after, options);
@@ -48,7 +48,7 @@ export async function compare(
       (series) => `- ${notComparedText(series, comparison.gate)}\n`,
     );
     io.stderr(
-      `trialkit: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case that passed or failed in both runs:\n${lines.join('')}`,
+      `evalmany: nothing was compared: no eval has a completed run in both ${base} and ${head} with a case that passed or failed in both runs:\n${lines.join('')}`,
     );
   }
   if (reportCompletion) io.stdout(`complete=${out}\n`);
@@ -71,7 +71,7 @@ function missingBaseNotice(
   else if (failOnRegression && comparison.failed)
     effect = 'permits the missing base; the head must still satisfy the gate';
   io.stderr(
-    `trialkit: notice: ${noBase}. Nothing was compared, and --allow-missing-base ${effect}.\n`,
+    `evalmany: notice: ${noBase}. Nothing was compared, and --allow-missing-base ${effect}.\n`,
   );
 }
 
@@ -220,7 +220,7 @@ function failureMessage({ evals, gate, notCompared, failureCategories }: Compari
     ),
     ...unpaired.map((series) => `- ${notComparedText(series, gate)}\n`),
   ];
-  return `trialkit: gate failed in ${plural(lines.length, 'eval')}: ${categoryText(failureCategories)}:\n${lines.join('')}`;
+  return `evalmany: gate failed in ${plural(lines.length, 'eval')}: ${categoryText(failureCategories)}:\n${lines.join('')}`;
 }
 
 /**

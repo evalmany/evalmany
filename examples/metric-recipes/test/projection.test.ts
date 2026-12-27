@@ -3,8 +3,8 @@
 // evidence with spec/fixtures/conversation-projection.json. These tests cover what the recipes add:
 // the choice of the decision, the item and what the judge sends. A conversation recipe has no
 // decision: it passes a target or none.
-import type { Span } from '@trialkit/core';
-import { type Conversation, calibrate } from '@trialkit/judge';
+import type { Span } from '@evalmany/core';
+import { type Conversation, calibrate } from '@evalmany/judge';
 import { describe, expect, it } from 'vitest';
 import {
   projectedCase,

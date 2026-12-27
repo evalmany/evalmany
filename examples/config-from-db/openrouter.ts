@@ -5,8 +5,8 @@
 //   live    real calls. Needs OPENROUTER_API_KEY. Costs money.
 //   record  live, and each reply goes into the cassette. Costs money.
 import { fileURLToPath } from 'node:url';
-import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { readCassette, writeCassette } from '@trialkit/replay/node';
+import { type Cassette, recordingFetch, replayFetch } from '@evalmany/replay';
+import { readCassette, writeCassette } from '@evalmany/replay/node';
 import OpenAI from 'openai';
 
 export type Mode = 'replay' | 'live' | 'record';
@@ -25,10 +25,10 @@ function modelFetch(mode: Mode): typeof fetch & { close?(): Promise<void> } {
 }
 
 export function clientFor(mode: Mode) {
-  // A dotenv file can put TRIALKIT_LIVE back, but it must not select the network while offline.
-  if (process.env['TRIALKIT_OFFLINE'] === '1' && mode !== 'replay') {
+  // A dotenv file can put EVALMANY_LIVE back, but it must not select the network while offline.
+  if (process.env['EVALMANY_OFFLINE'] === '1' && mode !== 'replay') {
     throw new Error(
-      'TRIALKIT_OFFLINE=1: scripts/run-offline.mjs does not allow a live model call. Replay this example, or run it directly to call the models.',
+      'EVALMANY_OFFLINE=1: scripts/run-offline.mjs does not allow a live model call. Replay this example, or run it directly to call the models.',
     );
   }
   const { OPENROUTER_API_KEY } = process.env;

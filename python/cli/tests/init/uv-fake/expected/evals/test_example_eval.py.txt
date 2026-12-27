@@ -6,7 +6,7 @@ Replace `classify` with the function that your app evaluates.
 
 from itertools import cycle
 
-from trialkit.pytest import RunFixture, describe_eval, eval_case
+from evalmany.pytest import RunFixture, describe_eval, eval_case
 
 # Canned replies, one for each trial. A real app calls a model here.
 REPLIES = cycle(["billing", "billing", "billing"])

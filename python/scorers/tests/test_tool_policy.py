@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
+from evalmany.core._errors import is_misuse
+from evalmany.scorers import tool_policy
 from python.scorers.tests.support import context, read_fixture
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
-from trialkit.core._errors import is_misuse
-from trialkit.scorers import tool_policy
 
 FIXTURE = read_fixture("trajectory-policy.json")
 OPTIONS = {

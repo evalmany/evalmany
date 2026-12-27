@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import InfrastructureError, ModelReply
+from evalmany.core._errors import error_class, is_misuse
+from evalmany.judge import JsonSchema, ModelMessage, ModelRequest, anthropic_model, rubric_judge
 from python.judge.tests.support import Seen, answering, score_judge, server
-from trialkit.core import InfrastructureError, ModelReply
-from trialkit.core._errors import error_class, is_misuse
-from trialkit.judge import JsonSchema, ModelMessage, ModelRequest, anthropic_model, rubric_judge
 
 ANSWER = {
     "model": "claude-test",

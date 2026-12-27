@@ -10,9 +10,9 @@ import {
   isInfrastructureError,
   runEval,
   type Scorer,
-} from '@trialkit/core';
-import { MeteredResponseError } from '@trialkit/core/internal';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { MeteredResponseError } from '@evalmany/core/internal';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { expect, expectTypeOf, it } from 'vitest';
 import {
   type Conversation,

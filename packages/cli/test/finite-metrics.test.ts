@@ -18,7 +18,7 @@ afterEach(() => {
   for (const path of folders.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 it('keeps a representable metric mean finite in reports and comparisons', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-finite-metrics-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-finite-metrics-'));
   folders.push(folder);
   const paths = [row.base, row.head].map((values, index) => {
     const events = readFileSync(new URL('replay-reports/passed.jsonl', root), 'utf8')

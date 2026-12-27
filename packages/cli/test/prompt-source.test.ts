@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import { runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   compareRuns,
@@ -63,7 +63,7 @@ describe('the prompt source of a judge', () => {
   let dir: string;
   const runs = {} as Record<Name, HistoryRun[]>;
 
-  useFixtures('trialkit-prompt-source-', async (made) => {
+  useFixtures('evalmany-prompt-source-', async (made) => {
     dir = made;
     for (const [name, record] of Object.entries(RECORDS)) {
       await judgedRun(join(made, name), record);

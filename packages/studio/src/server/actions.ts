@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { MAX_TIMER_MS } from '@trialkit/core/internal';
-import { errorMessage } from '@trialkit/core/util';
+import { MAX_TIMER_MS } from '@evalmany/core/internal';
+import { errorMessage } from '@evalmany/core/util';
 import type { PageState } from '../page/state.js';
 import { DEFAULT_RUN_TIMEOUT_MS, RUN_GRACE_MS } from '../process.js';
 import type { ChildLine, LoadValue, ResultValue, RunValue, StudioRequest } from '../protocol.js';
@@ -62,7 +62,7 @@ export function createActions(studioFile: string, state: PageState, actionTimeou
   ): Promise<ResultValue> {
     requireOpen();
     if (request.action !== 'run') return actionChild(request, onLine);
-    const tempDir = await mkdtemp(resolve(tmpdir(), 'trialkit-studio-'));
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'evalmany-studio-'));
     let failure: unknown;
     try {
       return await actionChild({ ...request, tempDir }, onLine);

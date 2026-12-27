@@ -16,7 +16,7 @@ const doc = (code) => `# Doc\n\n\`\`\`ts\n${code}\n\`\`\`\n`;
 
 /** Only the TypeScript 7 compiler. */
 const native = findCompilers().filter((compiler) => compiler.name === 'typescript');
-/** The lowest TypeScript that trialkit supports. It reads a file with no import as a script. */
+/** The lowest TypeScript that evalmany supports. It reads a file with no import as a script. */
 const lowest = findCompilers().filter((compiler) => compiler.name === 'typescript-5.4');
 
 const problemsOf = (sources, options = {}) =>
@@ -26,8 +26,8 @@ describe('typeScriptDocs', () => {
   it('lists the README, the guide, the migration notes and the design, then the contracts of spec/, then the README of each package and each example', () => {
     const root = scratch('check-doc-code-docs-');
     writeFiles(root, {
-      'packages/vitest/README.md': '# @trialkit/vitest\n',
-      'packages/core/README.md': '# @trialkit/core\n',
+      'packages/vitest/README.md': '# @evalmany/vitest\n',
+      'packages/core/README.md': '# @evalmany/core\n',
       'packages/AGENTS.md': 'Rules.\n',
       'spec/values.md': '# Values\n',
       'spec/AGENTS.md': 'Rules.\n',
@@ -61,7 +61,7 @@ describe('typeScriptDocs', () => {
 describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
   it('finds nothing in a doc whose code compiles against the built packages', () => {
     const code = [
-      "import { defineEval } from '@trialkit/core';",
+      "import { defineEval } from '@evalmany/core';",
       '',
       "export default defineEval({ name: 'a', dataset: { cases: [{ id: 'x', input: 1 }] }, task: (n: number) => n, scorers: [] });",
     ].join('\n');
@@ -78,7 +78,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
   });
 
   it('checks the names that the built packages export', () => {
-    const problems = problemsOf({ 'docs/a.md': doc("import { nothing } from '@trialkit/core';") });
+    const problems = problemsOf({ 'docs/a.md': doc("import { nothing } from '@evalmany/core';") });
 
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/^docs\/a\.md:4: TS\d+: .*nothing/);
@@ -86,8 +86,8 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
 
   it('maps a package that the root of the repository does not link, and its subpaths', () => {
     const code = [
-      "import { describeEval } from '@trialkit/vitest';",
-      "import { readYamlCases } from '@trialkit/cases/yaml';",
+      "import { describeEval } from '@evalmany/vitest';",
+      "import { readYamlCases } from '@evalmany/cases/yaml';",
       'export const both = [describeEval, readYamlCases];',
     ].join('\n');
 
@@ -210,7 +210,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     const root = scratch('check-doc-code-');
     writeFiles(root, {
       'packages/core/package.json': JSON.stringify({
-        name: '@trialkit/core',
+        name: '@evalmany/core',
         exports: { '.': { import: { types: './dist/esm/index.d.ts' } } },
       }),
     });
@@ -222,7 +222,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
 
   it('asks for the install when the tool that an adapter wraps is not installed', () => {
     const root = scratch('check-doc-code-');
-    writeFiles(root, { 'packages/jest/package.json': JSON.stringify({ name: '@trialkit/jest' }) });
+    writeFiles(root, { 'packages/jest/package.json': JSON.stringify({ name: '@evalmany/jest' }) });
 
     expect(problemsOf({ 'docs/a.md': doc('const a = 1;') }, { root })).toEqual([
       '@jest/globals is not installed for packages/jest: run pnpm install',
@@ -234,7 +234,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
   it('resolves the modules that the README of an adapter imports from its tool', () => {
     const code = [
       "import { expect } from '@jest/globals';",
-      "import type { Scorer } from '@trialkit/core';",
+      "import type { Scorer } from '@evalmany/core';",
       '',
       "declare module 'expect' {",
       '  interface Matchers<R extends void | Promise<void>, T = unknown> {',
@@ -291,7 +291,7 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
   it('checks that the cases of a dataset and the task of an eval agree', () => {
     const block = (input) =>
       [
-        "import { defineEval } from '@trialkit/core';",
+        "import { defineEval } from '@evalmany/core';",
         "import { ask } from './support-bot.js';",
         '',
         'export default defineEval({',

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import type { EvalmanyEvent } from '@evalmany/core';
 import { SpanStatusCode } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
@@ -7,20 +8,19 @@ import {
   type ReadableSpan,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import type { TrialkitEvent } from '@trialkit/core';
 import { expect, it } from 'vitest';
 import { type OtelTracer, otelReporter } from '../src/index.js';
 
 const STATUS = ['UNSET', 'OK', 'ERROR'];
-const TRIAL = 'trialkit.trial case � 😀 #1';
+const TRIAL = 'evalmany.trial case � 😀 #1';
 const OWNERS = {
-  labels: 'trialkit.run wire � 😀',
+  labels: 'evalmany.run wire � 😀',
   scores: TRIAL,
   recorded: 'recorded � 😀',
 };
 
 interface WireFixture {
-  events: TrialkitEvent[];
+  events: EvalmanyEvent[];
   usageCases: {
     name: string;
     usage?: { inputTokens: number | null; outputTokens: number | null } | null;
@@ -61,9 +61,9 @@ const { ProtobufTraceSerializer } = createRequire(
   ProtobufTraceSerializer: { serializeRequest(spans: ReadableSpan[]): Uint8Array };
 };
 
-function timestampEvents(row: TimestampFixture): TrialkitEvent[] {
+function timestampEvents(row: TimestampFixture): EvalmanyEvent[] {
   if (row.terminalTime !== undefined)
-    return WIRE.events.flatMap<TrialkitEvent>((event) => {
+    return WIRE.events.flatMap<EvalmanyEvent>((event) => {
       switch (event.type) {
         case 'RunStarted':
         case 'CaseStarted':
@@ -119,7 +119,7 @@ it.each(WIRE.timestampCases)('keeps the OTLP batch encodable: $name', async (row
     if (row.terminalTime !== undefined) {
       expect(spans.map((span) => span.name)).toEqual([
         TRIAL,
-        'trialkit.case case � 😀',
+        'evalmany.case case � 😀',
         OWNERS.labels,
       ]);
       for (const span of spans) {
@@ -160,12 +160,12 @@ it.each(usageModes)('maps $name usage before serialization (genAi=$genAi)', asyn
     usage === undefined
       ? WIRE.events
       : WIRE.events.map((event) =>
-          event.type === 'TrialCompleted' ? ({ ...event, usage } as TrialkitEvent) : event,
+          event.type === 'TrialCompleted' ? ({ ...event, usage } as EvalmanyEvent) : event,
         );
   const original = JSON.stringify(inputs);
   const expectedTokens: Record<string, number> = {};
   for (const [key, value] of Object.entries(tokens)) {
-    expectedTokens[`trialkit.tokens.${key}`] = value;
+    expectedTokens[`evalmany.tokens.${key}`] = value;
     if (genAi) expectedTokens[`gen_ai.usage.${key}_tokens`] = value;
   }
   const exporter = new InMemorySpanExporter();
@@ -179,7 +179,7 @@ it.each(usageModes)('maps $name usage before serialization (genAi=$genAi)', asyn
         if (args[0] === TRIAL) {
           const setAttribute = span.setAttribute.bind(span);
           span.setAttribute = (key, value) => {
-            if (key.startsWith('trialkit.tokens.') || key.startsWith('gen_ai.usage.'))
+            if (key.startsWith('evalmany.tokens.') || key.startsWith('gen_ai.usage.'))
               tokenWrites[key] = value;
             setAttribute(key, value);
           };
@@ -239,9 +239,9 @@ const KEY_FIXTURES = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/otel-wire-keys.json', import.meta.url), 'utf8'),
 ) as KeyFixture[];
 
-function eventsWithKeys(row: KeyFixture): TrialkitEvent[] {
+function eventsWithKeys(row: KeyFixture): EvalmanyEvent[] {
   const values = Object.fromEntries(row.keys.map((key, index) => [key, String(index)]));
-  return WIRE.events.map((event): TrialkitEvent => {
+  return WIRE.events.map((event): EvalmanyEvent => {
     if (row.target === 'labels' && event.type === 'RunStarted') return { ...event, labels: values };
     if (event.type !== 'TrialCompleted') return event;
     if (row.target === 'scores') {
@@ -269,8 +269,8 @@ function expectStartOnly(span: ReadableSpan | undefined, error: string, genAi: b
     message: `reporter stopped: ${error}`,
   });
   expect(span?.attributes).toEqual({
-    'trialkit.case_id': 'case � 😀',
-    'trialkit.trial': 1,
+    'evalmany.case_id': 'case � 😀',
+    'evalmany.trial': 1,
     ...(genAi && { 'gen_ai.operation.name': 'invoke_agent' }),
   });
   expect(span?.events.map(({ name, attributes }) => ({ name, attributes }))).toEqual(
@@ -281,8 +281,8 @@ function expectStartOnly(span: ReadableSpan | undefined, error: string, genAi: b
 function expectOwnedKeys(span: ReadableSpan | undefined, { keys, target }: KeyFixture): void {
   for (const [index, key] of keys.entries()) {
     let attribute = key;
-    if (target === 'labels') attribute = `trialkit.label.${key}`;
-    else if (target === 'scores') attribute = `trialkit.score.${key}.value`;
+    if (target === 'labels') attribute = `evalmany.label.${key}`;
+    else if (target === 'scores') attribute = `evalmany.score.${key}.value`;
     expect(span?.attributes[attribute]).toBe(target === 'scores' ? index : String(index));
   }
 }

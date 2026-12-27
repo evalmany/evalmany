@@ -31,7 +31,7 @@ function repository(dir) {
 }
 
 it('runs the full gate in three phases even when there is nothing to merge', () => {
-  const cwd = scratch('trialkit-check-');
+  const cwd = scratch('evalmany-check-');
   repository(cwd);
   expect(planCheck({ cwd })).toEqual({
     phases: [
@@ -62,7 +62,7 @@ it.each([
   ['package.json', true],
   ['README.md', true],
 ])('decides the merge gate for %s', (path, release) => {
-  const cwd = scratch('trialkit-check-');
+  const cwd = scratch('evalmany-check-');
   const git = repository(cwd);
   writeFiles(cwd, { [path]: 'added\n' });
   git('add', '--', path);
@@ -72,7 +72,7 @@ it.each([
 });
 
 it('includes unstaged changes and skips only when the diff is readable', () => {
-  const cwd = scratch('trialkit-check-');
+  const cwd = scratch('evalmany-check-');
   const git = repository(cwd);
   const merge = () => planCheck({ merge: true, cwd });
   expect(merge().skipped).toEqual(['verify:packages', 'test:contract']);
@@ -128,7 +128,7 @@ if (process.env.FAIL_STEPS.split(',').includes(step)) process.exitCode = 42;
 `;
 
 async function runGate(fail, { merge = false, native = false } = {}) {
-  const cwd = scratch('trialkit-check-run-');
+  const cwd = scratch('evalmany-check-run-');
   if (merge) repository(cwd);
   const dir = merge ? '.git' : '.';
   writeFiles(cwd, { [join(dir, 'fake-pnpm.mjs')]: fakePnpm });

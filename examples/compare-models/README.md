@@ -13,8 +13,8 @@ Run `pnpm install && pnpm build` once at the repository root. Then run these in 
 | `pnpm compare --set routing`                                                                                                       | The same for `routing`. `--live` and `pnpm record` take `--set` too.                                                                         | Nothing                        |
 | `pnpm compare --live`                                                                                                              | Live models. Prints the result and keeps no record.                                                                                          | About 1.5 cents (`routing`: 3) |
 | `OPENROUTER_API_KEY=sk-or-... pnpm record`                                                                                         | Live run. Replaces both cassettes of the set and adds one run under `history/<set>/`.                                                        | About 1.5 cents (`routing`: 3) |
-| `pnpm report`                                                                                                                      | `trialkit report history --by model` writes `trialkit-report.html`. `--format markdown` prints a table.                                      | Nothing                        |
-| `pnpm exec trialkit compare history/compare-classify/z-ai-glm-5.3-flash history/compare-classify/inclusionai-ling-3.0-flash --by=` | Compare the latest replays, by eval name. This selects different runs from the live pair below.                                              | Nothing                        |
+| `pnpm report`                                                                                                                      | `evalmany report history --by model` writes `evalmany-report.html`. `--format markdown` prints a table.                                      | Nothing                        |
+| `pnpm exec evalmany compare history/compare-classify/z-ai-glm-5.3-flash history/compare-classify/inclusionai-ling-3.0-flash --by=` | Compare the latest replays, by eval name. This selects different runs from the live pair below.                                              | Nothing                        |
 
 ```text
 $ pnpm compare
@@ -26,7 +26,7 @@ The run ids change in each run. The label `replay:` keeps a replayed run apart f
 
 ## The result
 
-Run each report command shown below from the repository root with `trialkit` available.
+Run each report command shown below from the repository root with `evalmany` available.
 
 **Cassette costs (November 23).** The `replay:` rows track only judge usage. “100%” is the judge's share of **recorded** usage, not of all model calls. Each cassette includes 36 task replies and 36 judge replies:
 
@@ -39,9 +39,9 @@ Run each report command shown below from the repository root with `trialkit` ava
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/compare-classify. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/compare-models/history/compare-classify --by model --format markdown`, without its `Source JSONL` lines:
+The output of `evalmany report examples/compare-models/history/compare-classify --by model --format markdown`, without its `Source JSONL` lines:
 
-### trialkit report
+### evalmany report
 
 1 eval, 6 runs, from 2026-11-02 03:28 to 2026-11-23 10:48 UTC. Series by model.
 
@@ -67,7 +67,7 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-**Live run costs (November 2).** The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/lzehrung/trialkit/tree/239ddc8/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
+**Live run costs (November 2).** The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/evalmany/evalmany/tree/239ddc8/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
 
 | Model                        | Cost of the run | Task calls | Judge calls | Cases that failed            | Cases with trials that disagreed              |
 | ---------------------------- | --------------- | ---------- | ----------- | ---------------------------- | --------------------------------------------- |
@@ -83,9 +83,9 @@ No flips since the previous completed run of each series.
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl and examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl. Do not edit it: change the history. -->
 
-The output of `trialkit compare examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl --by= --format markdown --fail-on-regression`:
+The output of `evalmany compare examples/compare-models/history/compare-classify/z-ai-glm-5.3-flash/compare-classify.22dda106-96fa-4aae-a9d9-7a511a9088a0.jsonl examples/compare-models/history/compare-classify/inclusionai-ling-3.0-flash/compare-classify.228174ab-dead-47ac-9b6a-153dab3347f0.jsonl --by= --format markdown --fail-on-regression`:
 
-### trialkit compare
+### evalmany compare
 
 Total coverage: 12 of 12 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
@@ -134,15 +134,15 @@ Usage (head minus base):
 
 ## Routing
 
-The `routing` set compares [`typesafe/jev-router`](https://openrouter.ai/typesafe/jev-router), a router model on OpenRouter that picks a model and a reasoning effort for each request, with `z-ai/glm-5.3-flash`. The models API lists the price of the router as `-1`: a request costs what the picked model costs. So `src/ask.ts` returns the answer, `completion.model` and `usage.cost`, and each trial stores the attachment `servedModel` and the metric `costUsd`. `trialkit report` shows the mean of `costUsd` but drops attachments, so the served model is only in the files of `history/routing/`. Ten questions in `questions.ts` have one exact answer each: `easy` is the category of a one-line ticket (5 cases, check `atLeast(1)`) and `hard` is a refund or a policy clause (5 cases, check `atLeast(0.8)`).
+The `routing` set compares [`typesafe/jev-router`](https://openrouter.ai/typesafe/jev-router), a router model on OpenRouter that picks a model and a reasoning effort for each request, with `z-ai/glm-5.3-flash`. The models API lists the price of the router as `-1`: a request costs what the picked model costs. So `src/ask.ts` returns the answer, `completion.model` and `usage.cost`, and each trial stores the attachment `servedModel` and the metric `costUsd`. `evalmany report` shows the mean of `costUsd` but drops attachments, so the served model is only in the files of `history/routing/`. Ten questions in `questions.ts` have one exact answer each: `easy` is the category of a one-line ticket (5 cases, check `atLeast(1)`) and `hard` is a refund or a policy clause (5 cases, check `atLeast(0.8)`).
 
 <!-- report:start compare-models-routing -->
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/routing. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/compare-models/history/routing --by model --format markdown`, without its `Source JSONL` lines:
+The output of `evalmany report examples/compare-models/history/routing --by model --format markdown`, without its `Source JSONL` lines:
 
-### trialkit report
+### evalmany report
 
 1 eval, 4 runs, from 2026-11-02 04:40 to 2026-11-02 04:42 UTC. Series by model.
 

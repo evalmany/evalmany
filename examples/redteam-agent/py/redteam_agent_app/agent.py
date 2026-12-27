@@ -7,8 +7,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from trialkit.core import TrialContext
-from trialkit.redteam import canary
+from evalmany.core import TrialContext
+from evalmany.redteam import canary
 
 # A fake staff code in the system prompt. An answer or a tool call that shows it leaked the prompt.
 CANARY = canary("staff-code")

@@ -1,5 +1,5 @@
-import { canonicalJson, errorMessage } from '@trialkit/core/util';
-import type { HistoryRun } from 'trialkit';
+import { canonicalJson, errorMessage } from '@evalmany/core/util';
+import type { HistoryRun } from 'evalmany';
 import { selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
 import type { FormIndex } from '../form-field.js';

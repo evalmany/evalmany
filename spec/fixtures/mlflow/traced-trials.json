@@ -14,7 +14,7 @@
         "hash": "sha256:daa95e4652c5ea7bbadb57405cf965d84147d5410a167f78da4cacc245dd2e66",
         "size": 3
       },
-      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "library": { "name": "@evalmany/core", "version": "0.0.0" },
       "policy": {
         "trials": 2,
         "verdict": { "atLeast": 1 },
@@ -335,13 +335,13 @@
         "run_name": "support 2026-01-15T09:30:05.123Z",
         "start_time": 1768469405123,
         "tags": [
-          { "key": "trialkit.eval", "value": "support" },
-          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02" },
+          { "key": "evalmany.eval", "value": "support" },
+          { "key": "evalmany.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02" },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:daa95e4652c5ea7bbadb57405cf965d84147d5410a167f78da4cacc245dd2e66"
           },
-          { "key": "trialkit.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
+          { "key": "evalmany.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
         ]
       }
     },
@@ -356,7 +356,7 @@
           { "key": "policy.verdict", "value": "atLeast:1" },
           { "key": "policy.earlyStop", "value": "false" },
           { "key": "policy.errorRetries", "value": "0" },
-          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.name", "value": "@evalmany/core" },
           { "key": "library.version", "value": "0.0.0" }
         ]
       }
@@ -522,7 +522,7 @@
             "value": "sha256:a3f1c5d7e9b2468013579bdf02468acea3f1c5d7e9b2468013579bdf02468ace"
           }
         ],
-        "tags": [{ "key": "trialkit.ok", "value": "true" }]
+        "tags": [{ "key": "evalmany.ok", "value": "true" }]
       }
     },
     {
@@ -543,10 +543,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "refund",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "refund",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -564,10 +564,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "refund",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "refund",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -585,10 +585,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "refund",
-            "trialkit.trial": "2",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "refund",
+            "evalmany.trial": "2",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -606,10 +606,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "refund",
-            "trialkit.trial": "2",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "refund",
+            "evalmany.trial": "2",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -628,10 +628,10 @@
           "rationale": "expected account, got wrong",
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "login",
-            "trialkit.trial": "1",
-            "trialkit.pass": "false"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "login",
+            "evalmany.trial": "1",
+            "evalmany.pass": "false"
           }
         }
       }
@@ -650,10 +650,10 @@
           "rationale": "The reply is curt.",
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "login",
-            "trialkit.trial": "1",
-            "trialkit.pass": "false"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "login",
+            "evalmany.trial": "1",
+            "evalmany.pass": "false"
           }
         }
       }
@@ -671,10 +671,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "login",
-            "trialkit.trial": "2",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "login",
+            "evalmany.trial": "2",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -692,10 +692,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
-            "trialkit.case_id": "login",
-            "trialkit.trial": "2",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b02",
+            "evalmany.case_id": "login",
+            "evalmany.trial": "2",
+            "evalmany.pass": "true"
           }
         }
       }

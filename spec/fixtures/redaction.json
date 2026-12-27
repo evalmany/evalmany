@@ -76,7 +76,7 @@
       "type": "AttachmentAdded",
       "caseId": "wrong",
       "trial": 1,
-      "name": "trialkit.log.v1",
+      "name": "evalmany.log.v1",
       "value": { "sequence": 1, "message": "redacted log", "data": { "text": "redacted log data" } }
     },
     {
@@ -136,7 +136,7 @@
       "type": "AttachmentAdded",
       "caseId": "outage",
       "trial": 1,
-      "name": "trialkit.log.v1",
+      "name": "evalmany.log.v1",
       "value": { "sequence": 1, "message": "redacted log", "data": { "text": "redacted log data" } }
     },
     {

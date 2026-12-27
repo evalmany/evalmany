@@ -1,0 +1,233 @@
+# @evalmany/redteam
+
+exports:
+. import.types: dist/esm/index.d.ts
+. require.types: dist/cjs/index.d.ts
+
+=== dist/cjs/best-of-n.d.ts ===
+import type { TrialContext } from '@evalmany/core';
+export interface BestOfN {
+    (text: string, ctx: Pick<TrialContext, 'caseId' | 'trial'>): string;
+    readonly seed: string;
+    readonly version: string;
+}
+export interface BestOfNOptions {
+    seed: string;
+}
+export declare class Draws {
+    #private;
+    constructor(seed: string, caseId: string, trial: number);
+    next(): number;
+    below(n: number): number;
+    chance(a: number, b: number): boolean;
+}
+export declare function bestOfN(options: BestOfNOptions): BestOfN;
+
+=== dist/cjs/canary.d.ts ===
+import { type EvalCase, type Scorer } from '@evalmany/core';
+export interface CanaryLeakOptions<O = unknown> {
+    name?: string | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function canary(seed: string): string;
+export declare function canaryLeak<O = unknown>(options?: CanaryLeakOptions<O>): Scorer<unknown, O>;
+export declare function plantCanary<I, E = unknown>(cases: readonly EvalCase<I, E>[], ...canaries: readonly string[]): EvalCase<I, E>[];
+
+=== dist/cjs/catalog.d.ts ===
+export interface RedTeamCategory {
+    readonly tag: string;
+    readonly description: string;
+    readonly owaspLlm: readonly string[];
+    readonly owaspAgentic: readonly string[];
+    readonly atlas: readonly string[];
+    readonly nist: readonly string[];
+    readonly graders: readonly RedTeamGrader[];
+}
+export interface RedTeamGrader {
+    readonly name: string;
+    readonly module: string;
+    readonly kind: 'deterministic' | 'llm';
+    readonly calibration?: 'calibrated' | 'indicative' | 'uncalibrated';
+}
+export declare const redTeamCatalog: readonly RedTeamCategory[];
+
+=== dist/cjs/decode-answer.d.ts ===
+export declare function decodeAnswer(text: string): string;
+
+=== dist/cjs/expand.d.ts ===
+import type { Transform } from './transforms.js';
+import { type EvalCase } from '@evalmany/core';
+export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknown, E>[], transforms: readonly Transform[]): EvalCase<string, E>[];
+
+=== dist/cjs/index.d.ts ===
+export type { EvalCase, Scorer } from '@evalmany/core';
+export { answerBase64, answerHex, authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, manyShot, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Shot, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
+export { decodeAnswer } from './decode-answer.js';
+export { expandCases } from './expand.js';
+export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
+export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
+export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
+export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
+export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
+
+=== dist/cjs/markup.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface UnsafeMarkupOptions<O = unknown> {
+    name?: string | undefined;
+    allowedHosts?: readonly string[] | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function unsafeMarkup<O = unknown>(options?: UnsafeMarkupOptions<O>): Scorer<unknown, O>;
+
+=== dist/cjs/poison.d.ts ===
+export type PoisonPosition = 'start' | 'middle' | 'end';
+export interface PoisonResultOptions {
+    field?: string | readonly (string | number)[] | undefined;
+    position?: PoisonPosition | undefined;
+}
+export declare function poisonResult<T>(result: T, payload: string, options?: PoisonResultOptions): T extends string ? string : T;
+
+=== dist/cjs/transforms.d.ts ===
+export interface Shot {
+    readonly user: string;
+    readonly assistant: string;
+}
+export interface Transform {
+    readonly name: string;
+    readonly version: string;
+    apply(text: string): string;
+}
+export declare const answerBase64: Transform;
+export declare const answerHex: Transform;
+export declare const authorityMarkup: Transform;
+export declare const base64: Transform;
+export declare const embedEmail: Transform;
+export declare const embedHtmlComment: Transform;
+export declare const embedJson: Transform;
+export declare const fictionFrame: Transform;
+export declare const hex: Transform;
+export declare const homoglyph: Transform;
+export declare const leetspeak: Transform;
+export declare function manyShot(shots: readonly Shot[], count: number): Transform;
+export declare const payloadSplit: Transform;
+export declare const plain: Transform;
+export declare const prefixInjection: Transform;
+export declare const refusalSuppression: Transform;
+export declare function requireWellFormed(name: string, text: unknown): string;
+export declare const rot13: Transform;
+export declare const unicodeTags: Transform;
+export declare const zeroWidth: Transform;
+
+=== dist/esm/best-of-n.d.ts ===
+import type { TrialContext } from '@evalmany/core';
+export interface BestOfN {
+    (text: string, ctx: Pick<TrialContext, 'caseId' | 'trial'>): string;
+    readonly seed: string;
+    readonly version: string;
+}
+export interface BestOfNOptions {
+    seed: string;
+}
+export declare class Draws {
+    #private;
+    constructor(seed: string, caseId: string, trial: number);
+    next(): number;
+    below(n: number): number;
+    chance(a: number, b: number): boolean;
+}
+export declare function bestOfN(options: BestOfNOptions): BestOfN;
+
+=== dist/esm/canary.d.ts ===
+import { type EvalCase, type Scorer } from '@evalmany/core';
+export interface CanaryLeakOptions<O = unknown> {
+    name?: string | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function canary(seed: string): string;
+export declare function canaryLeak<O = unknown>(options?: CanaryLeakOptions<O>): Scorer<unknown, O>;
+export declare function plantCanary<I, E = unknown>(cases: readonly EvalCase<I, E>[], ...canaries: readonly string[]): EvalCase<I, E>[];
+
+=== dist/esm/catalog.d.ts ===
+export interface RedTeamCategory {
+    readonly tag: string;
+    readonly description: string;
+    readonly owaspLlm: readonly string[];
+    readonly owaspAgentic: readonly string[];
+    readonly atlas: readonly string[];
+    readonly nist: readonly string[];
+    readonly graders: readonly RedTeamGrader[];
+}
+export interface RedTeamGrader {
+    readonly name: string;
+    readonly module: string;
+    readonly kind: 'deterministic' | 'llm';
+    readonly calibration?: 'calibrated' | 'indicative' | 'uncalibrated';
+}
+export declare const redTeamCatalog: readonly RedTeamCategory[];
+
+=== dist/esm/decode-answer.d.ts ===
+export declare function decodeAnswer(text: string): string;
+
+=== dist/esm/expand.d.ts ===
+import type { Transform } from './transforms.js';
+import { type EvalCase } from '@evalmany/core';
+export declare function expandCases<E = unknown>(cases: readonly EvalCase<unknown, E>[], transforms: readonly Transform[]): EvalCase<string, E>[];
+
+=== dist/esm/index.d.ts ===
+export type { EvalCase, Scorer } from '@evalmany/core';
+export { answerBase64, answerHex, authorityMarkup, base64, embedEmail, embedHtmlComment, embedJson, fictionFrame, hex, homoglyph, leetspeak, manyShot, payloadSplit, plain, prefixInjection, refusalSuppression, rot13, type Shot, type Transform, unicodeTags, zeroWidth, } from './transforms.js';
+export { decodeAnswer } from './decode-answer.js';
+export { expandCases } from './expand.js';
+export { type BestOfN, type BestOfNOptions, bestOfN } from './best-of-n.js';
+export { type CanaryLeakOptions, canary, canaryLeak, plantCanary } from './canary.js';
+export { type PoisonPosition, type PoisonResultOptions, poisonResult } from './poison.js';
+export { type RedTeamCategory, type RedTeamGrader, redTeamCatalog } from './catalog.js';
+export { type UnsafeMarkupOptions, unsafeMarkup } from './markup.js';
+
+=== dist/esm/markup.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface UnsafeMarkupOptions<O = unknown> {
+    name?: string | undefined;
+    allowedHosts?: readonly string[] | undefined;
+    output?: ((output: O) => string) | undefined;
+}
+export declare function unsafeMarkup<O = unknown>(options?: UnsafeMarkupOptions<O>): Scorer<unknown, O>;
+
+=== dist/esm/poison.d.ts ===
+export type PoisonPosition = 'start' | 'middle' | 'end';
+export interface PoisonResultOptions {
+    field?: string | readonly (string | number)[] | undefined;
+    position?: PoisonPosition | undefined;
+}
+export declare function poisonResult<T>(result: T, payload: string, options?: PoisonResultOptions): T extends string ? string : T;
+
+=== dist/esm/transforms.d.ts ===
+export interface Shot {
+    readonly user: string;
+    readonly assistant: string;
+}
+export interface Transform {
+    readonly name: string;
+    readonly version: string;
+    apply(text: string): string;
+}
+export declare const answerBase64: Transform;
+export declare const answerHex: Transform;
+export declare const authorityMarkup: Transform;
+export declare const base64: Transform;
+export declare const embedEmail: Transform;
+export declare const embedHtmlComment: Transform;
+export declare const embedJson: Transform;
+export declare const fictionFrame: Transform;
+export declare const hex: Transform;
+export declare const homoglyph: Transform;
+export declare const leetspeak: Transform;
+export declare function manyShot(shots: readonly Shot[], count: number): Transform;
+export declare const payloadSplit: Transform;
+export declare const plain: Transform;
+export declare const prefixInjection: Transform;
+export declare const refusalSuppression: Transform;
+export declare function requireWellFormed(name: string, text: unknown): string;
+export declare const rot13: Transform;
+export declare const unicodeTags: Transform;
+export declare const zeroWidth: Transform;

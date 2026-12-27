@@ -13,9 +13,9 @@ from typing import Any, Never
 import pytest
 from mlflow_support import HOST, asynctest
 
-from trialkit.core import InfrastructureError
-from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
-from trialkit.report_mlflow import _api as api_module
+from evalmany.core import InfrastructureError
+from evalmany.report_mlflow import HttpRequest, HttpResponse, load_prompt
+from evalmany.report_mlflow import _api as api_module
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

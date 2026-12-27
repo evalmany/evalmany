@@ -1,4 +1,4 @@
-import { canonicalJson } from '@trialkit/core/util';
+import { canonicalJson } from '@evalmany/core/util';
 import { SHORT_HASH, shortHash, shortHashes } from '../format.js';
 import { firstCodePoints, MISSING, SEPARATOR } from '../util.js';
 import type { Difference, DifferenceKind } from './types.js';

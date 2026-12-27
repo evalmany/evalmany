@@ -2,7 +2,7 @@
 
 pytest-asyncio replaces the item of each coroutine function that it runs (`Coroutine` is a
 subclass of `pytest.Function`), and it wraps the function of the item when the test runs. The plugin
-of trialkit must find these items, and it must call the function that pytest collected. Each test
+of evalmany must find these items, and it must call the function that pytest collected. Each test
 runs a small module in a session of its own, and that session loads pytest-asyncio by its entry
 point, as the session of a user does. The other tests of this package run without it (see
 `conftest.py`).
@@ -25,8 +25,8 @@ import asyncio
 import pytest
 import pytest_asyncio
 
-from trialkit.core import ScoreValue, jsonl_file, rate, scorer
-from trialkit.pytest import describe_eval
+from evalmany.core import ScoreValue, jsonl_file, rate, scorer
+from evalmany.pytest import describe_eval
 
 RECORD = jsonl_file(dir="results")
 CALLS = []

@@ -1,13 +1,13 @@
 // The cassette: the data that a recording holds, and the checks that it passes before it is used.
 // A cassette is a plain JSON value. `recordingFetch` adds to it, `replayFetch` reads it, and
-// `@trialkit/replay/node` writes it to a file and reads it back.
+// `@evalmany/replay/node` writes it to a file and reads it back.
 import {
   canonicalJson,
   describeValue,
   errorMessage,
   isPlainObject,
   misuseError,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { queryKey, REDACTED } from './credentials.js';
 import { isHeaderByteString, isHeaderToken } from './headers.js';
 import { copyPlainJson } from './json.js';

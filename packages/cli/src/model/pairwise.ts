@@ -1,5 +1,5 @@
-import { type Interval, wilson } from '@trialkit/core';
-import { scoreInterval } from '@trialkit/core/util';
+import { type Interval, wilson } from '@evalmany/core';
+import { scoreInterval } from '@evalmany/core/util';
 import type { PairwiseCase, PairwiseCounts, PairwiseSummary } from '../read/types.js';
 import { compareNames } from '../util.js';
 import { addCounts, sumCounts } from './counts.js';

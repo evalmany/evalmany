@@ -15,7 +15,7 @@ interface ErrorRow {
   message: string;
 }
 
-// The Python tests run the same file with `trialkit.redteam`.
+// The Python tests run the same file with `evalmany.redteam`.
 const fixture = readFixture<{
   versions: Record<string, string>;
   rows: Row[];

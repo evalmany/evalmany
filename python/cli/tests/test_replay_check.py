@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._init.eval_template import eval_template
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._init.eval_template import eval_template
 
 FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures/cli/replay-reports"
 

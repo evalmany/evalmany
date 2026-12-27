@@ -46,7 +46,7 @@ Use `input.conversation` for the seed prefix and `output.conversation` for the c
 
 ## Conversation projection
 
-`retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` in `@trialkit/judge`, and `retrieval_turns(conversation, references=None)` and `tool_decisions(conversation, spans)` in `trialkit.judge`, make the evidence of each assistant decision, to give to a metric as it is.
+`retrievalTurns(conversation, references?)` and `toolDecisions(conversation, spans)` in `@evalmany/judge`, and `retrieval_turns(conversation, references=None)` and `tool_decisions(conversation, spans)` in `evalmany.judge`, make the evidence of each assistant decision, to give to a metric as it is.
 
 - A trial, or a calibration item, grades one decision and has its own verdict.
 - `fixtures/conversation-projection.json` pins them.

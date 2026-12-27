@@ -39,9 +39,9 @@ from mlflow_support import (
     tiny,
 )
 
-from trialkit.core import InfrastructureError
-from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
-from trialkit.report_mlflow import _api as api_module
+from evalmany.core import InfrastructureError
+from evalmany.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
+from evalmany.report_mlflow import _api as api_module
 
 EXPERIMENTS = [("7", "evals")]
 
@@ -235,7 +235,7 @@ class TestTheExperiment:
 
     @asynctest
     async def test_is_looked_up_with_a_name_that_a_url_query_must_encode(self) -> None:
-        name = "/Shared/trialkit evals (new)?a=b&c#d+é"
+        name = "/Shared/evalmany evals (new)?a=b&c#d+é"
         fake = FakeMlflow(experiments=[("7", name)])
         reporter = reporter_for(fake, experiment_id=None, experiment_name=name)
 
@@ -246,7 +246,7 @@ class TestTheExperiment:
         assert lookup.query == {"experiment_name": name}
         # The URL has the characters that JavaScript leaves alone, and encodes the others.
         assert lookup.url.endswith(
-            "?experiment_name=%2FShared%2Ftrialkit%20evals%20(new)%3Fa%3Db%26c%23d%2B%C3%A9"
+            "?experiment_name=%2FShared%2Fevalmany%20evals%20(new)%3Fa%3Db%26c%23d%2B%C3%A9"
         )
 
 
@@ -796,12 +796,12 @@ class TestAReporterThatSeveralRunsShare:
         assert len(fake.runs) == 2
 
         def run_of(name: str) -> Any:
-            return next(run for run in fake.runs if run.tags["trialkit.eval"] == name)
+            return next(run for run in fake.runs if run.tags["evalmany.eval"] == name)
 
         capitals_run, animals_run = run_of("capitals"), run_of("animals")
 
-        assert capitals_run.tags["trialkit.run_id"] == run_ids["capitals"]
-        assert animals_run.tags["trialkit.run_id"] == run_ids["animals"]
+        assert capitals_run.tags["evalmany.run_id"] == run_ids["capitals"]
+        assert animals_run.tags["evalmany.run_id"] == run_ids["animals"]
         assert latest_metrics(animals_run)["cases.pass"] == 2
         assert latest_metrics(capitals_run)["cases.pass"] == 3
         assert not [key for key in latest_metrics(animals_run) if "europe" in key]
@@ -812,12 +812,12 @@ class TestAReporterThatSeveralRunsShare:
         for item in fake.assessments:
             metadata = metadata_of(item)
             owner = (
-                animals_run if metadata["trialkit.run_id"] == run_ids["animals"] else capitals_run
+                animals_run if metadata["evalmany.run_id"] == run_ids["animals"] else capitals_run
             )
             assert metadata["mlflow.assessment.sourceRunId"] == owner.id
         of_animals = [item for item in fake.assessments if item.trace_id.startswith("tr-animals")]
         assert len(of_animals) == 2
-        assert [metadata_of(item)["trialkit.run_id"] for item in of_animals] == [
+        assert [metadata_of(item)["evalmany.run_id"] for item in of_animals] == [
             run_ids["animals"],
             run_ids["animals"],
         ]

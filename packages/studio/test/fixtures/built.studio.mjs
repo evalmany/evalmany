@@ -1,5 +1,5 @@
-import { defineEval } from '@trialkit/core';
-import { studio } from '@trialkit/studio';
+import { defineEval } from '@evalmany/core';
+import { studio } from '@evalmany/studio';
 
 export default studio({
   eval: (config) =>

@@ -28,7 +28,7 @@
     "redact": "throw-after-kept",
     "privateText": "PRIVATE_SKIP_POLICY_VALUE",
     "exit": 1,
-    "stderr": "trialkit: --redact failed for trace #1"
+    "stderr": "evalmany: --redact failed for trace #1"
   },
   {
     "name": "redactor refuses the newest kept trace in read position two",
@@ -37,14 +37,14 @@
     "redact": "throw-kept",
     "privateText": "PRIVATE_KEPT_POLICY_VALUE",
     "exit": 1,
-    "stderr": "trialkit: --redact failed for trace #2"
+    "stderr": "evalmany: --redact failed for trace #2"
   },
   {
     "name": "redactor returns invalid content",
     "args": [],
     "redact": "invalid",
     "exit": 1,
-    "stderr": "trialkit: --redact failed for trace #1"
+    "stderr": "evalmany: --redact failed for trace #1"
   },
   {
     "name": "redaction not selected",

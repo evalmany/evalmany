@@ -16,7 +16,7 @@ let folder = '';
 let link = '';
 
 beforeAll(async () => {
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-link-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-link-'));
   link = join(folder, 'metric-recipes');
   // A junction needs no privilege on Windows; elsewhere the type is ignored and this is a symlink.
   await symlink(example, link, 'junction');

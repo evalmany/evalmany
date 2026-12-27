@@ -3,6 +3,6 @@
   "private": true,
   "scripts": {
     "eval": "vitest run evals",
-    "eval:report": "trialkit report eval-results --out eval-results/report.html"
+    "eval:report": "evalmany report eval-results --out eval-results/report.html"
   }
 }

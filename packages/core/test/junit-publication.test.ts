@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { TrialkitEvent } from '../src/index.js';
+import type { EvalmanyEvent } from '../src/index.js';
 import { junitFile } from '../src/node/index.js';
 
 const fault = vi.hoisted(() => ({
@@ -51,7 +51,7 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true });
 });
 
-async function events(): Promise<TrialkitEvent[]> {
+async function events(): Promise<EvalmanyEvent[]> {
   return (
     await readFile(
       new URL('../../../spec/fixtures/junit/identities.events.jsonl', import.meta.url),
@@ -66,14 +66,14 @@ async function events(): Promise<TrialkitEvent[]> {
 it.each(['write', 'close'] as const)(
   'leaves no final file after a %s error and permits retry',
   async (kind) => {
-    const folder = await mkdtemp(join(tmpdir(), 'trialkit-junit-atomic-'));
+    const folder = await mkdtemp(join(tmpdir(), 'evalmany-junit-atomic-'));
     folders.push(folder);
     const path = join(folder, 'report.xml');
     const input = await events();
     const reporter = junitFile({ path });
     fault.kind = kind;
     for (const event of input.slice(0, -1)) await reporter.onEvent(event);
-    await expect(reporter.onEvent(input.at(-1) as TrialkitEvent)).rejects.toThrow(
+    await expect(reporter.onEvent(input.at(-1) as EvalmanyEvent)).rejects.toThrow(
       `injected ${kind === 'write' ? 'partial write' : 'close'}`,
     );
     expect(await readdir(folder)).toEqual([]);
@@ -84,13 +84,13 @@ it.each(['write', 'close'] as const)(
 );
 
 it('leaves no final file or draft after a render error and permits a later run', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-junit-render-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-junit-render-'));
   folders.push(folder);
   const path = join(folder, 'report.xml');
   const reporter = junitFile({ path });
   const input = await events();
   for (const event of input.slice(0, -1)) await reporter.onEvent(event);
-  const unrenderable = { ...input.at(-1), summary: null } as unknown as TrialkitEvent;
+  const unrenderable = { ...input.at(-1), summary: null } as unknown as EvalmanyEvent;
   await expect(reporter.onEvent(unrenderable)).rejects.toThrow(TypeError);
   expect(await readdir(folder)).toEqual([]);
   for (const event of input) await reporter.onEvent(event);
@@ -98,26 +98,26 @@ it('leaves no final file or draft after a render error and permits a later run',
 });
 
 it('preserves a concurrent winner and removes the unpublished draft', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-junit-winner-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-junit-winner-'));
   folders.push(folder);
   const path = join(folder, 'report.xml');
   const reporter = junitFile({ path });
   const input = await events();
   fault.kind = 'winner';
   for (const event of input.slice(0, -1)) await reporter.onEvent(event);
-  await expect(reporter.onEvent(input.at(-1) as TrialkitEvent)).rejects.toThrow(/already exists/);
+  await expect(reporter.onEvent(input.at(-1) as EvalmanyEvent)).rejects.toThrow(/already exists/);
   expect(await readFile(path, 'utf8')).toBe('concurrent winner');
   expect(await readdir(folder)).toEqual(['report.xml']);
 });
 
 it('reports a draft that cleanup cannot remove without hiding the write failure', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-junit-cleanup-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-junit-cleanup-'));
   folders.push(folder);
   const reporter = junitFile({ path: join(folder, 'report.xml') });
   const input = await events();
   fault.kind = 'cleanup';
   for (const event of input.slice(0, -1)) await reporter.onEvent(event);
-  const failed = reporter.onEvent(input.at(-1) as TrialkitEvent);
+  const failed = reporter.onEvent(input.at(-1) as EvalmanyEvent);
   await expect(failed).rejects.toThrow(/draft/);
   await expect(failed).rejects.toMatchObject({ cause: { message: 'injected partial write' } });
   expect(fault.draft).not.toBe('');

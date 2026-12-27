@@ -344,31 +344,31 @@
       "problems": [
         {
           "line": 1,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 2,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 3,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 4,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 5,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 6,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 7,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 8,
@@ -403,15 +403,15 @@
       "problems": [
         {
           "line": 6,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 7,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         },
         {
           "line": 8,
-          "reason": "not a trialkit event"
+          "reason": "not an evalmany event"
         }
       ]
     },

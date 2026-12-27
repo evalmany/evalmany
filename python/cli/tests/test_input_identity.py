@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import SummaryOptions
-from trialkit.cli._render.report import render_report
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import SummaryOptions
+from evalmany.cli._render.report import render_report
 
 
 def test_known_input_change_is_separate() -> None:

@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import score_judge
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -19,10 +18,10 @@ from trialkit.core import (
     TokenUsage,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import vision
-from trialkit.judge.vision import (
+from evalmany.core.testing import trial_context
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import vision
+from evalmany.judge.vision import (
     ImageMetric,
     ImagePart,
     VisionPart,
@@ -34,6 +33,7 @@ from trialkit.judge.vision import (
     image_reference_v1,
     text_to_image_v1,
 )
+from python.judge.tests.support import score_judge
 
 _SPEC = Path(__file__).resolve().parents[3] / "spec"
 _FIXTURE = json.loads((_SPEC / "fixtures/image-metrics.json").read_text(encoding="utf-8"))

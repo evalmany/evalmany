@@ -1,9 +1,9 @@
 {
-  "name": "@trialkit/judge",
+  "name": "@evalmany/judge",
   "version": "0.1.0",
   "description": "LLM-as-judge scorers with versioned prompts, strict reply parsing and calibration; OpenAI-compatible and AI SDK model clients; a one-call generator of eval cases for review.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "evals",
     "llm",
@@ -14,14 +14,14 @@
     "ai-sdk",
     "vercel"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/judge#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/judge#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/judge"
   },
   "type": "module",
@@ -177,15 +177,15 @@
   },
   "peerDependencies": {
     "@anthropic-ai/sdk": ">=0.91.1 <1.0.0 || ^1.0.0",
-    "@trialkit/cases": "workspace:^",
-    "@trialkit/core": "workspace:^",
+    "@evalmany/cases": "workspace:^",
+    "@evalmany/core": "workspace:^",
     "ai": "^6.0.214 || ^7.0.4"
   },
   "peerDependenciesMeta": {
     "@anthropic-ai/sdk": {
       "optional": true
     },
-    "@trialkit/cases": {
+    "@evalmany/cases": {
       "optional": true
     },
     "ai": {
@@ -194,8 +194,8 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.11.0",
-    "@trialkit/cases": "workspace:*",
-    "@trialkit/core": "workspace:*",
+    "@evalmany/cases": "workspace:*",
+    "@evalmany/core": "workspace:*",
     "anthropic0": "npm:@anthropic-ai/sdk@0.137.0",
     "anthropic0-min": "npm:@anthropic-ai/sdk@0.91.1",
     "anthropic1-min": "npm:@anthropic-ai/sdk@1.0.0",

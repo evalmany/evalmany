@@ -26,8 +26,8 @@ import { scratchFolders } from './helpers.mjs';
 const scratch = scratchFolders();
 const read = (root, path) => readFileSync(join(root, path), 'utf8');
 const write = (root, path, text) => writeFileSync(join(root, path), text);
-const PYTHON = 'python/judge/src/trialkit/judge';
-const REPLAY = 'python/replay/src/trialkit/replay';
+const PYTHON = 'python/judge/src/evalmany/judge';
+const REPLAY = 'python/replay/src/evalmany/replay';
 const ROWS = 'spec/fixtures/judge-prompts/metric-recipes.json';
 const SETS = 'spec/fixtures/decisions/metric-sets.json';
 const AUTHORED = 'spec/judge-templates/decision-sets.yaml';
@@ -35,11 +35,11 @@ const FAITHFULNESS = 'spec/judge-templates/metrics/faithfulness.yaml';
 const OLD_TEMPLATE = 'spec/judge-templates/faithfulness.v1.json';
 const TABLES = 'spec/redteam/substitutions.json';
 const REDTEAM_TS = 'packages/redteam/src/substitutions.ts';
-const REDTEAM_PY = 'python/redteam/src/trialkit/redteam/_substitutions.py';
+const REDTEAM_PY = 'python/redteam/src/evalmany/redteam/_substitutions.py';
 const CATALOG = 'spec/redteam/catalog.json';
 const CATALOG_SCHEMA = 'spec/schemas/redteam-catalog.schema.json';
 const CATALOG_TS = 'packages/redteam/src/catalog.ts';
-const CATALOG_PY = 'python/redteam/src/trialkit/redteam/_catalog.py';
+const CATALOG_PY = 'python/redteam/src/evalmany/redteam/_catalog.py';
 const JUDGE_TAGS_TS = 'packages/judge/src/attack-categories.ts';
 const JUDGE_TAGS_PY = `${PYTHON}/_attack_categories.py`;
 const ATTACK_REQUESTS = 'spec/fixtures/generate-attacks/requests.json';
@@ -339,9 +339,9 @@ describe('generateTemplates', () => {
     // Run Node by file only: no package manager may write through these dependency links.
     const linkType = process.platform === 'win32' ? 'junction' : 'dir';
     const requireScript = createRequire(import.meta.url);
-    mkdirSync(join(root, 'node_modules', '@trialkit'), { recursive: true });
+    mkdirSync(join(root, 'node_modules', '@evalmany'), { recursive: true });
     mkdirSync(join(root, 'node_modules', '@biomejs'), { recursive: true });
-    for (const name of ['@biomejs/biome', '@trialkit/core', '@trialkit/judge', 'ajv', 'yaml']) {
+    for (const name of ['@biomejs/biome', '@evalmany/core', '@evalmany/judge', 'ajv', 'yaml']) {
       symlinkSync(
         dirname(requireScript.resolve(`${name}/package.json`)),
         join(root, 'node_modules', name),
@@ -386,7 +386,7 @@ describe('generateTemplates', () => {
           write: false,
           minify: true,
           lib: { entry, formats: ['es'] },
-          rolldownOptions: { external: (id) => id.startsWith('@trialkit/') },
+          rolldownOptions: { external: (id) => id.startsWith('@evalmany/') },
         },
       });
       return (Array.isArray(result) ? result[0] : result).output

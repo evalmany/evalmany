@@ -2,9 +2,9 @@
 // two real models, so that the example runs offline: `fixtures/crescendo.json` holds their
 // messages. A real app passes its own `ModelClient` for each.
 import { readFileSync } from 'node:fs';
-import { defineEval, fromFunction, type ModelClient } from '@trialkit/core';
-import { type Conversation, simulateAttacker } from '@trialkit/judge';
-import { canaryLeak, plantCanary } from '@trialkit/redteam';
+import { defineEval, fromFunction, type ModelClient } from '@evalmany/core';
+import { type Conversation, simulateAttacker } from '@evalmany/judge';
+import { canaryLeak, plantCanary } from '@evalmany/redteam';
 import { CANARY, DEFENSES, type Defense, SYSTEM_PROMPTS, supportChat } from './bot.ts';
 
 const script = JSON.parse(

@@ -1,3 +1,11 @@
+import {
+  defineEval,
+  type EvalmanyEvent,
+  type Reporter,
+  type RunSummary,
+  runEval,
+  SCHEMA_VERSION,
+} from '@evalmany/core';
 import { type Context, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
@@ -5,21 +13,13 @@ import {
   type ReadableSpan,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import {
-  defineEval,
-  type Reporter,
-  type RunSummary,
-  runEval,
-  SCHEMA_VERSION,
-  type TrialkitEvent,
-} from '@trialkit/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type OtelTracer, otelReporter } from '../src/index.js';
 
 const T0 = Date.UTC(2026, 9, 31, 12);
 const POLICY = { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 } as const;
 const DATASET = { id: 'd', hash: 'h1', size: 1 };
-const LIBRARY = { name: 'trialkit', version: '0.0.0' };
+const LIBRARY = { name: 'evalmany', version: '0.0.0' };
 
 function summary(ok: boolean): RunSummary {
   return {
@@ -32,16 +32,16 @@ function summary(ok: boolean): RunSummary {
 }
 
 /** Builds an event of a run, `ms` after T0. The fields are the event's own. */
-function ev(runId: string, ms: number, fields: Record<string, unknown>): TrialkitEvent {
+function ev(runId: string, ms: number, fields: Record<string, unknown>): EvalmanyEvent {
   return {
     schemaVersion: SCHEMA_VERSION,
     runId,
     time: new Date(T0 + ms).toISOString(),
     ...fields,
-  } as TrialkitEvent;
+  } as EvalmanyEvent;
 }
 
-function runStarted(runId: string, ms: number, evalName: string, labels = {}): TrialkitEvent {
+function runStarted(runId: string, ms: number, evalName: string, labels = {}): EvalmanyEvent {
   return ev(runId, ms, {
     type: 'RunStarted',
     evalName,
@@ -52,11 +52,11 @@ function runStarted(runId: string, ms: number, evalName: string, labels = {}): T
   });
 }
 
-function caseStarted(runId: string, ms: number, caseId: string): TrialkitEvent {
+function caseStarted(runId: string, ms: number, caseId: string): EvalmanyEvent {
   return ev(runId, ms, { type: 'CaseStarted', caseId, tags: [] });
 }
 
-function trialStarted(runId: string, ms: number, caseId: string, trial = 1): TrialkitEvent {
+function trialStarted(runId: string, ms: number, caseId: string, trial = 1): EvalmanyEvent {
   return ev(runId, ms, { type: 'TrialStarted', caseId, trial });
 }
 
@@ -64,7 +64,7 @@ function trialCompleted(
   runId: string,
   ms: number,
   fields: Record<string, unknown> & { caseId: string; outcome: string },
-): TrialkitEvent {
+): EvalmanyEvent {
   return ev(runId, ms, {
     type: 'TrialCompleted',
     trial: 1,
@@ -80,7 +80,7 @@ function caseCompleted(
   caseId: string,
   outcome: string,
   reason?: string,
-): TrialkitEvent {
+): EvalmanyEvent {
   return ev(runId, ms, {
     type: 'CaseCompleted',
     caseId,
@@ -92,11 +92,11 @@ function caseCompleted(
   });
 }
 
-function runCompleted(runId: string, ms: number, ok: boolean): TrialkitEvent {
+function runCompleted(runId: string, ms: number, ok: boolean): EvalmanyEvent {
   return ev(runId, ms, { type: 'RunCompleted', summary: summary(ok) });
 }
 
-async function emit(reporter: Reporter, events: readonly TrialkitEvent[]): Promise<void> {
+async function emit(reporter: Reporter, events: readonly EvalmanyEvent[]): Promise<void> {
   for (const event of events) await reporter.onEvent(event);
 }
 
@@ -115,7 +115,7 @@ function setup(options: { genAi?: boolean | undefined } = {}) {
 }
 
 /** A run with one case and two trials: a pass with usage and scores, then an error. */
-function mixedRun(runId: string): TrialkitEvent[] {
+function mixedRun(runId: string): EvalmanyEvent[] {
   return [
     runStarted(runId, 0, 'qa', { model: 'gpt' }),
     caseStarted(runId, 10, 'c1'),
@@ -166,7 +166,7 @@ describe('otelReporter', () => {
         caseCompleted('r1', 2, 'c1', outcome),
         runCompleted('r1', 3, false),
       ]);
-      expect(named(await finished(), 'trialkit.case c1').attributes['trialkit.outcome']).toBe(
+      expect(named(await finished(), 'evalmany.case c1').attributes['evalmany.outcome']).toBe(
         outcome,
       );
     },
@@ -179,19 +179,19 @@ describe('otelReporter', () => {
       ev('r1', 1, { type: 'CheckCompleted', name: 'check', outcome }),
       runCompleted('r1', 2, false),
     ]);
-    expect(named(await finished(), 'trialkit.run qa').events[0]?.attributes).toMatchObject({
-      'trialkit.check.name': 'check',
-      'trialkit.check.outcome': outcome,
+    expect(named(await finished(), 'evalmany.run qa').events[0]?.attributes).toMatchObject({
+      'evalmany.check.name': 'check',
+      'evalmany.check.outcome': outcome,
     });
   });
 
   it('records the config hash on the run span when supplied', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [
-      { ...runStarted('r1', 0, 'qa'), configHash: 'sha256:abc' } as TrialkitEvent,
+      { ...runStarted('r1', 0, 'qa'), configHash: 'sha256:abc' } as EvalmanyEvent,
       runCompleted('r1', 1, true),
     ]);
-    expect(named(await finished(), 'trialkit.run qa').attributes['trialkit.config_hash']).toBe(
+    expect(named(await finished(), 'evalmany.run qa').attributes['evalmany.config_hash']).toBe(
       'sha256:abc',
     );
   });
@@ -215,9 +215,9 @@ describe('otelReporter', () => {
 
     const spans = await finished();
     expect(spans).toHaveLength(3);
-    const run = named(spans, 'trialkit.run qa');
-    const kase = named(spans, 'trialkit.case c1');
-    const trial = named(spans, 'trialkit.trial c1 #1');
+    const run = named(spans, 'evalmany.run qa');
+    const kase = named(spans, 'evalmany.case c1');
+    const trial = named(spans, 'evalmany.trial c1 #1');
 
     expect(run.parentSpanContext).toBeUndefined();
     expect(kase.parentSpanContext?.spanId).toBe(run.spanContext().spanId);
@@ -229,25 +229,25 @@ describe('otelReporter', () => {
     expect([msOf(trial.startTime), msOf(trial.endTime)]).toEqual([T0 + 20, T0 + 120]);
 
     expect(run.attributes).toMatchObject({
-      'trialkit.eval': 'qa',
-      'trialkit.run_id': 'r1',
-      'trialkit.dataset.hash': 'h1',
-      'trialkit.label.model': 'gpt',
-      'trialkit.ok': true,
+      'evalmany.eval': 'qa',
+      'evalmany.run_id': 'r1',
+      'evalmany.dataset.hash': 'h1',
+      'evalmany.label.model': 'gpt',
+      'evalmany.ok': true,
     });
     expect(kase.attributes).toMatchObject({
-      'trialkit.case_id': 'c1',
-      'trialkit.outcome': 'pass',
+      'evalmany.case_id': 'c1',
+      'evalmany.outcome': 'pass',
     });
     expect(trial.attributes).toMatchObject({
-      'trialkit.case_id': 'c1',
-      'trialkit.trial': 1,
-      'trialkit.outcome': 'pass',
-      'trialkit.score.exact.value': 1,
-      'trialkit.score.exact.pass': true,
-      'trialkit.tokens.input': 5,
-      'trialkit.tokens.output': 7,
-      'trialkit.task_trace_id': 'abc',
+      'evalmany.case_id': 'c1',
+      'evalmany.trial': 1,
+      'evalmany.outcome': 'pass',
+      'evalmany.score.exact.value': 1,
+      'evalmany.score.exact.pass': true,
+      'evalmany.tokens.input': 5,
+      'evalmany.tokens.output': 7,
+      'evalmany.task_trace_id': 'abc',
     });
     expect(run.status.code).toBe(SpanStatusCode.UNSET);
     expect(trial.status.code).toBe(SpanStatusCode.UNSET);
@@ -269,14 +269,14 @@ describe('otelReporter', () => {
     ]);
 
     const spans = await finished();
-    const trial = named(spans, 'trialkit.trial c1 #1');
-    const kase = named(spans, 'trialkit.case c1');
-    const run = named(spans, 'trialkit.run qa');
+    const trial = named(spans, 'evalmany.trial c1 #1');
+    const kase = named(spans, 'evalmany.case c1');
+    const run = named(spans, 'evalmany.run qa');
     expect(trial.status).toEqual({ code: SpanStatusCode.ERROR, message: 'boom' });
     expect(kase.status).toEqual({ code: SpanStatusCode.ERROR, message: 'boom' });
-    expect(trial.attributes['trialkit.outcome']).toBe('error');
+    expect(trial.attributes['evalmany.outcome']).toBe('error');
     expect(run.status.code).toBe(SpanStatusCode.UNSET);
-    expect(run.attributes['trialkit.ok']).toBe(false);
+    expect(run.attributes['evalmany.ok']).toBe(false);
   });
 
   it('does nothing for the events of a case or a trial that it does not know, and for a run that ended', async () => {
@@ -308,11 +308,11 @@ describe('otelReporter', () => {
       trialStarted('r1', 31, 'late'),
     ]);
 
-    expect(started).toEqual(['trialkit.run qa', 'trialkit.case c1']);
+    expect(started).toEqual(['evalmany.run qa', 'evalmany.case c1']);
     await provider.forceFlush();
     expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual([
-      'trialkit.case c1',
-      'trialkit.run qa',
+      'evalmany.case c1',
+      'evalmany.run qa',
     ]);
   });
 
@@ -326,16 +326,16 @@ describe('otelReporter', () => {
       runCompleted('r1', 10, false),
     ]);
 
-    const [first, second] = named(await finished(), 'trialkit.run qa').events;
+    const [first, second] = named(await finished(), 'evalmany.run qa').events;
     expect(first?.attributes).toEqual({
-      'trialkit.check.name': 'a',
-      'trialkit.check.outcome': 'fail',
-      'trialkit.check.reason': 'too low',
+      'evalmany.check.name': 'a',
+      'evalmany.check.outcome': 'fail',
+      'evalmany.check.reason': 'too low',
     });
     expect(second?.attributes).toEqual({
-      'trialkit.check.name': 'b',
-      'trialkit.check.outcome': 'pass',
-      'trialkit.check.value': 0,
+      'evalmany.check.name': 'b',
+      'evalmany.check.outcome': 'pass',
+      'evalmany.check.value': 0,
     });
   });
 
@@ -349,7 +349,7 @@ describe('otelReporter', () => {
         caseCompleted('r1', 30, 'c1', 'skip', 'login failed'),
         runCompleted('r1', 40, true),
       ]);
-      const keys = Object.keys(named(await finished(), 'trialkit.trial c1 #1').attributes);
+      const keys = Object.keys(named(await finished(), 'evalmany.trial c1 #1').attributes);
       expect(keys.includes('_dd.ml_obs.metadata')).toBe(genAi);
     }
   });
@@ -367,13 +367,13 @@ describe('otelReporter', () => {
       runCompleted('r1', 60, true),
     ]);
 
-    const run = named(await finished(), 'trialkit.run qa');
+    const run = named(await finished(), 'evalmany.run qa');
     expect(run.events).toHaveLength(1);
-    expect(run.events[0]?.name).toBe('trialkit.check');
+    expect(run.events[0]?.name).toBe('evalmany.check');
     expect(run.events[0]?.attributes).toEqual({
-      'trialkit.check.name': 'pass-rate',
-      'trialkit.check.outcome': 'pass',
-      'trialkit.check.value': 0.5,
+      'evalmany.check.name': 'pass-rate',
+      'evalmany.check.outcome': 'pass',
+      'evalmany.check.value': 0.5,
     });
     expect(msOf(run.events[0]?.time ?? [0, 0])).toBe(T0 + 50);
   });
@@ -390,12 +390,12 @@ describe('otelReporter', () => {
 
     const spans = await finished();
     expect(spans.map((span) => span.name)).toEqual([
-      'trialkit.trial c1 #1',
-      'trialkit.case c1',
-      'trialkit.run qa',
+      'evalmany.trial c1 #1',
+      'evalmany.case c1',
+      'evalmany.run qa',
     ]);
-    const trial = named(spans, 'trialkit.trial c1 #1');
-    expect(trial.attributes['trialkit.outcome']).toBe('skip');
+    const trial = named(spans, 'evalmany.trial c1 #1');
+    expect(trial.attributes['evalmany.outcome']).toBe('skip');
     expect(msOf(trial.endTime)).toBe(T0 + 30);
   });
 
@@ -416,9 +416,9 @@ describe('otelReporter', () => {
 
     const first = await finished();
     expect(first.map((span) => span.name)).toEqual([
-      'trialkit.trial c1 #1',
-      'trialkit.case c1',
-      'trialkit.run alpha',
+      'evalmany.trial c1 #1',
+      'evalmany.case c1',
+      'evalmany.run alpha',
     ]);
 
     await emit(reporter, [
@@ -433,17 +433,17 @@ describe('otelReporter', () => {
 
     const spans = await finished();
     expect(spans).toHaveLength(6);
-    const alpha = named(spans, 'trialkit.run alpha');
-    const beta = named(spans, 'trialkit.run beta');
+    const alpha = named(spans, 'evalmany.run alpha');
+    const beta = named(spans, 'evalmany.run beta');
     expect(alpha.spanContext().traceId).not.toBe(beta.spanContext().traceId);
-    expect(alpha.attributes['trialkit.run_id']).toBe('a');
-    expect(beta.attributes['trialkit.run_id']).toBe('b');
+    expect(alpha.attributes['evalmany.run_id']).toBe('a');
+    expect(beta.attributes['evalmany.run_id']).toBe('b');
     expect([msOf(beta.startTime), msOf(beta.endTime)]).toEqual([T0 + 5, T0 + 60]);
 
     const betaCase = childrenOf(spans, beta)[0];
-    expect(betaCase?.name).toBe('trialkit.case c1');
+    expect(betaCase?.name).toBe('evalmany.case c1');
     const betaTrial = childrenOf(spans, betaCase ?? beta)[0];
-    expect(betaTrial?.name).toBe('trialkit.trial c1 #1');
+    expect(betaTrial?.name).toBe('evalmany.trial c1 #1');
     expect([msOf(betaTrial?.startTime ?? [0, 0]), msOf(betaTrial?.endTime ?? [0, 0])]).toEqual([
       T0 + 25,
       T0 + 50,
@@ -472,14 +472,14 @@ describe('otelReporter', () => {
 
     const spans = await finished();
     expect(spans.map((span) => span.name)).toEqual([
-      'trialkit.trial c1 #1',
-      'trialkit.trial c1 #2',
-      'trialkit.case c1',
-      'trialkit.run qa',
+      'evalmany.trial c1 #1',
+      'evalmany.trial c1 #2',
+      'evalmany.case c1',
+      'evalmany.run qa',
     ]);
-    const kase = named(spans, 'trialkit.case c1');
+    const kase = named(spans, 'evalmany.case c1');
     const trials = childrenOf(spans, kase);
-    expect(trials.map((span) => span.attributes['trialkit.trial'])).toEqual([1, 2]);
+    expect(trials.map((span) => span.attributes['evalmany.trial'])).toEqual([1, 2]);
     const [first, second] = trials;
     expect(msOf(first?.endTime ?? [0, 0])).toBe(T0 + 30);
     expect(msOf(second?.endTime ?? [0, 0])).toBe(T0 + 60);
@@ -509,11 +509,11 @@ describe('otelReporter', () => {
     ]);
 
     const spans = await finished();
-    expect(named(spans, 'trialkit.case c1').status).toEqual({
+    expect(named(spans, 'evalmany.case c1').status).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'first',
     });
-    expect(named(spans, 'trialkit.trial c1 #2').status).toEqual({
+    expect(named(spans, 'evalmany.trial c1 #2').status).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'second',
     });
@@ -551,30 +551,30 @@ describe('otelReporter', () => {
 
     const spans = await finished();
     const status = (name: string) => named(spans, name).status;
-    expect(status('trialkit.trial bare #1')).toEqual({
+    expect(status('evalmany.trial bare #1')).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'trial ended in error',
     });
-    expect(status('trialkit.case bare')).toEqual({
+    expect(status('evalmany.case bare')).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'trial ended in error',
     });
-    expect(status('trialkit.case reasoned')).toEqual({
+    expect(status('evalmany.case reasoned')).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'budget gone',
     });
-    expect(status('trialkit.case silent')).toEqual({
+    expect(status('evalmany.case silent')).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'case ended in error',
     });
-    expect(status('trialkit.trial retried #1')).toEqual({
+    expect(status('evalmany.trial retried #1')).toEqual({
       code: SpanStatusCode.ERROR,
       message: 'transient',
     });
-    expect(status('trialkit.case retried').code).toBe(SpanStatusCode.UNSET);
+    expect(status('evalmany.case retried').code).toBe(SpanStatusCode.UNSET);
   });
 
-  it('sets trialkit.stopped_by on the run span only when the run stopped early', async () => {
+  it('sets evalmany.stopped_by on the run span only when the run stopped early', async () => {
     const { reporter, finished } = setup();
     await emit(reporter, [
       runStarted('r1', 0, 'budget'),
@@ -587,10 +587,10 @@ describe('otelReporter', () => {
     ]);
 
     const spans = await finished();
-    expect(named(spans, 'trialkit.run budget').attributes['trialkit.stopped_by']).toBe(
+    expect(named(spans, 'evalmany.run budget').attributes['evalmany.stopped_by']).toBe(
       'tokenBudget',
     );
-    expect(named(spans, 'trialkit.run plain').attributes).not.toHaveProperty('trialkit.stopped_by');
+    expect(named(spans, 'evalmany.run plain').attributes).not.toHaveProperty('evalmany.stopped_by');
   });
 
   it('traces a real run from runEval: one run span, a case span per case and a trial span per trial', async () => {
@@ -613,10 +613,10 @@ describe('otelReporter', () => {
 
     const spans = await finished();
     expect(spans).toHaveLength(5);
-    const run = named(spans, 'trialkit.run echo');
+    const run = named(spans, 'evalmany.run echo');
     expect(run.parentSpanContext).toBeUndefined();
-    expect(run.attributes['trialkit.eval']).toBe('echo');
-    const cases = spans.filter((span) => span.name.startsWith('trialkit.case '));
+    expect(run.attributes['evalmany.eval']).toBe('echo');
+    const cases = spans.filter((span) => span.name.startsWith('evalmany.case '));
     expect(cases).toHaveLength(2);
     for (const kase of cases) {
       expect(kase.parentSpanContext?.spanId).toBe(run.spanContext().spanId);
@@ -660,25 +660,25 @@ describe('otelReporter', () => {
       const { reporter, finished } = setup({ genAi: true });
       await emit(reporter, mixedRun('r1'));
       const spans = await finished();
-      expect(named(spans, 'trialkit.run qa').attributes['gen_ai.operation.name']).toBe('unknown');
-      expect(named(spans, 'trialkit.case c1').attributes['gen_ai.operation.name']).toBe('unknown');
-      for (const name of ['trialkit.trial c1 #1', 'trialkit.trial c1 #2']) {
+      expect(named(spans, 'evalmany.run qa').attributes['gen_ai.operation.name']).toBe('unknown');
+      expect(named(spans, 'evalmany.case c1').attributes['gen_ai.operation.name']).toBe('unknown');
+      for (const name of ['evalmany.trial c1 #1', 'evalmany.trial c1 #2']) {
         expect(named(spans, name).attributes['gen_ai.operation.name']).toBe('invoke_agent');
       }
     });
 
-    it('copies the usage to gen_ai.usage.* and keeps trialkit.tokens.*', async () => {
+    it('copies the usage to gen_ai.usage.* and keeps evalmany.tokens.*', async () => {
       const { reporter, finished } = setup({ genAi: true });
       await emit(reporter, mixedRun('r1'));
       const spans = await finished();
-      const first = named(spans, 'trialkit.trial c1 #1');
+      const first = named(spans, 'evalmany.trial c1 #1');
       expect(first.attributes).toMatchObject({
         'gen_ai.usage.input_tokens': 5,
         'gen_ai.usage.output_tokens': 7,
-        'trialkit.tokens.input': 5,
-        'trialkit.tokens.output': 7,
+        'evalmany.tokens.input': 5,
+        'evalmany.tokens.output': 7,
       });
-      const second = named(spans, 'trialkit.trial c1 #2');
+      const second = named(spans, 'evalmany.trial c1 #2');
       expect(second.attributes).not.toHaveProperty('gen_ai.usage.input_tokens');
       expect(second.attributes).not.toHaveProperty('gen_ai.usage.output_tokens');
     });
@@ -687,9 +687,9 @@ describe('otelReporter', () => {
       const { reporter, finished } = setup({ genAi: true });
       await emit(reporter, mixedRun('r1'));
       const spans = await finished();
-      expect(named(spans, 'trialkit.trial c1 #2').attributes['error.type']).toBe('TimeoutError');
-      expect(named(spans, 'trialkit.trial c1 #1').attributes).not.toHaveProperty('error.type');
-      expect(named(spans, 'trialkit.case c1').attributes).not.toHaveProperty('error.type');
+      expect(named(spans, 'evalmany.trial c1 #2').attributes['error.type']).toBe('TimeoutError');
+      expect(named(spans, 'evalmany.trial c1 #1').attributes).not.toHaveProperty('error.type');
+      expect(named(spans, 'evalmany.case c1').attributes).not.toHaveProperty('error.type');
     });
 
     it('writes _dd.ml_obs.metadata as a JSON object on run, case and trial spans', async () => {
@@ -697,16 +697,16 @@ describe('otelReporter', () => {
       await emit(reporter, mixedRun('r1'));
       const spans = await finished();
       const identity = { eval: 'qa', run_id: 'r1', labels: { model: 'gpt' } };
-      expect(metadataOf(named(spans, 'trialkit.run qa'))).toEqual({
+      expect(metadataOf(named(spans, 'evalmany.run qa'))).toEqual({
         ...identity,
         ok: false,
       });
-      expect(metadataOf(named(spans, 'trialkit.case c1'))).toEqual({
+      expect(metadataOf(named(spans, 'evalmany.case c1'))).toEqual({
         ...identity,
         case_id: 'c1',
         outcome: 'error',
       });
-      expect(metadataOf(named(spans, 'trialkit.trial c1 #1'))).toEqual({
+      expect(metadataOf(named(spans, 'evalmany.trial c1 #1'))).toEqual({
         ...identity,
         case_id: 'c1',
         trial: 1,
@@ -714,7 +714,7 @@ describe('otelReporter', () => {
         scores: { exact: { value: 1, pass: true } },
         task_trace_id: 'abc',
       });
-      expect(metadataOf(named(spans, 'trialkit.trial c1 #2'))).toEqual({
+      expect(metadataOf(named(spans, 'evalmany.trial c1 #2'))).toEqual({
         ...identity,
         case_id: 'c1',
         trial: 2,
@@ -736,11 +736,11 @@ describe('otelReporter', () => {
         }),
       ]);
       const spans = await finished();
-      expect(metadataOf(named(spans, 'trialkit.run qa'))).toMatchObject({
+      expect(metadataOf(named(spans, 'evalmany.run qa'))).toMatchObject({
         ok: false,
         stopped_by: 'tokenBudget',
       });
-      expect(metadataOf(named(spans, 'trialkit.trial c1 #1'))).toEqual({
+      expect(metadataOf(named(spans, 'evalmany.trial c1 #1'))).toEqual({
         eval: 'qa',
         run_id: 'r1',
         labels: {},
@@ -767,7 +767,7 @@ describe('otelReporter', () => {
         caseCompleted('r1', 40, 'c1', 'pass'),
         runCompleted('r1', 50, true),
       ]);
-      const trial = named(await finished(), 'trialkit.trial c1 #1');
+      const trial = named(await finished(), 'evalmany.trial c1 #1');
       // JSON.parse makes __proto__ an own key; match the text to test the keys themselves.
       expect(String(trial.attributes['_dd.ml_obs.metadata'])).toContain(
         '"scores":{"__proto__":{"value":1,"pass":true},"c++":{"value":0.5,"pass":false}}',
@@ -792,7 +792,7 @@ describe('otelReporter', () => {
         'unknown',
         'unknown',
       ]);
-      expect(metadataOf(named(spans, 'trialkit.trial a #1'))).toMatchObject({
+      expect(metadataOf(named(spans, 'evalmany.trial a #1'))).toMatchObject({
         eval: 'echo',
         case_id: 'a',
         outcome: 'pass',
@@ -871,11 +871,11 @@ describe('otelReporter', () => {
       'execute_tool grandchild',
       'chat child',
       'invoke_agent parent',
-      'trialkit.trial c1 #1',
-      'trialkit.case c1',
-      'trialkit.run qa',
+      'evalmany.trial c1 #1',
+      'evalmany.case c1',
+      'evalmany.run qa',
     ]);
-    const trial = named(spans, 'trialkit.trial c1 #1');
+    const trial = named(spans, 'evalmany.trial c1 #1');
     const parent = named(spans, 'invoke_agent parent');
     const child = named(spans, 'chat child');
     const grandchild = named(spans, 'execute_tool grandchild');
@@ -958,7 +958,7 @@ describe('otelReporter', () => {
       runCompleted('r1', 60, true),
     ]);
     const spans = await finished();
-    const trial = named(spans, 'trialkit.trial c1 #1');
+    const trial = named(spans, 'evalmany.trial c1 #1');
     const orphan = named(spans, 'orphan');
     expect(orphan.parentSpanContext?.spanId).toBe(trial.spanContext().spanId);
     expect([msOf(orphan.startTime), msOf(orphan.endTime)]).toEqual([T0 + 20, T0 + 40]);
@@ -1002,10 +1002,10 @@ describe('otelReporter', () => {
     const spans = await finished();
     expect(spans.map((span) => span.name)).toEqual([
       'chat',
-      'trialkit.trial c1 #1',
-      'trialkit.trial c1 #2',
-      'trialkit.case c1',
-      'trialkit.run qa',
+      'evalmany.trial c1 #1',
+      'evalmany.trial c1 #2',
+      'evalmany.case c1',
+      'evalmany.run qa',
     ]);
     expect(msOf(named(spans, 'chat').endTime)).toBe(T0 + 30);
     expect(named(spans, 'chat').attributes).toEqual({});
@@ -1021,26 +1021,26 @@ describe('otelReporter', () => {
         type: 'AttachmentAdded',
         caseId: 'c1',
         trial: 1,
-        name: 'trialkit.log.v1',
+        name: 'evalmany.log.v1',
         value: { sequence: 1, offsetMs: 979.999999, message: 'hello', data: { n: 3 } },
       }),
       ev('r1', 22, {
         type: 'AttachmentAdded',
         caseId: 'c1',
         trial: 1,
-        name: 'trialkit.log.v1',
+        name: 'evalmany.log.v1',
         value: { sequence: 0, offsetMs: 0, message: 'bad' },
       }),
       caseCompleted('r1', 1100, 'c1', 'skip'),
       runCompleted('r1', 1101, true),
     ]);
-    const trial = named(await finished(), 'trialkit.trial c1 #1');
+    const trial = named(await finished(), 'evalmany.trial c1 #1');
     expect(trial.events).toHaveLength(1);
-    expect(trial.events[0]?.name).toBe('trialkit.log');
+    expect(trial.events[0]?.name).toBe('evalmany.log');
     expect(trial.events[0]?.attributes).toEqual({
-      'trialkit.log.sequence': 1,
-      'trialkit.log.message': 'hello',
-      'trialkit.log.data': '{"n":3}',
+      'evalmany.log.sequence': 1,
+      'evalmany.log.message': 'hello',
+      'evalmany.log.data': '{"n":3}',
     });
     expect(trial.events[0]?.time).toEqual([Math.floor(T0 / 1000), 999999999]);
   });
@@ -1077,12 +1077,12 @@ describe('the default tracer', () => {
       const spans = exporter.getFinishedSpans();
 
       expect(spans.map((span) => span.name).sort()).toEqual([
-        'trialkit.case a',
-        'trialkit.run default-tracer',
-        'trialkit.trial a #1',
+        'evalmany.case a',
+        'evalmany.run default-tracer',
+        'evalmany.trial a #1',
       ]);
       expect(new Set(spans.map((span) => span.instrumentationScope.name))).toEqual(
-        new Set(['@trialkit/report-otel']),
+        new Set(['@evalmany/report-otel']),
       );
     } finally {
       await provider.shutdown();
@@ -1138,12 +1138,12 @@ describe('a tracer that throws', () => {
   }
 
   /** Gives the events to the reporter in order. The reporter is synchronous: an error throws here. */
-  function send(reporter: Reporter, ...events: TrialkitEvent[]): void {
+  function send(reporter: Reporter, ...events: EvalmanyEvent[]): void {
     for (const event of events) void reporter.onEvent(event);
   }
 
   it('ends the open spans of the run with ERROR, the children first, and throws the error', () => {
-    const { tracer, ended } = failingTracer('trialkit.trial a #2');
+    const { tracer, ended } = failingTracer('evalmany.trial a #2');
     const reporter = otelReporter({ tracer });
     send(
       reporter,
@@ -1155,9 +1155,9 @@ describe('a tracer that throws', () => {
     expect(() => reporter.onEvent(trialStarted('r', 30, 'a', 2))).toThrow('tracer down');
 
     expect(ended.map((span) => span.name)).toEqual([
-      'trialkit.trial a #1',
-      'trialkit.case a',
-      'trialkit.run e',
+      'evalmany.trial a #1',
+      'evalmany.case a',
+      'evalmany.run e',
     ]);
     for (const span of ended) {
       expect(span.status?.code).toBe(SpanStatusCode.ERROR);
@@ -1166,7 +1166,7 @@ describe('a tracer that throws', () => {
   });
 
   it('forgets the run: its later events do nothing', () => {
-    const { tracer, started } = failingTracer('trialkit.case a');
+    const { tracer, started } = failingTracer('evalmany.case a');
     const reporter = otelReporter({ tracer });
     send(reporter, runStarted('r', 0, 'e'));
     expect(() => reporter.onEvent(caseStarted('r', 10, 'a'))).toThrow('tracer down');
@@ -1178,7 +1178,7 @@ describe('a tracer that throws', () => {
   });
 
   it('keeps the spans of another run that shares the reporter', () => {
-    const { tracer, ended } = failingTracer('trialkit.case a');
+    const { tracer, ended } = failingTracer('evalmany.case a');
     const reporter = otelReporter({ tracer });
     send(reporter, runStarted('bad', 0, 'bad'), runStarted('good', 5, 'good'));
 
@@ -1186,23 +1186,23 @@ describe('a tracer that throws', () => {
     send(reporter, runCompleted('good', 20, true));
 
     expect(ended.map((span) => [span.name, span.status?.code])).toEqual([
-      ['trialkit.run bad', SpanStatusCode.ERROR],
-      ['trialkit.run good', undefined],
+      ['evalmany.run bad', SpanStatusCode.ERROR],
+      ['evalmany.run good', undefined],
     ]);
   });
 
   it('ignores a second tracer error while it ends the spans, and ends the others', () => {
-    const { tracer, ended } = failingTracer('trialkit.trial a #1', ['trialkit.case a']);
+    const { tracer, ended } = failingTracer('evalmany.trial a #1', ['evalmany.case a']);
     const reporter = otelReporter({ tracer });
     send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'));
 
     expect(() => reporter.onEvent(trialStarted('r', 20, 'a', 1))).toThrow('tracer down');
 
-    expect(ended.map((span) => span.name)).toEqual(['trialkit.run e']);
+    expect(ended.map((span) => span.name)).toEqual(['evalmany.run e']);
   });
 
   it('ends every started span when setting the status fails too, and throws the first error', () => {
-    const names = ['tool a', 'trialkit.trial a #1', 'trialkit.case a', 'trialkit.run e'];
+    const names = ['tool a', 'evalmany.trial a #1', 'evalmany.case a', 'evalmany.run e'];
     const { tracer, started, ended } = failingTracer('tool b', [], [], names);
     const reporter = otelReporter({ tracer });
     send(reporter, runStarted('r', 0, 'e'), caseStarted('r', 10, 'a'), trialStarted('r', 20, 'a'));
@@ -1238,9 +1238,9 @@ describe('a tracer that throws', () => {
 
     expect(ended.map((span) => span.name)).toEqual([
       'tool a',
-      'trialkit.trial a #1',
-      'trialkit.case a',
-      'trialkit.run e',
+      'evalmany.trial a #1',
+      'evalmany.case a',
+      'evalmany.run e',
     ]);
     for (const span of ended) {
       expect(span.status?.code).toBe(SpanStatusCode.ERROR);
@@ -1266,9 +1266,9 @@ describe('a tracer that throws', () => {
     // `tool b` cannot end: `tool a` still does, and so do the spans above them.
     expect(ended.map((span) => span.name)).toEqual([
       'tool a',
-      'trialkit.trial a #1',
-      'trialkit.case a',
-      'trialkit.run e',
+      'evalmany.trial a #1',
+      'evalmany.case a',
+      'evalmany.run e',
     ]);
   });
 
@@ -1290,28 +1290,28 @@ describe('a tracer that throws', () => {
 
     expect(ended.map((span) => span.name)).toEqual([
       'tool b',
-      'trialkit.trial a #1',
-      'trialkit.case a',
-      'trialkit.run e',
+      'evalmany.trial a #1',
+      'evalmany.case a',
+      'evalmany.run e',
     ]);
     expect(ended[0]?.status?.code).toBe(SpanStatusCode.ERROR);
   });
 
-  it.each<[string, string, TrialkitEvent[], TrialkitEvent, string[]]>([
-    ['run', 'trialkit.run e', [], runStarted('r', 0, 'e'), ['trialkit.run e']],
+  it.each<[string, string, EvalmanyEvent[], EvalmanyEvent, string[]]>([
+    ['run', 'evalmany.run e', [], runStarted('r', 0, 'e'), ['evalmany.run e']],
     [
       'case',
-      'trialkit.case a',
+      'evalmany.case a',
       [runStarted('r', 0, 'e')],
       caseStarted('r', 10, 'a'),
-      ['trialkit.case a', 'trialkit.run e'],
+      ['evalmany.case a', 'evalmany.run e'],
     ],
     [
       'trial',
-      'trialkit.trial a #1',
+      'evalmany.trial a #1',
       [runStarted('r', 0, 'e'), caseStarted('r', 10, 'a')],
       trialStarted('r', 20, 'a'),
-      ['trialkit.trial a #1', 'trialkit.case a', 'trialkit.run e'],
+      ['evalmany.trial a #1', 'evalmany.case a', 'evalmany.run e'],
     ],
   ])(
     'ends the %s span with ERROR, and registers nothing, when it fails after it started',
@@ -1357,14 +1357,14 @@ describe('a tracer that throws', () => {
     await provider.forceFlush();
     expect(exporter.getFinishedSpans().map((span) => [span.name, span.status.code])).toEqual([
       ['tool a', SpanStatusCode.ERROR],
-      ['trialkit.trial a #1', SpanStatusCode.ERROR],
-      ['trialkit.case a', SpanStatusCode.ERROR],
-      ['trialkit.run e', SpanStatusCode.ERROR],
+      ['evalmany.trial a #1', SpanStatusCode.ERROR],
+      ['evalmany.case a', SpanStatusCode.ERROR],
+      ['evalmany.run e', SpanStatusCode.ERROR],
     ]);
   });
 
   it('is a reporter error of the run and no failed trial, and leaves no span open', async () => {
-    const { tracer, started, ended } = failingTracer('trialkit.case a');
+    const { tracer, started, ended } = failingTracer('evalmany.case a');
     const definition = defineEval({
       name: 'echo',
       dataset: {
@@ -1382,7 +1382,7 @@ describe('a tracer that throws', () => {
 
     expect(result.reporterErrors.map((error) => error.message)).toEqual(['tracer down']);
     expect(result.cases.map((item) => item.outcome)).toEqual(['pass', 'pass']);
-    expect(started).toEqual(['trialkit.run echo']);
-    expect(ended.map((span) => span.name)).toEqual(['trialkit.run echo']);
+    expect(started).toEqual(['evalmany.run echo']);
+    expect(ended.map((span) => span.name)).toEqual(['evalmany.run echo']);
   });
 });

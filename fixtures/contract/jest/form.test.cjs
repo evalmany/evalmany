@@ -1,6 +1,6 @@
 // The module wrapper of Jest declares `jest`, so the runner's object has another name here.
 const { afterEach, expect, jest: runner, test } = require('@jest/globals');
-const { describeEval, evalMatchers } = require('@trialkit/jest');
+const { describeEval, evalMatchers } = require('@evalmany/jest');
 const { matchers, suites } = require('../definitions.ts');
 
 expect.extend(matchers);

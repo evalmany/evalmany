@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
+from evalmany.core.util import canonical_json
 from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
-from trialkit.core.util import canonical_json
 
 CONTRACT = json.loads((SPEC / "fixtures/config-validation-snapshot.json").read_text("utf-8"))
 

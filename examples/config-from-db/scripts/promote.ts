@@ -1,5 +1,5 @@
 // Exit code 0 promotes. Any other code does not. The script prints the update and does not write the database.
-import { consoleReporter } from '@trialkit/core';
+import { consoleReporter } from '@evalmany/core';
 import type { Mode } from '../openrouter.ts';
 import { checkPromotion, describeDecision, type Promotion } from '../promote.ts';
 

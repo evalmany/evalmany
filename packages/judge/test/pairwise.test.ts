@@ -9,8 +9,8 @@ import {
   type Scorer,
   type ScoreValue,
   type TokenUsage,
-} from '@trialkit/core';
-import { isPlainObject, sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { isPlainObject, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   calibrate,

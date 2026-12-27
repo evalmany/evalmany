@@ -7,8 +7,8 @@ from typing import Any, cast
 from mlflow_fake import FakeMlflow
 from mlflow_support import HOST, asynctest, only_run
 
-from trialkit.report_mlflow._api import EntryCursor, MlflowApi, batches
-from trialkit.report_mlflow._mapping import Entry, Metric
+from evalmany.report_mlflow._api import EntryCursor, MlflowApi, batches
+from evalmany.report_mlflow._mapping import Entry, Metric
 
 
 @asynctest

@@ -2,14 +2,14 @@
   "genAi": false,
   "spans": [
     {
-      "name": "trialkit.trial timeout #1",
-      "parent": ["trialkit.run errors", "trialkit.case timeout"],
+      "name": "evalmany.trial timeout #1",
+      "parent": ["evalmany.run errors", "evalmany.case timeout"],
       "startNs": "1793448000020000000",
       "endNs": "1793448000030000000",
       "attributes": {
-        "trialkit.case_id": "timeout",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "timeout",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -18,14 +18,14 @@
       }
     },
     {
-      "name": "trialkit.trial timeout #2",
-      "parent": ["trialkit.run errors", "trialkit.case timeout"],
+      "name": "evalmany.trial timeout #2",
+      "parent": ["evalmany.run errors", "evalmany.case timeout"],
       "startNs": "1793448000040000000",
       "endNs": "1793448000050000000",
       "attributes": {
-        "trialkit.case_id": "timeout",
-        "trialkit.trial": 2,
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "timeout",
+        "evalmany.trial": 2,
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -34,13 +34,13 @@
       }
     },
     {
-      "name": "trialkit.case timeout",
-      "parent": ["trialkit.run errors"],
+      "name": "evalmany.case timeout",
+      "parent": ["evalmany.run errors"],
       "startNs": "1793448000010000000",
       "endNs": "1793448000060000000",
       "attributes": {
-        "trialkit.case_id": "timeout",
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "timeout",
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -49,14 +49,14 @@
       }
     },
     {
-      "name": "trialkit.trial bare #1",
-      "parent": ["trialkit.run errors", "trialkit.case bare"],
+      "name": "evalmany.trial bare #1",
+      "parent": ["evalmany.run errors", "evalmany.case bare"],
       "startNs": "1793448000071000000",
       "endNs": "1793448000072000000",
       "attributes": {
-        "trialkit.case_id": "bare",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "bare",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -65,13 +65,13 @@
       }
     },
     {
-      "name": "trialkit.case bare",
-      "parent": ["trialkit.run errors"],
+      "name": "evalmany.case bare",
+      "parent": ["evalmany.run errors"],
       "startNs": "1793448000070000000",
       "endNs": "1793448000073000000",
       "attributes": {
-        "trialkit.case_id": "bare",
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "bare",
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -80,13 +80,13 @@
       }
     },
     {
-      "name": "trialkit.case reasoned",
-      "parent": ["trialkit.run errors"],
+      "name": "evalmany.case reasoned",
+      "parent": ["evalmany.run errors"],
       "startNs": "1793448000080000000",
       "endNs": "1793448000081000000",
       "attributes": {
-        "trialkit.case_id": "reasoned",
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "reasoned",
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -95,13 +95,13 @@
       }
     },
     {
-      "name": "trialkit.case silent",
-      "parent": ["trialkit.run errors"],
+      "name": "evalmany.case silent",
+      "parent": ["evalmany.run errors"],
       "startNs": "1793448000090000000",
       "endNs": "1793448000091000000",
       "attributes": {
-        "trialkit.case_id": "silent",
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "silent",
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -110,14 +110,14 @@
       }
     },
     {
-      "name": "trialkit.trial retried #1",
-      "parent": ["trialkit.run errors", "trialkit.case retried"],
+      "name": "evalmany.trial retried #1",
+      "parent": ["evalmany.run errors", "evalmany.case retried"],
       "startNs": "1793448000101000000",
       "endNs": "1793448000102000000",
       "attributes": {
-        "trialkit.case_id": "retried",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "error"
+        "evalmany.case_id": "retried",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "error"
       },
       "events": [],
       "status": {
@@ -126,16 +126,16 @@
       }
     },
     {
-      "name": "trialkit.trial retried #2",
-      "parent": ["trialkit.run errors", "trialkit.case retried"],
+      "name": "evalmany.trial retried #2",
+      "parent": ["evalmany.run errors", "evalmany.case retried"],
       "startNs": "1793448000103000000",
       "endNs": "1793448000104000000",
       "attributes": {
-        "trialkit.case_id": "retried",
-        "trialkit.trial": 2,
-        "trialkit.outcome": "pass",
-        "trialkit.score.exact.value": 1,
-        "trialkit.score.exact.pass": true
+        "evalmany.case_id": "retried",
+        "evalmany.trial": 2,
+        "evalmany.outcome": "pass",
+        "evalmany.score.exact.value": 1,
+        "evalmany.score.exact.pass": true
       },
       "events": [],
       "status": {
@@ -143,13 +143,13 @@
       }
     },
     {
-      "name": "trialkit.case retried",
-      "parent": ["trialkit.run errors"],
+      "name": "evalmany.case retried",
+      "parent": ["evalmany.run errors"],
       "startNs": "1793448000100000000",
       "endNs": "1793448000105000000",
       "attributes": {
-        "trialkit.case_id": "retried",
-        "trialkit.outcome": "pass"
+        "evalmany.case_id": "retried",
+        "evalmany.outcome": "pass"
       },
       "events": [],
       "status": {
@@ -157,15 +157,15 @@
       }
     },
     {
-      "name": "trialkit.run errors",
+      "name": "evalmany.run errors",
       "parent": null,
       "startNs": "1793448000000000000",
       "endNs": "1793448000200000000",
       "attributes": {
-        "trialkit.eval": "errors",
-        "trialkit.run_id": "run-errors",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.ok": false
+        "evalmany.eval": "errors",
+        "evalmany.run_id": "run-errors",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.ok": false
       },
       "events": [],
       "status": {

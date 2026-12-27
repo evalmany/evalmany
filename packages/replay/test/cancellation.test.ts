@@ -89,7 +89,7 @@ it('releases completed replay timeout signals and contexts before their deadline
     import assert from 'node:assert/strict';
     import { AsyncLocalStorage } from 'node:async_hooks';
     import { setImmediate as tick } from 'node:timers/promises';
-    import { replayFetch } from '@trialkit/replay';
+    import { replayFetch } from '@evalmany/replay';
     const replay = replayFetch([]);
     const storage = new AsyncLocalStorage();
     async function sample(useReplay) {

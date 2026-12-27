@@ -3,7 +3,7 @@
 // that a standard tool writes; it checks the size and the CRC-32 of each member that it returns.
 import { readFile } from 'node:fs/promises';
 import { crc32, inflateRawSync } from 'node:zlib';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 
 const END_OF_DIRECTORY = 0x06054b50;
 const DIRECTORY_ENTRY = 0x02014b50;

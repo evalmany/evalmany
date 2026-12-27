@@ -7,7 +7,7 @@ import {
   type RunResult,
   runEval,
   type TrialCompleted,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import type OpenAI from 'openai';
 import { classifyEval } from './classify.eval.ts';
 import { clientFor, type Mode } from './openrouter.ts';

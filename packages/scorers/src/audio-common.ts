@@ -3,14 +3,14 @@ import {
   infrastructureError,
   type TranscriptionReply,
   type TrialContext,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import {
   checkTrialDispatch,
   isMeteredResponseError,
   recordReplyUsage,
   requirePlainFunction,
-} from '@trialkit/core/internal';
-import { errorMessage, misuseError, trimText } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { errorMessage, misuseError, trimText } from '@evalmany/core/util';
 import { assertUnit, checkName } from './common.js';
 
 type Method = 'transcribe' | 'embed';

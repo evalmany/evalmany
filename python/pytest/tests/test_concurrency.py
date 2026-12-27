@@ -158,7 +158,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def admission(request):
-    if request.node.callspec.params["trialkit_test"] == "drop":
+    if request.node.callspec.params["evalmany_test"] == "drop":
         pytest.skip("do not call this service")
 """
             if skip_kind == "fixture"
@@ -167,7 +167,7 @@ import pytest
 
 def mark_dropped(items):
     for item in items:
-        if item.callspec.params["trialkit_test"] == "drop":
+        if item.callspec.params["evalmany_test"] == "drop":
             item.add_marker(pytest.mark.{markers[kind]})
 """
             + marking_hook
@@ -211,7 +211,7 @@ def test_setup_hook_skips_never_start_speculative_tasks(pytester: pytest.Pyteste
 import pytest
 
 def pytest_runtest_setup(item):
-    if item.callspec.params["trialkit_test"] == "drop":
+    if item.callspec.params["evalmany_test"] == "drop":
         pytest.skip("do not call this service")
 """,
     )
@@ -256,7 +256,7 @@ def test_fixture_setup_precedes_each_definition_case(pytester: pytest.Pytester) 
 
         @pytest.fixture(autouse=True)
         def admission(request):
-            name = request.node.callspec.params["trialkit_test"]
+            name = request.node.callspec.params["evalmany_test"]
             observed.append("setup " + name)
 
         async def work(text, ctx):

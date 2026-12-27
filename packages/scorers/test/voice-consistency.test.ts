@@ -1,4 +1,4 @@
-import { defineEval, fromAudioEmbeddingFunction, type Pcm16, runEval } from '@trialkit/core';
+import { defineEval, fromAudioEmbeddingFunction, type Pcm16, runEval } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { type VoiceEvidence, type VoiceTurn, voiceConsistency } from '../src/audio.js';
 import { readFixture, scoreOf } from './helpers.js';

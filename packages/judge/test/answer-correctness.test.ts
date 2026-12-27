@@ -1,4 +1,4 @@
-import { fromDecisionFunction, runEval } from '@trialkit/core';
+import { fromDecisionFunction, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { metricJudge } from '../src/index.js';
 import { answerCorrectnessV1 } from '../src/metrics.js';

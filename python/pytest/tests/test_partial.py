@@ -103,7 +103,7 @@ def test_partial_checks_fail_fails_the_test_of_the_set_checks_and_adds_no_line(
     assert_case_outcomes(pytester, {"one": "pass", "away": "skip", "three": "pass"})
     (check,) = read_run(pytester).of_type("CheckCompleted")
     assert (check["outcome"], check["reason"]) == ("fail", "partial: 2 of 3 cases ran")
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 @pytest.mark.parametrize("arguments", SELECTIONS.values(), ids=SELECTIONS.keys())
@@ -118,7 +118,7 @@ def test_a_selection_of_the_user_leaves_the_set_check_partial_and_the_session_pa
     assert_case_outcomes(pytester, {"one": "pass", "two": "pass"})
     (check,) = read_run(pytester).of_type("CheckCompleted")
     assert (check["outcome"], check["reason"]) == ("skip", "partial: 2 of 3 cases ran")
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 def test_the_test_of_the_set_checks_alone_is_a_selection_too(pytester: pytest.Pytester) -> None:
@@ -126,7 +126,7 @@ def test_the_test_of_the_set_checks_alone_is_a_selection_too(pytester: pytest.Py
 
     result.assert_outcomes(skipped=1)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 @pytest.mark.parametrize(
@@ -162,7 +162,7 @@ def test_marked_class_selection_keeps_the_full_check_inventory(
         pytester,
         """
         from pathlib import Path
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         def note(path, text):
             with Path(path).open("a") as stream:
@@ -229,7 +229,7 @@ def test_exact_leaf_of_separately_marked_class_does_not_run_outer_cases(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval("outer", task=task, reporters=[RECORD])
         class TestOuter:
@@ -256,7 +256,7 @@ def test_python_collector_subclasses_keep_eval_cases_and_checks(pytester: pytest
         pytester,
         """
         from unittest import TestCase
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "custom collectors", task=task, reporters=[RECORD], checks=[rate("all").at_least(1)],
@@ -311,7 +311,7 @@ def test_collection_does_not_resolve_a_synthetic_class(
     result = run_module(
         pytester,
         f"""
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         {mark}
         class TestOwner:
@@ -361,7 +361,7 @@ def test_last_failed_keeps_marked_module_inventory_without_importing_other_files
     pytester.makepyfile(
         test_unselected="""
         from pathlib import Path
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         Path("imported.txt").touch()
         pytestmark = describe_eval("unselected", task=lambda value: value, reporters=[])
@@ -374,7 +374,7 @@ def test_last_failed_keeps_marked_module_inventory_without_importing_other_files
         pytester,
         """
         from pathlib import Path
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "selected", task=task, reporters=[RECORD],
@@ -427,7 +427,7 @@ def test_directly_collected_function_refuses_an_incomplete_eval(
         pytester,
         f"""
         from pathlib import Path
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval(
             "owner", task=task, reporters=[RECORD], checks=[rate("all").at_least(1)],
@@ -488,7 +488,7 @@ def test_eval_does_not_run_when_its_inventory_fails_collection(
         pytester,
         f"""
         from pathlib import Path
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval("outer", task=task, reporters=[RECORD])
         class TestOuter:

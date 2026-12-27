@@ -1,5 +1,5 @@
-import { optionNames, rejectUnknownKeys, requireTime } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { optionNames, rejectUnknownKeys, requireTime } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import { evalText } from '../format.js';
 import { countedTrials, PassKBudget, passKs, summarizePassK } from '../rates.js';
 import type { CaseRecord, HistoryRun } from '../read/types.js';

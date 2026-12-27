@@ -1,5 +1,5 @@
 import { describe } from 'node:test';
-import { evalSuite } from '@trialkit/node-test';
+import { evalSuite } from '@evalmany/node-test';
 import { suites } from '../contract/definitions.ts';
 
 // node:test aborts the signal of a test when it cancels the test, and it cancels the tests of a

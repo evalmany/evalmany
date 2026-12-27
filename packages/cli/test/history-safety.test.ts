@@ -163,7 +163,7 @@ function expectCostOnly(row: Row, stdout: string, stderr: string): void {
 }
 
 it.for(rows)('$name', async (row, { skip }) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-history-safety-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-history-safety-'));
   folders.push(folder);
   const [base, head] = historyPaths(row, folder, skip);
   const output = join(folder, 'existing.md');

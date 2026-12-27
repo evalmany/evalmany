@@ -34,7 +34,7 @@ The field names are the same in both languages.
 - Core provides case `expected` and `metadata` from the registered data used to identify the dataset, without reading caller getters or calling serializers at hook time.
 - These fields are read-only context: the hook can omit them, and core ignores replacements and never emits them.
 - Keep private data out of eval names, case ids, tags, runner selectors, label keys, attachment names and scorer names.
-- The `run` attachment carries its usual `input` and `output`, and `trialkit.log.v1` carries its usual log value.
+- The `run` attachment carries its usual `input` and `output`, and `evalmany.log.v1` carries its usual log value.
 - Core spans have no separate events field; the hook sees span events that your app stores in attributes.
 
 Return finite, plain JSON data within the [event limits](values.md#values-in-events).

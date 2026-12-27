@@ -7,10 +7,10 @@ import tomllib
 
 import pytest
 
-from trialkit.cli._init.toml_edit import add_requirements
+from evalmany.cli._init.toml_edit import add_requirements
 
-WANTED = ["pytest-trialkit>=0.1.0,<0.2"]
-NEW = '"pytest-trialkit>=0.1.0,<0.2"'
+WANTED = ["pytest-evalmany>=0.1.0,<0.2"]
+NEW = '"pytest-evalmany>=0.1.0,<0.2"'
 BLOCK = f"[dependency-groups]\ndev = [\n    {NEW},\n]\n"
 
 # (text before, text after). Each row shows one form of the file and what init makes of it.
@@ -158,20 +158,20 @@ def test_adds_several_requirements_in_order() -> None:
 
 
 def test_adds_only_the_requirements_that_are_missing() -> None:
-    wanted = ["pytest-trialkit>=0.1.0,<0.2", "trialkit-replay>=0.1.0,<0.2"]
-    text = '[dependency-groups]\ndev = ["Trialkit_Replay==0.0.1"]\n'
+    wanted = ["pytest-evalmany>=0.1.0,<0.2", "evalmany-replay>=0.1.0,<0.2"]
+    text = '[dependency-groups]\ndev = ["Evalmany_Replay==0.0.1"]\n'
 
     edit = add_requirements(text, tomllib.loads(text), wanted)
 
-    assert edit.text == f'[dependency-groups]\ndev = ["Trialkit_Replay==0.0.1", {NEW}]\n'
+    assert edit.text == f'[dependency-groups]\ndev = ["Evalmany_Replay==0.0.1", {NEW}]\n'
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        '[dependency-groups]\ndev = ["Pytest_Trialkit>=0.0.1"]\n',
-        '[dependency-groups]\ndev = ["pytest.trialkit"]\n',
-        '[project]\nname = "x"\ndependencies = ["pytest-trialkit"]\n',
+        '[dependency-groups]\ndev = ["Pytest_Evalmany>=0.0.1"]\n',
+        '[dependency-groups]\ndev = ["pytest.evalmany"]\n',
+        '[project]\nname = "x"\ndependencies = ["pytest-evalmany"]\n',
     ],
     ids=["case and underscore", "a dot", "a project dependency"],
 )

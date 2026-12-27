@@ -1,6 +1,6 @@
 # Trial logs
 
-`ctx.log(message, data?)` in TypeScript and `ctx.log(message, *, data=None)` in Python emit an `AttachmentAdded` named `trialkit.log.v1`.
+`ctx.log(message, data?)` in TypeScript and `ctx.log(message, *, data=None)` in Python emit an `AttachmentAdded` named `evalmany.log.v1`.
 
 - Its value has `sequence`, `offsetMs` and `message`, and has `data` only when it is not null, undefined or None.
 - `message` is a string.
@@ -36,7 +36,7 @@ The trace history reader keeps valid logs in sequence order, rejects duplicate s
 
 ## Schema and fixtures
 
-- `schemas/log.schema.json`: the value of a `trialkit.log.v1` attachment. The attachment name is a convention, not a reserved name.
+- `schemas/log.schema.json`: the value of an `evalmany.log.v1` attachment. The attachment name is a convention, not a reserved name.
 - `log-offsets.json`: elapsed clock differences in milliseconds and the recorded offsets, including negative values, half-microsecond ties and floating-point noise.
 - `log-validation-order.json`: the first problem of a log that breaks several rules, and the size of an entry with its real sequence and offset. Both languages check the count, then the levels, then the size, then the total.
 - `log-bounds.json`: bounded trial and case diagnostics. `format` rows expand log `groups`; `cases` rows group them by trial. Expected `lines` are literal strings or compact `template`/`prefix`, `repeat`, `suffix`, `count` and `start` specifications. Each file's description defines expansion. The fixture pins line count, clipping, UTF-16 budgets, whole-line omission, ECMAScript number text and integer-key order.

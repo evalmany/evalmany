@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 
 export default studio({
   test: {

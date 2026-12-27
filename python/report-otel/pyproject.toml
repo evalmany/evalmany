@@ -1,13 +1,13 @@
 [project]
-name = "trialkit-report-otel"
+name = "evalmany-report-otel"
 version = "0.1.0"
-description = "Send trialkit eval runs as OpenTelemetry spans through your app's own tracer provider."
+description = "Send evalmany eval runs as OpenTelemetry spans through your app's own tracer provider."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["trialkit-core>=0.1.0,<0.2", "opentelemetry-api>=1.45.2,<2"]
-keywords = ["eval", "evals", "llm", "opentelemetry", "tracing", "reporter", "trialkit"]
+dependencies = ["evalmany-core>=0.1.0,<0.2", "opentelemetry-api>=1.45.2,<2"]
+keywords = ["eval", "evals", "llm", "opentelemetry", "tracing", "reporter", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
@@ -17,14 +17,14 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/lzehrung/trialkit"
-Repository = "https://github.com/lzehrung/trialkit"
-Issues = "https://github.com/lzehrung/trialkit/issues"
+Homepage = "https://github.com/evalmany/evalmany"
+Repository = "https://github.com/evalmany/evalmany"
+Issues = "https://github.com/evalmany/evalmany/issues"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# PEP 420 namespace: this distribution adds trialkit.report_otel to trialkit.core and the rest.
-module-name = "trialkit.report_otel"
+# PEP 420 namespace: this distribution adds evalmany.report_otel to evalmany.core and the rest.
+module-name = "evalmany.report_otel"

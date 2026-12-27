@@ -1,10 +1,10 @@
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
-import type { Span } from '@trialkit/core';
-import { nestsTooDeep } from '@trialkit/core/internal';
-import { discoverJsonlFiles } from '@trialkit/core/internal/node';
-import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import type { Span } from '@evalmany/core';
+import { nestsTooDeep } from '@evalmany/core/internal';
+import { discoverJsonlFiles } from '@evalmany/core/internal/node';
+import { type ReadableSpan, spansOf } from '@evalmany/core/otel';
+import { describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 
 /** The first nanosecond of the year 10000. A trace starts before it: Python cannot print a later date. */
 const YEAR_10000_NS = 253_402_300_800_000_000_000n;

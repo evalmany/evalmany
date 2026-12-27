@@ -38,7 +38,7 @@ let gate: Sides;
 let errors: Sides;
 let unlabeled: Sides & { ids: UnlabeledIds };
 
-useFixtures('trialkit-cli-', async (made) => {
+useFixtures('evalmany-cli-', async (made) => {
   dir = made;
   await writeHistory(join(dir, 'history'));
   scenario = await writeScenario(join(dir, 'compare'));
@@ -51,7 +51,7 @@ useFixtures('trialkit-cli-', async (made) => {
   unlabeled = await writeUnlabeled(join(dir, 'unlabeled'));
 });
 
-describe('trialkit', () => {
+describe('evalmany', () => {
   it('prints the usage for --help', async () => {
     expect(await cli('--help')).toEqual({ code: 0, stdout: USAGE, stderr: '' });
     expect(USAGE).toContain('date-time with Z or an offset');
@@ -100,7 +100,7 @@ describe('trialkit', () => {
     const { code, stderr } = await cli(...argv.map((arg) => (arg === 'history' ? dir : arg)));
     expect(code).toBe(2);
     expect(stderr).toContain(message);
-    expect(stderr).toContain('trialkit --help');
+    expect(stderr).toContain('evalmany --help');
   });
 
   it('exits 2 for a path that does not exist', async () => {
@@ -121,7 +121,7 @@ describe('trialkit', () => {
       },
     });
     expect(code).toBe(1);
-    expect(stderr.at(-1)).toBe('trialkit: {}\n');
+    expect(stderr.at(-1)).toBe('evalmany: {}\n');
   });
 
   it('exits 1 with the message of a thrown error from another realm', async () => {
@@ -140,10 +140,10 @@ describe('trialkit', () => {
     // An error from a vm context (as in Jest) is no instance of Error here, but it has a message.
     const foreign = runInNewContext('new Error("from another realm")');
     expect(foreign instanceof Error).toBe(false);
-    expect(await thrown(foreign)).toEqual({ code: 1, last: 'trialkit: from another realm\n' });
+    expect(await thrown(foreign)).toEqual({ code: 1, last: 'evalmany: from another realm\n' });
     expect(await thrown({ message: 'not an Error' })).toEqual({
       code: 1,
-      last: 'trialkit: not an Error\n',
+      last: 'evalmany: not an Error\n',
     });
   });
 
@@ -155,9 +155,9 @@ describe('trialkit', () => {
       'markdown',
     );
     expect(code).toBe(0);
-    expect(stdout).toContain('## trialkit report');
+    expect(stdout).toContain('## evalmany report');
     expect(stdout).toContain('| model-a · p@1 | 2 |');
-    expect(stderr).toContain('trialkit: warning: ');
+    expect(stderr).toContain('evalmany: warning: ');
     expect(stderr).toContain('the file is empty; skipped');
   });
 
@@ -222,7 +222,7 @@ describe('trialkit', () => {
     const { code, stdout, stderr } = await cli('report', join(dir, 'history'), '--out', out);
     expect(code).toBe(0);
     expect(stdout).toBe('');
-    expect(stderr).toContain(`trialkit: wrote ${out}`);
+    expect(stderr).toContain(`evalmany: wrote ${out}`);
     expect(await readFile(out, 'utf8')).toContain('<svg');
   });
 
@@ -251,9 +251,9 @@ describe('trialkit', () => {
     const emptyOne = join(dir, 'history', 'empty.jsonl');
     const emptyTwo = join(dir, 'also-empty.jsonl');
     await writeFile(emptyTwo, '');
-    expect((await cli('report', emptyOne)).stderr).toContain('trialkit: no runs in ');
+    expect((await cli('report', emptyOne)).stderr).toContain('evalmany: no runs in ');
     expect((await cli('report', emptyOne, emptyTwo)).stderr).toContain(
-      `trialkit: no runs in ${emptyOne}, ${emptyTwo}\n`,
+      `evalmany: no runs in ${emptyOne}, ${emptyTwo}\n`,
     );
   });
 
@@ -270,7 +270,7 @@ describe('trialkit', () => {
       expect(code).toBe(1);
       expect(stdout).toBe('');
       // The warnings about the files of the history come first.
-      expect(stderr).toMatch(/\ntrialkit: no runs match --since\n$/);
+      expect(stderr).toMatch(/\nevalmany: no runs match --since\n$/);
     }
     // An eval that is not in the history is the reason, whatever --since says.
     const { stderr } = await cli('report', history, '--since', '2999-01-01', '--eval', 'nope');
@@ -286,7 +286,7 @@ describe('trialkit', () => {
     expect(code).toBe(0);
   });
 
-  it('runs as the built bin, and writes trialkit-report.html to the working directory', () => {
+  it('runs as the built bin, and writes evalmany-report.html to the working directory', () => {
     const bin = builtBin();
     const result = spawnSync(process.execPath, [bin, 'report', join(dir, 'history')], {
       cwd: dir,
@@ -294,8 +294,8 @@ describe('trialkit', () => {
       timeout: 120_000,
     });
     expect(result.status).toBe(0);
-    expect(result.stderr).toContain('trialkit: wrote trialkit-report.html');
-    expect(existsSync(join(dir, 'trialkit-report.html'))).toBe(true);
+    expect(result.stderr).toContain('evalmany: wrote evalmany-report.html');
+    expect(existsSync(join(dir, 'evalmany-report.html'))).toBe(true);
     expect(
       spawnSync(process.execPath, [bin, 'report', '--last', 'x', 'h'], { timeout: 120_000 }).status,
     ).toBe(2);
@@ -323,7 +323,7 @@ describe('trialkit', () => {
   });
 });
 
-describe('trialkit compare', () => {
+describe('evalmany compare', () => {
   const compare = (...args: string[]) => cli('compare', scenario.base, scenario.head, ...args);
   const expected = async () =>
     compareRuns(
@@ -333,16 +333,16 @@ describe('trialkit compare', () => {
 
   it('prints the usage for --help', async () => {
     expect(await cli('compare', '--help')).toEqual({ code: 0, stdout: USAGE, stderr: '' });
-    expect(USAGE).toContain('trialkit compare <base> <head>');
+    expect(USAGE).toContain('evalmany compare <base> <head>');
   });
 
   it('writes text to stdout, and the warnings about both sides to stderr, and exits 0', async () => {
     const { code, stdout, stderr } = await compare();
     expect(code).toBe(0);
     expect(stdout).toBe(renderComparison(await expected()));
-    expect(stdout.startsWith('trialkit compare\n')).toBe(true);
+    expect(stdout.startsWith('evalmany compare\n')).toBe(true);
     // Two files in head are cut off. The comparison still runs on the completed runs.
-    expect(stderr.match(/trialkit: warning: .*the line is cut off/g)).toHaveLength(2);
+    expect(stderr.match(/evalmany: warning: .*the line is cut off/g)).toHaveLength(2);
   });
 
   it('writes Markdown and JSON', async () => {
@@ -378,11 +378,11 @@ describe('trialkit compare', () => {
       expect(gated.code).toBe(1);
       expect(gated.stdout).toBe(plain.stdout);
       expect(gated.stderr).toContain(
-        `trialkit: gate failed in 1 eval: ${evalName === 'classify' ? 'quality regression, errors (infrastructure)' : 'quality regression'}:\n${line}`,
+        `evalmany: gate failed in 1 eval: ${evalName === 'classify' ? 'quality regression, errors (infrastructure)' : 'quality regression'}:\n${line}`,
       );
     }
     const gated = await compare('--fail-on-regression');
-    expect(gated.stderr).toContain('trialkit: gate failed in 4 evals:');
+    expect(gated.stderr).toContain('evalmany: gate failed in 4 evals:');
     expect(gated.stderr).toContain(reasons.classify);
     expect(gated.stderr).toContain(reasons.extract);
     expect(gated.stderr).toContain('- broken · m: gate failed: coverage; no run in head completed');
@@ -417,7 +417,7 @@ describe('trialkit compare', () => {
     );
     expect(code).toBe(1);
     expect(stdout).toBe('');
-    expect(stderr).toContain(`trialkit: wrote ${out}`);
+    expect(stderr).toContain(`evalmany: wrote ${out}`);
     expect(await readFile(out, 'utf8')).toBe(renderComparison(await expected(), 'markdown'));
   });
 
@@ -443,7 +443,7 @@ describe('trialkit compare', () => {
     const { code, stderr } = await cli(...argv.map((arg) => paths[arg] ?? arg));
     expect(code).toBe(2);
     expect(stderr).toContain(message);
-    expect(stderr).toContain('trialkit --help');
+    expect(stderr).toContain('evalmany --help');
   });
 
   it('exits 2 for a path that does not exist', async () => {
@@ -463,7 +463,7 @@ describe('trialkit compare', () => {
     await mkdir(empty);
     const noRuns = await cli('compare', empty, scenario.head);
     expect(noRuns).toMatchObject({ code: 1, stdout: '' });
-    expect(noRuns.stderr).toContain(`trialkit: no runs in ${empty}\n`);
+    expect(noRuns.stderr).toContain(`evalmany: no runs in ${empty}\n`);
 
     const cutOff = join(dir, 'cut-off-side');
     await withClock(() =>
@@ -528,7 +528,7 @@ describe('trialkit compare', () => {
     const out = join(dir, 'renamed-out', 'comparison.txt');
     const written = await cli('compare', base, head, '--out', out);
     expect(written).toMatchObject({ code: 1, stdout: '' });
-    expect(written.stderr).toContain(`trialkit: wrote ${out}\n`);
+    expect(written.stderr).toContain(`evalmany: wrote ${out}\n`);
     expect(await readFile(out, 'utf8')).toContain(
       'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
     );
@@ -593,8 +593,8 @@ describe('trialkit compare', () => {
       expect(stdout).not.toContain('No regression');
       const message =
         flags.length > 0
-          ? `trialkit: gate failed in 1 eval: coverage:\n${line}\n`
-          : `trialkit: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case that passed or failed in both runs:\n${line}\n`;
+          ? `evalmany: gate failed in 1 eval: coverage:\n${line}\n`
+          : `evalmany: nothing was compared: no eval has a completed run in both ${renamed.base} and ${renamed.head} with a case that passed or failed in both runs:\n${line}\n`;
       expect(stderr).toBe(message);
     }
   });
@@ -642,8 +642,8 @@ describe('trialkit compare', () => {
       expect(stdout).toContain(line);
       const message =
         flags.length > 0
-          ? `trialkit: gate failed in 1 eval: coverage:\n${line}\n`
-          : `trialkit: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case that passed or failed in both runs:\n${line}\n`;
+          ? `evalmany: gate failed in 1 eval: coverage:\n${line}\n`
+          : `evalmany: nothing was compared: no eval has a completed run in both ${edited.base} and ${edited.head} with a case that passed or failed in both runs:\n${line}\n`;
       expect(stderr).toBe(message);
     }
   });
@@ -657,7 +657,7 @@ describe('trialkit compare', () => {
     const gated = await cli('compare', budgeted.base, budgeted.head, '--fail-on-regression');
     expect(gated).toMatchObject({ code: 1, stdout: plain.stdout });
     expect(gated.stderr).toContain(
-      'trialkit: gate failed in 1 eval: coverage:\n- budgeted · m: coverage; baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget)\n',
+      'evalmany: gate failed in 1 eval: coverage:\n- budgeted · m: coverage; baseline coverage 16.7% is below 80.0%; the head run stopped early (tokenBudget)\n',
     );
     // No option turns this reason off: a run that did not run everything is not a pass.
     const lenient = await cli(
@@ -695,7 +695,7 @@ describe('trialkit compare', () => {
   });
 });
 
-describe('trialkit compare: the regression rule', () => {
+describe('evalmany compare: the regression rule', () => {
   /** Compares one eval of the `writeGate` scenario. */
   const compare = (evalName: string, ...flags: string[]) =>
     cli('compare', gate.base, gate.head, '--eval', evalName, ...flags);
@@ -718,7 +718,7 @@ describe('trialkit compare: the regression rule', () => {
       /^f07\s+pass \(3\/3\)\s+fail \(1\/3\)\s+regression \(p = 0\.200\)$/m,
     );
     expect(strict.stderr).toBe(
-      'trialkit: gate failed in 1 eval: quality regression:\n- flaky · m: quality regression; 1 case changed from pass to fail (f07)\n',
+      'evalmany: gate failed in 1 eval: quality regression:\n- flaky · m: quality regression; 1 case changed from pass to fail (f07)\n',
     );
   });
 
@@ -732,7 +732,7 @@ describe('trialkit compare: the regression rule', () => {
       'Gate failed: quality regression. 1 case tagged regression changed from pass to fail (t07).',
     );
     expect(strict.stderr).toBe(
-      'trialkit: gate failed in 1 eval: quality regression:\n- tagged · m: quality regression; 1 case tagged regression changed from pass to fail (t07)\n',
+      'evalmany: gate failed in 1 eval: quality regression:\n- tagged · m: quality regression; 1 case tagged regression changed from pass to fail (t07)\n',
     );
 
     const none = await compare('tagged', '--fail-on-regression', '--gate-flips', 'none');
@@ -745,7 +745,7 @@ describe('trialkit compare: the regression rule', () => {
     const other = await compare('tagged', '--fail-on-regression', '--gate-flips', 'critical');
     expect(other.code).toBe(0);
     expect(other.stderr).toBe(
-      'trialkit: warning: --gate-flips "critical": no case in the base or head results has this tag\n',
+      'evalmany: warning: --gate-flips "critical": no case in the base or head results has this tag\n',
     );
 
     // The option can repeat, and each value is a comma-separated list, as with `--by`.
@@ -785,7 +785,7 @@ describe('trialkit compare: the regression rule', () => {
       /^d01\s+pass \(3\/3\)\s+fail \(0\/3\)\s+flipped, low Fisher p \(p = 0\.050\)$/m,
     );
     expect(strict.stderr).toMatch(
-      /^trialkit: gate failed in 1 eval: quality regression:\n- drop · m: quality regression; the paired case mean changed by -40\.0 pp/,
+      /^evalmany: gate failed in 1 eval: quality regression:\n- drop · m: quality regression; the paired case mean changed by -40\.0 pp/,
     );
 
     const off = await compare('drop', '--fail-on-regression', '--no-gate-rate');
@@ -826,7 +826,7 @@ describe('trialkit compare: the regression rule', () => {
     );
     expect(strict.stdout).not.toMatch(/^overall\s/m);
     expect(strict.stderr).toBe(
-      'trialkit: gate failed in 1 eval: quality regression:\n- checked · m: quality regression; 1 set check changed from pass to fail (no billing failures)\n',
+      'evalmany: gate failed in 1 eval: quality regression:\n- checked · m: quality regression; 1 set check changed from pass to fail (no billing failures)\n',
     );
 
     const lenient = await compare(
@@ -918,7 +918,7 @@ describe('trialkit compare: the regression rule', () => {
     const { code, stderr } = await compare('flaky', ...flags);
     expect(code).toBe(2);
     expect(stderr).toContain(message);
-    expect(stderr).toContain('trialkit --help');
+    expect(stderr).toContain('evalmany --help');
   });
 
   it('takes a keyword that is listed twice, and trims a tag', async () => {
@@ -939,7 +939,7 @@ describe('trialkit compare: the regression rule', () => {
   });
 });
 
-describe('trialkit --version', () => {
+describe('evalmany --version', () => {
   const versionOfPackage = async (): Promise<string> => {
     const file = fileURLToPath(new URL('../package.json', import.meta.url));
     return JSON.parse(await readFile(file, 'utf8')).version;
@@ -954,7 +954,7 @@ describe('trialkit --version', () => {
       stdout: `${version}\n`,
       stderr: '',
     });
-    expect(USAGE).toContain('trialkit --version');
+    expect(USAGE).toContain('evalmany --version');
   });
 
   it('runs as the built bin', async () => {
@@ -968,7 +968,7 @@ describe('trialkit --version', () => {
   });
 });
 
-describe('trialkit compare: cases that ended in error', () => {
+describe('evalmany compare: cases that ended in error', () => {
   /** Compares one eval of the `writeErrored` scenario. */
   const compare = (evalName: string, ...flags: string[]) =>
     cli('compare', errors.base, errors.head, '--eval', evalName, ...flags);
@@ -1008,14 +1008,14 @@ describe('trialkit compare: cases that ended in error', () => {
     );
     expect(lenient.code).toBe(1);
     expect(lenient.stderr).toBe(
-      'trialkit: gate failed in 1 eval: errors (infrastructure):\n- partial · m: errors (infrastructure); 2 cases ended in error in head (p03, p07)\n',
+      'evalmany: gate failed in 1 eval: errors (infrastructure):\n- partial · m: errors (infrastructure); 2 cases ended in error in head (p03, p07)\n',
     );
   });
 
   it('fails the gate for the evals with an error, also when others compare', async () => {
     const all = await cli('compare', errors.base, errors.head, '--fail-on-regression');
     expect(all.code).toBe(1);
-    expect(all.stderr).toContain('trialkit: gate failed in 2 evals:');
+    expect(all.stderr).toContain('evalmany: gate failed in 2 evals:');
     expect(all.stderr).toContain(
       '- hole · m: gate failed: errors (infrastructure), coverage; 4 cases ended in error in head (h01, h02, h03, h04)',
     );
@@ -1036,7 +1036,7 @@ describe('trialkit compare: cases that ended in error', () => {
       expect(stdout).toContain('Nothing was compared');
       expect(stdout).toContain(line);
       expect(stderr).toBe(
-        `trialkit: nothing was compared: no eval has a completed run in both ${errors.base} and ${errors.head} with a case that passed or failed in both runs:\n${line}\n`,
+        `evalmany: nothing was compared: no eval has a completed run in both ${errors.base} and ${errors.head} with a case that passed or failed in both runs:\n${line}\n`,
       );
     }
     // Next to evals that compare, it is listed and the command goes on.
@@ -1046,7 +1046,7 @@ describe('trialkit compare: cases that ended in error', () => {
   });
 });
 
-describe('trialkit compare: runs that no label tells apart', () => {
+describe('evalmany compare: runs that no label tells apart', () => {
   const compare = (...flags: string[]) => cli('compare', unlabeled.base, unlabeled.head, ...flags);
 
   it('fails instead of taking the latest run, and names the runs, the side and the label', async () => {
@@ -1056,7 +1056,7 @@ describe('trialkit compare: runs that no label tells apart', () => {
       expect(code).toBe(1);
       expect(stdout).toBe('');
       expect(stderr).toContain(
-        'trialkit: cannot choose a run: a side has several completed runs of one eval, and no run has a value for the label model.',
+        'evalmany: cannot choose a run: a side has several completed runs of one eval, and no run has a value for the label model.',
       );
       expect(stderr).toContain('- base, eval "unlabeled": 3 completed runs: ');
       expect(stderr).toContain('- head, eval "unlabeled": 3 completed runs: ');
@@ -1090,7 +1090,7 @@ describe('trialkit compare: runs that no label tells apart', () => {
   });
 });
 
-describe('trialkit compare --allow-missing-base', () => {
+describe('evalmany compare --allow-missing-base', () => {
   const NOTICE =
     'Nothing was compared, and --allow-missing-base lets the command exit with code 0.';
 
@@ -1111,7 +1111,7 @@ describe('trialkit compare --allow-missing-base', () => {
     expect(code).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).toContain(
-      `trialkit: notice: ${missing}: no such file or directory. Nothing was compared, and --allow-missing-base permits the missing base; the head must still satisfy the gate.\n`,
+      `evalmany: notice: ${missing}: no such file or directory. Nothing was compared, and --allow-missing-base permits the missing base; the head must still satisfy the gate.\n`,
     );
     const text = await readFile(out, 'utf8');
     expect(text).toContain('Nothing was compared');
@@ -1145,11 +1145,11 @@ describe('trialkit compare --allow-missing-base', () => {
         failed: true,
         failureCategories: ['errors-infrastructure'],
       });
-      expect(stderr).toContain(`trialkit: notice: no runs in ${path}. ${NOTICE}\n`);
+      expect(stderr).toContain(`evalmany: notice: no runs in ${path}. ${NOTICE}\n`);
       // Without the option, the same command exits 1.
       const strict = await cli('compare', path, scenario.head);
       expect(strict.code).toBe(1);
-      expect(strict.stderr).toContain(`trialkit: no runs in ${path}\n`);
+      expect(strict.stderr).toContain(`evalmany: no runs in ${path}\n`);
     }
   });
 
@@ -1166,7 +1166,7 @@ describe('trialkit compare --allow-missing-base', () => {
     );
     expect(code).toBe(0);
     expect(stderr).toContain(
-      `trialkit: notice: no runs of eval "triage" in ${scenario.base}; the evals are: broken, classify, extract, stable, summarize. ${NOTICE}\n`,
+      `evalmany: notice: no runs of eval "triage" in ${scenario.base}; the evals are: broken, classify, extract, stable, summarize. ${NOTICE}\n`,
     );
   });
 
@@ -1180,7 +1180,7 @@ describe('trialkit compare --allow-missing-base', () => {
     // Both sides lack runs: the head decides.
     const both = await cli('compare', join(dir, 'nowhere'), empty, '--allow-missing-base');
     expect(both).toMatchObject({ code: 1, stdout: '' });
-    expect(both.stderr).toBe(`trialkit: no runs in ${empty}\n`);
+    expect(both.stderr).toBe(`evalmany: no runs in ${empty}\n`);
     const missing = join(dir, 'head-nowhere');
     const nowhere = await cli('compare', scenario.base, missing, '--allow-missing-base');
     expect(nowhere.code).toBe(2);
@@ -1211,7 +1211,7 @@ describe('trialkit compare --allow-missing-base', () => {
     );
     const { code, stderr } = await cli('compare', cutOff, scenario.head, '--allow-missing-base');
     expect(code).toBe(1);
-    expect(stderr).toContain(`trialkit: no completed run in ${cutOff}\n`);
+    expect(stderr).toContain(`evalmany: no completed run in ${cutOff}\n`);
     expect(stderr).not.toContain('notice');
   });
 
@@ -1224,12 +1224,12 @@ describe('trialkit compare --allow-missing-base', () => {
       '--fail-on-regression',
     );
     expect(regressed.code).toBe(1);
-    expect(regressed.stderr).toContain('trialkit: gate failed in 4 evals:');
+    expect(regressed.stderr).toContain('evalmany: gate failed in 4 evals:');
     expect(regressed.stderr).not.toContain('notice');
     // Nothing compared, with a base that has runs: still exit 1.
     const same = await cli('compare', renamed.base, renamed.head, '--allow-missing-base');
     expect(same.code).toBe(1);
-    expect(same.stderr).toContain('trialkit: nothing was compared');
+    expect(same.stderr).toContain('evalmany: nothing was compared');
   });
 
   it('is an option of compare, not of report', async () => {

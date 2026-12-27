@@ -7,12 +7,12 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import cast
 
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import CaseRecord, HistoryRun
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import CompareOptions
+from evalmany.cli._render.comparison import render_comparison
 from python.core.tests.growth import growth
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import CaseRecord, HistoryRun
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import CompareOptions
-from trialkit.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "tag-rates.json").read_text(encoding="utf-8"))

@@ -21,7 +21,7 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
         uv,
         "build",
         "--package",
-        "trialkit-core",
+        "evalmany-core",
         "--wheel",
         "--out-dir",
         str(tmp_path),
@@ -37,11 +37,11 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
         names = archive.namelist()
         assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name
-        } == wheel_files(ROOT / "python/core/src", "trialkit/core")
-        assert "trialkit/__init__.py" not in names
+        } == wheel_files(ROOT / "python/core/src", "evalmany/core")
+        assert "evalmany/__init__.py" not in names
         (metadata_name,) = [name for name in names if name.endswith(".dist-info/METADATA")]
         metadata = email.message_from_bytes(archive.read(metadata_name))
-        assert metadata["Name"] == "trialkit-core"
+        assert metadata["Name"] == "evalmany-core"
         assert metadata.get_all("Requires-Dist", []) == []
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)

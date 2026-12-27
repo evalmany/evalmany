@@ -14,8 +14,8 @@ import inspect
 
 import pytest
 
-from pytest_trialkit import _form as form
-from pytest_trialkit import _runs as runs
+from pytest_evalmany import _form as form
+from pytest_evalmany import _runs as runs
 
 # The records that compare by identity: two records with equal fields are two records. A
 # `Declaration` is the key of its run, and it is the only one whose equality changes behavior.
@@ -23,7 +23,7 @@ IDENTITY = {"_runs.Declaration", "_runs.Binding", "_form.EvalDeclaration", "_for
 
 
 def plugin_dataclasses() -> dict[str, type]:
-    """Every dataclass that `pytest_trialkit._runs` or `pytest_trialkit._form` defines, by name."""
+    """Every dataclass that `pytest_evalmany._runs` or `pytest_evalmany._form` defines, by name."""
     found: dict[str, type] = {}
     for module in (runs, form):
         short = module.__name__.rpartition(".")[2]

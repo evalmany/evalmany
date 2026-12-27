@@ -1,4 +1,4 @@
-import type { CaseOutcome, Span } from '@trialkit/core';
+import type { CaseOutcome, Span } from '@evalmany/core';
 import {
   isLogEntry,
   LOG_ATTACHMENT,
@@ -6,8 +6,8 @@ import {
   MAX_LOG_BYTES,
   RUN_ATTACHMENT,
   validateSpans,
-} from '@trialkit/core/internal';
-import type { ReadEvent, ReadRun } from '@trialkit/core/node';
+} from '@evalmany/core/internal';
+import type { ReadEvent, ReadRun } from '@evalmany/core/node';
 import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates, stopsEarly } from '../rates.js';
@@ -66,7 +66,7 @@ interface RunBuilder {
 
 /**
  * Reads the runs from JSON Lines files: each path that is a file, and the `.jsonl` files under
- * each directory, recursively (`readRuns` of `@trialkit/core/node` finds and reads them). It
+ * each directory, recursively (`readRuns` of `@evalmany/core/node` finds and reads them). It
  * skips invalid lines and files with a warning. A run that is in two files (a copy) is read from
  * the first file only. A path that does not exist throws.
  */
@@ -260,7 +260,7 @@ function logEvidence(run: ReadRun): { groups: LogGroup[]; warnings: string[] } {
     groups.set(key, group);
   }
   const warnings = invalid
-    ? [`${invalid} malformed or over-limit trialkit.log.v1 attachment(s); skipped`]
+    ? [`${invalid} malformed or over-limit evalmany.log.v1 attachment(s); skipped`]
     : [];
   for (const group of groups.values()) {
     const ordered = [...group.sequences].sort((a, b) => a - b);

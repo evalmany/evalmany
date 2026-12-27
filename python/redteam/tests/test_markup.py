@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Scorer, TrialResult, run_eval
+from evalmany.core.testing import trial_context
+from evalmany.redteam import unsafe_markup
 from python.core.tests.support import read_spec
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, TrialResult, run_eval
-from trialkit.core.testing import trial_context
-from trialkit.redteam import unsafe_markup
 
 FIXTURE: dict[str, Any] = read_spec("fixtures/redteam/unsafe-markup.json")
 

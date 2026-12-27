@@ -3,7 +3,7 @@
 Python cannot give one signature to several functions without hiding it from the editor, the type
 checker and `help()`. So `start_run`, `run_eval`, `create_suite` and `eval_settings` each have a
 keyword for each option, as do `describe_eval` and `eval_suite` of the pytest plugin
-(`python/pytest/tests/test_options.py`). `RUN_OPTIONS` in `trialkit.core.validate` lists the options
+(`python/pytest/tests/test_options.py`). `RUN_OPTIONS` in `evalmany.core.validate` lists the options
 once. The first tests compare each signature with it. The others run each option through each entry
 point: a call that forgets to pass an option on leaves the run with its default, and nothing else
 fails.
@@ -21,8 +21,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, equals, keyword_defaults
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -32,8 +31,8 @@ from trialkit.core import (
     rate,
     run_eval,
 )
-from trialkit.core._validate import RUN_OPTIONS, RunOptions, resolve_options
-from trialkit.core.adapter import (
+from evalmany.core._validate import RUN_OPTIONS, RunOptions, resolve_options
+from evalmany.core.adapter import (
     Body,
     CaseMarks,
     EvalTestContext,
@@ -42,6 +41,7 @@ from trialkit.core.adapter import (
     eval_settings,
     start_run,
 )
+from python.core.tests.support import MemoryReporter, asynctest, equals, keyword_defaults
 
 # The keywords of each entry point that are not options of a run.
 OTHER_KEYWORDS: dict[Callable[..., Any], set[str]] = {

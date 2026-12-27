@@ -2,7 +2,7 @@
 // trial count and the case rows. Every field is named for the server (`config.N`, `case.N.part`,
 // `selected`, `trials`) and posts when it changes.
 
-import { type Html, html } from '@trialkit/core/internal';
+import { type Html, html } from '@evalmany/core/internal';
 import { CASE_VALUES, type CaseValue, caseField, configField } from '../form-field.js';
 import type { JsonObject } from '../protocol.js';
 import { type CaseMark, changeSummary, type SavedChanges } from './changes-view.js';

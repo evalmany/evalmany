@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.cases import read_toml_cases, read_yaml_cases, read_yaml_mapping
-from trialkit.core import EvalCase
-from trialkit.core.util import canonical_json
+from evalmany.cases import read_toml_cases, read_yaml_cases, read_yaml_mapping
+from evalmany.core import EvalCase
+from evalmany.core.util import canonical_json
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "read-case-files"
 FILES: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))[
@@ -86,7 +86,7 @@ def test_mapping_reader_has_the_yaml_rules_of_the_corpus(name: str) -> None:
 def test_leading_blank_blocks_use_linear_event_work(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from trialkit.cases import _yaml
+    from evalmany.cases import _yaml
 
     original = _yaml._walk_events
     visits = attempts = 0

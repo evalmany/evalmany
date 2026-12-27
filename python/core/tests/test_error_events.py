@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import CaseResult, InfrastructureError, ScoreValue, TrialContext, run_eval
+from evalmany.core._errors import misuse
+from evalmany.core._events import Event
 from python.core.tests.support import asynctest, read_spec, single_case_eval
-from trialkit.core import CaseResult, InfrastructureError, ScoreValue, TrialContext, run_eval
-from trialkit.core._errors import misuse
-from trialkit.core._events import Event
 
 ROWS = read_spec("fixtures/error-events.json")["cases"]
 

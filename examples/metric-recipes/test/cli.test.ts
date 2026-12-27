@@ -6,7 +6,7 @@ import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { wilson } from '@trialkit/core';
+import { wilson } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { RECIPES, readFixtures, recipeOf } from '../recipes.ts';
 
@@ -22,7 +22,7 @@ type Mode = 'normal' | 'reserved' | 'unreadable' | 'later-error';
 
 /** Runs `body` in a folder of its own, and removes the folder after it. */
 async function inFolder(body: (directory: string) => Promise<void>): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-cli-'));
+  const directory = await mkdtemp(join(tmpdir(), 'evalmany-metric-cli-'));
   try {
     await body(directory);
   } finally {

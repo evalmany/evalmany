@@ -1,6 +1,6 @@
+import { readCassette } from '@evalmany/replay/node';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { readCassette } from '@trialkit/replay/node';
 import { expect, it } from 'vitest';
 import { CASSETTE } from './src/client.ts';
 import { createToolServer } from './src/mcp-server.ts';

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.report_otel._mapping import recorded_attributes
+from evalmany.report_otel._mapping import recorded_attributes
 
 
 def converted(**attributes: Any) -> dict[str, Any]:

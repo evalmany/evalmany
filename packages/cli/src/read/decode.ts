@@ -1,6 +1,6 @@
-import type { CaseOutcome, CheckOutcome, TrialOutcome, Verdict } from '@trialkit/core';
-import type { ReadEvent } from '@trialkit/core/node';
-import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import type { CaseOutcome, CheckOutcome, TrialOutcome, Verdict } from '@evalmany/core';
+import type { ReadEvent } from '@evalmany/core/node';
+import { canonicalJson, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { addCounts, safeCount, UnsafeCount } from '../model/counts.js';
 import { isEventTime } from '../util.js';
 import { validateRecordedSample } from './sample.js';

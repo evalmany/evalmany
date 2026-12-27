@@ -46,7 +46,7 @@ async function record(
         labels: {},
         dataset: { id: 'cases', hash: `sha256:${'0'.repeat(64)}`, size: 3 },
         policy: { trials: 2, verdict: { atLeast: 2 }, earlyStop: false, errorRetries: 0 },
-        library: { name: 'trialkit', version: '0.1.0' },
+        library: { name: 'evalmany', version: '0.1.0' },
       }),
       ...events.map((event) => {
         if (other && event['caseId'] === 'ticket-10')
@@ -70,7 +70,7 @@ async function record(
 }
 
 it('explains the latest run containing the case without including attachment values', async () => {
-  await withTempDir('trialkit-why-', async (folder) => {
+  await withTempDir('evalmany-why-', async (folder) => {
     const path = join(folder, 'history.jsonl');
     await record(path);
     const json = await cli('why', 'refund', path, '--format', 'json');
@@ -98,7 +98,7 @@ it('explains the latest run containing the case without including attachment val
 });
 
 it('counts omitted trials, scores, attachments, and Unicode code points', async () => {
-  await withTempDir('trialkit-bounded-why-', async (folder) => {
+  await withTempDir('evalmany-bounded-why-', async (folder) => {
     const path = join(folder, 'history.jsonl');
     await record(path, 'latest');
     const more = [
@@ -148,7 +148,7 @@ it('counts omitted trials, scores, attachments, and Unicode code points', async 
 it.each(regexHints)(
   'prints a quoted, anchored %s rerun command only for a text report',
   async (runner, command) => {
-    await withTempDir('trialkit-triage-', async (folder) => {
+    await withTempDir('evalmany-triage-', async (folder) => {
       const path = join(folder, 'history.jsonl');
       await record(path, 'failed', runner);
       const report = await cli('report', path, '--format', 'markdown');
@@ -161,7 +161,7 @@ it.each(regexHints)(
 );
 
 it.each(vitestFiles)('uses recorded Vitest file evidence for $file / $name', async (other) => {
-  await withTempDir('trialkit-vitest-hint-', async (folder) => {
+  await withTempDir('evalmany-vitest-hint-', async (folder) => {
     const path = join(folder, 'history.jsonl');
     await record(path, 'failed', 'vitest', other);
     const result = await cli('why', 'refund', path);
@@ -182,7 +182,7 @@ it('rejects --open without an HTML file and advertises both features', async () 
 });
 
 it('writes the HTML file before invoking the platform opener, without a shell', async () => {
-  await withTempDir('trialkit-open-', async (folder) => {
+  await withTempDir('evalmany-open-', async (folder) => {
     const path = join(folder, 'history.jsonl');
     const out = join(folder, 'report with spaces & punctuation.html');
     await record(path, 'failed');
@@ -220,7 +220,7 @@ it('writes the HTML file before invoking the platform opener, without a shell', 
 it.skipIf(process.platform === 'win32')(
   'opens the file reached by traversal through a symlink',
   async () => {
-    await withTempDir('trialkit-open-link-', async (folder) => {
+    await withTempDir('evalmany-open-link-', async (folder) => {
       const target = join(folder, 'child');
       await mkdir(join(target, 'nested'), { recursive: true });
       await symlink(join(target, 'nested'), join(folder, 'link'), 'dir');
@@ -240,7 +240,7 @@ it.skipIf(process.platform === 'win32')(
 );
 
 it('bounds warnings across files', async () => {
-  await withTempDir('trialkit-warnings-', async (folder) => {
+  await withTempDir('evalmany-warnings-', async (folder) => {
     for (let i = 0; i < 13; i++) await writeFile(join(folder, `${i}.jsonl`), '!\\n');
     const path = join(folder, 'good.jsonl');
     await record(path, 'failed');
@@ -274,7 +274,7 @@ it('withholds Node hints for glob paths and ambiguous ancestor names', () => {
 it.each(['node-test', 'vitest', 'jest'] as const)(
   'reruns recorded %s failures without a passing sibling or a same-named test',
   async (runner) => {
-    await withTempDir('trialkit-rerun-', async (folder) => {
+    await withTempDir('evalmany-rerun-', async (folder) => {
       const file = runner === 'jest' ? 'evals.test.cjs' : 'evals.test.mjs';
       const { imports, args, patternFrom } = runnerFixture(runner, file);
       if (runner === 'vitest') {
@@ -323,7 +323,7 @@ describe('other', () => test('bad[1]$', () => appendFileSync('calls', 'other\\n'
 );
 
 it('withholds a node:test hint when a literal separator looks like nesting', async () => {
-  await withTempDir('trialkit-node-ancestors-', async (folder) => {
+  await withTempDir('evalmany-node-ancestors-', async (folder) => {
     const file = 'evals.test.mjs';
     const { imports, args } = runnerFixture('node-test', file);
     await writeFile(
@@ -349,7 +349,7 @@ describe('A B', () => describe('triage', () => test('US', () => {})));
 });
 
 it('withholds a node:test hint when its pattern selects another eval suite', async () => {
-  await withTempDir('trialkit-node-suite-', async (folder) => {
+  await withTempDir('evalmany-node-suite-', async (folder) => {
     const file = 'evals.test.mjs';
     const { imports, args } = runnerFixture('node-test', file);
     await writeFile(
@@ -379,7 +379,7 @@ describe('outer', () => {
 });
 
 it('withholds a Jest hint for case-only collisions', async () => {
-  await withTempDir('trialkit-jest-case-', async (folder) => {
+  await withTempDir('evalmany-jest-case-', async (folder) => {
     const file = 'evals.test.cjs';
     const { imports, args } = runnerFixture('jest', file);
     await writeFile(
@@ -407,7 +407,7 @@ describeEval('triage', { task: (input) => input }, it => {
 it.each(['jest', 'node-test', 'vitest'] as const)(
   'counts other tests selected by a real %s rerun',
   async (runner) => {
-    await withTempDir('trialkit-collision-', async (folder) => {
+    await withTempDir('evalmany-collision-', async (folder) => {
       const file = runner === 'jest' ? 'evals.test.cjs' : 'evals.test.mjs';
       const { imports, args, patternFrom } = runnerFixture(runner, file);
       const setup =

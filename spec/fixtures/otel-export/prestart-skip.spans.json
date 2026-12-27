@@ -2,15 +2,15 @@
   "genAi": true,
   "spans": [
     {
-      "name": "trialkit.case marked",
-      "parent": ["trialkit.run prestart-skip"],
+      "name": "evalmany.case marked",
+      "parent": ["evalmany.run prestart-skip"],
       "startNs": "1793448000001000000",
       "endNs": "1793448000001000000",
       "attributes": {
-        "trialkit.case_id": "marked",
+        "evalmany.case_id": "marked",
         "gen_ai.operation.name": "unknown",
-        "trialkit.reason": "not ready",
-        "trialkit.outcome": "skip",
+        "evalmany.reason": "not ready",
+        "evalmany.outcome": "skip",
         "_dd.ml_obs.metadata": "{\"eval\":\"prestart-skip\",\"run_id\":\"run-prestart-skip\",\"labels\":{},\"case_id\":\"marked\",\"outcome\":\"skip\"}"
       },
       "events": [],
@@ -19,16 +19,16 @@
       }
     },
     {
-      "name": "trialkit.run prestart-skip",
+      "name": "evalmany.run prestart-skip",
       "parent": null,
       "startNs": "1793448000000000000",
       "endNs": "1793448000003000000",
       "attributes": {
-        "trialkit.eval": "prestart-skip",
-        "trialkit.run_id": "run-prestart-skip",
-        "trialkit.dataset.hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "evalmany.eval": "prestart-skip",
+        "evalmany.run_id": "run-prestart-skip",
+        "evalmany.dataset.hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
         "gen_ai.operation.name": "unknown",
-        "trialkit.ok": false,
+        "evalmany.ok": false,
         "_dd.ml_obs.metadata": "{\"eval\":\"prestart-skip\",\"run_id\":\"run-prestart-skip\",\"labels\":{},\"ok\":false}"
       },
       "events": [],

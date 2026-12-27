@@ -19,7 +19,7 @@ if (!(await getEntry('docs', 'examples/minimal'))) {
 const examples = siteUrl('examples/minimal');
 
 // What search engines and link previews show: the tagline as the title, the first paragraph as text.
-const title = `trialkit: ${landing.tagline}`;
+const title = `evalmany: ${landing.tagline}`;
 const description = landing.intro
   .replace(/<[^>]+>/g, '')
   .replaceAll('&lt;', '<')
@@ -72,7 +72,7 @@ const description = landing.intro
     </section>
 
     <section aria-labelledby="why">
-      <h2 id="why">Why trialkit</h2>
+      <h2 id="why">Why evalmany</h2>
       <ol class="reasons">
         {
           landing.why.map((reason) => (

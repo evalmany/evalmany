@@ -1,7 +1,7 @@
 // Checks the options when `recordingFetch` or `replayFetch` is called, so that a mistake never waits
 // for the first request.
-import { rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
+import { rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, errorMessage, isPlainObject, misuseError } from '@evalmany/core/util';
 import { isCredentialName, queryKey } from './credentials.js';
 import { isHeaderToken } from './headers.js';
 

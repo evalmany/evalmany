@@ -1,6 +1,6 @@
-import type { Metadata, ModelClient, TokenUsage } from '@trialkit/core';
-import { optionNames, readPortUsage, rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import type { Metadata, ModelClient, TokenUsage } from '@evalmany/core';
+import { optionNames, readPortUsage, rejectUnknownKeys } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { askModel, draftMessages, draftPrompt, provenance } from './draft.js';
 import { checkModel } from './engine.js';
 import { classifierLabelsV1 } from './generation-templates.js';

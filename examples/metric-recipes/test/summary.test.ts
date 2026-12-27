@@ -1,6 +1,6 @@
 // The rates and the lines that a command prints for a recipe. `class-rates.json` of the spec pins
 // them for both languages: the numbers to 1e-12 and the text exactly.
-import { wilson } from '@trialkit/core';
+import { wilson } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { classesOf, classRates, summaryLines } from '../calibrate.ts';
 import { type RecipeReport, recipeOf } from '../recipes.ts';

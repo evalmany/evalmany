@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.redteam import RED_TEAM_CATALOG, RedTeamCategory, RedTeamGrader
 from python.core.tests.support import read_spec
-from trialkit.redteam import RED_TEAM_CATALOG, RedTeamCategory, RedTeamGrader
 
 CATALOG: dict[str, Any] = read_spec("redteam/catalog.json")
 
@@ -24,7 +24,7 @@ def snake_case(name: str) -> str:
 
 
 def python_module(module: str) -> str:
-    return module.replace("@trialkit/", "trialkit.").replace("/", ".")
+    return module.replace("@evalmany/", "evalmany.").replace("/", ".")
 
 
 def expected_category(row: dict[str, Any]) -> RedTeamCategory:

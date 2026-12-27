@@ -3,12 +3,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createSuite, createTestSuite, startRun } from '../src/adapter.js';
 import {
   type CaseResult,
+  type EvalmanyEvent,
   type RunOptions,
   type RunResult,
   runEval,
   type TokenUsage,
   type TrialContext,
-  type TrialkitEvent,
   withUsage,
 } from '../src/index.js';
 import { UsageTotals } from '../src/usage.js';
@@ -217,7 +217,7 @@ it.each(deadline.finishPublication.actions)('finish excludes late work (%s)', as
   const release = Promise.withResolvers<void>();
   const first = { id: 'first', input: 'first' };
   const late = { id: 'late', input: 'late' };
-  const events: TrialkitEvent[] = [];
+  const events: EvalmanyEvent[] = [];
   let active: TrialContext;
   const run = await startRun(
     {
@@ -519,11 +519,11 @@ it.each(['startRun', 'runEval'] as const)('reads %s signal once through getters'
 });
 
 it.each(['startRun', 'runEval'] as const)('%s snapshots options once', async (api) => {
-  const events: TrialkitEvent[] = [];
+  const events: EvalmanyEvent[] = [];
   const calls: string[] = [];
   const labels = { model: 'declared' };
   const config = { model: 'declared' };
-  const reporters = [{ onEvent: (event: TrialkitEvent) => void events.push(event) }];
+  const reporters = [{ onEvent: (event: EvalmanyEvent) => void events.push(event) }];
   const values = {
     tokenBudget: 1,
     filter: () => true,
@@ -795,7 +795,7 @@ it.each([false, true])(
       { id: 'a', input: 'a' },
       { id: 'b', input: 'b' },
     ] as const;
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     let dispatched: AbortSignal | undefined;
     const run = await startRun(
       {
@@ -857,8 +857,8 @@ it.each(['definition', 'body'])(
     );
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const events: TrialkitEvent[] = [];
-    const reporters = [{ onEvent: (event: TrialkitEvent) => void events.push(event) }];
+    const events: EvalmanyEvent[] = [];
+    const reporters = [{ onEvent: (event: EvalmanyEvent) => void events.push(event) }];
     const work = async () => {
       entered.resolve();
       await release.promise;
@@ -960,7 +960,7 @@ it.each(
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const controller = new AbortController();
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     let calls = 0;
     const suite = createSuite(
       {

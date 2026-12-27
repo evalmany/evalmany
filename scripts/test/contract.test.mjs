@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { infrastructureError, runEval } from '@trialkit/core';
+import { infrastructureError, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   capabilities,
@@ -52,7 +52,7 @@ async function recordedRetry() {
 }
 
 function readRecorded(recorded, allowAbort) {
-  const dir = scratch('trialkit-contract-events-');
+  const dir = scratch('evalmany-contract-events-');
   const { evalName, runId } = recorded[0];
   writeFileSync(
     join(dir, `${evalName}.${runId}.jsonl`),
@@ -89,7 +89,7 @@ describe('contract comparisons', () => {
     ['passed', 1, null],
     ['passed', null, 'SIGTERM'],
   ])('rejects a reported %s with exit %s and signal %s', async (state, code, signal) => {
-    const dir = scratch('trialkit-contract-exit-');
+    const dir = scratch('evalmany-contract-exit-');
     const record = { name: 'suite > case', state, errors: [], annotations: [] };
     const harness = {
       name: 'node-test',
@@ -98,7 +98,7 @@ describe('contract comparisons', () => {
         '-e',
         `
         import { writeFileSync } from 'node:fs';
-        writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, ${JSON.stringify(
+        writeFileSync(process.env.EVALMANY_CONTRACT_REPORT, ${JSON.stringify(
           JSON.stringify({
             tests: [record],
             errors: {},
@@ -193,7 +193,7 @@ describe('contract comparisons', () => {
 
   it('reports the line of an invalid event type and keeps checking other files', async () => {
     const recorded = await recordedRetry();
-    const dir = scratch('trialkit-contract-events-');
+    const dir = scratch('evalmany-contract-events-');
     const { evalName, runId } = recorded[0];
     writeFileSync(join(dir, '00-invalid.jsonl'), `\n${JSON.stringify({ type: '%C3' })}\n`);
     writeFileSync(
@@ -250,7 +250,7 @@ describe('contract comparisons', () => {
   });
 
   it('checks each shard exit against its own reported tests rather than their union', async () => {
-    const dir = scratch('trialkit-contract-shard-');
+    const dir = scratch('evalmany-contract-shard-');
     const harness = {
       name: 'node-test',
       command: (_dir, [state]) => [
@@ -258,7 +258,7 @@ describe('contract comparisons', () => {
         '-e',
         `
         import { writeFileSync } from 'node:fs';
-        writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, ${JSON.stringify(
+        writeFileSync(process.env.EVALMANY_CONTRACT_REPORT, ${JSON.stringify(
           JSON.stringify({
             tests: [{ name: `suite > ${state}`, state, errors: [], annotations: [] }],
             errors: {},
@@ -318,7 +318,7 @@ describe('contract comparisons', () => {
   });
 
   it('distinguishes missing injected packages from stale builds', () => {
-    expect(staleCopies(scratch('trialkit-contract-test-'), ['core'])).toEqual([
+    expect(staleCopies(scratch('evalmany-contract-test-'), ['core'])).toEqual([
       expect.stringContaining('run pnpm install'),
     ]);
   });
@@ -331,7 +331,7 @@ describe('contract comparisons', () => {
   });
 
   it('runs node:test contract files serially in every invocation mode', () => {
-    const dir = scratch('trialkit-contract-node-workers-');
+    const dir = scratch('evalmany-contract-node-workers-');
     writeFileSync(join(dir, 'run-guard.test.mjs'), '');
     const commands = [
       nodeTestHarness.command(dir, []),
@@ -380,7 +380,7 @@ describe('contract comparisons', () => {
   });
 
   it('rejects a Jest shim whose actual engine is a different version', () => {
-    const root = scratch('trialkit-contract-test-');
+    const root = scratch('evalmany-contract-test-');
     const install = (parent, name) => {
       const dir = join(parent, 'node_modules', name);
       mkdirSync(dir, { recursive: true });
@@ -474,7 +474,7 @@ describe('workspace execution', () => {
   });
 
   it('locks every selected workspace atomically and rolls back on a conflict', () => {
-    const root = scratch('trialkit-contract-test-');
+    const root = scratch('evalmany-contract-test-');
     const dirs = ['a', 'b', 'c'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     const release = acquireWorkspaceLocks(dirs.slice(0, 2));
@@ -490,7 +490,7 @@ describe('workspace execution', () => {
 
   it('refuses a second driver before it can use a locked workspace', () => {
     const root = join(import.meta.dirname, '../..');
-    const fixtureRoot = scratch('trialkit-contract-lock-');
+    const fixtureRoot = scratch('evalmany-contract-lock-');
     const workspace = join(fixtureRoot, 'node-test');
     mkdirSync(workspace);
     const release = acquireWorkspaceLocks([workspace]);
@@ -498,7 +498,7 @@ describe('workspace execution', () => {
       const child = spawnSync(process.execPath, [join(root, 'scripts/contract.mjs'), 'node-test'], {
         cwd: root,
         encoding: 'utf8',
-        env: { ...process.env, TRIALKIT_CONTRACT_FIXTURES_ROOT: fixtureRoot },
+        env: { ...process.env, EVALMANY_CONTRACT_FIXTURES_ROOT: fixtureRoot },
         timeout: 60_000,
       });
       expect(child.error).toBeUndefined();

@@ -6,8 +6,8 @@ A value in the file is JSON, except for the tags that `revive` turns into values
 
 from __future__ import annotations
 
+from evalmany.core.util import describe_value
 from python.core.tests.support import read_spec, revive
-from trialkit.core.util import describe_value
 
 
 def test_describe_value_gives_the_text_of_every_case_of_the_fixture() -> None:

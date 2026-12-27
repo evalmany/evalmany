@@ -17,7 +17,7 @@ from google.protobuf.timestamp_pb2 import Timestamp  # type: ignore[import-untyp
 from mlflow_fake import FakeMlflow
 from mlflow_support import HOST, asynctest, deliver, only_run
 
-from trialkit.report_mlflow import mlflow_reporter, upload_jsonl
+from evalmany.report_mlflow import mlflow_reporter, upload_jsonl
 
 SPEC = Path(__file__).resolve().parents[3] / "spec"
 FILES = sorted((SPEC / "fixtures" / "mlflow").glob("*.json"))

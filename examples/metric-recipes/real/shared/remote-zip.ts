@@ -2,7 +2,7 @@
 // each member that a converter asks for. It reads ZIP64 archives, checks that the archive has the
 // size that the converter pins, and checks the size and the CRC-32 of each member that it returns
 // and of each member that its caller holds (`check`).
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import { checkMember, type Member, unpackMember } from './zip.ts';
 
 const END_RECORD = 0x06054b50;
@@ -56,7 +56,7 @@ async function fetchRange(url: string, start: number, end: number, fetcher: type
   let response: Response;
   try {
     response = await fetcher(url, {
-      headers: { range: `bytes=${start}-${end}`, 'user-agent': 'trialkit-calibration' },
+      headers: { range: `bytes=${start}-${end}`, 'user-agent': 'evalmany-calibration' },
     });
   } catch (error) {
     throw new Error(`remote-zip: cannot read ${url}: ${errorMessage(error)}`, { cause: error });

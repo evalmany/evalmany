@@ -1,5 +1,5 @@
-import { passAtK, passHatK, type Rate, wilson } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import { passAtK, passHatK, type Rate, wilson } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import { addCounts, sumCounts } from './model/counts.js';
 import type {
   PassKCase,
@@ -12,7 +12,7 @@ import type { CaseRecord, HistoryRun, RateEstimate, RunPolicy } from './read/typ
 
 /**
  * The case and trial pass rates, with 95% Wilson bounds unless trial inference is suppressed. It
- * counts the cases that `passRates` of `@trialkit/core` counts (only a case that passed or failed),
+ * counts the cases that `passRates` of `@evalmany/core` counts (only a case that passed or failed),
  * and adds their counts exactly. A rate is null when nothing counts.
  */
 export function estimates(

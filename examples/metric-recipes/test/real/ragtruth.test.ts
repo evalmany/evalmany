@@ -374,7 +374,7 @@ describe('the converters', () => {
   });
 
   it('writes the fixtures to the folder that Git ignores, and the manifest to the committed one', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'trialkit-ragtruth-'));
+    const root = await mkdtemp(join(tmpdir(), 'evalmany-ragtruth-'));
     try {
       const options = {
         cache: join(root, 'cache'),

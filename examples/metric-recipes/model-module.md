@@ -18,8 +18,8 @@ Copy the blocks below to `eval-results/judge.mjs` or `eval-results/judge.py`.
 
 ```js
 // eval-results/judge.mjs
-import { fromFunction, infrastructureError } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import { fromFunction, infrastructureError } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 
 const MODELS = {
   deepseek: { id: 'deepseek/deepseek-v4.1-flash-1017', provider: 'deepinfra/fp8', temperature: 0 },
@@ -115,9 +115,9 @@ import urllib.request
 from email.utils import parsedate_to_datetime
 from typing import Any
 
-from trialkit.core import InfrastructureError, ModelClient, TokenUsage
-from trialkit.core.util import describe_value
-from trialkit.judge import ModelReply, ModelRequest, from_function
+from evalmany.core import InfrastructureError, ModelClient, TokenUsage
+from evalmany.core.util import describe_value
+from evalmany.judge import ModelReply, ModelRequest, from_function
 
 MODELS = {
     "deepseek": ("deepseek/deepseek-v4.1-flash-1017", "deepinfra/fp8", 0),
@@ -230,7 +230,7 @@ Set `TYPESAFE_API_KEY` and `DECISION_MODEL` (the TypeSafe model id) in your shel
 
 ```js
 // eval-results/typesafe.mjs
-import { typesafeDecisions } from '@trialkit/judge/typesafe';
+import { typesafeDecisions } from '@evalmany/judge/typesafe';
 
 export const settings = {};
 export const decisions = typesafeDecisions({
@@ -243,7 +243,7 @@ export const decisions = typesafeDecisions({
 # eval-results/typesafe.py
 import os
 
-from trialkit.judge import typesafe_decisions
+from evalmany.judge import typesafe_decisions
 
 settings: dict[str, str] = {}
 decisions = typesafe_decisions(
@@ -262,7 +262,7 @@ Set `OPENAI_API_KEY` and `DECISION_MODEL` (the OpenAI Decisions model id). These
 
 ```js
 // eval-results/openai-decisions.mjs
-import { openaiDecisions } from '@trialkit/judge/openai';
+import { openaiDecisions } from '@evalmany/judge/openai';
 
 export const settings = {};
 export const decisions = openaiDecisions({
@@ -275,7 +275,7 @@ export const decisions = openaiDecisions({
 # eval-results/openai_decisions.py
 import os
 
-from trialkit.judge import openai_decisions
+from evalmany.judge import openai_decisions
 
 settings: dict[str, str] = {}
 decisions = openai_decisions(

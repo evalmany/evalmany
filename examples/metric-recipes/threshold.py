@@ -15,7 +15,7 @@ from typing import Any
 
 from calibrate import fixed
 
-from trialkit.core.util import describe_value
+from evalmany.core.util import describe_value
 
 GRID = (
     0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5,
@@ -63,7 +63,7 @@ def _judge_value(name: str, case_id: str, questions: Sequence[Mapping[str, Any]]
     """The value that the decision judge gives a case, from the question rows that it recorded.
 
     The weight-normalized mean of the values of the applicable rows, 1 when none applies. It
-    repeats `grade_decision_rows` of `trialkit.judge`, in the same order of operations. The test of
+    repeats `grade_decision_rows` of `evalmany.judge`, in the same order of operations. The test of
     this file runs the real judge against it.
     """
     for question in questions:

@@ -1,7 +1,7 @@
 Detected: npm (--pm), vitest, mjs (default)
 create    evals/example.eval.test.mjs
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/vitest@^0.1.0 trialkit@^0.1.0 vitest@^5.0.3 @trialkit/replay@^0.1.0 @trialkit/judge@^0.1.0 ai@^7.0.4
-Replay is offline. With AI_GATEWAY_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).
+install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/vitest@^0.1.0 evalmany@^0.1.0 vitest@^5.0.3 @evalmany/replay@^0.1.0 @evalmany/judge@^0.1.0 ai@^7.0.4
+Replay is offline. With AI_GATEWAY_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).

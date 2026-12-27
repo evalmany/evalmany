@@ -24,7 +24,7 @@ let store: string;
 const initial = { config: { prompt: 'saved' }, cases: [{ id: 'a', input: 'one' }] };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-child-'));
+  dir = await mkdtemp(join(tmpdir(), 'evalmany-studio-child-'));
   store = join(dir, 'store.json');
   await writeFile(store, JSON.stringify(initial));
 });
@@ -40,7 +40,7 @@ interface ChildOutput {
 
 function start(request: StudioRequest | string, fixture = editable) {
   const process = spawn(globalThis.process.execPath, ['--import', loader, childPath, fixture], {
-    env: { ...globalThis.process.env, TRIALKIT_STUDIO_TEST_STORE: store },
+    env: { ...globalThis.process.env, EVALMANY_STUDIO_TEST_STORE: store },
     stdio: 'pipe',
   });
   const completion = Promise.withResolvers<ChildOutput>();
@@ -541,7 +541,7 @@ describe('studio child protocol', () => {
         ok: false,
         error: {
           name: 'TypeError',
-          message: expect.stringContaining('another copy of @trialkit/studio'),
+          message: expect.stringContaining('another copy of @evalmany/studio'),
         },
       },
     ]);

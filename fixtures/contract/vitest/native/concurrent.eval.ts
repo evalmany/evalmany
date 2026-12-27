@@ -1,5 +1,5 @@
 import { setImmediate as checkpoint } from 'node:timers/promises';
-import { describeEval, evalMatchers, testExpect, withDefaults } from '@trialkit/vitest';
+import { describeEval, evalMatchers, testExpect, withDefaults } from '@evalmany/vitest';
 import { afterEach, expect } from 'vitest';
 import { nativeConcurrency } from '../../definitions.js';
 

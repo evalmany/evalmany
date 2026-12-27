@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { type FileHandle, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import type { CaseCompleted, EvalCase, TrialkitEvent } from '@trialkit/core';
-import { labelMapKey, MAX_TIMER_MS } from '@trialkit/core/internal';
-import { canonicalJson, isPlainObject } from '@trialkit/core/util';
+import type { CaseCompleted, EvalCase, EvalmanyEvent } from '@evalmany/core';
+import { labelMapKey, MAX_TIMER_MS } from '@evalmany/core/internal';
+import { canonicalJson, isPlainObject } from '@evalmany/core/util';
 import { inputHash } from '../case-hash.js';
 import type { StudioRunOptions, StudioTestDefinition } from '../index.js';
 import {
@@ -28,7 +28,7 @@ interface TestRun {
   allCases: EvalCase<unknown, unknown>[];
   options: ReturnType<typeof resolveRunOptions>;
   signal: AbortSignal;
-  emit: (event: TrialkitEvent) => Promise<void>;
+  emit: (event: EvalmanyEvent) => Promise<void>;
 }
 
 interface RunnerExit {
@@ -131,14 +131,14 @@ async function executeRunner(
   { test, studioFile, request, cases, options, signal, emit }: TestRun,
   draftFile: string,
   file: string,
-): Promise<{ events: TrialkitEvent[]; code: number | null }> {
+): Promise<{ events: EvalmanyEvent[]; code: number | null }> {
   if (signal.aborted) throw new Error('test run aborted');
   const timeout = options.runTimeoutMs;
   const selected = selectedInputs(cases, request);
-  // This is the one environment construction in trialkit: inherit the server's environment and
+  // This is the one environment construction in evalmany: inherit the server's environment and
   // add the draft path only for the runner we start. The test file reads the variable, not Studio.
   const runner = spawn(process.execPath, runnerCommand(test, studioFile), {
-    env: { ...process.env, TRIALKIT_STUDIO_DRAFT: draftFile },
+    env: { ...process.env, EVALMANY_STUDIO_DRAFT: draftFile },
     cwd: process.cwd(),
     detached: process.platform !== 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -199,7 +199,7 @@ async function executeRunner(
     );
   };
 
-  const events: TrialkitEvent[] = [];
+  const events: EvalmanyEvent[] = [];
   const streamCheck = { events, request, options, selected, seenCases };
   let reader: FileHandle | undefined;
   let chunk: Buffer | undefined;
@@ -220,7 +220,7 @@ async function executeRunner(
       ) {
         throw new Error('test runner wrote an invalid event');
       }
-      const typed = event as unknown as TrialkitEvent;
+      const typed = event as unknown as EvalmanyEvent;
       validateStreamEvent(typed, streamCheck);
       events.push(typed);
       if (typed.type === 'RunStarted') armDeadline();
@@ -315,14 +315,14 @@ function runnerExitCode(
 }
 
 interface StreamCheck {
-  events: TrialkitEvent[];
+  events: EvalmanyEvent[];
   request: RunRequest;
   options: StudioRunOptions;
   selected: Map<string, string | null>;
   seenCases: Set<string>;
 }
 
-function validateStreamEvent(event: TrialkitEvent, context: StreamCheck): void {
+function validateStreamEvent(event: EvalmanyEvent, context: StreamCheck): void {
   const { events, request, options, selected, seenCases } = context;
   if (event.type === 'RunStarted') {
     if (events.length !== 0) throw new Error('test runner recorded more than one run');
@@ -398,7 +398,7 @@ async function openWhenPresent(file: string): Promise<FileHandle | undefined> {
 }
 
 export function validateRun(
-  events: TrialkitEvent[],
+  events: EvalmanyEvent[],
   code: number | null,
   request: RunRequest,
   cases: EvalCase<unknown, unknown>[],
@@ -475,7 +475,7 @@ function validateSelection(
 }
 
 /** Test events record inputs on the first run attachment, not in the declared dataset. */
-function discoverCases(events: TrialkitEvent[]): JsonObject[] {
+function discoverCases(events: EvalmanyEvent[]): JsonObject[] {
   const discovered = new Map<string, JsonObject>();
   const gotInput = new Set<string>();
   for (const event of events) {

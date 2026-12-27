@@ -33,7 +33,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 it.each(labelCases)('escapes scorer labels only for collisions: $name', async (row) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-scorer-labels-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-scorer-labels-'));
   folders.push(folder);
   const path = join(folder, 'history.jsonl');
   const events = readFileSync(new URL('scorer-identity.jsonl', fixtures), 'utf8')

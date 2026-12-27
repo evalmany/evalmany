@@ -46,7 +46,7 @@ const rows = scenarios.flatMap((row) =>
   (['typescript', 'python'] as const).map((language) => ({ ...row, language })),
 );
 const banner = '**Replay failed — comparison is diagnostic.**';
-const marker = '<!-- trialkit-compare -->';
+const marker = '<!-- evalmany-compare -->';
 const summaryLimit = 1024 * 1024;
 const partialVerdict = '2 evals compared; gate passed\n';
 const nodeEntry = `
@@ -54,7 +54,7 @@ import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {basename} from 'node:path';
 import {main} from ${JSON.stringify(new URL('../dist/esm/cli.js', import.meta.url).href)};
-if (process.env.TRIALKIT_TEST_MODE === 'partial') {
+if (process.env.EVALMANY_TEST_MODE === 'partial') {
   const write = fs.writeFile;
   fs.writeFile = async (path, ...args) => {
     if (basename(path) !== 'body.md') return write(path, ...args);
@@ -69,9 +69,9 @@ const pythonEntry = `
 import os
 import sys
 from pathlib import Path
-from trialkit.cli import main
+from evalmany.cli import main
 
-if os.environ.get("TRIALKIT_TEST_MODE") == "partial":
+if os.environ.get("EVALMANY_TEST_MODE") == "partial":
     write = Path.write_text
 
     def partial(path, *args, **kwargs):
@@ -86,21 +86,21 @@ sys.exit(main(sys.argv[1:]))
 `;
 const padding = `${'More comparison detail.\n'.repeat(48_000)}End of complete comparison.\n`;
 const cliProbe = `
-run_cli() { "$TRIALKIT_TEST_PROGRAM" "$TRIALKIT_TEST_ENTRY" "$@"; }
+run_cli() { "$EVALMANY_TEST_PROGRAM" "$EVALMANY_TEST_ENTRY" "$@"; }
 probe_cli() {
   case "$1" in
     compare|_compare-workflow)
-      case "$TRIALKIT_TEST_MODE" in usage|silent) return 2;; esac
+      case "$EVALMANY_TEST_MODE" in usage|silent) return 2;; esac
       local status=0 out="\${@: -1}"
       printf '%s\\n' 'package manager started'
-      if [ "$TRIALKIT_TEST_MODE" = missing-receipt ]; then
+      if [ "$EVALMANY_TEST_MODE" = missing-receipt ]; then
         run_cli "$@" > /dev/null || status=$?
       else
         run_cli "$@" || status=$?
       fi
       printf '%s\\n' 'package manager finished'
       if [ -f "$out" ]; then
-        if [ "$TRIALKIT_TEST_MODE" = large ]; then
+        if [ "$EVALMANY_TEST_MODE" = large ]; then
           command cat "$RUNNER_TEMP/padding.md" >> "$out" || return 1
         fi
         cp -- "$out" "$RUNNER_TEMP/observed-body.md" || return 1
@@ -109,7 +109,7 @@ probe_cli() {
       ;;
     _check-replay)
       printf '%s\\n' "\${@: -2:1}" >> "$RUNNER_TEMP/checked"
-      if [ "$TRIALKIT_TEST_MODE" = silent ]; then return 1; fi
+      if [ "$EVALMANY_TEST_MODE" = silent ]; then return 1; fi
       ;;
   esac
   run_cli "$@"
@@ -117,17 +117,17 @@ probe_cli() {
 npm() { shift 3; probe_cli "$@"; }
 uvx() { shift; probe_cli "$@"; }
 cat() {
-  if [ "$TRIALKIT_TEST_MODE" = assembly ]; then return 1; fi
+  if [ "$EVALMANY_TEST_MODE" = assembly ]; then return 1; fi
   command cat "$@"
 }
 rm() {
-  if [ "$TRIALKIT_TEST_MODE" = stale ] && [ "\${@: -1}" = "$RUNNER_TEMP/comparison.md" ]; then
+  if [ "$EVALMANY_TEST_MODE" = stale ] && [ "\${@: -1}" = "$RUNNER_TEMP/comparison.md" ]; then
     return 1
   fi
   command rm "$@"
 }
 mv() {
-  if [ "$TRIALKIT_TEST_MODE" = publication ]; then return 1; fi
+  if [ "$EVALMANY_TEST_MODE" = publication ]; then return 1; fi
   command mv "$@"
 }
 `;
@@ -265,11 +265,11 @@ function prepareHeadReplayEvidence(dir: string, row: (typeof rows)[number]) {
 
 function prepareBaseReplayEvidence(dir: string, row: (typeof rows)[number], baseExit: number) {
   if (row.first) {
-    history(join(dir, '.trialkit-base/eval-results'), 'older', ['A', 'B']);
+    history(join(dir, '.evalmany-base/eval-results'), 'older', ['A', 'B']);
     return;
   }
 
-  const baseDir = join(dir, '.trialkit-base/eval-results');
+  const baseDir = join(dir, '.evalmany-base/eval-results');
   const base = row.mixedBase ? ['A', 'B'] : ['A'];
   if (row.mixedBase) {
     mkdirSync(baseDir, { recursive: true });
@@ -288,7 +288,7 @@ function prepareBaseReplayEvidence(dir: string, row: (typeof rows)[number], base
 }
 
 function runGeneratedCompare(row: (typeof rows)[number], missingHeadResults = false) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-compare-replay-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-compare-replay-'));
   folders.push(dir);
   mkdirSync(join(dir, '.git'));
   writeFileSync(join(dir, 'package.json'), '{}');
@@ -300,7 +300,7 @@ function runGeneratedCompare(row: (typeof rows)[number], missingHeadResults = fa
   if (typescript) argv.push('--runner', 'node-test');
   const initialized = spawnSync(command, argv, { cwd: repo, encoding: 'utf8' });
   expect(initialized.status, initialized.stderr).toBe(0);
-  const model = parse(readFileSync(join(dir, '.github/workflows/trialkit.yml'), 'utf8')) as {
+  const model = parse(readFileSync(join(dir, '.github/workflows/evalmany.yml'), 'utf8')) as {
     jobs: { compare: { steps: { name?: string; run: string; env?: Record<string, string> }[] } };
   };
   const step = model.jobs.compare.steps.find(
@@ -332,9 +332,9 @@ function runGeneratedCompare(row: (typeof rows)[number], missingHeadResults = fa
       RUNNER_TEMP: dir.replaceAll('\\', '/'),
       GITHUB_OUTPUT: stepOutput.replaceAll('\\', '/'),
       GITHUB_STEP_SUMMARY: summaryFile.replaceAll('\\', '/'),
-      TRIALKIT_TEST_MODE: row.mode ?? '',
-      TRIALKIT_TEST_PROGRAM: command.replaceAll('\\', '/'),
-      TRIALKIT_TEST_ENTRY: entry.replaceAll('\\', '/'),
+      EVALMANY_TEST_MODE: row.mode ?? '',
+      EVALMANY_TEST_PROGRAM: command.replaceAll('\\', '/'),
+      EVALMANY_TEST_ENTRY: entry.replaceAll('\\', '/'),
     },
   });
   return { result, dir, stale, stepOutput, summaryFile, headExit, baseExit };

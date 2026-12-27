@@ -2,7 +2,7 @@
 // Recording sends the HTTP call to the local server and stores the placeholder URL.
 // Replay answers from the cassette and does not use the network.
 import { fileURLToPath } from 'node:url';
-import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
+import { type Cassette, recordingFetch, replayFetch } from '@evalmany/replay';
 import OpenAI from 'openai';
 import { CYCLE_PROMPT, MODEL, OTHER_PROMPT } from './replies.ts';
 

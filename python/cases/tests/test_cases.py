@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.cases import read_toml_cases, read_yaml_cases, read_yaml_mapping
-from trialkit.core import EvalCase
+from evalmany.cases import read_toml_cases, read_yaml_cases, read_yaml_mapping
+from evalmany.core import EvalCase
 
 
 def test_yaml_and_toml_cases(tmp_path: Path) -> None:
@@ -100,10 +100,10 @@ def test_missing_yaml_parser_is_optional(tmp_path: Path, monkeypatch: pytest.Mon
         return original(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", missing)
-    with pytest.raises(ImportError, match=r"pip install trialkit-cases\[yaml\]"):
+    with pytest.raises(ImportError, match=r"pip install evalmany-cases\[yaml\]"):
         read_yaml_cases(file)
     with pytest.raises(
-        ImportError, match=r"^read_yaml_mapping requires ruamel\.yaml; pip install trialkit-cases"
+        ImportError, match=r"^read_yaml_mapping requires ruamel\.yaml; pip install evalmany-cases"
     ):
         read_yaml_mapping(file)
     toml = tmp_path / "cases.toml"

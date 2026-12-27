@@ -3,14 +3,14 @@ import { existsSync, lstatSync, statSync } from 'node:fs';
 import { open, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { type DecisionClient, type ModelClient, wilson } from '@trialkit/core';
+import { type DecisionClient, type ModelClient, wilson } from '@evalmany/core';
 import {
   canonicalJson,
   describeValue,
   errorMessage,
   isPlainObject,
   sha256Hex,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import {
   type Client,
   calibrateRecipe,

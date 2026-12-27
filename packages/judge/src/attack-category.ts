@@ -1,4 +1,4 @@
-import { describeValue, misuseError } from '@trialkit/core/util';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import { attackCategories } from './attack-categories.js';
 
 /**

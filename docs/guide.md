@@ -6,7 +6,7 @@ For Vitest, save this as `evals/classify.eval.test.ts`. The [Jest](../packages/j
 
 ```ts
 // evals/classify.eval.test.ts
-import { describeEval } from '@trialkit/vitest';
+import { describeEval } from '@evalmany/vitest';
 import { expect } from 'vitest';
 
 // Your app's own function. This stub keeps the example runnable: call your model here.
@@ -29,7 +29,7 @@ For pytest, save this as `evals/test_classify.py`:
 
 ```python
 # evals/test_classify.py
-from trialkit.pytest import RunFixture, describe_eval, eval_case
+from evalmany.pytest import RunFixture, describe_eval, eval_case
 
 
 def classify(ticket: str) -> str:
@@ -84,7 +84,7 @@ Assert on the request, the parsed value or the thrown error. Block the network s
 Call one production step directly when you change its prompt or model. This Vitest test uses the [triage function](../examples/support-triage/src/triage.ts) and your app's OpenAI client configured for OpenRouter:
 
 ```ts
-import { describeEval } from '@trialkit/vitest';
+import { describeEval } from '@evalmany/vitest';
 import { expect } from 'vitest';
 import { client } from './client.js';
 import { triageTicket } from '../src/triage.ts';
@@ -123,8 +123,8 @@ Use `describeEval` when the cases live in one test file. Use `defineEval` when t
 
 ```ts
 // evaluation.ts
-import { defineEval } from '@trialkit/core';
-import { exact } from '@trialkit/scorers';
+import { defineEval } from '@evalmany/core';
+import { exact } from '@evalmany/scorers';
 
 const classify = (ticket: string): string => (ticket.includes('refund') ? 'billing' : 'other');
 
@@ -139,7 +139,7 @@ export const evaluation = defineEval({
 Register the definition in a runner test file:
 
 ```ts
-import { evalSuite } from '@trialkit/vitest';
+import { evalSuite } from '@evalmany/vitest';
 import { evaluation } from './evaluation.ts';
 
 evalSuite(evaluation, { labels: { model: 'fake:rules' } });
@@ -164,7 +164,7 @@ The [HTTP task](../examples/blackbox/evals/blackbox.ts) shows status and shape c
 In your own task, keep transport and parse errors free of request or reply data:
 
 ```ts
-import { infrastructureError, type TrialContext } from '@trialkit/core';
+import { infrastructureError, type TrialContext } from '@evalmany/core';
 
 async function callTriage(url: string, ticket: string, ctx: TrialContext) {
   ctx.attach('request', { method: 'POST', path: '/triage' });
@@ -212,10 +212,10 @@ async function callTriage(url: string, ticket: string, ctx: TrialContext) {
 Run the [pytest example](#guide-write-your-first-eval), then write the HTML report with the Python CLI:
 
 ```sh
-trialkit report eval-results
+evalmany report eval-results
 ```
 
-Open `trialkit-report.html` in your browser.
+Open `evalmany-report.html` in your browser.
 
 Python uses the same concepts with `snake_case` names (`describe_eval`, `eval_case`, `error_retries`). Use this table to find the Python reference for each section:
 
@@ -224,9 +224,9 @@ Python uses the same concepts with `snake_case` names (`describe_eval`, `eval_ca
 | Testing levels and component evals         | [The test form](../python/pytest/README.md#the-test-form-describe_eval) and its `eval_run` and `eval_score` fixtures                                                                                                            |
 | The definition form                        | [`eval_suite`](../python/pytest/README.md#the-definition-form-eval_suite)                                                                                                                                                       |
 | Trial policies and time limits             | [Shared trial policy](../python/pytest/README.md#shared-trial-policy), the options of [`describe_eval`](../python/pytest/README.md#the-test-form-describe_eval) and [pytest-timeout](../python/pytest/README.md#pytest-timeout) |
-| Scorers, judges and calibration            | [`trialkit-scorers`](../python/scorers/README.md), [`trialkit-judge`](../python/judge/README.md#judges)                                                                                                                         |
+| Scorers, judges and calibration            | [`evalmany-scorers`](../python/scorers/README.md), [`evalmany-judge`](../python/judge/README.md#judges)                                                                                                                         |
 | Set checks                                 | [Set checks](../python/core/README.md#set-checks)                                                                                                                                                                               |
-| Load cases and draft cases                 | [`read_cases`](../python/core/README.md#cases-from-a-file), [`cases_from_rows`](../python/core/README.md#cases-from-rows), [`trialkit-cases`](../python/cases/README.md)                                                        |
+| Load cases and draft cases                 | [`read_cases`](../python/core/README.md#cases-from-a-file), [`cases_from_rows`](../python/core/README.md#cases-from-rows), [`evalmany-cases`](../python/cases/README.md)                                                        |
 | Agent sessions                             | [Agent spans](../python/core/README.md#agent-spans)                                                                                                                                                                             |
 | Record and replay                          | [Record and replay](../python/pytest/README.md#record-and-replay)                                                                                                                                                               |
 | History, reports and the pull request gate | [Python CLI](../python/cli/README.md)                                                                                                                                                                                           |
@@ -250,7 +250,7 @@ Read a reviewed JSON Lines or CSV file before declaring the eval. For example, s
 ```
 
 ```ts
-import { readCases } from '@trialkit/core/node';
+import { readCases } from '@evalmany/core/node';
 
 export const cases = readCases('tickets.jsonl');
 ```
@@ -264,7 +264,7 @@ For multi-line cases, use [YAML or TOML](../packages/cases/README.md) ([Python](
 Use `casesFromRows` to validate a database query or API result before you declare the eval:
 
 ```ts
-import { casesFromRows } from '@trialkit/core';
+import { casesFromRows } from '@evalmany/core';
 import { db } from './database.js';
 
 export const cases = casesFromRows(await db.query('select id, input, expected from eval_cases'), {
@@ -301,7 +301,7 @@ Draft cases from an OTLP/JSON, Phoenix or Langfuse export. From the root of a bu
 node packages/cli/dist/esm/bin.js cases from-traces spec/fixtures/traces/langfuse.jsonl --out trace-draft.jsonl --error --no-redact
 ```
 
-In your own project, use `npx trialkit` with `@trialkit/cases` installed, or `trialkit` with `trialkit-cases` in Python.
+In your own project, use `npx evalmany` with `@evalmany/cases` installed, or `evalmany` with `evalmany-cases` in Python.
 
 - For production data, use `--redact` to cover trace data, including skipped trace IDs and reasons, and review both files. Use `--no-redact` to keep the original data.
 - Filter errors, attributes or GenAI evaluation scores as needed. Use the [trace contract](../spec/traces.md) for filter limits and export formats.
@@ -314,7 +314,7 @@ See the [npm](../packages/cli/README.md#cases-from-trace-exports) and [Python](.
 Use a deterministic scorer when code can decide the rule. For example, compare a single field with the case reference:
 
 ```ts
-import { exact } from '@trialkit/scorers';
+import { exact } from '@evalmany/scorers';
 
 export const category = exact({ output: (answer: { category: string }) => answer.category });
 ```
@@ -348,8 +348,8 @@ The pair step is `calibrated` only for unanimous pairs with ResNet-TDNN at 0.43:
 Use a judge for a free-text rule that deterministic checks cannot decide. Save this rubric judge as `judges.ts` to try it without a network call:
 
 ```ts
-import { fromFunction } from '@trialkit/core';
-import { rubricJudge } from '@trialkit/judge';
+import { fromFunction } from '@evalmany/core';
+import { rubricJudge } from '@evalmany/judge';
 
 // The fake model checks the evidence sent in the prompt.
 const model = fromFunction('fake:judge', (request) => {
@@ -385,8 +385,8 @@ If you do not have a label set yet, draft one from redacted examples and review 
 Use `simulateUser` when the next user message depends on what the app just said. Give the simulator a persona, a goal and your app's reply function:
 
 ```ts
-import { defineEval } from '@trialkit/core';
-import { conversationStepsJudge, simulateUser } from '@trialkit/judge';
+import { defineEval } from '@evalmany/core';
+import { conversationStepsJudge, simulateUser } from '@evalmany/judge';
 import { app, gradeModel, model, persona } from './simulation-setup.js';
 
 export const returns = defineEval({
@@ -426,7 +426,7 @@ The scorer is experimental and uncalibrated.
 Use `pairwiseJudge` to compare a candidate answer with a baseline for the same request:
 
 ```ts
-import { pairwiseJudge } from '@trialkit/judge';
+import { pairwiseJudge } from '@evalmany/judge';
 import { model } from './judge-model.js'; // your app's ModelClient
 
 export const preference = pairwiseJudge({
@@ -444,7 +444,7 @@ export const preference = pairwiseJudge({
 Check a judge against human labels before gating a change. Save `calibrate.test.ts` next to [`judges.ts`](#judges-for-free-text-with-a-calibration):
 
 ```ts
-import { calibrate } from '@trialkit/judge';
+import { calibrate } from '@evalmany/judge';
 import { expect, test } from 'vitest';
 import { summary } from './judges.ts';
 
@@ -494,8 +494,8 @@ To collect human labels from a recorded definition-form run, use the [TypeScript
 Use a built-in metric for checks such as whether sources support an answer. The recipe supplies the prompt; you supply evidence:
 
 ```ts
-import { metricJudge } from '@trialkit/judge';
-import { faithfulnessV1 } from '@trialkit/judge/metrics';
+import { metricJudge } from '@evalmany/judge';
+import { faithfulnessV1 } from '@evalmany/judge/metrics';
 import { model } from './judge-model.js'; // your app's ModelClient
 
 export const faithful = metricJudge(faithfulnessV1, { model });
@@ -510,7 +510,7 @@ export const faithful = metricJudge(faithfulnessV1, { model });
 Gate a slice or a whole eval with set checks. Add `checks` to `describeEval` or to the definition:
 
 ```ts
-import { mean, rate, tag } from '@trialkit/core';
+import { mean, rate, tag } from '@evalmany/core';
 
 export const checks = [
   rate({ name: 'deterministic regressions', where: tag('regression') }).atLeast(1),
@@ -530,7 +530,7 @@ See the [TypeScript](../packages/core/README.md#set-checks) and [Python](../pyth
 Record spans to check what an agent did before it answered. Record a tool call from the task:
 
 ```ts
-import type { TrialContext } from '@trialkit/core';
+import type { TrialContext } from '@evalmany/core';
 import { executeTool } from './src/tools.js';
 
 export async function answer(question: string, ctx: TrialContext) {
@@ -555,7 +555,7 @@ export async function answer(question: string, ctx: TrialContext) {
 Use `toolPolicy` to check tool calls without a model:
 
 ```ts
-import { toolPolicy } from '@trialkit/scorers';
+import { toolPolicy } from '@evalmany/scorers';
 
 export const policy = toolPolicy({
   forbidden: ['delete_order'],
@@ -575,8 +575,8 @@ The [offline agent example](../examples/agent) shows tool scorers, a process met
 Use `spansOf` to score finished OpenTelemetry spans that your app has collected:
 
 ```ts
-import type { TrialContext } from '@trialkit/core';
-import { type ReadableSpan, spansOf } from '@trialkit/core/otel';
+import type { TrialContext } from '@evalmany/core';
+import { type ReadableSpan, spansOf } from '@evalmany/core/otel';
 
 export function record(finishedSpans: readonly ReadableSpan[], ctx: TrialContext) {
   for (const span of spansOf(finishedSpans)) ctx.span(span);
@@ -609,7 +609,7 @@ The [example](../examples/redteam/README.md) shows how to read the comparison an
 pnpm --filter example-redteam report
 ```
 
-This reports the defended Pip run. For your own run, use `trialkit report ./eval-results --tags rt: --by model` with the path to your saved history in place of `./eval-results`.
+This reports the defended Pip run. For your own run, use `evalmany report ./eval-results --tags rt: --by model` with the path to your saved history in place of `./eval-results`.
 
 Read **Fail rate** for an attack tag as the share of decided cases where the attack succeeded. Read the `rt:contrast` failure rate separately: it measures lost utility. Check **Decided** and **Errors** before trusting either rate. See the [tag report contract](../spec/cli.md#tag-report) for selection and intervals.
 
@@ -709,14 +709,14 @@ Treat an `error` as missing quality evidence. Treat a `fail` as evidence that a 
 - Mark a plain transport error with `infrastructureError` (Python: `InfrastructureError`). If a component parser rejects the model reply under test, that is a failure. If a black-box client cannot read the service's reply, mark it as infrastructure.
 - Errors do not count toward `trials`. Infrastructure and misuse can use `errorRetries` (`error_retries` in Python). See the [classification rules](../spec/errors.md).
 - A recovered trial error stays in history. A head case or set check that ends in `error` fails the [comparison gate](../spec/cli.md#failure-categories-and-error-evidence).
-- To see why a case ended in `error` or `fail`, run `trialkit why <case>` ([Diagnose a local eval result](#diagnose-a-local-eval-result)).
+- To see why a case ended in `error` or `fail`, run `evalmany why <case>` ([Diagnose a local eval result](#diagnose-a-local-eval-result)).
 
 ## Trial policies
 
 Set a [trial policy](../packages/core/README.md#trialpolicy) when repeated calls can give different replies. For a rate comparison, request a fixed number of trials:
 
 ```ts
-import type { TrialPolicy } from '@trialkit/core';
+import type { TrialPolicy } from '@evalmany/core';
 
 export const policy = { trials: 3, verdict: 'majority', earlyStop: false } satisfies TrialPolicy;
 ```
@@ -727,10 +727,10 @@ export const policy = { trials: 3, verdict: 'majority', earlyStop: false } satis
 
 ### Share a policy across evals
 
-Bind a trial policy once, then import the bound declarations in each eval file. For Vitest, save this in `evals/trialkit.ts`:
+Bind a trial policy once, then import the bound declarations in each eval file. For Vitest, save this in `evals/evalmany.ts`:
 
 ```ts
-import { withDefaults } from '@trialkit/vitest';
+import { withDefaults } from '@evalmany/vitest';
 
 export const { describeEval, evalSuite } = withDefaults({
   trials: 3,
@@ -738,17 +738,17 @@ export const { describeEval, evalSuite } = withDefaults({
 });
 ```
 
-Use the Jest or `node:test` adapter in that module if you use that runner. In pytest, put this in an ordinary module such as `evals/trialkit_settings.py`:
+Use the Jest or `node:test` adapter in that module if you use that runner. In pytest, put this in an ordinary module such as `evals/evalmany_settings.py`:
 
 ```python
-from trialkit.pytest import with_defaults
+from evalmany.pytest import with_defaults
 
 _bound = with_defaults(trials=3, verdict="majority")
 describe_eval = _bound.describe_eval
 eval_suite = _bound.eval_suite
 ```
 
-A non-null trial policy field on `describeEval` or the definition overrides the shared value. See the [defaults contract](../spec/test-form.md#shared-trial-policy-defaults) for which fields you can bind and when trialkit validates them.
+A non-null trial policy field on `describeEval` or the definition overrides the shared value. See the [defaults contract](../spec/test-form.md#shared-trial-policy-defaults) for which fields you can bind and when evalmany validates them.
 
 ### What a majority verdict tells you
 
@@ -761,7 +761,7 @@ Replaying the same reply does not give independent trials. Compare fixed-trial p
 Set deadlines on the eval without changing runner configuration. Use milliseconds:
 
 ```ts
-import { evalSuite } from '@trialkit/vitest';
+import { evalSuite } from '@evalmany/vitest';
 import { evaluation } from './evaluation.ts';
 
 evalSuite(evaluation, { trialTimeoutMs: 30_000, runTimeoutMs: 600_000 });
@@ -778,9 +778,9 @@ Replay saved HTTP replies to test the request builder, SDK and parser in CI with
 
 ```ts
 // Expected-only case edits keep the same HTTP request.
-import { defineEval, infrastructureError, runEval } from '@trialkit/core';
-import { type Cassette, replayFetch } from '@trialkit/replay';
-import { exact } from '@trialkit/scorers';
+import { defineEval, infrastructureError, runEval } from '@evalmany/core';
+import { type Cassette, replayFetch } from '@evalmany/replay';
+import { exact } from '@evalmany/scorers';
 import { expect } from 'vitest';
 
 const cassette: Cassette = [
@@ -812,7 +812,7 @@ expect((await replayRun('billing', 'different request')).cases[0]?.outcome).toBe
 ```
 
 1. For file-backed replay, use [`cassetteFetch`](../packages/replay/README.md#file-backed-sdk-example) in Node.js or [`cassette_transport`](../python/replay/README.md#current-openai-and-anthropic-sdks-httpx2) in Python. The [pytest recipe](../python/pytest/README.md#record-and-replay) shows the whole setup. Choose the transport for your SDK.
-2. Replay first after an edit. Use `auto` to fill gaps and `record` to refresh. The eval that `trialkit init --model` writes and the pytest recipe read `TRIALKIT_RECORD`, not the library. Set it to `auto` to pay only for missing replies, or `1` for `record`: every call can cost money on every run. Otherwise the eval replays offline. The `auto:` and `replay:` labels keep mixed and offline runs separate from fresh ones.
+2. Replay first after an edit. Use `auto` to fill gaps and `record` to refresh. The eval that `evalmany init --model` writes and the pytest recipe read `EVALMANY_RECORD`, not the library. Set it to `auto` to pay only for missing replies, or `1` for `record`: every call can cost money on every run. Otherwise the eval replays offline. The `auto:` and `replay:` labels keep mixed and offline runs separate from fresh ones.
 3. Use one writer per file. File-backed helpers save on successful close after you read the last reply. The generated examples save after each capture. A filtered refresh keeps other requests, but can shorten a shared queue. Review the file diff for retained requests and private data before committing. To remove stale requests, set the file aside and record the full run from empty. See [recording modes](../spec/replay.md#recording-modes).
 
 For [OpenAI-compatible transcription](../spec/model-clients.md#openai-compatible-transcription), replay matches the exact multipart bytes by digest. The client builds the same body for the same clip and model. The cassette contains no recording bytes, but its JSON replies can contain transcripts.
@@ -840,8 +840,8 @@ Require replay on pull requests. Put [live and black-box runs](#testing-levels) 
 Save baseline JSON Lines in `eval-history/`, then write new runs to `eval-results/`. Use the same `model` run label for runs you want to pair:
 
 ```sh
-npx trialkit report eval-history --by model --out eval-results/report.html
-npx trialkit compare eval-history eval-results --format markdown --fail-on-regression
+npx evalmany report eval-history --by model --out eval-results/report.html
+npx evalmany compare eval-history eval-results --format markdown --fail-on-regression
 ```
 
 - Keep one file per run. Use [config labels](../packages/core/README.md#compare-configs) or [pytest parameters](../python/pytest/README.md#compare-configs-with-pytest) to separate models or prompts. Without the pairing run label, `compare` can refuse an eval with multiple runs.
@@ -856,9 +856,9 @@ Read saved results for each model. Run the command below from the repository roo
 
 <!-- Written by pnpm docs:reports from examples/compare-models/history/compare-classify. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/compare-models/history/compare-classify --by model --format markdown`, without its `Source JSONL` lines:
+The output of `evalmany report examples/compare-models/history/compare-classify --by model --format markdown`, without its `Source JSONL` lines:
 
-### trialkit report
+### evalmany report
 
 1 eval, 6 runs, from 2026-11-02 03:28 to 2026-11-23 10:48 UTC. Series by model.
 
@@ -886,23 +886,23 @@ No flips since the previous completed run of each series.
 
 ## Keep private data out of recorded runs
 
-Use `redact` to replace private values before they reach reporters or trialkit diagnostics. To omit passing task outputs:
+Use `redact` to replace private values before they reach reporters or evalmany diagnostics. To omit passing task outputs:
 
 ```ts
-import { omitPassingOutputs } from '@trialkit/core';
+import { omitPassingOutputs } from '@evalmany/core';
 
 export const options = { redact: omitPassingOutputs() };
 ```
 
 - Pass the options to `runEval`, `evalSuite` or `describeEval`. Use a synchronous redactor to replace other evidence. See [TypeScript](../packages/core/README.md#redact-recorded-evidence) and [Python](../python/core/README.md#redact-recorded-evidence) examples.
-- Redaction does not change what tasks, scorers or judges see. Native assertion reports can also show original data. Use scored checks for evidence you need trialkit to redact.
+- Redaction does not change what tasks, scorers or judges see. Native assertion reports can also show original data. Use scored checks for evidence you need evalmany to redact.
 
 ## External reporters
 
 Add a reporter when CI needs JUnit XML or you need data in another tool. Keep the JSON Lines reporter for `report` and `compare`:
 
 ```ts
-import { jsonlFile, junitFile } from '@trialkit/core/node';
+import { jsonlFile, junitFile } from '@evalmany/core/node';
 
 export const reporters = [jsonlFile({ dir: 'eval-results' }), junitFile({ dir: 'reports' })];
 ```
@@ -914,15 +914,15 @@ Passing `reporters` replaces the runner's default file. See [JUnit](../packages/
 Preview the GitHub workflow before writing it with `init`:
 
 ```sh
-npx trialkit init --dry-run --yes
+npx evalmany init --dry-run --yes
 ```
 
-In Python, use `trialkit init --dry-run --yes`. Remove `--dry-run` to write the files. Use a published release before running the generated workflow unchanged.
+In Python, use `evalmany init --dry-run --yes`. Remove `--dry-run` to write the files. Use a published release before running the generated workflow unchanged.
 
 Without `--model`, `init` writes a stub eval that needs no recording: go to step 4. If your evals call a model, do steps 1 to 3 in this order:
 
-1. **Write the eval with `init --model`.** Run `trialkit init --model <provider>` instead of the plain command above (TypeScript: `openai` or `ai-sdk`; Python: `openai` or `anthropic`). It writes an eval that replays `evals/cassette.json`. Until you record that file, the eval fails with a hint to record it.
-2. **Add missing replies.** Run the evals locally with `TRIALKIT_RECORD=auto` and your provider key (`OPENROUTER_API_KEY` for `openai`, `AI_GATEWAY_API_KEY` for TypeScript `ai-sdk`, `ANTHROPIC_API_KEY` for Python `anthropic`). Every missing reply can cost money. Use `TRIALKIT_RECORD=1` only to refresh: it calls the provider for every request on every run.
+1. **Write the eval with `init --model`.** Run `evalmany init --model <provider>` instead of the plain command above (TypeScript: `openai` or `ai-sdk`; Python: `openai` or `anthropic`). It writes an eval that replays `evals/cassette.json`. Until you record that file, the eval fails with a hint to record it.
+2. **Add missing replies.** Run the evals locally with `EVALMANY_RECORD=auto` and your provider key (`OPENROUTER_API_KEY` for `openai`, `AI_GATEWAY_API_KEY` for TypeScript `ai-sdk`, `ANTHROPIC_API_KEY` for Python `anthropic`). Every missing reply can cost money. Use `EVALMANY_RECORD=1` only to refresh: it calls the provider for every request on every run.
 3. **Commit the cassette.** Review `evals/cassette.json` for private data, then commit it. From then on the evals replay it with no key. See [Record and replay](#record-and-replay-model-replies) and the [pytest recipe](../python/pytest/README.md#record-and-replay).
 4. **Select the evals.** Keep evals in the workflow's test selection and ordinary tests out of it. Start each replay with absent or empty `eval-results/`. Save the runner exit, native report and JSON Lines for both head and base.
 5. **Require the `compare` job.** In your branch protection rules, make `compare` a required status check. The job checks both replays and runs `compare --fail-on-regression`. Incomplete replay evidence or a terminal case or set-check error blocks the gate. The first pull request that adds the workflow has no workflow on its base, so `compare` accepts the missing baseline that once; after that, an incomplete base replay blocks the gate.
@@ -932,9 +932,9 @@ Native reports cannot show evals that the runner did not load. See the workflow 
 
 ### Upgrade a node:test replay workflow
 
-The TAP report is new in the workflow that `trialkit init` writes:
+The TAP report is new in the workflow that `evalmany init` writes:
 
-1. Run `trialkit init --dry-run` with your original settings. Apply only the TAP-report changes to the `eval` script and update the workflow in the same PR. Keep your test paths and eval files.
+1. Run `evalmany init --dry-run` with your original settings. Apply only the TAP-report changes to the `eval` script and update the workflow in the same PR. Keep your test paths and eval files.
 2. The migration PR still replays the old base checkout. Its missing `eval-results/node-test.tap` fails the replay check. The workflow uses `--allow-missing-base` only when the base has no workflow, not when its report is missing.
 3. Verify the updated replay locally with your cassette. If the check is required, arrange a one-time, repository-owner-approved exception for the migration PR. Restore the requirement after it lands, when both checkouts can write the TAP file.
 
@@ -943,9 +943,9 @@ The TAP report is new in the workflow that `trialkit init` writes:
 Sample cases in the PR job and run the full set on `main`. Set `CI_EVENT` to `pull_request` in the head job and leave it unset for a full local run:
 
 ```ts
-import { defineEval, runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { exact } from '@trialkit/scorers';
+import { defineEval, runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { exact } from '@evalmany/scorers';
 
 const evaluation = defineEval({
   name: 'routing',
@@ -965,7 +965,7 @@ await runEval(evaluation, {
 Use the same `sample` option in a runner suite. Keep the seed fixed. Save the full `main` history in `main-results/` and the sampled history in `pr-results/`, then gate pass-to-fail [flips](design.md#4-concepts) on the paired sample:
 
 ```sh
-npx trialkit compare main-results pr-results --fail-on-regression --gate-flips all
+npx evalmany compare main-results pr-results --fail-on-regression --gate-flips all
 ```
 
 A selected case needs evidence on both sides. See the [sample comparison rules](../spec/cli.md#compare-sampled-runs) and the [Python option](../python/core/README.md#running).
@@ -979,10 +979,10 @@ For an intentional input edit or case removal, read the coverage line and apply 
 Gate a prompt or model setting from a database, file or service without changing code. Run the eval for each setting, record it as `config`, and compare the saved runs by config hash:
 
 ```sh
-npx trialkit compare history history --by= --base-config "$BASE_CONFIG" --head-config "$HEAD_CONFIG" --fail-on-regression
+npx evalmany compare history history --by= --base-config "$BASE_CONFIG" --head-config "$HEAD_CONFIG" --fail-on-regression
 ```
 
-Set the two variables to the hashes from a report grouped by `config`. The app applies the setting; trialkit records it. Keep secrets out of `config`. Try the [offline promotion example](../examples/config-from-db/README.md#the-promotion-check).
+Set the two variables to the hashes from a report grouped by `config`. The app applies the setting; evalmany records it. Keep secrets out of `config`. Try the [offline promotion example](../examples/config-from-db/README.md#the-promotion-check).
 
 ## What a reviewer sees on a pull request
 
@@ -1003,7 +1003,7 @@ Read the gate category before deciding what to fix. These [offline PR comments](
 
 Move a black-box failure to the smallest test that can reproduce it. For a ticket routed to the wrong queue:
 
-1. Find the step that chose the queue: read the trace in the HTML report, or explain the case with [`trialkit why`](#diagnose-a-local-eval-result).
+1. Find the step that chose the queue: read the trace in the HTML report, or explain the case with [`evalmany why`](#diagnose-a-local-eval-result).
 2. Add the ticket to that step's component eval.
 3. If the step misread a reply, add a unit test with that reply.
 
@@ -1014,17 +1014,17 @@ Keep the new case after the fix and run it in [PR replay](#gate-a-pull-request).
 Explain a case with its ID from the runner output. The command reads `eval-results/` by default:
 
 ```sh
-npx trialkit why refund
+npx evalmany why refund
 ```
 
 - If the command prints a rerun, run it from the original test working directory (the pytest root for Python). See the [selector rules](../spec/cli.md#rerun-command) for when no command is safe.
-- If no test ran or no history appeared, run `npx trialkit doctor` to check versions, the adapter, results, Git ignore rules and the workflow.
+- If no test ran or no history appeared, run `npx evalmany doctor` to check versions, the adapter, results, Git ignore rules and the workflow.
 - If the replay check of a `node:test` workflow fails on a missing `eval-results/node-test.tap`, see [Upgrade a node:test replay workflow](#upgrade-a-nodetest-replay-workflow).
 - In Python, run the same CLI subcommands without `npx`.
 - Once you know the failing step, reproduce it at a lower level: see [Debug a failure](#debug-a-failure).
 
 ### Fix an install error
 
-`EBADENGINE` means that your Node.js is older than the `engines.node` of a package. Run `node --version` and upgrade to 22.23.4 or later ([requirements](../README.md#requirements-and-install)); npm only warns, and the npm setting `engine-strict` turns the warning into an error. Each version floor (Node.js 22.23.4, Vitest 4.1.12, pytest 9.0.3) is the lowest release of its major that has the APIs that trialkit uses and no known security advisory, so older releases such as Vitest 3 are not supported ([dependency policy](design.md#dependency-policy)).
+`EBADENGINE` means that your Node.js is older than the `engines.node` of a package. Run `node --version` and upgrade to 22.23.4 or later ([requirements](../README.md#requirements-and-install)); npm only warns, and the npm setting `engine-strict` turns the warning into an error. Each version floor (Node.js 22.23.4, Vitest 4.1.12, pytest 9.0.3) is the lowest release of its major that has the APIs that evalmany uses and no known security advisory, so older releases such as Vitest 3 are not supported ([dependency policy](design.md#dependency-policy)).
 
-`ERESOLVE` (npm) and `ResolutionImpossible` (pip) mean that two version ranges in your install conflict. The output names the packages, for example your runner or a `@trialkit/core` (`trialkit-core`) of another release: align the named package with the range of the adapter. Do not use `--force` or `--legacy-peer-deps`: the tests cover only the declared ranges.
+`ERESOLVE` (npm) and `ResolutionImpossible` (pip) mean that two version ranges in your install conflict. The output names the packages, for example your runner or an `@evalmany/core` (`evalmany-core`) of another release: align the named package with the range of the adapter. Do not use `--force` or `--legacy-peer-deps`: the tests cover only the declared ranges.

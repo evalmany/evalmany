@@ -1,4 +1,4 @@
-import { defineEval, type EvalDefinition, runEval } from '@trialkit/core';
+import { defineEval, type EvalDefinition, runEval } from '@evalmany/core';
 import { expect, expectTypeOf, it } from 'vitest';
 import { listMatch } from '../src/index.js';
 import { readFixture, scoreOf } from './helpers.js';

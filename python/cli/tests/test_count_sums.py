@@ -6,15 +6,15 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.cli._history.types import CaseRecord, HistoryRun, PairwiseCase, RunPolicy
-from trialkit.cli._model._counts import (
+from evalmany.cli._history.types import CaseRecord, HistoryRun, PairwiseCase, RunPolicy
+from evalmany.cli._model._counts import (
     UnsafeCountError,
     add_counts,
     in_context,
     sum_counts,
 )
-from trialkit.cli._model.pairwise import case_interval, pairwise_summary
-from trialkit.cli._rates import compare_pass_k, summarize_pass_k
+from evalmany.cli._model.pairwise import case_interval, pairwise_summary
+from evalmany.cli._rates import compare_pass_k, summarize_pass_k
 
 MAX = 9_007_199_254_740_991
 HALF = 2**52

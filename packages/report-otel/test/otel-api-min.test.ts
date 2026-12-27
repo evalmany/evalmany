@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module';
+import { infrastructureError, runEval } from '@evalmany/core';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { infrastructureError, runEval } from '@trialkit/core';
 import { SpanStatusCode } from 'otel-api-min';
 import { expect, it, vi } from 'vitest';
 import { otelReporter } from '../src/index.js';
@@ -41,9 +41,9 @@ it('exports nested spans and error status with OpenTelemetry API 1.0.0', async (
     expect(result.cases.map((item) => item.outcome)).toEqual(['pass', 'error']);
     await provider.forceFlush();
     const spans = exporter.getFinishedSpans();
-    const root = spans.find((span) => span.name === 'trialkit.run api-floor');
-    const caseSpan = spans.find((span) => span.name === 'trialkit.case error');
-    const trial = spans.find((span) => span.name === 'trialkit.trial error #1');
+    const root = spans.find((span) => span.name === 'evalmany.run api-floor');
+    const caseSpan = spans.find((span) => span.name === 'evalmany.case error');
+    const trial = spans.find((span) => span.name === 'evalmany.trial error #1');
     expect(root).toBeDefined();
     expect(caseSpan?.parentSpanContext?.spanId).toBe(root?.spanContext().spanId);
     expect(trial?.parentSpanContext?.spanId).toBe(caseSpan?.spanContext().spanId);

@@ -6,8 +6,8 @@ Replace `classify` with the function that your app evaluates.
 
 import os
 
-from trialkit.judge import ModelMessage, ModelRequest, openai_model
-from trialkit.pytest import RunFixture, describe_eval, eval_case
+from evalmany.judge import ModelMessage, ModelRequest, openai_model
+from evalmany.pytest import RunFixture, describe_eval, eval_case
 
 API_KEY = os.environ.get("OPENROUTER_API_KEY")
 if not API_KEY:

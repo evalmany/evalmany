@@ -11,8 +11,8 @@ from typing import Any
 
 from recipes import Recipe, recipe_of
 
-from trialkit.core import TokenUsage
-from trialkit.judge import ModelClient, ModelReply, ModelRequest, from_function
+from evalmany.core import TokenUsage
+from evalmany.judge import ModelClient, ModelReply, ModelRequest, from_function
 
 SPEC = Path(__file__).resolve().parents[3] / "spec/fixtures"
 

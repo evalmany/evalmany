@@ -134,7 +134,7 @@ jobs:
         run: |
           for results in examples/*/eval-results; do
             if [ -L "$results" ] || { [ -e "$results" ] && ! rmdir -- "$results"; }; then
-              printf 'trialkit: replay needs a fresh eval-results directory; move existing history out of %s\n' "$results" >&2
+              printf 'evalmany: replay needs a fresh eval-results directory; move existing history out of %s\n' "$results" >&2
               exit 1
             fi
           done
@@ -165,7 +165,7 @@ jobs:
         if: steps.scope.outputs.typescript == 'true'
         timeout-minutes: 15
         run: node scripts/run-offline.mjs "pnpm exec vitest run"
-      # Needs the built trialkit: the site makes its HTML reports with it.
+      # Needs the built evalmany: the site makes its HTML reports with it.
       - name: Test the site
         if: steps.scope.outputs.typescript == 'true'
         timeout-minutes: 5
@@ -176,8 +176,8 @@ jobs:
         if: steps.scope.outputs.typescript == 'true' || env.EVAL_GATE == 'true'
         timeout-minutes: 10
         env:
-          TRIALKIT_REPLAY_SHA: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.sha || '' }}
-          TRIALKIT_REPLAY_REF: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.ref || '' }}
+          EVALMANY_REPLAY_SHA: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.sha || '' }}
+          EVALMANY_REPLAY_REF: ${{ env.EVAL_GATE == 'true' && github.event.pull_request.head.ref || '' }}
         run: node scripts/run-offline.mjs "pnpm --filter=./examples/* --workspace-concurrency=1 test"
       - name: Test the Python examples on a Python-only push
         if: steps.scope.outputs.python == 'true' && steps.scope.outputs.typescript != 'true' && env.EVAL_GATE != 'true'
@@ -246,14 +246,14 @@ jobs:
         if: ${{ !cancelled() && steps.base.outcome == 'success' }}
         working-directory: base
         env:
-          TRIALKIT_REPLAY_SHA: ${{ github.event.pull_request.base.sha }}
-          TRIALKIT_REPLAY_REF: ${{ github.event.pull_request.base.ref }}
+          EVALMANY_REPLAY_SHA: ${{ github.event.pull_request.base.sha }}
+          EVALMANY_REPLAY_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           pnpm install --frozen-lockfile
           pnpm build
           for results in examples/*/eval-results; do
             if [ -L "$results" ] || { [ -e "$results" ] && ! rmdir -- "$results"; }; then
-              printf 'trialkit: replay needs a fresh eval-results directory; move existing history out of %s\n' "$results" >&2
+              printf 'evalmany: replay needs a fresh eval-results directory; move existing history out of %s\n' "$results" >&2
               exit 1
             fi
           done
@@ -271,7 +271,7 @@ jobs:
           BASE_REPLAY: ${{ steps.base-replay.outcome }}
           HEAD_PREPARATION: ${{ steps.head-prepare.outcome }}
         run: |
-          work=$(mktemp -d "$RUNNER_TEMP/trialkit-compare.XXXXXX")
+          work=$(mktemp -d "$RUNNER_TEMP/evalmany-compare.XXXXXX")
           artifact="$work/artifact"
           mkdir "$artifact"
           comparison="$artifact/comparison.md"
@@ -279,7 +279,7 @@ jobs:
           summary="$work/summary.md"
           write_receipt() { printf 'artifact=%s\n' "$artifact" >> "$GITHUB_OUTPUT"; }
           not_compared() {
-            printf '## trialkit compare\n\nNot compared: %s\n' "$1" > "$comparison"
+            printf '## evalmany compare\n\nNot compared: %s\n' "$1" > "$comparison"
             write_receipt
             cat "$comparison" >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -293,7 +293,7 @@ jobs:
           if [ ! -f packages/cli/dist/esm/bin.js ] || ! ls examples/*/eval-results/*.jsonl >/dev/null 2>&1; then
             not_compared 'the checks failed before the evals of this pull request ran. See the example test step.'
           fi
-          trialkit() { node packages/cli/dist/esm/bin.js "$@"; }
+          evalmany() { node packages/cli/dist/esm/bin.js "$@"; }
           mkdir "$work/base" "$work/head"
           cp base/examples/*/eval-results/*.jsonl "$work/base/"
           cp examples/*/eval-results/*.jsonl "$work/head/"
@@ -301,18 +301,18 @@ jobs:
           remember_failure() { if [ "$status" -eq 0 ]; then status=$1; fi; }
           draft="$work/comparison.draft.md"
           rm -f "$draft"
-          completed=$(trialkit _compare-workflow "$work/base" "$work/head" --fail-on-regression \
+          completed=$(evalmany _compare-workflow "$work/base" "$work/head" --fail-on-regression \
             --format markdown --out "$draft") || status=$?
           if [ -f "$draft" ] && grep -Fxq -- "complete=$draft" <<< "$completed"; then
             mv -f "$draft" "$comparison" || remember_failure $?
           else
             rm -f "$draft"
             if [ "$status" -eq 0 ]; then
-              echo "trialkit compare exited 0 without a completion receipt" >&2
+              echo "evalmany compare exited 0 without a completion receipt" >&2
               status=1
             fi
           fi
-          trialkit report "$work/head" --format markdown > "$work/report.tmp" &&
+          evalmany report "$work/head" --format markdown > "$work/report.tmp" &&
             node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' \
               "$work/report.tmp" "$report" || remember_failure "$?"
           collect_summary() {
@@ -324,7 +324,7 @@ jobs:
             write_receipt || remember_failure "$?"
             if collect_summary > "$summary"; then
               if [ -s "$summary" ]; then
-                trialkit _write-summary "$summary" "$GITHUB_STEP_SUMMARY" || remember_failure "$?"
+                evalmany _write-summary "$summary" "$GITHUB_STEP_SUMMARY" || remember_failure "$?"
               fi
             else
               remember_failure "$?"
@@ -339,7 +339,7 @@ jobs:
         if: ${{ !cancelled() && env.EVAL_GATE == 'true' && steps.verdict.outputs.artifact != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trialkit-comparison
+          name: evalmany-comparison
           path: |
             ${{ steps.verdict.outputs.artifact }}/comparison.md
             ${{ steps.verdict.outputs.artifact }}/head-report.md

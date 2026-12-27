@@ -1,7 +1,7 @@
 // Generates documentation reports between these Markdown markers:
 //
 //   <!-- report:start support-triage -->
-//   ...generated `trialkit report` or `trialkit compare` output...
+//   ...generated `evalmany report` or `evalmany compare` output...
 //   <!-- report:end -->
 //
 // The marker name selects history and grouping from REPORTS.
@@ -71,7 +71,7 @@ const MARKER_LIKE = /^<!--\s*report\b/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^(#{1,6})[ \t]/;
 
-/** The arguments of `trialkit` that make the report `name` in `format` (`html` or `markdown`). */
+/** The arguments of `evalmany` that make the report `name` in `format` (`html` or `markdown`). */
 export function reportArgs(name, format) {
   const { command = 'report', history, base, head, by, baseConfig, headConfig } = REPORTS[name];
   const byArgs = by === '' ? ['--by='] : ['--by', by];
@@ -118,7 +118,7 @@ export function runReport(name, { format = 'markdown', out } = {}) {
 
 /** Exit 1 is publishable only when cases were compared and the comparison failed its gate. */
 function runComparison(args, format, out) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-doc-compare-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-doc-compare-'));
   const file = join(dir, 'comparison.md');
   try {
     let exitError;
@@ -253,7 +253,7 @@ export function withoutSourceLines(markdown) {
  * below the heading of the block and use the Markdown format of `file`.
  */
 export function renderBlock(name, depth, file, markdown = runReport(name)) {
-  const command = `trialkit ${reportArgs(name, 'markdown').join(' ')}`;
+  const command = `evalmany ${reportArgs(name, 'markdown').join(' ')}`;
   const report = REPORTS[name];
   const comparison = report.command === 'compare';
   const source = comparison ? `${report.base} and ${report.head}` : report.history;

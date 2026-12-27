@@ -8,7 +8,7 @@ import pytest
 from mlflow_fake import FakeMlflow
 from mlflow_support import asynctest, run_with, tiny
 
-from trialkit.report_mlflow import HttpRequest, mlflow_reporter
+from evalmany.report_mlflow import HttpRequest, mlflow_reporter
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/mlflow-fake.json").read_text("utf-8")
@@ -130,7 +130,7 @@ async def test_long_reporter_label(*, truncate: bool) -> None:
     _, result = await run_with(reporter, tiny(), labels={"long": label})
     if truncate:
         assert result.reporter_errors == ()
-        assert len(fake.runs[0].tags["trialkit.label.long"]) == FIXTURE["tagLimit"]
+        assert len(fake.runs[0].tags["evalmany.label.long"]) == FIXTURE["tagLimit"]
     else:
         assert len(result.reporter_errors) == 1
         assert not fake.runs

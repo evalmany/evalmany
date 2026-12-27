@@ -1,6 +1,6 @@
-import type { Pcm16, Scorer, ScoreValue, TranscriptionClient } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import type { Pcm16, Scorer, ScoreValue, TranscriptionClient } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import { checkAudioModel, checkAudioOptions } from './audio-common.js';
 import { audioOf, digitallySilent, MAX_BYTES, recordOf, viewOf } from './audio-pcm.js';
 import { pickOutput } from './common.js';
@@ -33,7 +33,7 @@ import {
   resolveSpeech,
 } from './voice-timing.js';
 
-export type { Pcm16, Scorer, SpeechSegment } from '@trialkit/core';
+export type { Pcm16, Scorer, SpeechSegment } from '@evalmany/core';
 export { parseWav } from './audio-pcm.js';
 export {
   type SpeechIntelligibilityOptions,

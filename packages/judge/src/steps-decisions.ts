@@ -1,5 +1,5 @@
-import type { DecisionClient, DecisionQuestion, EvalCase, Scorer } from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import type { DecisionClient, DecisionQuestion, EvalCase, Scorer } from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { askDecisions, confidenceOf, DISTRIBUTION_SUM_TOLERANCE } from './decision-run.js';
 import { replyUnreadable } from './reply.js';
 import type { ScoreBand } from './steps-options.js';

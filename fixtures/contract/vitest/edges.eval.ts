@@ -1,4 +1,4 @@
-import { evalSuite } from '@trialkit/vitest';
+import { evalSuite } from '@evalmany/vitest';
 import { suites } from '../definitions.js';
 
 suites.edges(evalSuite);

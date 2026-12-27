@@ -1,5 +1,5 @@
-import { defineEval, rate, tag } from '@trialkit/core';
-import { exact } from '@trialkit/scorers';
+import { defineEval, rate, tag } from '@evalmany/core';
+import { exact } from '@evalmany/scorers';
 import { type Category, classify, type Revision } from './classify.ts';
 import { tickets } from './tickets.ts';
 

@@ -12,8 +12,8 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import RunCompleted, RunStarted, ScoreEvent, TrialCompleted
-from trialkit.report_mlflow._mapping import (
+from evalmany.core import RunCompleted, RunStarted, ScoreEvent, TrialCompleted
+from evalmany.report_mlflow._mapping import (
     RateTally,
     _cut,
     _short_hash,
@@ -38,7 +38,7 @@ def started(**overrides: Any) -> RunStarted:
         "type": "RunStarted",
         "evalName": "demo",
         "dataset": {"id": "d1", "hash": f"sha256:{'0' * 64}", "size": 2},
-        "library": {"name": "trialkit-core", "version": "1.2.3"},
+        "library": {"name": "evalmany-core", "version": "1.2.3"},
         "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
         "labels": {},
         **overrides,
@@ -90,7 +90,7 @@ ASTRAL = "\U0001d49c"
 
 def test_config_hash_and_extended_usage_are_exported() -> None:
     tags = run_tags(started(config={"prompt": "private"}, configHash="sha256:abc"))
-    assert {"key": "trialkit.config_hash", "value": "sha256:abc"} in tags
+    assert {"key": "evalmany.config_hash", "value": "sha256:abc"} in tags
     values = metrics_of(
         RateTally(),
         completed(
@@ -195,10 +195,10 @@ class TestRunTagsAndParams:
         tags = run_tags(started(labels={"model": "m", "ci/job": "7"}))
 
         assert tags[3:] == [
-            {"key": "trialkit.label.model", "value": "m"},
+            {"key": "evalmany.label.model", "value": "m"},
             {
                 "key": (
-                    "trialkit.label.ci_job_h"
+                    "evalmany.label.ci_job_h"
                     "db70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679"
                 ),
                 "value": "7",
@@ -207,9 +207,9 @@ class TestRunTagsAndParams:
 
     def test_has_the_eval_the_run_id_and_the_dataset_hash_first(self) -> None:
         assert run_tags(started()) == [
-            {"key": "trialkit.eval", "value": "demo"},
-            {"key": "trialkit.run_id", "value": "run-a"},
-            {"key": "trialkit.dataset.hash", "value": f"sha256:{'0' * 64}"},
+            {"key": "evalmany.eval", "value": "demo"},
+            {"key": "evalmany.run_id", "value": "run-a"},
+            {"key": "evalmany.dataset.hash", "value": f"sha256:{'0' * 64}"},
         ]
 
     def test_keeps_two_labels_apart_when_their_keys_become_the_same_tag(self) -> None:
@@ -219,14 +219,14 @@ class TestRunTagsAndParams:
 
         assert tags[0] == {
             "key": (
-                "trialkit.label.a_b_h"
+                "evalmany.label.a_b_h"
                 "f5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3"
             ),
             "value": "1",
         }
         assert tags[1] == {
             "key": (
-                "trialkit.label.a_b_h"
+                "evalmany.label.a_b_h"
                 "8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e"
             ),
             "value": "2",
@@ -262,20 +262,20 @@ class TestRunTagsAndParams:
         params = {p["key"]: p["value"] for p in run_params(started(policy=policy))}
         assert params["policy.earlyStop"] == "true"
         assert {t["key"]: t["value"] for t in completion_tags(completed(ok=True))} == {
-            "trialkit.ok": "true"
+            "evalmany.ok": "true"
         }
 
     def test_has_the_dataset_and_the_library(self) -> None:
         params = {p["key"]: p["value"] for p in run_params(started())}
         assert params["dataset.id"] == "d1"
-        assert params["library.name"] == "trialkit-core"
+        assert params["library.name"] == "evalmany-core"
         assert params["library.version"] == "1.2.3"
 
     def test_sets_stopped_by_only_for_a_run_that_stopped_early(self) -> None:
-        assert completion_tags(completed(ok=False)) == [{"key": "trialkit.ok", "value": "false"}]
+        assert completion_tags(completed(ok=False)) == [{"key": "evalmany.ok", "value": "false"}]
         assert completion_tags(completed(ok=False, stoppedBy="tokenBudget")) == [
-            {"key": "trialkit.ok", "value": "false"},
-            {"key": "trialkit.stopped_by", "value": "tokenBudget"},
+            {"key": "evalmany.ok", "value": "false"},
+            {"key": "evalmany.stopped_by", "value": "tokenBudget"},
         ]
 
 
@@ -518,7 +518,7 @@ class TestRunMetrics:
 
 
 class TestAssessmentsOf:
-    RUN = ("m1", "trialkit-core@1.2.3")
+    RUN = ("m1", "evalmany-core@1.2.3")
 
     def test_cuts_a_stack_trace_at_1000_characters_as_mlflow_does(self) -> None:
         error = {"name": "Error", "message": "boom", "stack": "Error: boom\n" + "at x\n" * 1000}
@@ -566,13 +566,13 @@ class TestAssessmentsOf:
         (assessment,) = assessments_of(trial(outcome="error"), "tr-1", *self.RUN)
 
         body = assessment.body["assessment"]
-        assert body["assessment_name"] == "trialkit_error"
-        assert body["source"] == {"source_type": "CODE", "source_id": "trialkit-core@1.2.3"}
+        assert body["assessment_name"] == "evalmany_error"
+        assert body["source"] == {"source_type": "CODE", "source_id": "evalmany-core@1.2.3"}
         assert body["metadata"] == {
             "mlflow.assessment.sourceRunId": "m1",
-            "trialkit.run_id": "run-a",
-            "trialkit.case_id": "c",
-            "trialkit.trial": "1",
+            "evalmany.run_id": "run-a",
+            "evalmany.case_id": "c",
+            "evalmany.trial": "1",
         }
 
     def test_makes_none_for_a_trial_that_has_no_score(self) -> None:
@@ -597,7 +597,7 @@ class TestAssessmentsOf:
 
         made = assessments_of(trial(scores=scores), "tr-1", *self.RUN)
 
-        flags = [item.body["assessment"]["metadata"]["trialkit.pass"] for item in made]
+        flags = [item.body["assessment"]["metadata"]["evalmany.pass"] for item in made]
         assert flags == ["true", "false"]
 
     def test_has_the_source_type_code_for_a_scorer_and_llm_judge_for_a_judge(self) -> None:
@@ -622,7 +622,7 @@ def test_label_and_judge_keys_stay_stable_when_observations_reverse_or_a_sibling
         params = judge_params({row["name"]: {"model": row["name"]} for row in observed})
         for row in observed:
             assert next(tag["key"] for tag in tags if tag["value"] == row["name"]) == (
-                f"trialkit.label.{row['label']}"
+                f"evalmany.label.{row['label']}"
             )
             assert next(param["key"] for param in params if param["value"] == row["name"]) == (
                 f"judge.{row['judge']}.model"

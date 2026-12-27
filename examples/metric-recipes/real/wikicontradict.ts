@@ -3,8 +3,8 @@
 // of a case, and its label is `conflicting`, the third class of the `context-sufficiency` fixture
 // that `sufficiency.ts` builds. A question whose two passages are the same text (60 of the 253)
 // gives no case: such a page contradicts itself, which often takes knowledge from outside the text.
-import type { Metadata } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { parseCsv } from './shared/csv.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { rateDifference } from '@trialkit/core';
+import { rateDifference } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { compareRuns, readHistory } from '../src/index.js';
 import { pairedChange } from '../src/model/stats.js';

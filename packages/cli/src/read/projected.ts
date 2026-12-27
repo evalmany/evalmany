@@ -3,7 +3,7 @@ import {
   type ReadProblem,
   type ReadRunsOptions,
   readRuns,
-} from '@trialkit/core/node';
+} from '@evalmany/core/node';
 import { type DecodedEvent, decodeEvent, InvalidEvent } from './decode.js';
 import { InvalidSample } from './sample.js';
 

@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import * as core from '@trialkit/core';
+import * as core from '@evalmany/core';
 import { describe, expect, it, vi } from 'vitest';
 import { compareRuns, readHistory, summarizeHistory } from '../src/index.js';
 import { comparePassK, PassKBudget, summarizePassK } from '../src/rates.js';
 import type { CaseRecord, HistoryRun, RunPolicy } from '../src/read/types.js';
 import { cli, useFixtures } from './helpers.js';
 
-vi.mock('@trialkit/core', async (importOriginal) => {
+vi.mock('@evalmany/core', async (importOriginal) => {
   const original = await importOriginal<typeof core>();
   return { ...original, passAtK: vi.fn(original.passAtK), passHatK: vi.fn(original.passHatK) };
 });
@@ -25,7 +25,7 @@ const over = candidate;
 
 let base: string;
 let head: string;
-useFixtures('trialkit-pass-k-budget-', async (dir) => {
+useFixtures('evalmany-pass-k-budget-', async (dir) => {
   async function history(side: string): Promise<string> {
     const common = { schemaVersion: 1, runId: side, time: '2026-11-01T10:00:00Z' };
     const events = [

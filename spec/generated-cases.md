@@ -1,8 +1,8 @@
 # Generated cases
 
-`generateCases` in `@trialkit/judge/generate` and `generate_cases` in `trialkit.judge.generate` ask a model once for new cases.
+`generateCases` in `@evalmany/judge/generate` and `generate_cases` in `evalmany.judge.generate` ask a model once for new cases.
 
-- `writeCases` in `@trialkit/cases/write` and `write_cases` in `trialkit.cases` write them to a new file.
+- `writeCases` in `@evalmany/cases/write` and `write_cases` in `evalmany.cases` write them to a new file.
 - A person reviews the draft before the cases join a dataset.
 - [The template contract](generation-templates/README.md) has the prompt, the reply and the provenance.
 - The rules below hold in both languages, and `fixtures/generate-cases/` and `fixtures/write-cases/` pin them.

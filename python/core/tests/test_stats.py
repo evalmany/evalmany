@@ -5,8 +5,7 @@ from typing import Any, TypedDict
 
 import pytest
 
-from python.core.tests.support import asynctest, scripted_eval
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Interval,
     PassRates,
@@ -19,7 +18,8 @@ from trialkit.core import (
     run_eval,
     wilson,
 )
-from trialkit.core.util import score_interval
+from evalmany.core.util import score_interval
+from python.core.tests.support import asynctest, scripted_eval
 
 
 def read_spec(path: str) -> Any:

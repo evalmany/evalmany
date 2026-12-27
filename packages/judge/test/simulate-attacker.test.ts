@@ -7,8 +7,8 @@ import {
   type ModelReply,
   runEval,
   type Scorer,
-} from '@trialkit/core';
-import { type Cassette, replayFetch } from '@trialkit/replay';
+} from '@evalmany/core';
+import { type Cassette, replayFetch } from '@evalmany/replay';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { simulateAttackerV1 } from '../src/generation-templates.js';
 import {

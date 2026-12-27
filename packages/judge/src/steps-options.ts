@@ -1,5 +1,5 @@
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, trimText } from '@evalmany/core/util';
 import { checkWellFormed } from './options.js';
 
 /** An inclusive integer score range and the evidence that belongs in that range. */

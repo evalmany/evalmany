@@ -1,15 +1,15 @@
-# @trialkit/vitest
+# @evalmany/vitest
 
-Run trialkit evals as Vitest tests: each case is one test, repeated by its trial policy.
+Run evalmany evals as Vitest tests: each case is one test, repeated by its trial policy.
 
 ## Install
 
 ```sh
-npm install --save-dev @trialkit/vitest @trialkit/core vitest
+npm install --save-dev @evalmany/vitest @evalmany/core vitest
 ```
 
 - **Requirements:** Node.js 22.23.4+ and TypeScript 5.4+.
-- **Peers:** `@trialkit/core` and Vitest `^4.1.12 || ^5.0.3` (upgrade from Vitest 3 first); Vitest 5 also needs `vite`. No other dependencies; CI tests each major's floor.
+- **Peers:** `@evalmany/core` and Vitest `^4.1.12 || ^5.0.3` (upgrade from Vitest 3 first); Vitest 5 also needs `vite`. No other dependencies; CI tests each major's floor.
 - **Module format:** ESM only. In CommonJS projects, use `moduleResolution: bundler`, TypeScript 5.8+ `nodenext`, or a dynamic `import()` with `node16`.
 
 ## Example
@@ -18,7 +18,7 @@ Add an eval file such as `evals/classify.eval.test.ts`:
 
 ```ts
 // evals/classify.eval.test.ts
-import { describeEval } from '@trialkit/vitest';
+import { describeEval } from '@evalmany/vitest';
 import { expect } from 'vitest';
 
 // Your app's own function. This stub keeps the example runnable: call your model here.
@@ -40,11 +40,11 @@ Run it in run mode (bare `vitest` watches files and repeats model calls on every
 ```sh
 npx vitest run evals --reporter=verbose
 # Optional: filter to one case with -t billing
-npx trialkit report eval-results --out eval-results/report.html
-# Or Markdown: npx trialkit report eval-results --format markdown
+npx evalmany report eval-results --out eval-results/report.html
+# Or Markdown: npx evalmany report eval-results --format markdown
 ```
 
-- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
+- **Files and `.gitignore`:** The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/evalmany/evalmany/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
 - **Task context and errors:** `task` gets `(input, ctx)`. Pass `ctx.signal` to your model call and report token usage to `ctx.addUsage`. For manual HTTP calls, throw `infrastructureError(message)` on non-2xx replies (a plain `Error` counts as `fail`).
 
 To type-check with `tsc`, this `tsconfig.json` is enough:
@@ -63,15 +63,15 @@ To type-check with `tsc`, this `tsconfig.json` is enough:
 
 ## Reference
 
-Exports: `describeEval`, `evalSuite`, `evalMatchers`, `testExpect`, `withDefaults`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per kept case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
+Exports: `describeEval`, `evalSuite`, `evalMatchers`, `testExpect`, `withDefaults`, and the types `EvalOptions`, `SuiteOptions`, `EvalIt` and `EvalTestContext`. Both forms declare one test per kept case and a final `set checks` test when checks exist. See [runner adapters](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#runner-adapters) for outcome mapping and closing rules.
 
-Give each eval in a collecting file a different name or full set of labels, even when it comes from a helper. See the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+Give each eval in a collecting file a different name or full set of labels, even when it comes from a helper. See the [suite identity rules](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md#adapter-reports).
 
 `evalSuite` runs a reusable `defineEval` definition. Jest and `node:test` share the test form. With `--reporter=verbose`, Vitest prints trial counts for every case; the default reporter prints them only for failing cases.
 
 ## Options of `describeEval`
 
-`describeEval(name, options, declare)` uses `name` as eval name and dataset id. Its `options` is `EvalOptions` from `@trialkit/vitest`. The table also lists `evalSuite` options; its task, trial policy and checks come from the definition.
+`describeEval(name, options, declare)` uses `name` as eval name and dataset id. Its `options` is `EvalOptions` from `@evalmany/vitest`. The table also lists `evalSuite` options; its task, trial policy and checks come from the definition.
 
 | Option           | Default                       | Meaning                                                                                                                                                           |
 | ---------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,16 +83,16 @@ Give each eval in a collecting file a different name or full set of labels, even
 | `checks`         | None                          | Uniquely named set checks, run in `set checks`.                                                                                                                   |
 | `name`           | Eval name                     | Runner suite name.                                                                                                                                                |
 | `reporters`      | JSONL file in `eval-results/` | Replace default reporters; `[]` disables them.                                                                                                                    |
-| `redact`         | Off                           | Replace recorded evidence before reporters. See [run redaction](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#redact-recorded-evidence). |
+| `redact`         | Off                           | Replace recorded evidence before reporters. See [run redaction](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#redact-recorded-evidence). |
 | `trialTimeoutMs` | `120000`                      | Per-trial limit; integer 1–2147483647 ms.                                                                                                                         |
 | `runTimeoutMs`   | Off                           | Case-execution deadline; integer 1–2147483647 ms. Set checks and reporter closing can continue after it.                                                          |
 | `maxErrors`      | Off                           | Positive error-trial limit, including retries.                                                                                                                    |
 | `labels`         | `{}`                          | String-valued run labels.                                                                                                                                         |
-| `config`         | None                          | JSON configuration snapshot and hash; see [run config](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#the-config-of-a-run).               |
+| `config`         | None                          | JSON configuration snapshot and hash; see [run config](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#the-config-of-a-run).               |
 | `partialChecks`  | `'skip'`                      | Outcome for partial checks: `'skip'` or `'fail'`.                                                                                                                 |
 | `tokenBudget`    | No budget                     | Positive input-plus-output token limit, counting usage reported to `ctx.addUsage`.                                                                                |
 | `filter`         | All cases                     | Predicate; nonmatching cases skip with `filtered out`.                                                                                                            |
-| `sample`         | Off                           | `{ cases, seed }` keeps at most `cases` cases before filtering. See [case sampling](https://github.com/lzehrung/trialkit/blob/main/spec/sampling.md).             |
+| `sample`         | Off                           | `{ cases, seed }` keeps at most `cases` cases before filtering. See [case sampling](https://github.com/evalmany/evalmany/blob/main/spec/sampling.md).             |
 | `concurrent`     | `false`                       | `describeEval` only; let Vitest or node:test run case tests concurrently. Jest refuses `true`.                                                                    |
 | `concurrency`    | `1`                           | `evalSuite` only; cases that run at once, a positive integer or `Infinity`.                                                                                       |
 
@@ -105,7 +105,7 @@ Invalid options, unknown keys, no tests, `it.for([])`, and async declaration cal
 Set `concurrent: true` to let Vitest run case tests together, up to its `maxConcurrency`. Trials of one case still run in order. The `set checks` test runs after all selected case tests.
 
 ```ts
-import { describeEval, testExpect } from '@trialkit/vitest';
+import { describeEval, testExpect } from '@evalmany/vitest';
 import { expect } from 'vitest';
 
 describeEval('normalize', { task: (text: string) => text.trim(), concurrent: true }, (it) => {
@@ -119,7 +119,7 @@ Call `testExpect(expect)` inside each concurrent trial to use its local assertio
 Pass case data explicitly to custom asymmetric matchers instead of reading shared matcher state such as `this.currentTestName`: Vitest binds these matchers to the `expect` that registered them.
 
 ```ts
-import { describeEval, testExpect } from '@trialkit/vitest';
+import { describeEval, testExpect } from '@evalmany/vitest';
 import { expect } from 'vitest';
 
 const fromCase = (expected: string) => ({
@@ -141,12 +141,12 @@ describeEval(
 
 ### One trial policy for each block
 
-Options on a `describeEval` call apply to every test in its block. Each block has its own run and report series. See the [core outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes) for counted trials, retries and early stop.
+Options on a `describeEval` call apply to every test in its block. Each block has its own run and report series. See the [core outcomes](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#outcomes) for counted trials, retries and early stop.
 
-To share a policy across blocks or definition suites, export the bound functions from a module such as `evals/trialkit.ts` and import them in your eval files:
+To share a policy across blocks or definition suites, export the bound functions from a module such as `evals/evalmany.ts` and import them in your eval files:
 
 ```ts
-import { withDefaults } from '@trialkit/vitest';
+import { withDefaults } from '@evalmany/vitest';
 
 export const { describeEval, evalSuite } = withDefaults({
   trials: 10,
@@ -166,7 +166,7 @@ export const { describeEval, evalSuite } = withDefaults({
 | `it.for(rows)(name, body)` | One case per row; `$key` or `$a.b` expands fields, row marks apply, and the body receives `(row, ctx)`.                              |
 | `it.only`, `it.skip`       | Runner selection; excluded cases can make checks partial.                                                                            |
 
-See the [name expansion rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md) for `it.for`.
+See the [name expansion rules](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md) for `it.for`.
 
 Each trial receives a new context with `caseId`, `trial`, `signal`, `traceId`, `attach`, `log`, `span`, `spans`, `addUsage`, `metric`, `skip`, `run` and `score`.
 
@@ -179,7 +179,7 @@ Each trial receives a new context with `caseId`, `trial`, `signal`, `traceId`, `
 Register `evalMatchers` in a Vitest setup file:
 
 ```ts
-import { evalMatchers } from '@trialkit/vitest';
+import { evalMatchers } from '@evalmany/vitest';
 import { expect } from 'vitest';
 expect.extend(evalMatchers);
 ```
@@ -187,7 +187,7 @@ expect.extend(evalMatchers);
 The adapter does not augment types. Include a consumer declaration in `tsconfig.json`, using the signature for your Vitest major:
 
 ```ts
-import type { Scorer } from '@trialkit/core';
+import type { Scorer } from '@evalmany/core';
 import 'vitest';
 declare module 'vitest' {
   // Vitest 5:
@@ -199,7 +199,7 @@ declare module 'vitest' {
 
 For Vitest 4 replace `interface Matchers<R extends void | Promise<void>, T = unknown>` with `interface Matchers<T = any>`.
 
-Jest uses its own `expect` module augmentation; see the [Jest matcher declaration](https://github.com/lzehrung/trialkit/blob/main/packages/jest/README.md#optional-topass-matcher).
+Jest uses its own `expect` module augmentation; see the [Jest matcher declaration](https://github.com/evalmany/evalmany/blob/main/packages/jest/README.md#optional-topass-matcher).
 
 - `await expect(output).toPass(scorer, expected?)` records the same score as `score`.
 - Valid only inside an active `describeEval` trial: `.not`, outside-trial calls, and calls after the trial ends are errors.
@@ -208,14 +208,14 @@ Jest uses its own `expect` module augmentation; see the [Jest matcher declaratio
 
 ### How a trial ends
 
-- A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error, or `infrastructureError(message)`), which ends the trial in `error` ([outcomes](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#outcomes), [errors](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#errors)).
+- A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error, or `infrastructureError(message)`), which ends the trial in `error` ([outcomes](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#outcomes), [errors](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#errors)).
 - A body can catch a task error to assert a refusal, but rethrow infrastructure errors (`if (isInfrastructureError(error)) throw error`) so outages do not pass.
 - A scorer's infrastructure error or misuse ends the trial in `error` even when caught. `ctx.skip(reason)` skips unless a verdict is already decided.
 - Each pass or fail records `assert@1`, and each case records its input hash for comparison. Priority on conflict: refused runner feature, unawaited call, rejected core call, then body error.
 
 ```ts
-import { isInfrastructureError } from '@trialkit/core';
-import { describeEval } from '@trialkit/vitest';
+import { isInfrastructureError } from '@evalmany/core';
+import { describeEval } from '@evalmany/vitest';
 import { expect } from 'vitest';
 
 describeEval(
@@ -255,7 +255,7 @@ describeEval(
 
 Failed or errored cases add a bounded `logs` annotation before the error. Passing-case logs stay in reporters and the history report.
 
-The `afterAll` closing hook fails the suite for the reasons under [`close()`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#suites).
+The `afterAll` closing hook fails the suite for the reasons under [`close()`](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#suites).
 
 Check failures and definition-form case failures use the declaration stack.
 

@@ -14,7 +14,7 @@
         "hash": "sha256:b1c432941e0ad4bbe2d5568b1f1a72d0a9ed818af3e42e2989bc21e38b171917",
         "size": 4
       },
-      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "library": { "name": "@evalmany/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
       "labels": {
         "git commit": "abc",
@@ -335,52 +335,52 @@
         "run_name": "odd names 2026-01-15T09:30:05.123Z",
         "start_time": 1768469405123,
         "tags": [
-          { "key": "trialkit.eval", "value": "odd names" },
-          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05" },
+          { "key": "evalmany.eval", "value": "odd names" },
+          { "key": "evalmany.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05" },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:b1c432941e0ad4bbe2d5568b1f1a72d0a9ed818af3e42e2989bc21e38b171917"
           },
-          { "key": "trialkit.label.git commit", "value": "abc" },
+          { "key": "evalmany.label.git commit", "value": "abc" },
           {
-            "key": "trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679",
+            "key": "evalmany.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679",
             "value": "7"
           },
           {
-            "key": "trialkit.label.a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
+            "key": "evalmany.label.a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3",
             "value": "1"
           },
           {
-            "key": "trialkit.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e",
+            "key": "evalmany.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e",
             "value": "2"
           },
           {
-            "key": "trialkit.label.na_ve_hec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf",
+            "key": "evalmany.label.na_ve_hec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf",
             "value": "y"
           },
           {
-            "key": "trialkit.label.____hd2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4",
+            "key": "evalmany.label.____hd2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4",
             "value": "z"
           },
           {
-            "key": "trialkit.label.emoji __he7052ab1ca6998ee4f46c94989fd6b7bfec42629e376d322175a860e017cfc96",
+            "key": "evalmany.label.emoji __he7052ab1ca6998ee4f46c94989fd6b7bfec42629e376d322175a860e017cfc96",
             "value": "x"
           },
           {
-            "key": "trialkit.label.emoji __heee47cedf27a3fd86af5fd4351325477566b4008033bb015cada4d8836bf9b58",
+            "key": "evalmany.label.emoji __heee47cedf27a3fd86af5fd4351325477566b4008033bb015cada4d8836bf9b58",
             "value": "w"
           },
-          { "key": "trialkit.label.v1.2-beta_3", "value": "ok" },
+          { "key": "evalmany.label.v1.2-beta_3", "value": "ok" },
           {
-            "key": "trialkit.label.0000010020030040050060070080090100110120130140150160170180190200210220230240250260270280290300310320330340350360370380390400410420430440450460470480490500510520530540550_h367fc6c547a142a847e820f08f3897b006420b1f1b06167c1a2a6f88fb52ccca",
+            "key": "evalmany.label.0000010020030040050060070080090100110120130140150160170180190200210220230240250260270280290300310320330340350360370380390400410420430440450460470480490500510520530540550_h367fc6c547a142a847e820f08f3897b006420b1f1b06167c1a2a6f88fb52ccca",
             "value": "astral letter cut"
           },
           {
-            "key": "trialkit.label.0000010020030040050060070080090100110120130140150160170180190200210220230240250260270280290300310320330340350360370380390400410420430440450460470480490500510520530540550_h145dbef7855dcd80b166503be4d6ea4ccbc155e851b9d8517a023011b2de90e4",
+            "key": "evalmany.label.0000010020030040050060070080090100110120130140150160170180190200210220230240250260270280290300310320330340350360370380390400410420430440450460470480490500510520530540550_h145dbef7855dcd80b166503be4d6ea4ccbc155e851b9d8517a023011b2de90e4",
             "value": "astral letter kept"
           },
           {
-            "key": "trialkit.label.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk_h771f57c127f68c577c523a5296e5d5d1db3d1878479cf8ee4dc0bf9549542a17",
+            "key": "evalmany.label.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk_h771f57c127f68c577c523a5296e5d5d1db3d1878479cf8ee4dc0bf9549542a17",
             "value": "long key"
           }
         ]
@@ -397,7 +397,7 @@
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "0" },
-          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.name", "value": "@evalmany/core" },
           { "key": "library.version", "value": "0.0.0" }
         ]
       }
@@ -701,7 +701,7 @@
             "value": "sha256:abc"
           }
         ],
-        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+        "tags": [{ "key": "evalmany.ok", "value": "false" }]
       }
     },
     {
@@ -722,10 +722,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "x",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "x",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -743,10 +743,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "x",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "x",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -764,10 +764,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "x",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "x",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -788,10 +788,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "x",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "x",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -810,10 +810,10 @@
           "rationale": "expected right, got wrong",
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "y",
-            "trialkit.trial": "1",
-            "trialkit.pass": "false"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "y",
+            "evalmany.trial": "1",
+            "evalmany.pass": "false"
           }
         }
       }
@@ -831,10 +831,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "y",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "y",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -852,10 +852,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "y",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "y",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -876,10 +876,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "y",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "y",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -897,10 +897,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "z",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "z",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -918,10 +918,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "z",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "z",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -939,10 +939,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "z",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "z",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -963,10 +963,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "z",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "z",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -984,10 +984,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "w",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "w",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -1005,10 +1005,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "w",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "w",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -1026,10 +1026,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "w",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "w",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -1050,10 +1050,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
-            "trialkit.case_id": "w",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b05",
+            "evalmany.case_id": "w",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }

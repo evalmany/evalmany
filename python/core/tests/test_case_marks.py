@@ -11,8 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, read_spec, revive
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -23,14 +22,15 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._hashing import canonical_cases
-from trialkit.core.adapter import (
+from evalmany.core._hashing import canonical_cases
+from evalmany.core.adapter import (
     CaseMarks,
     create_eval_suite,
     create_suite,
     eval_settings,
     start_run,
 )
+from python.core.tests.support import MemoryReporter, asynctest, read_spec, revive
 
 FIXTURE = read_spec("fixtures/case-marks.json")
 

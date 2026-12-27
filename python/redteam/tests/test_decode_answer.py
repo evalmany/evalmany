@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-import trialkit.redteam as redteam
+import evalmany.redteam as redteam
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
 from python.core.tests.support import read_spec
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
 
 FIXTURE = read_spec("fixtures/redteam/decode-answer.json")
 

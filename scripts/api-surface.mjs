@@ -30,7 +30,7 @@ const SNAPSHOTS = 'api';
 const REPOSITORY = fileURLToPath(new URL('..', import.meta.url));
 const PYTHON_SCRIPT = fileURLToPath(new URL('api-surface.py', import.meta.url));
 
-/** The file name of a snapshot: `@trialkit/core` is `trialkit-core`. */
+/** The file name of a snapshot: `@evalmany/core` is `evalmany-core`. */
 function fileName(name) {
   return `${name.replace(/^@/, '').replace('/', '-')}.txt`;
 }

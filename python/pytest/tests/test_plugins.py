@@ -79,7 +79,7 @@ def test_xdist_with_one_file_for_each_worker_runs_each_eval_once(pytester: pytes
     # The whole file went to one worker, so there is one run, and `set checks` saw every case.
     result.assert_outcomes(passed=5)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
     assert len(read_runs(pytester)) == 1
 
 
@@ -91,7 +91,7 @@ def test_xdist_treats_pytest_skips_as_a_user_selection(
     write_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
@@ -124,7 +124,7 @@ def test_xdist_treats_pytest_skips_as_a_user_selection(
 
     result.assert_outcomes(passed=2, skipped=4)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
     (check,) = read_run(pytester).of_type("CheckCompleted")
     assert check["outcome"] == "skip"
 
@@ -134,7 +134,7 @@ def test_xdist_treats_a_skip_on_another_worker_as_a_selection(pytester: pytest.P
     write_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
@@ -155,7 +155,7 @@ def test_xdist_treats_a_skip_on_another_worker_as_a_selection(pytester: pytest.P
 
     result.assert_outcomes(passed=1, skipped=2)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 def test_xdist_still_fails_a_partial_check_when_another_worker_runs_and_skips_a_case(
@@ -165,7 +165,7 @@ def test_xdist_still_fails_a_partial_check_when_another_worker_runs_and_skips_a_
     write_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
@@ -182,7 +182,7 @@ def test_xdist_still_fails_a_partial_check_when_another_worker_runs_and_skips_a_
     result = pytester.runpytest_subprocess("-n", "2", "--dist", "load", timeout=120)
 
     assert result.ret == pytest.ExitCode.TESTS_FAILED
-    result.stdout.fnmatch_lines(["*= trialkit =*", "*partial*"])
+    result.stdout.fnmatch_lines(["*= evalmany =*", "*partial*"])
 
 
 def test_xdist_treats_a_definition_case_skipped_by_a_fixture_as_a_selection(
@@ -196,7 +196,7 @@ def test_xdist_treats_a_definition_case_skipped_by_a_fixture_as_a_selection(
             """
             @pytest.fixture(autouse=True)
             def skip_one(request):
-                if request.node.callspec.params["trialkit_test"] == "two":
+                if request.node.callspec.params["evalmany_test"] == "two":
                     pytest.skip("not available")
 
             test_four = eval_suite(definition, reporters=[RECORD])
@@ -208,7 +208,7 @@ def test_xdist_treats_a_definition_case_skipped_by_a_fixture_as_a_selection(
 
     result.assert_outcomes(passed=3, skipped=2)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
     (check,) = read_run(pytester).of_type("CheckCompleted")
     assert check["outcome"] == "skip"
 
@@ -222,12 +222,12 @@ def test_a_clock_frozen_before_plugin_import_is_refused(
         import time
 
         time.{clock} = lambda: 1.0
-        pytest_plugins = ["pytest_trialkit"]
+        pytest_plugins = ["pytest_evalmany"]
         """
     )
     pytester.makepyfile(
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("frozen", task=lambda value: value, reporters=[])
 
@@ -312,7 +312,7 @@ def test_xdist_with_one_file_for_each_worker_and_a_selection_passes(
     # Each worker dropped `three` and `four` on purpose. The check skips, and nothing fails.
     result.assert_outcomes(passed=2, skipped=1)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 def test_xdist_without_loadfile_fails_the_session_and_names_the_option_that_fixes_it(
@@ -345,7 +345,7 @@ def test_xdist_keeps_nested_cases_and_checks_together_with_loadfile(
     write_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval("nested", task=task, checks=[rate("all pass").at_least(1)],
                        reporters=[RECORD])
@@ -379,7 +379,7 @@ def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_datas
     write_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = describe_eval(
             "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
@@ -418,7 +418,7 @@ def test_xdist_without_loadfile_in_the_test_form_counts_the_cases_that_the_datas
     assert all(check["reason"].endswith("of 3 cases ran") for check in checks)
 
 
-def test_xdist_a_worker_that_crashes_adds_no_line_to_the_trialkit_section(
+def test_xdist_a_worker_that_crashes_adds_no_line_to_the_evalmany_section(
     pytester: pytest.Pytester,
 ) -> None:
     pytest.importorskip("xdist")
@@ -440,18 +440,18 @@ def test_xdist_a_worker_that_crashes_adds_no_line_to_the_trialkit_section(
     # The eval ran in the worker that replaced it.
     result.assert_outcomes(passed=1, failed=1)
     assert_case_outcomes(pytester, {"a": "pass"})
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 def test_a_plugin_that_runs_no_test_body_leaves_no_trial_counts_and_no_error(
     pytester: pytest.Pytester,
 ) -> None:
-    # A plugin for a dry run may answer `pytest_pyfunc_call` before the plugin of trialkit. No body
+    # A plugin for a dry run may answer `pytest_pyfunc_call` before the plugin of evalmany. No body
     # runs and no run starts, so there is nothing to count, and the hook that counts must not fail.
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]

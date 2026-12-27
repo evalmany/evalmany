@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
 import { relative, sep } from 'node:path';
-import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
+import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
 import {
   bindSuiteDefaults,
   createSuite,
@@ -15,11 +15,11 @@ import {
   type SuiteOptions,
   type TestReport,
   type TrialHooks,
-} from '@trialkit/core/adapter';
-import { createEvalMatchers, withDefaultReporters } from '@trialkit/core/node';
+} from '@evalmany/core/adapter';
+import { createEvalMatchers, withDefaultReporters } from '@evalmany/core/node';
 import { afterAll, describe, expect, type RunnerTask, type RunnerTestSuite, test } from 'vitest';
 
-export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@evalmany/core/adapter';
 
 /** The parts of the Vitest test context that the adapter uses. Vitest 4 and 5 have all of them. */
 interface TestContext {
@@ -50,7 +50,7 @@ const { evalMatchers: sharedMatchers, withinTrial } = createEvalMatchers();
 const activeExpect = new AsyncLocalStorage<typeof expect>();
 const scopeForFile = createSuiteScopes();
 const requireHere = createRequire(import.meta.url);
-const evalTask = Symbol('Trialkit eval test');
+const evalTask = Symbol('Evalmany eval test');
 const fileNames = new WeakMap<RunnerTestSuite, SelectorNames>();
 
 /**

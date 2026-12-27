@@ -21,7 +21,7 @@
 // Run: node examples/metric-recipes/real/hotpotqa-v2.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import type { Metadata } from '@trialkit/core';
+import type { Metadata } from '@evalmany/core';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { clean, HOTPOTQA, HOTPOTQA_FILE, supportOf } from './hotpotqa.ts';
 import { runConverter } from './shared/cli.ts';

@@ -1,13 +1,13 @@
 [project]
-name = "pytest-trialkit"
+name = "pytest-evalmany"
 version = "0.1.0"
-description = "Run trialkit LLM evals as pytest tests: one test per case, a verdict from repeated trials."
+description = "Run evalmany LLM evals as pytest tests: one test per case, a verdict from repeated trials."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["trialkit-core>=0.1.0,<0.2", "pytest>=9.0.3,<10"]
-keywords = ["eval", "evals", "llm", "pytest", "testing", "trialkit"]
+dependencies = ["evalmany-core>=0.1.0,<0.2", "pytest>=9.0.3,<10"]
+keywords = ["eval", "evals", "llm", "pytest", "testing", "evalmany"]
 classifiers = [
   "Framework :: Pytest",
   "Intended Audience :: Developers",
@@ -18,19 +18,19 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/lzehrung/trialkit"
-Repository = "https://github.com/lzehrung/trialkit"
-Issues = "https://github.com/lzehrung/trialkit/issues"
+Homepage = "https://github.com/evalmany/evalmany"
+Repository = "https://github.com/evalmany/evalmany"
+Issues = "https://github.com/evalmany/evalmany/issues"
 
 [project.entry-points.pytest11]
-trialkit = "pytest_trialkit"
+evalmany = "pytest_evalmany"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# The API, `trialkit.pytest` (a PEP 420 namespace), and the plugin, `pytest_trialkit`.
+# The API, `evalmany.pytest` (a PEP 420 namespace), and the plugin, `pytest_evalmany`.
 # The plugin is at the top level so that pytest finds it for assertion rewriting without a warning
-# (see the docstring of `pytest_trialkit`).
-module-name = ["trialkit.pytest", "pytest_trialkit"]
+# (see the docstring of `pytest_evalmany`).
+module-name = ["evalmany.pytest", "pytest_evalmany"]

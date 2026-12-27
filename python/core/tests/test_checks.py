@@ -11,14 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    Step,
-    assert_frames_of_core_are_hidden,
-    asynctest,
-    scripted_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Dataset,
     EvalCase,
@@ -29,8 +22,15 @@ from trialkit.core import (
     run_eval,
     tag,
 )
-from trialkit.core._checks import RateCheck
-from trialkit.core.adapter import create_suite, eval_settings, start_run
+from evalmany.core._checks import RateCheck
+from evalmany.core.adapter import create_suite, eval_settings, start_run
+from python.core.tests.support import (
+    MemoryReporter,
+    Step,
+    assert_frames_of_core_are_hidden,
+    asynctest,
+    scripted_eval,
+)
 
 
 def tagged_eval(

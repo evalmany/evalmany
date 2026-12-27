@@ -7,7 +7,7 @@ import { errorMessage } from '../../text.js';
 export async function publishXml(target: string, xml: string): Promise<void> {
   const parent = dirname(target);
   await mkdir(parent, { recursive: true });
-  const draft = join(parent, `.trialkit-junit-${randomUUID()}.tmp`);
+  const draft = join(parent, `.evalmany-junit-${randomUUID()}.tmp`);
   const file = await open(draft, 'wx');
   let failure: { error: unknown } | undefined;
   try {

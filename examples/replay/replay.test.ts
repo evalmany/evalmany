@@ -4,10 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
-import type { Cassette, CassetteEntry } from '@trialkit/replay';
-import { readCassette, writeCassette } from '@trialkit/replay/node';
+import { defineEval, isInfrastructureError, runEval } from '@evalmany/core';
+import { isPlainObject } from '@evalmany/core/util';
+import type { Cassette, CassetteEntry } from '@evalmany/replay';
+import { readCassette, writeCassette } from '@evalmany/replay/node';
 import OpenAI from 'openai';
 import { describe, expect, it, vi } from 'vitest';
 import { type Backend, NO_FURTHER_REPLY, startBackend } from './src/backend.ts';
@@ -244,7 +244,7 @@ describe('replay', () => {
   });
 
   it('reloads a cassette file and replays it after the server has closed', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-replay-'));
+    const dir = await mkdtemp(join(tmpdir(), 'evalmany-replay-'));
     try {
       const path = join(dir, 'chat.json');
       const cassette = await withBackend((backend) =>

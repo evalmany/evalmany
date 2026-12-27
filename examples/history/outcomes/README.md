@@ -20,9 +20,9 @@ pnpm exec vitest run scripts/test/pr-outcomes.test.mjs --maxWorkers=1
 
 <!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/regression. Do not edit it: change the history. -->
 
-The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression`:
+The output of `evalmany compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression`:
 
-#### trialkit compare
+#### evalmany compare
 
 Total coverage: 3 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
@@ -64,9 +64,9 @@ Paired mean case trial pass rate (equal case weights; 95% interval for new cases
 
 <!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/provider-outage. Do not edit it: change the history. -->
 
-The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/provider-outage --by model --format markdown --fail-on-regression`:
+The output of `evalmany compare examples/history/outcomes/base examples/history/outcomes/provider-outage --by model --format markdown --fail-on-regression`:
 
-#### trialkit compare
+#### evalmany compare
 
 Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
 
@@ -116,9 +116,9 @@ Paired mean case trial pass rate (equal case weights; 95% interval for new cases
 
 <!-- Written by pnpm docs:reports from examples/history/outcomes/base and examples/history/outcomes/replay-miss. Do not edit it: change the history. -->
 
-The output of `trialkit compare examples/history/outcomes/base examples/history/outcomes/replay-miss --by model --format markdown --fail-on-regression`:
+The output of `evalmany compare examples/history/outcomes/base examples/history/outcomes/replay-miss --by model --format markdown --fail-on-regression`:
 
-#### trialkit compare
+#### evalmany compare
 
 Total coverage: 2 of 3 baseline cases compared (0 input changed, 0 removed, 0 added, 1 uncounted).
 

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from evalmany.core._spans import validate_spans
 from python.core.tests.support import (
     EVENT_SCHEMA,
     Schema,
@@ -16,7 +17,6 @@ from python.core.tests.support import (
     event_problems,
     read_spec,
 )
-from trialkit.core._spans import validate_spans
 
 BASE = {"schemaVersion": 1, "runId": "run-1", "time": "2026-11-01T10:11:12.345Z"}
 
@@ -27,7 +27,7 @@ RUN_STARTED: dict[str, Any] = {
     "type": "RunStarted",
     "evalName": "capitals",
     "dataset": {"id": "d", "hash": HASH, "size": 2},
-    "library": {"name": "trialkit-core", "version": "0.0.0"},
+    "library": {"name": "evalmany-core", "version": "0.0.0"},
     "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
     "labels": {"model": "m"},
 }
@@ -231,5 +231,5 @@ def test_the_schema_of_the_tests_is_the_one_in_the_spec_folder() -> None:
     assert EVENT_SCHEMA.problems(RUN_STARTED) == []
     assert (
         read_spec("schemas/events.schema.json")["$id"]
-        == "https://trialkit.dev/schemas/events/1.json"
+        == "https://evalmany.com/schemas/events/1.json"
     )

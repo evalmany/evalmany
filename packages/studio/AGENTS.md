@@ -1,6 +1,6 @@
 # packages/studio/
 
-Pitfalls of `@trialkit/studio`. The rules of [AGENTS.md](../../AGENTS.md) and [packages/AGENTS.md](../AGENTS.md) apply too.
+Pitfalls of `@evalmany/studio`. The rules of [AGENTS.md](../../AGENTS.md) and [packages/AGENTS.md](../AGENTS.md) apply too.
 
 ## Known pitfalls
 

@@ -1,6 +1,6 @@
 import { setImmediate as nextMacrotask } from 'node:timers/promises';
-import { defineEval, type EvalCase, infrastructureError, rate, runEval, tag } from '@trialkit/core';
-import { misuseError } from '@trialkit/core/util';
+import { defineEval, type EvalCase, infrastructureError, rate, runEval, tag } from '@evalmany/core';
+import { misuseError } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   base64,

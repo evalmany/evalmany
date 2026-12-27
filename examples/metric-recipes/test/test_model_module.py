@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     DecisionRequest,
     InfrastructureError,
     ModelMessage,
@@ -29,7 +29,7 @@ from trialkit.core import (
     TokenUsage,
     is_infrastructure_error,
 )
-from trialkit.core.util import describe_value
+from evalmany.core.util import describe_value
 
 DOC = Path(__file__).resolve().parents[1] / "model-module.md"
 REQUEST = ModelRequest(

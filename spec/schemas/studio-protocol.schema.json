@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://trialkit.dev/schemas/studio-protocol/1.json",
-  "title": "trialkit studio protocol, one JSON line",
+  "$id": "https://evalmany.com/schemas/studio-protocol/1.json",
+  "title": "evalmany studio protocol, one JSON line",
   "description": "A request is the first stdin line. Later an abort line or EOF aborts the run. A run may announce its resolved timeout before event lines. The server arms its deadline from the announcement and re-arms it once at the first RunStarted event. The child writes event lines followed by exactly one result line. A stdout line is protocol only when it is a JSON object with type timeout, event or result; other stdout is program output.",
   "oneOf": [
     { "$ref": "#/$defs/request" },
@@ -105,7 +105,7 @@
       "required": ["type", "event"],
       "properties": {
         "type": { "const": "event" },
-        "event": { "$ref": "https://trialkit.dev/schemas/events/1.json" }
+        "event": { "$ref": "https://evalmany.com/schemas/events/1.json" }
       },
       "additionalProperties": false
     },

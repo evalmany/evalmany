@@ -3,7 +3,7 @@
 // Licensed under the Apache License, Version 2.0 (the "License"): ../THIRD_PARTY_NOTICES.md holds
 // the text of the License. This file is not under the MIT license of the repository.
 //
-// Changed by the trialkit authors: a TypeScript port of the strict and loose verifiers of Google's
+// Changed by the evalmany authors: a TypeScript port of the strict and loose verifiers of Google's
 // `instruction_following_eval` (`instructions.py`, `instructions_util.py` and `evaluation_lib.py`
 // of github.com/google-research/google-research at the commit in `IFEVAL_COMMIT`).
 //
@@ -19,7 +19,7 @@
 // `strip()` differ from ECMAScript, so each pattern spells the Python meaning out: `PY_SPACE`,
 // `PY_WORD`, `\p{Nd}`, `[^\n]` and lookarounds for the multiline anchors. `ifeval-verifiers.test.ts`
 // compares the port with verdicts of the official code.
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 
 /** The commit of google-research/google-research that this port follows. */
 export const IFEVAL_COMMIT = 'e2c3f9b85ff9804147541060bf35d68bf14f2258';

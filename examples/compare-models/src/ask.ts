@@ -1,4 +1,4 @@
-import { infrastructureError } from '@trialkit/core';
+import { infrastructureError } from '@evalmany/core';
 import type OpenAI from 'openai';
 
 const PROMPT =

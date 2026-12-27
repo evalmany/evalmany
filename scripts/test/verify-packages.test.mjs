@@ -22,7 +22,7 @@ import { scratchFolders, scratchGit, writeFiles } from './helpers.mjs';
 // Each rule of `verify-packages.mjs` gets a package that breaks it. A rule that stops matching
 // would otherwise show only when a real violation landed.
 
-const REPOSITORY = 'https://github.com/lzehrung/trialkit';
+const REPOSITORY = 'https://github.com/evalmany/evalmany';
 const NODE_FLOOR = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
   .engines.node;
 
@@ -87,21 +87,21 @@ function validPackage() {
   const root = scratch('verify-packages-');
   const dir = join(root, 'packages', 'thing');
   writeFiles(dir, {
-    'README.md': '# @trialkit/thing\n\nSee [the guide](https://example.com/guide).\n',
+    'README.md': '# @evalmany/thing\n\nSee [the guide](https://example.com/guide).\n',
     'dist/esm/index.js': 'export const a = 1;\n',
     'dist/esm/index.d.ts': 'export declare const a = 1;\n',
     'dist/cjs/index.js': 'exports.a = 1;\n',
     'dist/cjs/index.d.ts': 'export declare const a = 1;\n',
   });
   const pkg = {
-    name: '@trialkit/thing',
+    name: '@evalmany/thing',
     version: '0.1.0',
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory: 'packages/thing' },
     homepage: `${REPOSITORY}/tree/main/packages/thing#readme`,
     bugs: { url: `${REPOSITORY}/issues` },
     license: 'MIT',
     publishConfig: { access: 'public' },
-    keywords: ['trialkit'],
+    keywords: ['evalmany'],
     engines: { node: NODE_FLOOR },
     types: './dist/cjs/index.d.ts',
     exports: {
@@ -111,7 +111,7 @@ function validPackage() {
       },
       './package.json': './package.json',
     },
-    peerDependencies: { '@trialkit/core': 'workspace:^' },
+    peerDependencies: { '@evalmany/core': 'workspace:^' },
   };
   return { dir, pkg };
 }
@@ -131,7 +131,7 @@ describe('the package rules', () => {
 
   it('requires the combined SPDX expression for scorers only', () => {
     const { pkg, dir } = validPackage();
-    const scorers = { ...pkg, name: '@trialkit/scorers' };
+    const scorers = { ...pkg, name: '@evalmany/scorers' };
     expect(problemsOf({ ...scorers, license: 'MIT AND Unicode-3.0' }, dir)).toEqual([]);
     expect(problemsOf(scorers, dir)).toEqual(['license is "MIT", expected "MIT AND Unicode-3.0"']);
     expect(problemsOf({ ...pkg, license: 'MIT AND Unicode-3.0' }, dir)).toContain(
@@ -160,7 +160,7 @@ describe('the package rules', () => {
       { publishConfig: {} },
       'publishConfig.access is not "public"',
     ],
-    ['no keyword trialkit', { keywords: ['eval'] }, 'keywords do not include "trialkit"'],
+    ['no keyword evalmany', { keywords: ['eval'] }, 'keywords do not include "evalmany"'],
     ['no license', { license: undefined }, 'license is undefined, expected "MIT"'],
     ['another license', { license: 'ISC' }, 'license is "ISC", expected "MIT"'],
     [
@@ -221,7 +221,7 @@ describe('the package rules', () => {
   it('find a README that is missing, and a link in it that npm cannot follow', () => {
     const { pkg, dir } = validPackage();
     writeFiles(dir, {
-      'README.md': '# @trialkit/thing\n\nSee [the design](../../docs/design.md).\n',
+      'README.md': '# @evalmany/thing\n\nSee [the design](../../docs/design.md).\n',
     });
 
     expect(problemsOf(pkg, dir)).toEqual([
@@ -363,7 +363,7 @@ describe('the package rules', () => {
 
       // Another package may name a Node.js type, and so may a `node/` folder of a neutral one.
       expect(refers(problemsOf(pkg, dir))).toEqual([]);
-      expect(refers(problemsOf({ ...pkg, name: '@trialkit/scorers' }, dir))).toEqual([
+      expect(refers(problemsOf({ ...pkg, name: '@evalmany/scorers' }, dir))).toEqual([
         `esm/index.d.ts refers to Node.js (${named}): give that member a type of its own`,
       ]);
     },
@@ -379,7 +379,7 @@ describe('the package rules', () => {
     const { pkg, dir } = validPackage();
     writeFiles(dir, { 'dist/esm/index.d.ts': 'export declare const timer: NodeJS.Timeout;\n' });
     for (const name of names) {
-      const problems = problemsOf({ ...pkg, name: `@trialkit/${name}` }, dir);
+      const problems = problemsOf({ ...pkg, name: `@evalmany/${name}` }, dir);
       expect(
         problems.some((problem) => problem.includes('refers to Node.js')),
         name,
@@ -397,36 +397,36 @@ describe('the package rules', () => {
       ].join('\n'),
     });
 
-    const scorers = { ...pkg, name: '@trialkit/scorers', license: 'MIT AND Unicode-3.0' };
+    const scorers = { ...pkg, name: '@evalmany/scorers', license: 'MIT AND Unicode-3.0' };
     expect(problemsOf(scorers, dir)).toEqual([]);
   });
 
   it('find a case generation package without its dual subpath', () => {
     const { pkg, dir } = validPackage();
 
-    expect(problemsOf({ ...pkg, name: '@trialkit/judge' }, dir)).toContain(
-      '@trialkit/judge must expose ./generate with ESM and CommonJS types and code',
+    expect(problemsOf({ ...pkg, name: '@evalmany/judge' }, dir)).toContain(
+      '@evalmany/judge must expose ./generate with ESM and CommonJS types and code',
     );
   });
 
   it('requires the Anthropic dual subpath', () => {
     const { pkg, dir } = validPackage();
-    expect(problemsOf({ ...pkg, name: '@trialkit/judge' }, dir)).toContain(
-      '@trialkit/judge must expose ./anthropic with ESM and CommonJS types and code',
+    expect(problemsOf({ ...pkg, name: '@evalmany/judge' }, dir)).toContain(
+      '@evalmany/judge must expose ./anthropic with ESM and CommonJS types and code',
     );
   });
 
   it('requires the TypeSafe dual subpath', () => {
     const { pkg, dir } = validPackage();
-    expect(problemsOf({ ...pkg, name: '@trialkit/judge' }, dir)).toContain(
-      '@trialkit/judge must expose ./typesafe with ESM and CommonJS types and code',
+    expect(problemsOf({ ...pkg, name: '@evalmany/judge' }, dir)).toContain(
+      '@evalmany/judge must expose ./typesafe with ESM and CommonJS types and code',
     );
   });
 
   it('requires the trace dual subpath', () => {
     const { pkg, dir } = validPackage();
-    expect(problemsOf({ ...pkg, name: '@trialkit/cases' }, dir)).toContain(
-      '@trialkit/cases must expose ./traces with ESM and CommonJS types and code',
+    expect(problemsOf({ ...pkg, name: '@evalmany/cases' }, dir)).toContain(
+      '@evalmany/cases must expose ./traces with ESM and CommonJS types and code',
     );
   });
 });
@@ -531,7 +531,7 @@ describe('the imports of dist', () => {
     const { dir, pkg } = validPackage();
     pkg.peerDependencies.vitest = '^5.0.0';
 
-    writeFiles(dir, { 'dist/esm/index.js': "import '@trialkit/core';\n" });
+    writeFiles(dir, { 'dist/esm/index.js': "import '@evalmany/core';\n" });
     writeFiles(dir, { 'dist/esm/index.d.ts': "import type { TestAPI } from 'vitest';\n" });
     expect(entryPeerReferences(scanImports(dir), pkg)).toEqual(new Map());
 
@@ -549,8 +549,8 @@ describe('the imports of dist', () => {
     });
     expect(entryPeerReferences(scanned, pkg)).toEqual(
       new Map([
-        ['@trialkit/thing', new Set(['vitest'])],
-        ['@trialkit/thing/second', new Set(['vitest'])],
+        ['@evalmany/thing', new Set(['vitest'])],
+        ['@evalmany/thing/second', new Set(['vitest'])],
       ]),
     );
     expect(scanned.external.filter(({ name }) => name === 'vitest')).toHaveLength(2);
@@ -564,40 +564,40 @@ describe('the files of a tarball', () => {
     writeFiles(root, { 'package/dist/esm/write.js': '', 'package/package.json': '{}' });
     execFileSync('tar', ['-czf', 'cases.tgz', 'package'], { cwd: root, timeout: 120_000 });
 
-    const problems = packedFilesProblems({ name: '@trialkit/cases' }, join(root, 'cases.tgz'));
+    const problems = packedFilesProblems({ name: '@evalmany/cases' }, join(root, 'cases.tgz'));
 
-    expect(problems).toContain('packed @trialkit/cases is missing dist/esm/traces.js');
-    expect(problems).toContain('packed @trialkit/cases is missing dist/cjs/write.js');
-    expect(problems).not.toContain('packed @trialkit/cases is missing dist/esm/write.js');
-    expect(packedFilesProblems({ name: '@trialkit/core' }, join(root, 'cases.tgz'))).toEqual([]);
+    expect(problems).toContain('packed @evalmany/cases is missing dist/esm/traces.js');
+    expect(problems).toContain('packed @evalmany/cases is missing dist/cjs/write.js');
+    expect(problems).not.toContain('packed @evalmany/cases is missing dist/esm/write.js');
+    expect(packedFilesProblems({ name: '@evalmany/core' }, join(root, 'cases.tgz'))).toEqual([]);
   });
 
   it('requires the Anthropic ESM and CommonJS files in the judge tarball', () => {
     const root = scratch('verify-packed-');
     writeFiles(root, { 'package/package.json': '{}' });
     execFileSync('tar', ['-czf', 'judge.tgz', 'package'], { cwd: root, timeout: 120_000 });
-    const problems = packedFilesProblems({ name: '@trialkit/judge' }, join(root, 'judge.tgz'));
-    expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.js');
-    expect(problems).toContain('packed @trialkit/judge is missing dist/esm/anthropic.d.ts');
-    expect(problems).toContain('packed @trialkit/judge is missing dist/cjs/anthropic.js');
-    expect(problems).toContain('packed @trialkit/judge is missing dist/cjs/anthropic.d.ts');
+    const problems = packedFilesProblems({ name: '@evalmany/judge' }, join(root, 'judge.tgz'));
+    expect(problems).toContain('packed @evalmany/judge is missing dist/esm/anthropic.js');
+    expect(problems).toContain('packed @evalmany/judge is missing dist/esm/anthropic.d.ts');
+    expect(problems).toContain('packed @evalmany/judge is missing dist/cjs/anthropic.js');
+    expect(problems).toContain('packed @evalmany/judge is missing dist/cjs/anthropic.d.ts');
   });
 
   it('requires the Unicode license in the scorer tarball', () => {
     const root = scratch('verify-packed-');
     writeFiles(root, { 'package/package.json': '{}' });
     execFileSync('tar', ['-czf', 'scorers.tgz', 'package'], { cwd: root, timeout: 120_000 });
-    expect(packedFilesProblems({ name: '@trialkit/scorers' }, join(root, 'scorers.tgz'))).toEqual([
-      'packed @trialkit/scorers is missing UNICODE-LICENSE',
+    expect(packedFilesProblems({ name: '@evalmany/scorers' }, join(root, 'scorers.tgz'))).toEqual([
+      'packed @evalmany/scorers is missing UNICODE-LICENSE',
     ]);
   });
 
   it('reports a tarball that it cannot list', () => {
     const root = scratch('verify-packed-');
 
-    const [problem] = packedFilesProblems({ name: '@trialkit/cases' }, join(root, 'missing.tgz'));
+    const [problem] = packedFilesProblems({ name: '@evalmany/cases' }, join(root, 'missing.tgz'));
 
-    expect(problem).toMatch(/^could not list the tarball of @trialkit\/cases/);
+    expect(problem).toMatch(/^could not list the tarball of @evalmany\/cases/);
   });
 });
 
@@ -635,7 +635,7 @@ describe('the packed CLI action pin', () => {
       };
       expect(check(sha)).toEqual([]);
       expect(check('f'.repeat(40))[0]).toContain('does not contain action/action.yml');
-      expect(check('not-a-commit')).toEqual(['packed trialkit action pin is not a 40-hex commit']);
+      expect(check('not-a-commit')).toEqual(['packed evalmany action pin is not a 40-hex commit']);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -673,14 +673,14 @@ describe('the rules for a Python distribution', () => {
     }
   });
 
-  const names = ['trialkit-core', 'trialkit-thing'];
+  const names = ['evalmany-core', 'evalmany-thing'];
   const project = (change = {}) => ({
-    name: 'trialkit-thing',
+    name: 'evalmany-thing',
     version: '0.1.0',
     dir: 'python/thing',
-    dependencies: ['trialkit-core>=0.1.0,<0.2'],
+    dependencies: ['evalmany-core>=0.1.0,<0.2'],
     urls: { Repository: REPOSITORY, Issues: `${REPOSITORY}/issues`, Homepage: 'https://x.test' },
-    keywords: ['trialkit'],
+    keywords: ['evalmany'],
     ...change,
   });
   function pythonProblems(change, version = '0.1.0') {
@@ -703,32 +703,32 @@ describe('the rules for a Python distribution', () => {
     expect(pythonProblems({})).toEqual([]);
   });
 
-  it('allows the OpenTelemetry API as the integration of trialkit-report-otel only', () => {
-    const otel = { dependencies: ['trialkit-core>=0.1.0,<0.2', 'opentelemetry-api>=1.45.2,<2'] };
+  it('allows the OpenTelemetry API as the integration of evalmany-report-otel only', () => {
+    const otel = { dependencies: ['evalmany-core>=0.1.0,<0.2', 'opentelemetry-api>=1.45.2,<2'] };
 
-    expect(pythonProblems({ ...otel, name: 'trialkit-report-otel' })).toEqual([]);
+    expect(pythonProblems({ ...otel, name: 'evalmany-report-otel' })).toEqual([]);
     expect(pythonProblems(otel).join('\n')).toContain(
-      'requirement opentelemetry-api>=1.45.2,<2: not a trialkit distribution or an integration of trialkit-thing',
+      'requirement opentelemetry-api>=1.45.2,<2: not an evalmany distribution or an integration of evalmany-thing',
     );
   });
 
   it.each(['httpx>=0.28.1,<0.29', 'httpx2>=2.12,<3'])(
-    'allows %s only as an optional integration of trialkit-replay',
+    'allows %s only as an optional integration of evalmany-replay',
     (integration) => {
       const replay = {
-        dependencies: ['trialkit-core>=0.1.0,<0.2'],
+        dependencies: ['evalmany-core>=0.1.0,<0.2'],
         'optional-dependencies': { transport: [integration] },
       };
-      expect(pythonProblems({ ...replay, name: 'trialkit-replay' })).toEqual([]);
+      expect(pythonProblems({ ...replay, name: 'evalmany-replay' })).toEqual([]);
       expect(pythonProblems(replay).join('\n')).toContain(
-        `requirement ${integration}: not a trialkit distribution or an integration of trialkit-thing`,
+        `requirement ${integration}: not an evalmany distribution or an integration of evalmany-thing`,
       );
     },
   );
 
   it('refuses equal PEP 440 endpoints even when their release spellings differ', () => {
     expect(
-      pythonProblems({ name: 'trialkit-replay', dependencies: ['httpx>=1.2,<=1.2.0'] }),
+      pythonProblems({ name: 'evalmany-replay', dependencies: ['httpx>=1.2,<=1.2.0'] }),
     ).toEqual([expect.stringContaining('httpx>=1.2,<=1.2.0')]);
   });
 
@@ -738,30 +738,30 @@ describe('the rules for a Python distribution', () => {
     'httpx==0.28.*',
   ])('accepts the bounded integration requirement %s', (requirement) => {
     expect(
-      pythonProblems({ name: 'trialkit-replay', 'optional-dependencies': { more: [requirement] } }),
+      pythonProblems({ name: 'evalmany-replay', 'optional-dependencies': { more: [requirement] } }),
     ).toEqual([]);
   });
 
   it.each([
     [
-      'a requirement that is not a trialkit distribution',
+      'a requirement that is not an evalmany distribution',
       { dependencies: ['requests>=2,<3'] },
-      'requirement requests>=2,<3: not a trialkit distribution or an integration of trialkit-thing',
+      'requirement requests>=2,<3: not an evalmany distribution or an integration of evalmany-thing',
     ],
     [
       'an exact pin',
-      { dependencies: ['trialkit-core==0.1.0'] },
-      'requirement trialkit-core==0.1.0 is an exact pin (use a range: >=1,<2)',
+      { dependencies: ['evalmany-core==0.1.0'] },
+      'requirement evalmany-core==0.1.0 is an exact pin (use a range: >=1,<2)',
     ],
     [
       'a requirement with no upper bound',
-      { dependencies: ['trialkit-core>=0.1.0'] },
-      'requirement trialkit-core>=0.1.0 is not bounded on both sides',
+      { dependencies: ['evalmany-core>=0.1.0'] },
+      'requirement evalmany-core>=0.1.0 is not bounded on both sides',
     ],
     [
       'a requirement in an extra',
       { 'optional-dependencies': { more: ['requests>=2,<3'] } },
-      'requirement requests>=2,<3: not a trialkit distribution',
+      'requirement requests>=2,<3: not an evalmany distribution',
     ],
     [
       'a version that is not the version of the npm packages',
@@ -769,9 +769,9 @@ describe('the rules for a Python distribution', () => {
       "version 0.2.0 differs from the npm packages' 0.1.0",
     ],
     [
-      'a range of a trialkit distribution that is not the next minor',
-      { dependencies: ['trialkit-core>=0.1.0,<1'] },
-      'requirement trialkit-core>=0.1.0,<1: write trialkit-core>=0.1.0,<0.2',
+      'a range of an evalmany distribution that is not the next minor',
+      { dependencies: ['evalmany-core>=0.1.0,<1'] },
+      'requirement evalmany-core>=0.1.0,<1: write evalmany-core>=0.1.0,<0.2',
     ],
     ['no repository URL', { urls: {} }, `urls.Repository is not ${REPOSITORY}`],
     ['no issues URL', { urls: { Repository: REPOSITORY, Homepage: 'x' } }, 'urls.Issues is not'],
@@ -780,7 +780,7 @@ describe('the rules for a Python distribution', () => {
       { urls: { Repository: REPOSITORY, Issues: `${REPOSITORY}/issues` } },
       'has no urls.Homepage',
     ],
-    ['no keyword trialkit', { keywords: [] }, 'keywords do not include "trialkit"'],
+    ['no keyword evalmany', { keywords: [] }, 'keywords do not include "evalmany"'],
   ])('find %s', (_name, change, expected) => {
     const problems = pythonProblems(change);
 

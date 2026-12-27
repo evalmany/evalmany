@@ -1,4 +1,4 @@
-import type { Html } from '@trialkit/core/internal';
+import type { Html } from '@evalmany/core/internal';
 import { shortHashes } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
 import { html, htmlList } from './html-budget.js';

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit._runs import SuiteRun, _Outcomes
+from pytest_evalmany._runs import SuiteRun, _Outcomes
 from python.core.tests.log_fixtures import attachments, lines
 from python.core.tests.support import read_spec
 

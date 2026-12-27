@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -20,7 +20,7 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     ModelReply,
     ModelRequest,
     classifier_v1,

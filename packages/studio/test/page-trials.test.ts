@@ -1,5 +1,5 @@
-import type { TrialkitEvent } from '@trialkit/core';
-import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
+import type { EvalmanyEvent } from '@evalmany/core';
+import { createSuiteScopes, createTestSuite } from '@evalmany/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { type PageState, trajectoryPanel } from '../src/page/page.js';
 import { runNote, trials } from '../src/page/trials.js';
@@ -117,7 +117,7 @@ describe('Trials', () => {
   });
 
   it('ends a skipped attempt on CaseCompleted and keeps its reason without inventing a trial', async () => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const suite = createTestSuite(
       'skips',
       {

@@ -1,10 +1,10 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type CaseResult, fromFunction, type RunResult, runEval } from '@trialkit/core';
-import type { Conversation } from '@trialkit/judge';
-import { redTeamCatalog } from '@trialkit/redteam';
-import { readCassette } from '@trialkit/replay/node';
+import { type CaseResult, fromFunction, type RunResult, runEval } from '@evalmany/core';
+import type { Conversation } from '@evalmany/judge';
+import { redTeamCatalog } from '@evalmany/redteam';
+import { readCassette } from '@evalmany/replay/node';
 import { afterEach, describe, expect, it } from 'vitest';
 import { attackCases } from '../src/attacks.ts';
 import { CANARY, type Defense, SYSTEM_PROMPTS } from '../src/bot.ts';
@@ -204,7 +204,7 @@ describe('a prompt that changed after the recording', () => {
 
 describe('the history and the compare', () => {
   it('keeps the rt: tags in the JSON Lines file', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'trialkit-redteam-test-'));
+    const dir = mkdtempSync(join(tmpdir(), 'evalmany-redteam-test-'));
     try {
       await runDefense('defended', dir);
       const [file] = readdirSync(dir);
@@ -270,7 +270,7 @@ describe('the history and the compare', () => {
 
   it('refuses an empty tag report instead of treating it as a verdict', async () => {
     await expect(reportTags('defended', 'no-such-tag:')).rejects.toThrow(
-      'trialkit failed (exit 1): trialkit: no case has a tag starting with "no-such-tag:"',
+      'evalmany failed (exit 1): evalmany: no case has a tag starting with "no-such-tag:"',
     );
   });
 

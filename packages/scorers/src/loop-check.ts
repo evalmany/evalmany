@@ -1,6 +1,6 @@
-import { modelCallsOf, type Span } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
+import { modelCallsOf, type Span } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, misuseError } from '@evalmany/core/util';
 import { checkInteger, checkName, ECMA_WHITESPACE } from './common.js';
 import { lowercase } from './lowercase.js';
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { casesFromRows, type EvalCase } from '@trialkit/core';
-import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { casesFromRows, type EvalCase } from '@evalmany/core';
+import { MAX_CASE_FILE_DEPTH } from '@evalmany/core/internal';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 import { requireFromModule } from './parser.cjs';
 
 export const CASE_FILE_TOO_DEEP = `nested deeper than ${MAX_CASE_FILE_DEPTH} levels`;

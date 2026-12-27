@@ -11,8 +11,8 @@ from fake_model import (
     FakeModel,
 )
 
-from trialkit.core import rate, tag
-from trialkit.pytest import RunFixture, describe_eval, eval_case
+from evalmany.core import rate, tag
+from evalmany.pytest import RunFixture, describe_eval, eval_case
 
 # One fake for the whole module: each message has its own replies, in their own order.
 MODEL = FakeModel()

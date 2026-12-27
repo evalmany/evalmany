@@ -1,8 +1,8 @@
 // The default records a real provider and costs money. --fake records a local scripted server.
 import { parseArgs } from 'node:util';
-import { runEval } from '@trialkit/core';
-import type { Cassette } from '@trialkit/replay';
-import { writeCassette } from '@trialkit/replay/node';
+import { runEval } from '@evalmany/core';
+import type { Cassette } from '@evalmany/replay';
+import { writeCassette } from '@evalmany/replay/node';
 import { CASSETTE, recordingClient } from '../src/client.ts';
 import { agentEval } from '../src/eval.ts';
 import { startFakeServer } from '../src/fake-server.ts';

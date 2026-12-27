@@ -1,4 +1,4 @@
-import type { HistoryRun } from 'trialkit';
+import type { HistoryRun } from 'evalmany';
 import { describe, expect, it } from 'vitest';
 import type { StudioComparison } from '../src/comparison-result.js';
 import { compare } from '../src/page/comparison-view.js';

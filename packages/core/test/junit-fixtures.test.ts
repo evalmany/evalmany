@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { TrialkitEvent } from '../src/index.js';
+import type { EvalmanyEvent } from '../src/index.js';
 import { junitFile } from '../src/node/index.js';
 import { identity } from '../src/node/junit/xml.js';
 
@@ -29,11 +29,11 @@ describe('the shared JUnit fixtures', () => {
   });
 
   it.each(NAMES)('writes the XML of %s', async (name) => {
-    const events: TrialkitEvent[] = readFileSync(join(FIXTURES, `${name}.events.jsonl`), 'utf8')
+    const events: EvalmanyEvent[] = readFileSync(join(FIXTURES, `${name}.events.jsonl`), 'utf8')
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => JSON.parse(line));
-    const folder = mkdtempSync(join(tmpdir(), 'trialkit-junit-fixture-'));
+    const folder = mkdtempSync(join(tmpdir(), 'evalmany-junit-fixture-'));
     folders.push(folder);
     const path = join(folder, 'report.xml');
     const reporter = junitFile({ path });

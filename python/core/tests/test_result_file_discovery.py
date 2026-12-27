@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import _read as reader
+from evalmany.core import read_runs
+from evalmany.core.internal import discover_jsonl_files
 from python.core.tests.support import SPEC
-from trialkit.core import _read as reader
-from trialkit.core import read_runs
-from trialkit.core.internal import discover_jsonl_files
 
 
 def test_directory_skips_pipes_and_pipe_symlinks(

@@ -3,7 +3,7 @@
 // shows that text as it is, and adds:
 //
 //   - `publishReports` makes the HTML report for each non-compare history in `REPORTS` with the
-//     built `trialkit report` and writes `public/reports/<name>.html` with a docs back-link.
+//     built `evalmany report` and writes `public/reports/<name>.html` with a docs back-link.
 //   - `blockEdits` wraps each block in `.report-text` and appends the HTML frame for non-compare
 //     entries (see `pages.mjs`).
 //
@@ -36,14 +36,14 @@ export function withBackLink(html) {
   if (html.split(BODY).length !== 2) {
     throw new Error(`the report has no single "${BODY.trim()}" line to put the link after`);
   }
-  const link = `<a href="${siteUrl(HISTORY_PAGE)}" target="_top">← trialkit docs: History and reports</a>`;
+  const link = `<a href="${siteUrl(HISTORY_PAGE)}" target="_top">← evalmany docs: History and reports</a>`;
   const bar = `<p style="margin:0;padding:8px 24px;border-bottom:1px solid var(--border,#8884);font:14px/1.5 system-ui,sans-serif">${link}</p>\n`;
   return html.replace(BODY, () => BODY + bar);
 }
 
 /**
  * Makes the HTML report of one history and writes it to `<out>/<name>.html`. It needs the built
- * `trialkit` (`pnpm build`).
+ * `evalmany` (`pnpm build`).
  */
 export function publishReport(name, out = reportsDir) {
   const file = join(out, `${name}.html`);

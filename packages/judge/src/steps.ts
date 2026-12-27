@@ -1,6 +1,6 @@
-import type { DecisionClient, EvalCase, ModelClient, Scorer, TrialContext } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, misuseError, sha256Hex } from '@trialkit/core/util';
+import type { DecisionClient, EvalCase, ModelClient, Scorer, TrialContext } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { canonicalJson, misuseError, sha256Hex } from '@evalmany/core/util';
 import { type Conversation, readConversation } from './conversation.js';
 import { decisionClientOf } from './decision-run.js';
 import {

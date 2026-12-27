@@ -10,8 +10,8 @@ import pytest
 from mlflow_fake import FakeMlflow
 from mlflow_support import HOST, asynctest, only_run, run_with
 
-from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
-from trialkit.report_mlflow._api import EntryCursor, MlflowApi
+from evalmany.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
+from evalmany.report_mlflow._api import EntryCursor, MlflowApi
 
 ROWS = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-batch-bytes.json").read_text(
@@ -40,7 +40,7 @@ async def test_keeps_creation_and_delivery_under_one_mb_without_losing_tags(
     assert all(size <= 1_000_000 for _, size in sizes)
     run = only_run(fake)
     for name, value in labels.items():
-        assert run.tags[f"trialkit.label.{name}"] == value
+        assert run.tags[f"evalmany.label.{name}"] == value
     assert run.status == "FINISHED"
 
 

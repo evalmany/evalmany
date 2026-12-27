@@ -1,5 +1,5 @@
-import { MAX_TIMER_MS, snapshotLabels } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { MAX_TIMER_MS, snapshotLabels } from '@evalmany/core/internal';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 import type { StudioRunOptions } from '../index.js';
 import { DEFAULT_RUN_TIMEOUT_MS } from '../process.js';
 

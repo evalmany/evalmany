@@ -1,4 +1,4 @@
-import type { Pcm16 } from '@trialkit/core';
+import type { Pcm16 } from '@evalmany/core';
 import { viewOf } from './audio-pcm.js';
 
 const energyWindowSize = (sampleRateHz: number): number =>

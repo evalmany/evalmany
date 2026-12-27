@@ -1,4 +1,4 @@
-import { canonicalJson, describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import { canonicalJson, describeValue, isPlainObject, trimText } from '@evalmany/core/util';
 import { checkWellFormed } from './options.js';
 
 /** What the model replies: a verdict, a choice label, cited matches or a grade from 1 through 10. */
@@ -106,7 +106,7 @@ export interface GenerationTemplate {
 
 /**
  * The text of a prompt: its `system` and `user` message, with their `{{placeholders}}`. The
- * `prompt` option of `metricJudge` takes it, and `readPrompt` of `@trialkit/judge/yaml` returns it.
+ * `prompt` option of `metricJudge` takes it, and `readPrompt` of `@evalmany/judge/yaml` returns it.
  */
 export interface PromptText {
   readonly system: string;

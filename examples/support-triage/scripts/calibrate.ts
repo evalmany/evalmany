@@ -1,5 +1,5 @@
 // Prints agreement, kappa, and each disagreement. Exit code 1 when agreement is below 0.9 or a judge call failed.
-import { calibrate } from '@trialkit/judge';
+import { calibrate } from '@evalmany/judge';
 import { describeDisagreements, labeledSummaries, MIN_AGREEMENT } from '../evals/calibration.ts';
 import { calibrationJudge } from '../evals/setup.ts';
 import { summaryJudge } from '../evals/triage.eval.ts';

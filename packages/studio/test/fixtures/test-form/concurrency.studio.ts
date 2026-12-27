@@ -1,4 +1,4 @@
-import { type StudioRunOptions, studio } from '@trialkit/studio';
+import { type StudioRunOptions, studio } from '@evalmany/studio';
 
 export default studio({
   test: { runner: 'node-test', file: './node.test.mjs' },

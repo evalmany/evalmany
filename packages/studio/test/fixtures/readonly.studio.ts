@@ -1,4 +1,4 @@
-import { defineEval } from '@trialkit/core';
+import { defineEval } from '@evalmany/core';
 import { studio } from '../../src/index.js';
 
 console.log('import console output');

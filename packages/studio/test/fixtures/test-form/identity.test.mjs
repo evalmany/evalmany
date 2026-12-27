@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { studioDraft } from '@trialkit/studio/draft';
+import { studioDraft } from '@evalmany/studio/draft';
 import { describeEval } from '../../../../node-test/dist/esm/index.js';
 
-const draft = studioDraft(process.env.TRIALKIT_STUDIO_DRAFT);
+const draft = studioDraft(process.env.EVALMANY_STUDIO_DRAFT);
 const config = draft?.config ?? { changed: false };
 describeEval(
   'discovered identity',

@@ -1,5 +1,5 @@
 import { EventEmitter, getEventListeners } from 'node:events';
-import type { TrialkitEvent } from '@trialkit/core';
+import type { EvalmanyEvent } from '@evalmany/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { inputHash, selectedDatasetHash } from '../src/case-hash.js';
 import { resolveRunOptions } from '../src/child/options.js';
@@ -18,13 +18,13 @@ const cases = [{ id: 'a', input: 'one' }];
 const config = { prompt: 'first 🧪 last' };
 const options = resolveRunOptions({}, { test: true });
 const base = { schemaVersion: 1, runId: 'run', time: '2026-11-13T00:00:00.000Z' } as const;
-const events: TrialkitEvent[] = [
+const events: EvalmanyEvent[] = [
   {
     ...base,
     type: 'RunStarted',
     evalName: 'recorded',
     dataset: { id: 'recorded', hash: selectedDatasetHash(cases), size: 1 },
-    library: { name: 'trialkit', version: '0.1.0' },
+    library: { name: 'evalmany', version: '0.1.0' },
     policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
     labels: options.labels,
     config,
@@ -67,7 +67,7 @@ function startTail() {
     if (contents.length === 0) throw Object.assign(new Error('not present'), { code: 'ENOENT' });
     return { read, close };
   });
-  const emit = vi.fn(async (_event: TrialkitEvent) => undefined);
+  const emit = vi.fn(async (_event: EvalmanyEvent) => undefined);
   const { signal } = new AbortController();
   const result = runTestFile({
     test: { runner: 'node-test', file: 'unused.test.mjs' },

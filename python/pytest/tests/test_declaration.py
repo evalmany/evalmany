@@ -15,15 +15,7 @@ from typing import Any
 
 import pytest
 
-from python.pytest.tests.support import (
-    declare,
-    echo,
-    exact,
-    read_runs,
-    run_module,
-    write_module,
-)
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -35,8 +27,16 @@ from trialkit.core import (
     rate,
     scorer,
 )
-from trialkit.core.adapter import Suite, create_suite, start_run
-from trialkit.pytest import eval_suite
+from evalmany.core.adapter import Suite, create_suite, start_run
+from evalmany.pytest import eval_suite
+from python.pytest.tests.support import (
+    declare,
+    echo,
+    exact,
+    read_runs,
+    run_module,
+    write_module,
+)
 
 
 def define(
@@ -309,7 +309,7 @@ def test_it_makes_no_set_checks_test_for_an_eval_without_set_checks(
 def test_the_id_of_a_test_is_the_id_of_its_case_also_when_a_plugin_renames_parameter_ids(
     pytester: pytest.Pytester,
 ) -> None:
-    # `trialkit compare` pairs cases by id, so the id of a test must not depend on other plugins.
+    # `evalmany compare` pairs cases by id, so the id of a test must not depend on other plugins.
     result = run_module(
         pytester,
         'test_triage = eval_suite(define(case("a"), checks=[rate("all pass").at_least(1)]))',
@@ -341,7 +341,7 @@ def test_a_generated_test_describes_the_case_it_represents(pytester: pytest.Pyte
 def test_the_package_exports_its_public_api_and_nothing_else() -> None:
     namespace: dict[str, Any] = {}
 
-    exec("from trialkit.pytest import *", namespace)
+    exec("from evalmany.pytest import *", namespace)
 
     assert sorted(name for name in namespace if name != "__builtins__") == [
         "AsyncRunFixture",

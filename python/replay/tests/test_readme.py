@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from trialkit.replay import read_cassette
+from evalmany.replay import read_cassette
 
 _ONBOARDING = Path(__file__).resolve().parents[3] / "spec/fixtures/replay/onboarding-openai.json"
 
@@ -30,7 +30,7 @@ def test_readme_examples_run_offline(tmp_path: Path, monkeypatch: pytest.MonkeyP
     def no_upstream(**_: object) -> httpx2.HTTPTransport:
         pytest.fail("the README replay must not construct an upstream")
 
-    monkeypatch.delenv("TRIALKIT_RECORD", raising=False)
+    monkeypatch.delenv("EVALMANY_RECORD", raising=False)
     monkeypatch.setattr(httpx2, "HTTPTransport", no_upstream)
     run()
 
@@ -44,11 +44,11 @@ def test_readme_examples_run_offline(tmp_path: Path, monkeypatch: pytest.MonkeyP
         return httpx2.MockTransport(lambda _: httpx2.Response(200, json=body))
 
     path.unlink()
-    monkeypatch.setenv("TRIALKIT_RECORD", "1")
+    monkeypatch.setenv("EVALMANY_RECORD", "1")
     monkeypatch.setenv("OPENAI_API_KEY", "fake-docs-key")
     monkeypatch.setattr(httpx2, "HTTPTransport", fake_upstream)
     run()
     assert read_cassette(path) == expected
-    monkeypatch.delenv("TRIALKIT_RECORD")
+    monkeypatch.delenv("EVALMANY_RECORD")
     for block in (classic, stdlib):
         exec(compile(block, "replay-README", "exec"), {"__name__": "replay_readme"})

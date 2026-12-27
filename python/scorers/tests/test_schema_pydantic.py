@@ -1,6 +1,6 @@
 """`schema` with a Pydantic v2 model class or `TypeAdapter`, read by shape and without an import.
 
-The tests use real Pydantic, a development dependency only. `trialkit.scorers` never imports it.
+The tests use real Pydantic, a development dependency only. `evalmany.scorers` never imports it.
 """
 
 from __future__ import annotations
@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, TypeAdapter, field_validator
 
+from evalmany.core import EvalCase, InfrastructureError
+from evalmany.core._errors import is_misuse
+from evalmany.scorers import schema
 from python.scorers.tests.support import context, score_case
-from trialkit.core import EvalCase, InfrastructureError
-from trialkit.core._errors import is_misuse
-from trialkit.scorers import schema
 
 CASE: EvalCase[Any, Any] = EvalCase("c", "q")
 
@@ -128,8 +128,8 @@ def test_an_infrastructure_error_of_a_validator_is_not_a_failed_score() -> None:
 def test_a_scorer_of_pydantic_does_not_need_the_import_in_the_library() -> None:
     code = (
         "import sys\n"
-        "import trialkit.scorers\n"
-        "assert 'pydantic' not in sys.modules, 'trialkit.scorers imported pydantic'\n"
+        "import evalmany.scorers\n"
+        "assert 'pydantic' not in sys.modules, 'evalmany.scorers imported pydantic'\n"
     )
 
     subprocess.run([sys.executable, "-c", code], check=True, capture_output=True)

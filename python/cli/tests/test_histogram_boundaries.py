@@ -3,10 +3,10 @@
 import json
 from pathlib import Path
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import HistoryRun
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import SummaryOptions
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import HistoryRun
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import SummaryOptions
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROWS = json.loads((ROOT / "histogram-boundaries.json").read_text(encoding="utf-8"))

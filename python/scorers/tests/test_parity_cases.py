@@ -7,8 +7,8 @@ from typing import Any, Literal
 
 import pytest
 
+from evalmany.scorers import edit_distance, exact, includes, numeric, set_match, tool_calls
 from python.scorers.tests.support import read_fixture, score
-from trialkit.scorers import edit_distance, exact, includes, numeric, set_match, tool_calls
 
 
 @pytest.mark.parametrize(

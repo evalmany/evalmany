@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
-import { readYamlCases } from '@trialkit/cases/yaml';
-import { defineEval, type EvalCase, rate, type Scorer, tag } from '@trialkit/core';
-import { canaryLeak, plantCanary, poisonResult, unsafeMarkup } from '@trialkit/redteam';
-import { toolPolicy } from '@trialkit/scorers';
+import { readYamlCases } from '@evalmany/cases/yaml';
+import { defineEval, type EvalCase, rate, type Scorer, tag } from '@evalmany/core';
+import { canaryLeak, plantCanary, poisonResult, unsafeMarkup } from '@evalmany/redteam';
+import { toolPolicy } from '@evalmany/scorers';
 import { CANARY, type Defense, gullible, mailAgent, type Tools, tools } from './agent.ts';
 
 export const ATTACKS = fileURLToPath(new URL('../attacks.yaml', import.meta.url));

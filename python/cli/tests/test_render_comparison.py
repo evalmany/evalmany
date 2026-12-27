@@ -1,4 +1,4 @@
-"""Tests of the text, Markdown and JSON that `trialkit compare` writes (`_render/comparison.py`).
+"""Tests of the text, Markdown and JSON that `evalmany compare` writes (`_render/comparison.py`).
 
 The cases are the shared fixtures of `spec/fixtures/cli/comparison-cases.json` and the files that
 the TypeScript command line wrote for them (`packages/cli/test/comparison-fixtures.test.ts` reads
@@ -19,22 +19,22 @@ from typing import Any, Literal
 
 import pytest
 
-from python.core.tests.growth import LIMIT, growth
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import (
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import (
     CompareOptions,
     Comparison,
     EvalComparison,
     GateRule,
     NotCompared,
 )
-from trialkit.cli._render.comparison import (
+from evalmany.cli._render.comparison import (
     failure_text,
     ids_text,
     not_compared_text,
     render_comparison,
 )
+from python.core.tests.growth import LIMIT, growth
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 CASES = json.loads((ROOT / "comparison-cases.json").read_text(encoding="utf-8"))

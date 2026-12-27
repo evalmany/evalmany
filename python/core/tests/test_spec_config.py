@@ -13,11 +13,11 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, _hashing, run_eval
+from evalmany.core._hashing import config_hash
+from evalmany.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+from evalmany.core.util import canonical_json
 from python.core.tests.support import MemoryReporter, asynctest, read_spec, single_case_eval
-from trialkit.core import Dataset, EvalCase, _hashing, run_eval
-from trialkit.core._hashing import config_hash
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.core.util import canonical_json
 
 _FIXTURE = read_spec("fixtures/config-hash.json")
 _ROWS = pytest.mark.parametrize("row", _FIXTURE["cases"], ids=lambda row: row["why"])

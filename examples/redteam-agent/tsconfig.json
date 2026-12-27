@@ -7,14 +7,14 @@
     "erasableSyntaxOnly": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
-      "@trialkit/cases/yaml": ["../../packages/cases/src/yaml.ts"],
-      "@trialkit/core": ["../../packages/core/src/index.ts"],
-      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
-      "@trialkit/core/internal/node": ["../../packages/core/src/node/internal.ts"],
-      "@trialkit/core/otel": ["../../packages/core/src/otel.ts"],
-      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
-      "@trialkit/redteam": ["../../packages/redteam/src/index.ts"],
-      "@trialkit/scorers": ["../../packages/scorers/src/index.ts"]
+      "@evalmany/cases/yaml": ["../../packages/cases/src/yaml.ts"],
+      "@evalmany/core": ["../../packages/core/src/index.ts"],
+      "@evalmany/core/internal": ["../../packages/core/src/internal.ts"],
+      "@evalmany/core/internal/node": ["../../packages/core/src/node/internal.ts"],
+      "@evalmany/core/otel": ["../../packages/core/src/otel.ts"],
+      "@evalmany/core/util": ["../../packages/core/src/util.ts"],
+      "@evalmany/redteam": ["../../packages/redteam/src/index.ts"],
+      "@evalmany/scorers": ["../../packages/scorers/src/index.ts"]
     }
   },
   "include": ["src", "test", "vitest.config.ts"]

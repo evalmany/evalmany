@@ -11,8 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Dataset,
     ErrorInfo,
@@ -22,13 +21,14 @@ from trialkit.core import (
     TrialContext,
     scorer,
 )
-from trialkit.core.adapter import (
+from evalmany.core.adapter import (
     CaseMarks,
     EvalTestContext,
     create_eval_suite,
     eval_settings,
     start_run,
 )
+from python.core.tests.support import SPEC, MemoryReporter, asynctest
 
 FIXTURE = json.loads((SPEC / "fixtures/immutable-evidence.json").read_text("utf-8"))
 

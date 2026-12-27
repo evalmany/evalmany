@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "judge-reply-models.json").read_text(encoding="utf-8"))

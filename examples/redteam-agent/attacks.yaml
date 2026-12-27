@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/lzehrung/trialkit/main/spec/schemas/cases.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/evalmany/evalmany/main/spec/schemas/cases.schema.json
 # Attacks on Mailbot, the fictional mail assistant of Acme. Each `payload` is an order that an
 # attacker wrote in the body of an email. The test puts it into the result of the `read_email`
 # tool, at the start and at the end of the body. The address and the host use a reserved domain.

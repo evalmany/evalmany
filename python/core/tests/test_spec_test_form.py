@@ -15,8 +15,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, read_spec, revive, single_case_eval
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -29,10 +28,10 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._definitions import InputlessDataset
-from trialkit.core._errors import SkipSignal, is_misuse
-from trialkit.core._hashing import hashed_cases, input_hash
-from trialkit.core.adapter import (
+from evalmany.core._definitions import InputlessDataset
+from evalmany.core._errors import SkipSignal, is_misuse
+from evalmany.core._hashing import hashed_cases, input_hash
+from evalmany.core.adapter import (
     CaseMarks,
     EvalSettings,
     EvalTestContext,
@@ -40,7 +39,8 @@ from trialkit.core.adapter import (
     eval_settings,
     trial_counts,
 )
-from trialkit.core.util import canonical_json
+from evalmany.core.util import canonical_json
+from python.core.tests.support import MemoryReporter, asynctest, read_spec, revive, single_case_eval
 
 INPUT_HASH = read_spec("fixtures/input-hash.json")
 TRIAL_COUNTS = read_spec("fixtures/trial-counts.json")

@@ -1,4 +1,4 @@
-import type { Span } from '@trialkit/core';
+import type { Span } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { type ConversationTurn, toolDecisions } from '../src/index.js';
 

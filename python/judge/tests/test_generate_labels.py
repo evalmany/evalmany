@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import InfrastructureError
+from evalmany.judge import ModelReply, ModelRequest, from_function
+from evalmany.judge.generate import generate_labels
 from python.judge.tests.support import token_usage
-from trialkit.core import InfrastructureError
-from trialkit.judge import ModelReply, ModelRequest, from_function
-from trialkit.judge.generate import generate_labels
 
 SPEC = Path(__file__).resolve().parents[3] / "spec"
 SHARED = json.loads((SPEC / "fixtures/generate-labels.json").read_text(encoding="utf-8"))

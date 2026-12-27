@@ -10,8 +10,8 @@ import {
   type ScoreValue,
   type TokenUsage,
   type TrialResult,
-} from '@trialkit/core';
-import { type Cassette, replayFetch } from '@trialkit/replay';
+} from '@evalmany/core';
+import { type Cassette, replayFetch } from '@evalmany/replay';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { refineAttackV1 } from '../src/generation-templates.js';
 import { metricJudge, type RefineAttackOptions, refineAttack } from '../src/index.js';

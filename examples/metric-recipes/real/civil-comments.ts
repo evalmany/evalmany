@@ -16,8 +16,8 @@
 // group of a case is the comment itself and a shared article is not known.
 //
 // Run: node examples/metric-recipes/real/civil-comments.ts [--cache DIR] [--check] [--rewrite-manifest]
-import type { Metadata } from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { isPlainObject } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
 import type { Converter, FixtureSpec } from './shared/converter.ts';

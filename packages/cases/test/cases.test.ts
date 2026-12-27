@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { EvalCase } from '@trialkit/core';
+import type { EvalCase } from '@evalmany/core';
 import { beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { readTomlCases } from '../src/toml.js';
 import { readYamlCases, readYamlMapping } from '../src/yaml.js';
@@ -112,7 +112,7 @@ describe('YAML and TOML case-file corpus', { timeout: 300_000 }, () => {
   });
 
   it.each(unreadable.rows)('$reader retains the cause of an unreadable $entry', (row) => {
-    const directory = tempFolder('trialkit-case-error-');
+    const directory = tempFolder('evalmany-case-error-');
     const file = join(directory, `entry${row.suffix}`);
     if (row.entry === 'directory') mkdirSync(file);
     const readers = { yaml: readYamlCases, mapping: readYamlMapping, toml: readTomlCases };
@@ -184,7 +184,7 @@ describe('YAML and TOML case-file corpus', { timeout: 300_000 }, () => {
 
 describe('readYamlMapping', { timeout: 300_000 }, () => {
   const write = (name: string, text: string): string => {
-    const file = join(tempFolder('trialkit-mapping-'), name);
+    const file = join(tempFolder('evalmany-mapping-'), name);
     writeFileSync(file, text);
     return file;
   };

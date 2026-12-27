@@ -1,0 +1,67 @@
+# @evalmany/report-otel
+
+exports:
+. import.types: dist/esm/index.d.ts
+. require.types: dist/cjs/index.d.ts
+
+=== dist/cjs/index.d.ts ===
+export {};
+import type { Reporter } from '@evalmany/core';
+type Attribute = string | number | boolean | string[] | number[] | boolean[];
+export interface OtelReporterOptions {
+    tracer?: OtelTracer | undefined;
+    genAi?: boolean | undefined;
+}
+export interface OtelSpan {
+    spanContext(): {
+        traceId: string;
+        spanId: string;
+        traceFlags: number;
+    };
+    setAttribute(key: string, value: Attribute): void;
+    setStatus(status: {
+        code: number;
+        message?: string;
+    }): void;
+    addEvent(name: string, attributes?: Record<string, Attribute>, time?: Date | [number, number]): void;
+    end(endTime?: Date | [number, number]): void;
+}
+export interface OtelSpanOptions {
+    startTime?: Date | [number, number];
+    attributes?: Record<string, Attribute>;
+}
+export interface OtelTracer {
+    startSpan(name: string, options?: OtelSpanOptions, parent?: unknown): OtelSpan;
+}
+export declare function otelReporter(options?: OtelReporterOptions): Reporter;
+
+=== dist/esm/index.d.ts ===
+export {};
+import type { Reporter } from '@evalmany/core';
+type Attribute = string | number | boolean | string[] | number[] | boolean[];
+export interface OtelReporterOptions {
+    tracer?: OtelTracer | undefined;
+    genAi?: boolean | undefined;
+}
+export interface OtelSpan {
+    spanContext(): {
+        traceId: string;
+        spanId: string;
+        traceFlags: number;
+    };
+    setAttribute(key: string, value: Attribute): void;
+    setStatus(status: {
+        code: number;
+        message?: string;
+    }): void;
+    addEvent(name: string, attributes?: Record<string, Attribute>, time?: Date | [number, number]): void;
+    end(endTime?: Date | [number, number]): void;
+}
+export interface OtelSpanOptions {
+    startTime?: Date | [number, number];
+    attributes?: Record<string, Attribute>;
+}
+export interface OtelTracer {
+    startSpan(name: string, options?: OtelSpanOptions, parent?: unknown): OtelSpan;
+}
+export declare function otelReporter(options?: OtelReporterOptions): Reporter;

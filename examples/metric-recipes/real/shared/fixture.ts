@@ -1,5 +1,5 @@
 // The fixture that a converter makes for one recipe or audio recipe: its checks, and its file bytes.
-import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
+import { canonicalJson, describeValue, errorMessage } from '@evalmany/core/util';
 import {
   checkFixture,
   type RecipeCase,

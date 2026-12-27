@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import { runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { audioClipping, responseLatency } from '@trialkit/scorers/audio';
+import { runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { audioClipping, responseLatency } from '@evalmany/scorers/audio';
 import { expect, test } from 'vitest';
 import { compareRuns, readHistory } from '../../packages/cli/dist/esm/index.js';
 import { scratchFolders } from './helpers.mjs';
@@ -9,7 +9,7 @@ import { scratchFolders } from './helpers.mjs';
 const scratch = scratchFolders();
 
 test('reports audio detector limits as scorer version changes', async () => {
-  const root = scratch('trialkit-audio-');
+  const root = scratch('evalmany-audio-');
   const audio = { pcm: Uint8Array.of(1, 0), channels: 1, sampleRateHz: 1000 };
   const clips = new Map([['clip-1', audio]]);
   async function history(folder, minRunFrames, maxLatencyMs) {

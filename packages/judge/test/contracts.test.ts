@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { isInfrastructureError, type ModelClient, runEval, type Scorer } from '@trialkit/core';
-import { canonicalJson, isPlainObject, sha256Hex } from '@trialkit/core/util';
+import { isInfrastructureError, type ModelClient, runEval, type Scorer } from '@evalmany/core';
+import { canonicalJson, isPlainObject, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, it, vi } from 'vitest';
 import {
   classifierJudge,

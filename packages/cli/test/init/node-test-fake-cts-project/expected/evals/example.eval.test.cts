@@ -1,4 +1,4 @@
-const { describeEval }: typeof import('@trialkit/node-test') = require('@trialkit/node-test');
+const { describeEval }: typeof import('@evalmany/node-test') = require('@evalmany/node-test');
 const assert: typeof import('node:assert/strict') = require('node:assert/strict');
 
 // Replace this fake with the function that your app evaluates.

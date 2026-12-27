@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
-import { defineEval, fromFunction, isInfrastructureError, runEval } from '@trialkit/core';
-import { type Cassette, replayFetch } from '@trialkit/replay';
+import { defineEval, fromFunction, isInfrastructureError, runEval } from '@evalmany/core';
+import { type Cassette, replayFetch } from '@evalmany/replay';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import {
   type Conversation,

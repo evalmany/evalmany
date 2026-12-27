@@ -1,17 +1,17 @@
 // `TRIAGE_URL` selects a running service. Without it, this file starts the service on a free port
 // for each model in `TRIAGE_EVAL_MODELS`. Without both, the file skips.
-import { jsonlFile } from '@trialkit/core/node';
-import { evalSuite } from '@trialkit/vitest';
+import { jsonlFile } from '@evalmany/core/node';
+import { evalSuite } from '@evalmany/vitest';
 import { afterAll, test } from 'vitest';
 import { startTriageServer } from '../src/server.ts';
 import { evalSetup, liveJudge } from './setup.ts';
 import { blackboxEval, connect } from './triage.blackbox.ts';
 import { ciLabels, runLabels } from './triage.eval.ts';
 
-const { TRIAGE_URL: url, TRIAGE_EVAL_MODELS, TRIALKIT_RESULTS_DIR } = process.env;
+const { TRIAGE_URL: url, TRIAGE_EVAL_MODELS, EVALMANY_RESULTS_DIR } = process.env;
 const models = (TRIAGE_EVAL_MODELS ?? '').split(',').filter(Boolean);
 // One reporter for the file: it writes one file per run, `eval-results/support-triage-blackbox.<run id>.jsonl`.
-const results = jsonlFile({ dir: TRIALKIT_RESULTS_DIR ?? 'eval-results' });
+const results = jsonlFile({ dir: EVALMANY_RESULTS_DIR ?? 'eval-results' });
 
 // A skipped case, because the service did not pass its setup, must fail the run.
 const options = { reporters: [results], trialTimeoutMs: 60_000, partialChecks: 'fail' } as const;

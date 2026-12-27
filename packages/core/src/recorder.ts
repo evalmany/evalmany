@@ -30,7 +30,7 @@ export interface TrialRecorder {
   fill(result: PendingTrialResult): void;
 }
 
-/** Starts what one trial records. `trialContext` of `@trialkit/core/testing` uses it outside a run. */
+/** Starts what one trial records. `trialContext` of `@evalmany/core/testing` uses it outside a run. */
 export function startRecorder<I, E>(
   {
     evalCase,
@@ -214,7 +214,7 @@ function checkedMetric(name: unknown, value: unknown): string {
 }
 /**
  * The value of `ctx.attach` as the event records it (`undefined` becomes `null`). Throws a
- * `TypeError` that marks a mistake in the use of trialkit (`misuse`) for a name or a value that
+ * `TypeError` that marks a mistake in the use of evalmany (`misuse`) for a name or a value that
  * the event cannot hold.
  */
 function checkedAttachment(name: unknown, value: unknown): unknown {

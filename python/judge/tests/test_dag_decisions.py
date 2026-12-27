@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionAnswer,
     DecisionClient,
@@ -28,8 +28,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.testing import trial_context
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.judge import (
     DagNode,
     DagTurnWindow,
     LabeledOutput,
@@ -41,7 +41,7 @@ from trialkit.judge import (
     dag_judge,
     from_function,
 )
-from trialkit.judge.embedding import MeteredResponseError
+from evalmany.judge.embedding import MeteredResponseError
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/dag.json").read_text(encoding="utf-8")

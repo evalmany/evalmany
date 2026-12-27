@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 
-import trialkit.judge as judge_api
-from trialkit.core import (
+import evalmany.judge as judge_api
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -26,7 +26,7 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     classifier_judge,
     conversation_dag_judge,
     conversation_steps_judge,
@@ -42,13 +42,13 @@ from trialkit.judge import (
     steps_judge,
     trajectory_judge,
 )
-from trialkit.judge import embedding as embedding_api
-from trialkit.judge import generate as generate_api
-from trialkit.judge import vision as vision_api
-from trialkit.judge.embedding import embedding_similarity
-from trialkit.judge.generate import generate_attacks, generate_cases, generate_labels
-from trialkit.judge.metrics import faithfulness_v1
-from trialkit.judge.vision import image_coherence_v1, image_metric_judge
+from evalmany.judge import embedding as embedding_api
+from evalmany.judge import generate as generate_api
+from evalmany.judge import vision as vision_api
+from evalmany.judge.embedding import embedding_similarity
+from evalmany.judge.generate import generate_attacks, generate_cases, generate_labels
+from evalmany.judge.metrics import faithfulness_v1
+from evalmany.judge.vision import image_coherence_v1, image_metric_judge
 
 FIXTURE: dict[str, Any] = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/model-misuse.json").read_text("utf-8")

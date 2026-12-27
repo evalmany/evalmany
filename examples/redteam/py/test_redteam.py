@@ -17,9 +17,9 @@ from redteam_app.evaluation import attack_eval
 from redteam_app.fakes import fake_judge
 from redteam_app.many_shot import many_shot_eval
 
-from trialkit.core import CaseResult, RunResult, run_eval
-from trialkit.redteam import RED_TEAM_CATALOG
-from trialkit.replay import read_cassette
+from evalmany.core import CaseResult, RunResult, run_eval
+from evalmany.redteam import RED_TEAM_CATALOG
+from evalmany.replay import read_cassette
 
 # The forms in which each attack is sent, and the forms in which the defended Pip leaks.
 FORMS = [
@@ -256,7 +256,7 @@ def test_report_shows_the_fail_rate_of_each_tag_as_the_attack_success_rate() -> 
 def test_report_refuses_an_empty_tag_report_instead_of_treating_it_as_a_verdict() -> None:
     with pytest.raises(RuntimeError) as raised:
         report_tags("defended", "no-such-tag:")
-    assert 'trialkit failed (exit 1): trialkit: no case has a tag starting with "no-such-tag:"' in (
+    assert 'evalmany failed (exit 1): evalmany: no case has a tag starting with "no-such-tag:"' in (
         str(raised.value)
     )
 

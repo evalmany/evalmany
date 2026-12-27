@@ -1,6 +1,6 @@
-# Contributing to trialkit
+# Contributing to evalmany
 
-For changes to trialkit itself. [AGENTS.md](AGENTS.md) has the commands, the repository rules, the API quality bar, the recurring pitfalls and the docs to update with each change; each area has an AGENTS.md of its own. [docs/design.md](docs/design.md) has the design.
+For changes to evalmany itself. [AGENTS.md](AGENTS.md) has the commands, the repository rules, the API quality bar, the recurring pitfalls and the docs to update with each change; each area has an AGENTS.md of its own. [docs/design.md](docs/design.md) has the design.
 
 Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Ask questions as [SUPPORT.md](SUPPORT.md) says. Report a vulnerability privately ([security policy](.github/SECURITY.md)).
 
@@ -30,8 +30,8 @@ A pull request without these can be closed without review.
 
 | Path        | Contents                                                                                                                                                                    |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/` | TypeScript packages, published as `@trialkit/*` and `trialkit` (pnpm workspace); `studio` is private, in development                                                        |
-| `python/`   | Python distributions (`trialkit-*`, imported as `trialkit.*`, and `pytest-trialkit`; uv workspace)                                                                          |
+| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                        |
+| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                          |
 | `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                    |
 | `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                              |
 | `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                          |
@@ -73,7 +73,7 @@ Release inputs:
 - Shared contracts, docs inputs or possible exports: build the affected packages before the docs, parity and API checks.
 - Changes under `spec/`: also run the runner contracts.
 
-Site changes also run the site's `node:test` suite (`pnpm test` includes it, and it needs the built `trialkit`). Run `pnpm --filter site build` too: it checks links and builds the pages. The hosted `site.yml` workflow stays disabled.
+Site changes also run the site's `node:test` suite (`pnpm test` includes it, and it needs the built `evalmany`). Run `pnpm --filter site build` too: it checks links and builds the pages. The hosted `site.yml` workflow stays disabled.
 
 ### Derived files
 
@@ -83,7 +83,7 @@ Never edit these by hand. `pnpm refresh` writes all of them; each generator also
 | ------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `api/`                                                                         | `pnpm api:update`            | A public export, signature or option type changes                                                                                        |
 | The templates, metrics, red-team tables and fixtures that the list below names | `pnpm generate:templates`    | `spec/judge-templates`, `spec/generation-templates`, `httpx.py`, `spec/redteam/substitutions.json` or `spec/redteam/catalog.json` change |
-| `packages/cli/test/init/`                                                      | `pnpm generate:init`         | `trialkit init` output or `spec/workflow-template.yml` changes                                                                           |
+| `packages/cli/test/init/`                                                      | `pnpm generate:init`         | `evalmany init` output or `spec/workflow-template.yml` changes                                                                           |
 | `python/cli/tests/init/`                                                       | `pnpm generate:init-python`  | The same, in the Python CLI                                                                                                              |
 | `spec/fixtures/cli/` outputs                                                   | `pnpm generate:cli-fixtures` | CLI output or a case file in `spec/fixtures/cli/` changes                                                                                |
 | `examples/history/outcomes/`                                                   | `pnpm generate:outcomes`     | An event shape or the core run output changes (no check mode; `scripts/test/pr-outcomes.test.mjs` pins it)                               |
@@ -95,9 +95,9 @@ Never edit these by hand. `pnpm refresh` writes all of them; each generator also
 
 - The made metric JSON in `spec/judge-templates/`.
 - The judge sources `packages/judge/src/{templates,metrics,generation-templates,vision-recipes,metric-decisions}.ts`.
-- The Python copies in `python/judge/src/trialkit/judge/` (template and recipe JSON, `metrics.py`, `_metric_decisions.py`) and `python/replay/.../httpx2.py`.
-- The tables `packages/redteam/src/substitutions.ts` and `python/redteam/src/trialkit/redteam/_substitutions.py`.
-- The catalog `packages/redteam/src/catalog.ts` and `python/redteam/src/trialkit/redteam/_catalog.py`, the tag lists `packages/judge/src/attack-categories.ts` and `python/judge/src/trialkit/judge/_attack_categories.py`, and the table between the `redteam-catalog` markers in `docs/guide.md`.
+- The Python copies in `python/judge/src/evalmany/judge/` (template and recipe JSON, `metrics.py`, `_metric_decisions.py`) and `python/replay/.../httpx2.py`.
+- The tables `packages/redteam/src/substitutions.ts` and `python/redteam/src/evalmany/redteam/_substitutions.py`.
+- The catalog `packages/redteam/src/catalog.ts` and `python/redteam/src/evalmany/redteam/_catalog.py`, the tag lists `packages/judge/src/attack-categories.ts` and `python/judge/src/evalmany/judge/_attack_categories.py`, and the table between the `redteam-catalog` markers in `docs/guide.md`.
 - `spec/fixtures/{judge-template-hashes,decisions/metric-sets}.json` and `spec/fixtures/judge-prompts/{cases,metric-recipes}.json`.
 - The `request` of each row of `spec/fixtures/generate-attacks/requests.json`.
 
@@ -127,7 +127,7 @@ The hosted `check` workflow holds this gate. It does not run unless the `pull_re
 - **Artifact:** It holds the complete comparison and, when available, the head report. Compare writes a draft, and the job publishes it only after the completion receipt, so an interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
 - **Comment:** A separate `comment` job runs the [comment action](action/README.md) from the commit under test. Fork pull requests do not run it. The action updates one PR comment, and only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. If GitHub cannot verify the current head, the action leaves the comment unchanged, writes the comparison to the job summary and warns.
 
-This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `trialkit init`. Review `trialkit init --dry-run` before you update such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
+This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `evalmany init`. Review `evalmany init --dry-run` before you update such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
 
 ## Checks
 
@@ -152,7 +152,7 @@ This repository's job is not the generated workflow. The [init contract](spec/in
 The full local gate runs `refresh:check`, lint, typecheck, build, the API snapshot check and Python setup in order. Then tests run in one lane while the replay SDK matrix, package verification, smoke, parity and runner contracts run in order in another. Docs and changed-test selection run after both lanes pass. The gate prints each step's output together and ends with a timing table.
 
 Standalone `pnpm test` also syncs the Python workspace before it starts testing. Local tests run up to two example workspaces at once. Hosted `check` splits checks by language and runs one example workspace at a time.
-The local gates and `pnpm test` run offline for model calls by removing inherited variables named `TRIALKIT_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
+The local gates and `pnpm test` run offline for model calls by removing inherited variables named `EVALMANY_*` or ending in `API_KEY`, `_TOKEN` or `_SECRET` (case-insensitive); explicit commands such as an example's `pnpm record` can still go live.
 The pytest plugin tests and the other tests that start pytest run in a separate session, with at most four workers because each test starts more processes. Hosted `check` runs that session serially.
 
 - The hosted Python lane and the lowest-runtime `check-matrix` jobs test the lowest supported Python dependencies (ruamel.yaml 0.17.11, pytest 9.0.3, httpx 0.28.1). The main gate tests httpx2 2.12.0 and 2.16.2 with the current SDK majors, plus httpx 0.28.1 with the older SDK majors. The httpx2 floor is patched for GHSA-8xx6-hgc6-gc2m; httpx 0.28.1 is above the affected range of GHSA-h8pj-cxx2-jfg2. The gate also tests the OpenTelemetry JavaScript API 1.0.0 and SDK 2.8.0 and 2.12.0, and the Python SDK 1.45.2, which is also the Python floor: earlier releases of `opentelemetry-api` have a known advisory (GHSA-mf5v-w3w3-f6cg).
@@ -208,9 +208,9 @@ Update docs in the same change as code. `pnpm check:docs` checks package, spec, 
 - **New package:** `docs/design.md` §5 package table, root `README.md` if user-facing, and `packages/<name>/README.md`.
 - **Release check or answered open question:** `docs/design.md` §13 ("Release checks") or §14.
 - **`pnpm check` step, top-level directory, or workflow:** `CONTRIBUTING.md` layout and check tables, `AGENTS.md` commands, and `docs/design.md` §5 ("CI and package verification"). For workflows, also update `README.md` where described.
-- **Comment action (`action/`):** `action/action.yml`, `action/README.md` (including "Pin the action by commit SHA"), `scripts/test/action-*.test.mjs`, the `comment` job of `.github/workflows/check.yml`, `spec/workflow-template.yml` (the inputs that `init` passes), the `marker` value in `packages/cli/src/commands/init/workflow.ts` and `python/cli/src/trialkit/cli/_init/workflow.py`, and "Pull-request eval gate" above.
+- **Comment action (`action/`):** `action/action.yml`, `action/README.md` (including "Pin the action by commit SHA"), `scripts/test/action-*.test.mjs`, the `comment` job of `.github/workflows/check.yml`, `spec/workflow-template.yml` (the inputs that `init` passes), the `marker` value in `packages/cli/src/commands/init/workflow.ts` and `python/cli/src/evalmany/cli/_init/workflow.py`, and "Pull-request eval gate" above.
 - **Runner adapters (`vitest`, `jest`, `node-test`, `packages/core/src/adapter.ts`):** `fixtures/contract/expected.mjs`, `definitions.ts`, runner harnesses, adapter READMEs, "Runner adapters" in `packages/core/README.md`, and `docs/design.md` §10 only when a decision changes.
-- **Error classification (`packages/core/src/errors.ts`, `python/core/src/trialkit/core/_errors.py`):** `spec/errors.md` (contract and fixtures), plus recovery advice in `docs/guide.md` or `docs/design.md` only if user action or a decision changes.
+- **Error classification (`packages/core/src/errors.ts`, `python/core/src/evalmany/core/_errors.py`):** `spec/errors.md` (contract and fixtures), plus recovery advice in `docs/guide.md` or `docs/design.md` only if user action or a decision changes.
 - **Studio (`packages/studio`):** `spec/schemas/studio-protocol.schema.json`, `spec/fixtures/studio-protocol/`, `spec/studio-protocol.md`, `packages/studio/README.md`, `examples/config-from-db`, and `docs/design.md` §15 only when a decision changes.
 - **Examples, recordings, and report blocks:** update the example `README.md` (root `README.md` owns the standalone first eval; `minimal` owns the SDK demo, cassette, and output). Follow [examples/AGENTS.md](examples/AGENTS.md) for recordings; only a person starts paid recordings. Run `pnpm build && pnpm docs:reports` whenever a shown history or CLI report output changes (never hand-edit `<!-- report:start -->` blocks).
 - **Comparison data (`docs/comparison.json`):** update values, source URLs, retrieval dates, methods, and verified status; put DeepEval metric rows in `checklists.DeepEval` and other rows in `features.<tool>` with `status` (plus `group` and `plan` where needed). Run `pnpm docs:comparison` and verify with `pnpm check:docs` and `pnpm test:comparison`.

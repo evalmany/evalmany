@@ -4,8 +4,8 @@ import type {
   SpeechSegment,
   TranscriptionClient,
   TrialContext,
-} from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+} from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import { checkAudioModel, checkAudioOptions, checkAudioThreshold } from './audio-common.js';
 import { pickOutput } from './common.js';
 import { type PlacedTurn, readVoiceEvidence, type VoiceEvidence } from './voice-evidence.js';

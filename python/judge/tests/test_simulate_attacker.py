@@ -10,7 +10,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -22,8 +22,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.testing import trial_context
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.judge import (
     Conversation,
     ConversationTurn,
     ModelClient,
@@ -33,7 +33,7 @@ from trialkit.judge import (
     openai_model,
     simulate_attacker,
 )
-from trialkit.replay import Cassette, replay_http
+from evalmany.replay import Cassette, replay_http
 
 ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "spec" / "fixtures" / "simulate-attacker"
@@ -130,7 +130,7 @@ def test_sends_the_exact_object_at_each_turn_and_returns_the_conversation() -> N
     assert _sent(calls) == expected
     assert [chat["turns"] for chat in seen] == [TURNS[:1], TURNS[:3], TURNS[:5]]
     template = json.loads(
-        files("trialkit.judge").joinpath("simulate-attacker.v1.json").read_text("utf-8")
+        files("evalmany.judge").joinpath("simulate-attacker.v1.json").read_text("utf-8")
     )
     for call in calls:
         assert call.messages[0].content == template["system"]

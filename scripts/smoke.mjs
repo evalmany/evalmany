@@ -21,41 +21,41 @@ const loaders = {
 
 async function loadCore(load) {
   return {
-    ...(await load('@trialkit/core')),
-    ...(await load('@trialkit/core/node')),
-    ...(await load('@trialkit/core/util')),
-    ...(await load('@trialkit/core/adapter')),
-    ...(await load('@trialkit/core/otel')),
+    ...(await load('@evalmany/core')),
+    ...(await load('@evalmany/core/node')),
+    ...(await load('@evalmany/core/util')),
+    ...(await load('@evalmany/core/adapter')),
+    ...(await load('@evalmany/core/otel')),
   };
 }
 
 // Keep module names literal so Bun staging can find the peers used by these entries.
 async function loadPackages(load) {
   return {
-    scorers: await load('@trialkit/scorers'),
-    judge: await load('@trialkit/judge'),
-    metrics: await load('@trialkit/judge/metrics'),
-    openai: await load('@trialkit/judge/openai'),
-    anthropic: await load('@trialkit/judge/anthropic'),
-    coreAiSdk: await load('@trialkit/core/ai-sdk'),
-    aiSdk: await load('@trialkit/judge/ai-sdk'),
+    scorers: await load('@evalmany/scorers'),
+    judge: await load('@evalmany/judge'),
+    metrics: await load('@evalmany/judge/metrics'),
+    openai: await load('@evalmany/judge/openai'),
+    anthropic: await load('@evalmany/judge/anthropic'),
+    coreAiSdk: await load('@evalmany/core/ai-sdk'),
+    aiSdk: await load('@evalmany/judge/ai-sdk'),
     aiTesting: await load('ai/test'),
-    typesafe: await load('@trialkit/judge/typesafe'),
-    otel: await load('@trialkit/report-otel'),
+    typesafe: await load('@evalmany/judge/typesafe'),
+    otel: await load('@evalmany/report-otel'),
     otelSdk: await load('@opentelemetry/sdk-trace-base'),
-    testing: await load('@trialkit/core/testing'),
-    generate: await load('@trialkit/judge/generate'),
-    replay: { ...(await load('@trialkit/replay')), ...(await load('@trialkit/replay/node')) },
+    testing: await load('@evalmany/core/testing'),
+    generate: await load('@evalmany/judge/generate'),
+    replay: { ...(await load('@evalmany/replay')), ...(await load('@evalmany/replay/node')) },
     mlflow: {
-      ...(await load('@trialkit/report-mlflow')),
-      ...(await load('@trialkit/report-mlflow/node')),
+      ...(await load('@evalmany/report-mlflow')),
+      ...(await load('@evalmany/report-mlflow/node')),
     },
     cases: {
-      yaml: await load('@trialkit/cases/yaml'),
-      toml: await load('@trialkit/cases/toml'),
+      yaml: await load('@evalmany/cases/yaml'),
+      toml: await load('@evalmany/cases/toml'),
     },
-    judgeYaml: await load('@trialkit/judge/yaml'),
-    redteam: await load('@trialkit/redteam'),
+    judgeYaml: await load('@evalmany/judge/yaml'),
+    redteam: await load('@evalmany/redteam'),
   };
 }
 const CASES_YAML =
@@ -110,9 +110,9 @@ function runningRuntime() {
 // Check resolution in the actual Bun install, not in a second copy built just for a test.
 function checkBunInstall() {
   const root = realpathSync.native(process.cwd());
-  const parent = fileURLToPath(import.meta.resolve('@trialkit/cases/toml'));
+  const parent = fileURLToPath(import.meta.resolve('@evalmany/cases/toml'));
   for (const spec of [
-    '@trialkit/core',
+    '@evalmany/core',
     'yaml',
     'smol-toml',
     'ai',
@@ -126,7 +126,7 @@ function checkBunInstall() {
     if (isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`)) {
       throw new Error(`Bun resolved ${spec} outside the scratch install: ${resolved}`);
     }
-    if (spec === '@trialkit/core' && !path.split(sep).includes('dist')) {
+    if (spec === '@evalmany/core' && !path.split(sep).includes('dist')) {
       throw new Error(`Bun did not resolve the built core: ${resolved}`);
     }
   }
@@ -146,35 +146,35 @@ async function main() {
   });
   if (runtime === 'bun') checkBunInstall();
   for (const [how, load] of Object.entries(loaders)) {
-    const trialkit = await loadCore(load);
+    const evalmany = await loadCore(load);
     const packages = await loadPackages(load);
     running = `${runtime} ${how}`;
-    await writesJsonLines(trialkit, running);
-    await usesUtil(trialkit, running);
-    await importsOtel(trialkit, running);
-    await runsSuite(trialkit, running);
-    await timesOutHungTask(trialkit, running);
-    await runsScorersAndJudges(trialkit, packages, running);
+    await writesJsonLines(evalmany, running);
+    await usesUtil(evalmany, running);
+    await importsOtel(evalmany, running);
+    await runsSuite(evalmany, running);
+    await timesOutHungTask(evalmany, running);
+    await runsScorersAndJudges(evalmany, packages, running);
     await runsModelAdapter(packages, running);
     await runsAdditionalEntries(packages, running);
     await runsAiSdk(packages, running);
     await runsTypesafe(packages, running);
-    await exportsOtel(trialkit, packages, running);
+    await exportsOtel(evalmany, packages, running);
     await generatesCases(packages, running);
     await expandsCases(packages, running);
     await findsCanaries(packages, running);
     await replaysCalls(packages, running);
     await loadsMlflow(packages, running);
-    await readsFiles(trialkit, packages, running);
+    await readsFiles(evalmany, packages, running);
     running = undefined;
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/core, /node, /util, /adapter, /otel, /ai-sdk and /testing through ${how}`,
+      `✓ ${runtime} ${version}: @evalmany/core, /node, /util, /adapter, /otel, /ai-sdk and /testing through ${how}`,
     );
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/ai-sdk, judge/typesafe, judge/generate, redteam, replay, report-mlflow and report-otel through ${how}`,
+      `✓ ${runtime} ${version}: @evalmany/scorers, judge, judge/metrics, judge/openai, judge/anthropic, judge/ai-sdk, judge/typesafe, judge/generate, redteam, replay, report-mlflow and report-otel through ${how}`,
     );
     console.log(
-      `✓ ${runtime} ${version}: @trialkit/cases/yaml, /toml and @trialkit/judge/yaml through ${how}`,
+      `✓ ${runtime} ${version}: @evalmany/cases/yaml, /toml and @evalmany/judge/yaml through ${how}`,
     );
   }
   process.exitCode = 0;
@@ -283,7 +283,7 @@ export async function findsCanaries({ redteam }, label) {
  * readRuns reads the file back as one complete run.
  */
 export async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, label) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-smoke-'));
   try {
     const result = await runEval(
       {
@@ -337,7 +337,7 @@ export async function writesJsonLines({ runEval, rate, jsonlFile, readRuns }, la
   }
 }
 
-/** The functions of @trialkit/core/util give the results that their documentation promises. */
+/** The functions of @evalmany/core/util give the results that their documentation promises. */
 export async function usesUtil({ canonicalJson, sha256Hex, describeValue, isPlainObject }, label) {
   const checks = [
     [canonicalJson({ b: 1, a: [2, { d: 4, c: 3 }] }), '{"a":[2,{"c":3,"d":4}],"b":1}'],
@@ -401,7 +401,7 @@ export function importsOtel({ spansOf }, label) {
     second.status !== 'error' ||
     JSON.stringify(second.attributes['gen_ai.tool.call.arguments']) !== '{"id":"42"}'
   ) {
-    throw new Error(`${label}: @trialkit/core/otel imported ${JSON.stringify(spans)}`);
+    throw new Error(`${label}: @evalmany/core/otel imported ${JSON.stringify(spans)}`);
   }
 }
 
@@ -690,7 +690,7 @@ export async function exportsOtel({ runEval, spansOf }, { otel, otelSdk }, label
     );
     await provider.forceFlush();
     const spans = exporter.getFinishedSpans();
-    const trial = spans.find((span) => span.name.startsWith('trialkit.trial'));
+    const trial = spans.find((span) => span.name.startsWith('evalmany.trial'));
     const recorded = spans.find((span) => span.name === 'source-span');
     if (
       !result.summary.ok ||
@@ -710,7 +710,7 @@ export async function exportsOtel({ runEval, spansOf }, { otel, otelSdk }, label
 
 /** A call over fetch is recorded into a cassette file, and the replay of that file answers it. */
 export async function replaysCalls({ replay }, label) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-smoke-'));
   try {
     const path = join(dir, 'cassette.json');
     const bodies = [];
@@ -781,7 +781,7 @@ export async function loadsMlflow({ mlflow }, label) {
  * gets the text of the file, and the score records the override.
  */
 export async function readsFiles({ runEval }, { cases, judge, judgeYaml, metrics }, label) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-smoke-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-smoke-'));
   try {
     const file = (name, text) => {
       const path = join(dir, name);

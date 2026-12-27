@@ -1,6 +1,6 @@
-import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import type { DecisionClient, EvalCase, ModelClient, Scorer } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 import { probability } from './decision-run.js';
 import {
   checkFunction,
@@ -73,7 +73,7 @@ interface MetricJudgeSharedOptions<Label extends string = never, E = unknown> {
    * reply parsing, rubric, and labels. `system` needs `{{rubric}}` (plus `{{choices}}` for label
    * metrics), `user` needs each declared evidence placeholder, and no other placeholders or keys
    * are allowed. Blank text throws at creation. Records `promptSource: 'override'`. `readPrompt`
-   * from `@trialkit/judge/yaml` reads the text from a YAML file. Default: built-in template text.
+   * from `@evalmany/judge/yaml` reads the text from a YAML file. Default: built-in template text.
    */
   prompt?: PromptText | undefined;
 }

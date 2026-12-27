@@ -16,7 +16,7 @@
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import {
   IFEVAL,
   IFEVAL_FILE,

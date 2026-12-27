@@ -8,10 +8,10 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import EvalCase, ScoreValue, TrialContext
-from trialkit.judge import ModelReply, ModelRequest, from_function, metric_judge
-from trialkit.judge._metric_decisions import SETS
-from trialkit.judge.metrics import answer_correctness_v1
+from evalmany.core import EvalCase, ScoreValue, TrialContext
+from evalmany.judge import ModelReply, ModelRequest, from_function, metric_judge
+from evalmany.judge._metric_decisions import SETS
+from evalmany.judge.metrics import answer_correctness_v1
 
 _EVIDENCE = {
     "request": "In what year did the Brexley ferry begin service?",

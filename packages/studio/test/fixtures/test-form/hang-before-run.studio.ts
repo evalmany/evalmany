@@ -1,8 +1,8 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 
-const store = process.env['TRIALKIT_STUDIO_TEST_STORE'];
+const store = process.env['EVALMANY_STUDIO_TEST_STORE'];
 if (!store) throw new Error('Missing fixture store');
 const folder = dirname(store);
 if (existsSync(join(folder, 'hang-import'))) {

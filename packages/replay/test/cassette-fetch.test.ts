@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isInfrastructureError } from '@trialkit/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { expect, it, vi } from 'vitest';
 import { recordingFetch, replayFetch } from '../src/index.js';
 import {
@@ -19,7 +19,7 @@ type Setup = {
 const { cases: setup, fileAdvice } = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/replay/setup.json', import.meta.url), 'utf8'),
 ) as { cases: Setup[]; fileAdvice: string };
-const temporary = tempFolder('trialkit-cassette-fetch-');
+const temporary = tempFolder('evalmany-cassette-fetch-');
 const url = 'https://model.test/';
 
 function setupFile(path: string, file: Setup['file']) {

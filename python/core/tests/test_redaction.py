@@ -23,16 +23,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.redaction_support import (
-    FIXTURE,
-    MARKER,
-    RUN_OPTIONS,
-    SENTINEL,
-    fixture_eval,
-    redact_fixture,
-)
-from python.core.tests.support import MemoryReporter, asynctest
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -46,9 +37,9 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._errors import is_infrastructure_error, is_misuse
-from trialkit.core._events import EventBus
-from trialkit.core.adapter import (
+from evalmany.core._errors import is_infrastructure_error, is_misuse
+from evalmany.core._events import EventBus
+from evalmany.core.adapter import (
     CaseMarks,
     EvalTestContext,
     create_eval_suite,
@@ -56,6 +47,15 @@ from trialkit.core.adapter import (
     eval_settings,
     start_run,
 )
+from python.core.tests.redaction_support import (
+    FIXTURE,
+    MARKER,
+    RUN_OPTIONS,
+    SENTINEL,
+    fixture_eval,
+    redact_fixture,
+)
+from python.core.tests.support import MemoryReporter, asynctest
 
 
 def matches(actual: Any, expected: Any) -> bool:
@@ -238,7 +238,7 @@ async def test_a_failed_hook_replaces_only_the_affected_attachment(
     attachments = [event for event in reporter.events if event["type"] == "AttachmentAdded"]
     assert [(event["name"], event["value"]) for event in attachments] == [
         ("notes", {"raw": "redacted"}),
-        ("trialkit.log.v1", attachments[1]["value"]),
+        ("evalmany.log.v1", attachments[1]["value"]),
         ("run", {"input": MARKER, "output": MARKER}),
     ]
     assert attachments[1]["value"]["message"] == "redacted"
@@ -398,7 +398,7 @@ async def test_a_programmatic_run_without_reporters_never_calls_the_hook(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The fixture of `conftest.py` gives every run a reporter that checks its events.
-    monkeypatch.setattr("trialkit.core._run.EventBus", EventBus)
+    monkeypatch.setattr("evalmany.core._run.EventBus", EventBus)
     calls: list[str] = []
 
     def hook(record: RedactionRecord) -> RedactionRecord:
@@ -541,7 +541,7 @@ async def test_the_error_of_filter_keeps_its_class_and_is_redacted(*, invalid: b
 
 @asynctest
 async def test_a_misuse_error_of_filter_stays_misuse_after_the_hook() -> None:
-    from trialkit.core._errors import misuse
+    from evalmany.core._errors import misuse
 
     def filter_case(case: EvalCase[Any, Any]) -> bool:
         raise misuse(TypeError(f"{SENTINEL} wrong call"))
@@ -659,7 +659,7 @@ async def test_a_trial_that_skips_keeps_its_evidence_private_and_is_not_unskippe
     rejected_reporter = MemoryReporter()
 
     def hook(record: RedactionRecord) -> RedactionRecord:
-        if record["type"] == "AttachmentAdded" and record["name"] == "trialkit.log.v1":
+        if record["type"] == "AttachmentAdded" and record["name"] == "evalmany.log.v1":
             raise RuntimeError(SENTINEL)
         return redact_fixture(record)
 

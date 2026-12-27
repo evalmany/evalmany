@@ -116,14 +116,14 @@ For each scorer, log the text fields `model`, `template` and `promptHash` from i
 - When it is `true`, the uploader asks MLflow for the run before it creates one.
 - This needs the permission to search runs in the experiment, in addition to the permissions of an upload.
 
-The guarantee is narrow: the uploader skips a run when an active run with the same `trialkit.run_id` tag exists in the experiment at the time of the search. Two uploads that run at the same time can both find nothing and both create a run.
+The guarantee is narrow: the uploader skips a run when an active run with the same `evalmany.run_id` tag exists in the experiment at the time of the search. Two uploads that run at the same time can both find nothing and both create a run.
 
-- **Search:** After the experiment is known, the uploader sends one `POST /api/2.0/mlflow/runs/search` for the run. The body has `experiment_ids` (the one id), `filter` (the `trialkit.run_id` tag equals the run id, as ``tags.`trialkit.run_id` = '<run id>'``), `run_view_type: "ACTIVE_ONLY"`, `max_results: 1` and `order_by: ["attributes.start_time ASC"]`. The request follows the deadline, token and redaction rules above. A missing `runs` field and an empty list mean no match.
-- **Match:** The uploader creates no run and sends no other request for it. The result lists it in `skipped` with the reason `run <run id> is already in MLflow as run <MLflow run id> (skipExisting)` (`skip_existing` in Python). Only the two ids go into the text. The MLflow run id passes the same check as an ID in a warning above: it matches `[A-Za-z0-9_-]{1,64}` and does not contain the bearer token. Otherwise the text reads `as a run with an unprintable ID`. The uploader also writes that text to the log: `console.info` in TypeScript, level `INFO` of a logger under `trialkit.report_mlflow` in Python.
+- **Search:** After the experiment is known, the uploader sends one `POST /api/2.0/mlflow/runs/search` for the run. The body has `experiment_ids` (the one id), `filter` (the `evalmany.run_id` tag equals the run id, as ``tags.`evalmany.run_id` = '<run id>'``), `run_view_type: "ACTIVE_ONLY"`, `max_results: 1` and `order_by: ["attributes.start_time ASC"]`. The request follows the deadline, token and redaction rules above. A missing `runs` field and an empty list mean no match.
+- **Match:** The uploader creates no run and sends no other request for it. The result lists it in `skipped` with the reason `run <run id> is already in MLflow as run <MLflow run id> (skipExisting)` (`skip_existing` in Python). Only the two ids go into the text. The MLflow run id passes the same check as an ID in a warning above: it matches `[A-Za-z0-9_-]{1,64}` and does not contain the bearer token. Otherwise the text reads `as a run with an unprintable ID`. The uploader also writes that text to the log: `console.info` in TypeScript, level `INFO` of a logger under `evalmany.report_mlflow` in Python.
 - **Two or more matches:** One match is enough to skip. The reason names the first run of the reply: the earliest start time, because of the order in the request. A reply with more runs than the request asked for is accepted the same way.
 - **Deleted runs:** `ACTIVE_ONLY` hides them, so a deleted MLflow run does not stop an upload.
 - **Failure:** A search that fails is an infrastructure error, and the upload rejects as it does for any failed request. This covers a transport failure, a timeout, a status that is not 2xx, a reply that is not JSON, a `runs` field that is not a list, and a run without `info.run_id`. A failed search never skips a run.
-- **Check of the hit:** The first run of the reply must agree with the search: `info.experiment_id` equals the experiment searched, and every `trialkit.run_id` tag in `data.tags` has the run id searched for (at least one). A present `info.lifecycle_stage` must be `active`. A run that contradicts the filter, or lacks the experiment id or the tags, is an infrastructure error. The message names the mismatch, never text of the reply. The reply must be a JSON object, so a list, `null`, an empty body or `"runs": null` is an error too. Such a reply never skips a run and never leads to a create.
+- **Check of the hit:** The first run of the reply must agree with the search: `info.experiment_id` equals the experiment searched, and every `evalmany.run_id` tag in `data.tags` has the run id searched for (at least one). A present `info.lifecycle_stage` must be `active`. A run that contradicts the filter, or lacks the experiment id or the tags, is an infrastructure error. The message names the mismatch, never text of the reply. The reply must be a JSON object, so a list, `null`, an empty body or `"runs": null` is an error too. Such a reply never skips a run and never leads to a create.
 - **Run ids that the filter cannot hold:** MLflow documents no escape for a quote, a backslash or a control character in a filter string. A run id with `'`, `\`, U+0000 to U+001F or U+007F rejects the upload before the search, with a message that names the run id and the option. Without the option, any run id uploads.
 
 [Skip cases](fixtures/mlflow-skip-existing.json) give the existing runs, an optional reply that replaces the search, and the expected requests and result for found, not found, two matches, a failed search and an unsearchable id.
@@ -154,7 +154,7 @@ Rates count only `pass` and `fail` cases; their trial rate divides passing by pa
 
 Trial rates describe observed trials, not equally sampled cases.
 
-- When `policy.earlyStop` is true and `policy.trials > 1`, run-start tags include `trialkit.trials.sampling=adaptive` and `trialkit.trials.interval=inappropriate for adaptive sampling; descriptive observed-trial fraction only`.
+- When `policy.earlyStop` is true and `policy.trials > 1`, run-start tags include `evalmany.trials.sampling=adaptive` and `evalmany.trials.interval=inappropriate for adaptive sampling; descriptive observed-trial fraction only`.
 - All trial Wilson bounds, including tag-group bounds, are nominal arithmetic, not valid adaptive-sampling inference.
 - Case rates and bounds are unchanged.
 - [Adaptive](fixtures/mlflow/adaptive-sampling.json) and [fixed](fixtures/mlflow/fixed-sampling.json) schedules for the same cases give `3/4` and `3/6` observed passes, respectively.
@@ -164,7 +164,7 @@ Trial rates describe observed trials, not equally sampled cases.
 After accepting the `FINISHED` reply, send assessments one at a time, in trial-completion order and then score order.
 
 - Trials without trace ids add no assessments.
-- A traced error trial sends `trialkit_error` instead of its scores.
+- A traced error trial sends `evalmany_error` instead of its scores.
 - Cut `stack_trace` to 1000 UTF-16 code units without splitting a surrogate pair.
 
 An HTTP-status failure does not stop later assessments.

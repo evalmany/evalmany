@@ -1,22 +1,22 @@
-# @trialkit/jest
+# @evalmany/jest
 
-Run trialkit evals as Jest tests. The [shared test form](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#the-tests) explains cases, marks, `run`, `score`, policy, and trial outcomes.
+Run evalmany evals as Jest tests. The [shared test form](https://github.com/evalmany/evalmany/blob/main/packages/vitest/README.md#the-tests) explains cases, marks, `run`, `score`, policy, and trial outcomes.
 
 ## Install
 
 ```sh
-npm install --save-dev @trialkit/jest @trialkit/core jest
+npm install --save-dev @evalmany/jest @evalmany/core jest
 ```
 
 - **Requirements:** Node.js 22.23.4+; TypeScript 5.4+ if you use TypeScript.
-- **Peers:** `@trialkit/core` and Jest `^29.0.0 || ^30.0.0`. No other dependencies.
+- **Peers:** `@evalmany/core` and Jest `^29.0.0 || ^30.0.0`. No other dependencies.
 
 ## Example
 
 In a CommonJS project, save this as `evals/classify.eval.test.js`. It uses Jest's default `expect` global and needs no transform:
 
 ```js
-const { describeEval } = require('@trialkit/jest');
+const { describeEval } = require('@evalmany/jest');
 
 const classify = (ticket) => (/charge|refund/i.test(ticket) ? 'billing' : 'other');
 
@@ -37,14 +37,14 @@ Run your evals:
 npx jest evals
 ```
 
-With the [trialkit CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install) installed, generate a report:
+With the [evalmany CLI](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md#install) installed, generate a report:
 
 ```sh
-npx trialkit report eval-results --out eval-results/report.html
-# Or Markdown: npx trialkit report eval-results --format markdown
+npx evalmany report eval-results --out eval-results/report.html
+# Or Markdown: npx evalmany report eval-results --format markdown
 ```
 
-- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
+- **Files and `.gitignore`:** Declare evals at the top level. The default reporter writes `eval-results/<eval slug>.<run id>.jsonl` ([slug rules](https://github.com/evalmany/evalmany/blob/main/spec/run-files.md)). Add `eval-results/` to `.gitignore`, use `redact` to remove private data, or pass `reporters: []` to write nothing.
 - **Exports:** `describeEval`, `evalSuite`, `withDefaults`, `evalMatchers`, and types `EvalOptions`, `SuiteOptions`, `EvalIt`, `EvalTestContext`. `it.for` passes `(row, ctx)`, unlike Jest `it.each`.
 
 ### TypeScript and ESM
@@ -57,16 +57,16 @@ TypeScript needs Node's declarations as well. Install `@types/node` and include 
 
 ## Reference
 
-`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per kept case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+`describeEval(name, options, declare)` and `evalSuite(definition, options = {})` declare one test per kept case and a final `set checks` test when checks exist. See the [shared option table](https://github.com/evalmany/evalmany/blob/main/packages/vitest/README.md#options-of-describeeval) and the [suite identity rules](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md#adapter-reports).
 
 `describeEval` runs tests serially. It refuses `concurrent: true` because Jest shares `expect` state across concurrent tests. Omit the option or set it to `false` (the default).
 
 ### Shared trial policy
 
-A `describeEval` call already shares its options with every test in that block. For several blocks or definition suites, export bound functions from a module such as `evals/trialkit.ts` and import them in your eval files:
+A `describeEval` call already shares its options with every test in that block. For several blocks or definition suites, export bound functions from a module such as `evals/evalmany.ts` and import them in your eval files:
 
 ```ts
-import { withDefaults } from '@trialkit/jest';
+import { withDefaults } from '@evalmany/jest';
 
 export const { describeEval, evalSuite } = withDefaults({
   trials: 10,
@@ -77,7 +77,7 @@ export const { describeEval, evalSuite } = withDefaults({
 
 `withDefaults` validates only the trial policy (`trials`, `verdict`, `earlyStop`, `errorRetries`). Non-null values on the call or definition override individual fields. Missing, `undefined` or `null` values keep the shared value, or the usual default (`1`, `'all'`, `true`, `0`) if none was shared.
 
-In `describeEval` and `evalSuite`, `redact` is off by default. Use it to [replace private evidence before reporters](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#redact-recorded-evidence).
+In `describeEval` and `evalSuite`, `redact` is off by default. Use it to [replace private evidence before reporters](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#redact-recorded-evidence).
 
 ### Optional `toPass` matcher
 
@@ -88,8 +88,8 @@ For TypeScript, add `expect` as a direct dev dependency at the same version as J
 ```ts
 // jest.setup.ts
 import { expect } from '@jest/globals';
-import type { Scorer } from '@trialkit/core';
-import { evalMatchers } from '@trialkit/jest';
+import type { Scorer } from '@evalmany/core';
+import { evalMatchers } from '@evalmany/jest';
 
 expect.extend(evalMatchers);
 
@@ -100,7 +100,7 @@ declare module 'expect' {
 }
 ```
 
-Vitest uses its own `vitest` module augmentation, which differs between versions 4 and 5; see the [Vitest matcher declaration](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md#optional-topass-matcher).
+Vitest uses its own `vitest` module augmentation, which differs between versions 4 and 5; see the [Vitest matcher declaration](https://github.com/evalmany/evalmany/blob/main/packages/vitest/README.md#optional-topass-matcher).
 
 - Always `await expect(output).toPass(scorer, expected?)` inside a running `describeEval` trial.
 - Records the same score as `score`; `.not`, outside-trial calls, and late calls are errors.
@@ -136,7 +136,7 @@ A body that keeps running after its trial times out can still touch Jest's globa
 - A call-through spy on real `setTimeout` is allowed, including when excluded from faking.
 - A spy on a fake `setTimeout` is detected when another fake method exposes the same clock; hidden clocks, legacy timers, or manual timer replacement make detection unreliable.
 
-The closing hook fails the suite for the reasons under [`close()`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#suites).
+The closing hook fails the suite for the reasons under [`close()`](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#suites).
 
 Definition-case and check failures use the declaration stack.
 

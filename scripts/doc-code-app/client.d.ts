@@ -1,3 +1,3 @@
-import type { OpenaiChatClient } from '@trialkit/judge/openai';
+import type { OpenaiChatClient } from '@evalmany/judge/openai';
 
 export declare const client: OpenaiChatClient;

@@ -1,4 +1,4 @@
-// The rules that both CLIs of `trialkit init` share (spec/init.md). The Python CLI reads the same
+// The rules that both CLIs of `evalmany init` share (spec/init.md). The Python CLI reads the same
 // rows in python/cli/tests/test_init_spec.py.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { fill, workflowStatus } from '../src/commands/init/workflow.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const FIXTURES = new URL('../../../spec/fixtures/init/', import.meta.url);
-const WORKFLOW = '.github/workflows/trialkit.yml';
+const WORKFLOW = '.github/workflows/evalmany.yml';
 
 function fixture<T>(name: string): T {
   return JSON.parse(readFileSync(new URL(name, FIXTURES), 'utf8'));
@@ -68,7 +68,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 function scratch(): string {
-  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-spec-')));
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-spec-')));
   folders.push(folder);
   return folder;
 }
@@ -98,7 +98,7 @@ function action(stdout: string, path: string): string | undefined {
   )?.[1];
 }
 
-describe('the shared rules of trialkit init', () => {
+describe('the shared rules of evalmany init', () => {
   it.each(markerRows)('the marker and hash of a workflow: $why', ({ text, status }) => {
     expect(workflowStatus(text)).toBe(status);
   });
@@ -152,7 +152,7 @@ describe('the shared rules of trialkit init', () => {
       expect((await run(root, [])).code).toBe(0);
       const text = readFileSync(join(root, WORKFLOW), 'utf8');
       if (workflow === 'edited') put(root, WORKFLOW, `${text}# user edit\n`);
-      if (workflow === 'unrecognized') put(root, WORKFLOW, 'name: trialkit\n');
+      if (workflow === 'unrecognized') put(root, WORKFLOW, 'name: evalmany\n');
       const result = await run(root, [...args, ...(force ? ['--force'] : [])]);
       expect(action(result.stdout, WORKFLOW)).toBe(expected);
       expect(result.code).toBe(expected === 'conflict' ? 1 : 0);

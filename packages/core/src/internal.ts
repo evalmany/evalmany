@@ -1,5 +1,5 @@
-// What the trialkit packages share and an app has no use for. The package exports this file as
-// `@trialkit/core/internal` for them alone: it has no compatibility promise, and a package that
+// What the evalmany packages share and an app has no use for. The package exports this file as
+// `@evalmany/core/internal` for them alone: it has no compatibility promise, and a package that
 // imports it needs the same version of core, which its peer range already asks for. It uses only
 // ECMAScript and web APIs, so it runs in every runtime.
 export {

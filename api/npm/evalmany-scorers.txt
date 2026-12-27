@@ -1,0 +1,907 @@
+# @evalmany/scorers
+
+exports:
+. import.types: dist/esm/index.d.ts
+. require.types: dist/cjs/index.d.ts
+./audio import.types: dist/esm/audio.d.ts
+./audio require.types: dist/cjs/audio.d.ts
+
+=== dist/cjs/audio-pcm.d.ts ===
+export { MAX_BYTES, viewOf };
+import type { Pcm16 } from '@evalmany/core';
+declare const MAX_BYTES: number;
+export declare function audioOf(value: unknown, budget: {
+    remaining: number;
+}): Pcm16;
+export declare function digitallySilent(clip: Pcm16): boolean;
+export declare function parseWav(bytes: Uint8Array): Pcm16;
+export declare function recordOf(value: unknown, field: string): Record<string, unknown>;
+declare function viewOf(bytes: Uint8Array): DataView;
+
+=== dist/cjs/audio.d.ts ===
+export type { Pcm16, Scorer, SpeechSegment } from '@evalmany/core';
+export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
+export { parseWav } from './audio-pcm.js';
+export { type SpeechIntelligibilityOptions, speechIntelligibility, } from './speech-intelligibility.js';
+export { type TurnTakingNaturalnessOptions, turnTakingNaturalness, } from './turn-taking-naturalness.js';
+export { type VoiceConsistencyOptions, voiceConsistency } from './voice-consistency.js';
+import type { Pcm16, Scorer, TranscriptionClient } from '@evalmany/core';
+import { type TimedAudioReply, type VoiceEvidence } from './voice-evidence.js';
+export interface AudioClippingOptions<O> {
+    output?: ((output: O) => readonly AudioReply[]) | undefined;
+    minRunFrames?: number | undefined;
+    name?: string | undefined;
+}
+export interface AudioReply {
+    readonly id: string;
+    readonly audio: Pcm16 | Uint8Array;
+}
+export interface ResponseLatencyOptions<O> {
+    output?: ((output: O) => readonly VoiceExchange[]) | undefined;
+    maxLatencyMs?: number | undefined;
+    model?: TranscriptionClient | undefined;
+    name?: string | undefined;
+}
+export interface VoiceExchange {
+    readonly id: string;
+    readonly callerSpeechEndMs: number;
+    readonly reply: TimedAudioReply;
+}
+export interface VoiceScorerOptions<O> {
+    output?: ((output: O) => VoiceEvidence) | undefined;
+    name?: string | undefined;
+}
+export interface VoiceTimingScorerOptions<O> extends VoiceScorerOptions<O> {
+    model?: TranscriptionClient | undefined;
+}
+export declare const abruptCutoff: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const agentResponsiveness: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
+export declare function audioClipping<O = unknown>(options?: AudioClippingOptions<O>): Scorer<unknown, O>;
+export declare const audioDropout: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const audioGlitch: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const audioIntegrity: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const audioLoop: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const deadStream: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const heldTone: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare function responseLatency<O = unknown>(options?: ResponseLatencyOptions<O>): Scorer<unknown, O>;
+export declare const voiceReliability: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
+
+=== dist/cjs/conversation-tool-calls.d.ts ===
+export {};
+import { type Scorer } from '@evalmany/core';
+import { type ToolCallMatch, type ToolCallOrder, type ToolCallSpec } from './tool-calls.js';
+interface ConversationEvidence {
+    readonly turns: readonly {
+        readonly role: 'user' | 'assistant' | 'tool';
+        readonly toolCalls?: readonly {
+            name: string;
+            arguments?: unknown;
+            id?: string;
+        }[] | undefined;
+        readonly callId?: string | undefined;
+        readonly status?: 'ok' | 'error' | undefined;
+        readonly content?: string | undefined;
+    }[];
+}
+export interface ConversationToolCallSpec extends ToolCallSpec {
+    turn?: number | undefined;
+}
+export interface ConversationToolCallsOptions<O = unknown, E = unknown> {
+    name?: string | undefined;
+    order?: ToolCallOrder | undefined;
+    argsMatch?: ToolCallMatch | undefined;
+    resultsMatch?: ToolCallMatch | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => ConversationEvidence | undefined) | undefined;
+    expected?: readonly ConversationToolCallSpec[] | ((expected: E) => readonly ConversationToolCallSpec[] | undefined) | undefined;
+}
+export declare function conversationToolCalls<O = unknown, E = unknown>(options?: ConversationToolCallsOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/cjs/edit-distance.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface EditDistanceOptions<O, E> {
+    name?: string | undefined;
+    threshold?: number | undefined;
+    ignoreCase?: boolean | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | ((expected: E) => string | undefined) | undefined;
+}
+export declare const MAX_EDIT_WORK = 2000000;
+export declare function editDistance<O = unknown, E = unknown>(options?: EditDistanceOptions<O, E>): Scorer<unknown, O, E>;
+export declare function editPoints(name: string, label: string, value: unknown): string[];
+export declare function editSimilarity(distance: number, longest: number): number;
+export declare function levenshtein(a: readonly string[], b: readonly string[]): number;
+
+=== dist/cjs/exact.d.ts ===
+import { type Scorer } from '@evalmany/core';
+export interface ExactOptions<O, E, X> {
+    name?: string | undefined;
+    ignoreCase?: boolean | undefined;
+    trim?: boolean | undefined;
+    output?: ((output: O) => unknown) | undefined;
+    expected?: X | ((expected: E) => X | undefined) | undefined;
+}
+export declare function exact<O = unknown, E = unknown, X = unknown>(options?: ExactOptions<O, E, X>): Scorer<unknown, O, E>;
+
+=== dist/cjs/includes.d.ts ===
+export {};
+import type { Scorer } from '@evalmany/core';
+export interface IncludesOptions<O, E> {
+    name?: string | undefined;
+    expected?: Needles | ((expected: E) => Needles | undefined) | undefined;
+    mode?: 'all' | 'any' | undefined;
+    ignoreCase?: boolean | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+}
+type Needles = string | readonly string[];
+export declare function includes<O = unknown, E = unknown>(options?: IncludesOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/cjs/index.d.ts ===
+export type { Scorer } from '@evalmany/core';
+export { type BleuOptions, bleu, type MembershipOptions, membership, type RougeOptions, type RougeVariant, rouge, } from './lexical.js';
+export { type ConversationToolCallSpec, type ConversationToolCallsOptions, conversationToolCalls, } from './conversation-tool-calls.js';
+export { type EditDistanceOptions, editDistance } from './edit-distance.js';
+export { type ExactOptions, exact } from './exact.js';
+export { type IncludesOptions, includes } from './includes.js';
+export { type JsonSimilarityOptions, jsonSimilarity } from './json-similarity.js';
+export { type ListMatchOptions, listMatch } from './list-match.js';
+export { type LoopCheckData, type LoopCheckOptions, type LoopFinding, loopCheck, type RecursionFinding, type StagnantFinding, } from './loop-check.js';
+export { type NumericOptions, numeric } from './numeric.js';
+export { type RegexOptions, regex } from './regex.js';
+export { type SchemaOptions, type StandardSchemaV1, schema } from './schema.js';
+export { type SetItem, type SetMatchOptions, type SetMetric, setMatch, } from './set-match.js';
+export { type ToolCallMatch, type ToolCallOrder, type ToolCallSpec, type ToolCallsOptions, toolCalls, } from './tool-calls.js';
+export { type ToolPolicyOptions, toolPolicy } from './tool-policy.js';
+
+=== dist/cjs/json-similarity.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface JsonSimilarityOptions<O = unknown, E = unknown, X = unknown> {
+    name?: string | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => unknown) | undefined;
+    expected?: X | ((expected: E) => X | undefined) | undefined;
+}
+export declare function jsonSimilarity<O = unknown, E = unknown, X = unknown>(options?: JsonSimilarityOptions<O, E, X>): Scorer<unknown, O, E>;
+
+=== dist/cjs/lexical.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface BleuOptions<O, E> {
+    name?: string | undefined;
+    weights?: readonly number[] | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | readonly string[] | ((expected: E) => string | readonly string[] | undefined) | undefined;
+}
+export interface MembershipOptions<O, E> {
+    name?: string | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | readonly string[] | ((expected: E) => string | readonly string[] | undefined) | undefined;
+}
+export interface RougeOptions<O, E> {
+    name?: string | undefined;
+    variant?: RougeVariant | undefined;
+    stem?: boolean | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | ((expected: E) => string | undefined) | undefined;
+}
+export type RougeVariant = 'rouge1' | 'rouge2' | 'rougeL';
+export declare function bleu<O = unknown, E = unknown>(options?: BleuOptions<O, E>): Scorer<unknown, O, E>;
+export declare function membership<O = unknown, E = unknown>(options?: MembershipOptions<O, E>): Scorer<unknown, O, E>;
+export declare function normalizeMembership(text: string): string;
+export declare function rouge<O = unknown, E = unknown>(options?: RougeOptions<O, E>): Scorer<unknown, O, E>;
+export declare function rougeTokens(text: string, stem: boolean): string[];
+
+=== dist/cjs/list-match.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface ListMatchOptions<O = unknown, E = unknown> {
+    name?: string | undefined;
+    threshold?: number | undefined;
+    allowExtra?: boolean | undefined;
+    similarity?: ((output: unknown, expected: unknown) => number) | undefined;
+    output?: ((output: O) => readonly unknown[] | undefined) | undefined;
+    expected?: readonly unknown[] | ((expected: E) => readonly unknown[] | undefined) | undefined;
+}
+export declare function listMatch<O = unknown, E = unknown>(options?: ListMatchOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/cjs/loop-check.d.ts ===
+import { type Span } from '@evalmany/core';
+export interface LoopCheckData {
+    stagnant?: StagnantFinding;
+    recursion?: RecursionFinding;
+}
+export interface LoopCheckOptions {
+    name?: string | undefined;
+    maxStagnant?: number | undefined;
+    maxRecursion?: number | undefined;
+}
+export interface LoopFinding {
+    pass: boolean;
+    limit: number;
+    count: number;
+}
+export interface RecursionFinding extends LoopFinding {
+    name: string;
+    spanId: string;
+    spanIds: readonly string[];
+}
+export interface StagnantFinding extends LoopFinding {
+    identical: boolean;
+    spanIds: readonly string[];
+}
+export declare function loopCheck(options?: LoopCheckOptions): {
+    name: string;
+    version: string;
+    score(args: {
+        spans?: readonly Span[] | undefined;
+    }): {
+        value: number;
+        pass: boolean;
+        reason: string;
+        data: LoopCheckData;
+    };
+};
+
+=== dist/cjs/numeric.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface NumericOptions<O, E> {
+    name?: string | undefined;
+    tolerance?: number | undefined;
+    relativeTolerance?: number | undefined;
+    scale?: number | 'relative' | undefined;
+    output?: ((output: O) => number | undefined) | undefined;
+    expected?: number | ((expected: E) => number | undefined) | undefined;
+}
+export declare function numeric<O = unknown, E = unknown>(options?: NumericOptions<O, E>): Scorer<unknown, O, E>;
+export declare function relativeSimilarity(a: number, b: number, d: number): number;
+
+=== dist/cjs/regex.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface RegexOptions<O> {
+    name?: string | undefined;
+    pattern: RegExp;
+    output?: ((output: O) => string | undefined) | undefined;
+}
+export declare function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O, unknown>;
+
+=== dist/cjs/schema.d.ts ===
+export {};
+import { type Scorer } from '@evalmany/core';
+export interface SchemaOptions<O> {
+    name?: string | undefined;
+    schema: StandardSchemaV1;
+    output?: ((output: O) => unknown) | undefined;
+}
+interface StandardIssue {
+    readonly message: string;
+    readonly path?: readonly (PropertyKey | {
+        readonly key: PropertyKey;
+    })[];
+}
+type StandardResult = {
+    readonly value: unknown;
+    readonly issues?: null | undefined;
+} | {
+    readonly issues: readonly StandardIssue[];
+};
+export interface StandardSchemaV1 {
+    readonly '~standard': {
+        validate(value: unknown): StandardResult | Promise<StandardResult>;
+    };
+}
+export declare function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown>;
+
+=== dist/cjs/set-match.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export type SetItem = string | number;
+export interface SetMatchOptions<O, E> {
+    name?: string | undefined;
+    metric?: SetMetric | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => Iterable<SetItem> | undefined) | undefined;
+    expected?: Iterable<SetItem> | ((expected: E) => Iterable<SetItem> | undefined) | undefined;
+}
+export type SetMetric = 'f1' | 'jaccard' | 'precision' | 'recall';
+export declare function setMatch<O = unknown, E = unknown>(options?: SetMatchOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/cjs/speech-intelligibility.d.ts ===
+import { type Pcm16, type Scorer, type TranscriptionClient } from '@evalmany/core';
+export interface SpeechIntelligibilityOptions<O, E> {
+    model: TranscriptionClient;
+    output?: ((output: O) => Pcm16 | Uint8Array | null | undefined) | undefined;
+    expected?: ((expected: E) => string | undefined) | undefined;
+    maxWer?: number | undefined;
+    name?: string | undefined;
+}
+export declare function speechIntelligibility<O = unknown, E = unknown>(options: SpeechIntelligibilityOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/cjs/tool-calls.d.ts ===
+export {};
+import { type Scorer } from '@evalmany/core';
+export declare const COMPARE: Record<ToolCallOrder, Compare>;
+export interface Call {
+    name: string;
+    args: Record<string, unknown>;
+    result: unknown;
+    error: boolean | string;
+}
+type CallFields = Record<PropertyKey, unknown>;
+interface CallLimit {
+    max: number;
+    note: string;
+}
+export interface CallMatching {
+    readonly limit: CallLimit;
+    readonly compareResults: boolean;
+    visit(label: string, value: unknown, see: (where: string, raw: CallFields) => void): void;
+    parse(where: string, raw: CallFields, source: CallSource): Call;
+    read(source: 'expected' | 'output', value: unknown): Call[];
+    compare(wanted: Call[], actual: Call[]): {
+        value: number;
+        pass: boolean;
+        reason: string;
+    };
+}
+type CallSource = 'expected' | 'output' | 'conversation';
+type Compare = (wanted: Call[], actual: Call[], matcher: Matcher) => Comparison;
+interface Comparison {
+    hits: number;
+    total: number;
+    mismatch: string | undefined;
+}
+interface Matcher {
+    same: (want: Call, got: Call) => boolean;
+    show: (call: Call) => string;
+    missingResult: (want: Call, actual: Call[], from?: number) => string;
+}
+export type ToolCallMatch = 'equal' | 'subset' | 'ignore';
+export type ToolCallOrder = 'exact' | 'inOrder' | 'any';
+export interface ToolCallSpec {
+    name: string;
+    args?: object | undefined;
+    result?: unknown;
+}
+export interface ToolCallsOptions<O, E> {
+    name?: string | undefined;
+    order?: ToolCallOrder | undefined;
+    argsMatch?: ToolCallMatch | undefined;
+    resultsMatch?: ToolCallMatch | undefined;
+    output?: ((output: O) => readonly ToolCallSpec[] | undefined) | undefined;
+    expected?: readonly ToolCallSpec[] | ((expected: E) => readonly ToolCallSpec[] | undefined) | undefined;
+}
+export declare function toolCallMatching(name: string, order: ToolCallOrder, args: ToolCallMatch, results: ToolCallMatch): CallMatching;
+export declare function toolCalls<O = unknown, E = unknown>(options?: ToolCallsOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/cjs/tool-policy.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface ToolPolicyOptions {
+    name?: string | undefined;
+    allowed?: readonly string[] | undefined;
+    forbidden?: readonly string[] | undefined;
+    maxCalls?: number | undefined;
+    allowRepeated?: boolean | undefined;
+    maxConsecutive?: number | undefined;
+}
+export declare function toolPolicy(options?: ToolPolicyOptions): Scorer<unknown, unknown>;
+
+=== dist/cjs/turn-taking-naturalness.d.ts ===
+import type { Scorer, TranscriptionClient } from '@evalmany/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface TurnTakingNaturalnessOptions<O> {
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    model?: TranscriptionClient | undefined;
+    threshold?: number | undefined;
+    name?: string | undefined;
+}
+export declare function turnTakingNaturalness<O = unknown>(options?: TurnTakingNaturalnessOptions<O>): Scorer<unknown, O>;
+
+=== dist/cjs/voice-consistency.d.ts ===
+import { type AudioEmbeddingClient, type Scorer } from '@evalmany/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface VoiceConsistencyOptions<O> {
+    model: AudioEmbeddingClient;
+    threshold: number;
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    name?: string | undefined;
+}
+export declare function voiceConsistency<O = unknown>(options: VoiceConsistencyOptions<O>): Scorer<unknown, O>;
+
+=== dist/cjs/voice-evidence.d.ts ===
+import type { Pcm16, SpeechSegment } from '@evalmany/core';
+export declare class CallClock {
+    #private;
+    readonly endMs: number | undefined;
+    constructor(turns: readonly PlacedTurn[], callEndMs: number | undefined);
+    idleMs(start: number, end: number): number;
+}
+export interface PlacedAudio {
+    startMs: number | undefined;
+    clipEndMs: number | undefined;
+    audio: Pcm16 | null | undefined;
+    speech: readonly SpeechSegment[] | undefined;
+}
+export interface PlacedTurn extends PlacedAudio {
+    id: string;
+    role: VoiceTurn['role'];
+    endMs: number | undefined;
+    interrupted: boolean;
+    repromptKey: string | undefined;
+}
+export interface TimedAudioReply {
+    readonly startMs?: number;
+    readonly audio?: Pcm16 | Uint8Array | null;
+    readonly speechSegments?: readonly SpeechSegment[];
+}
+export interface VoiceEvidence {
+    readonly turns: readonly VoiceTurn[];
+    readonly callEndMs?: number;
+    readonly callEndReason?: 'completed' | 'caller-hangup' | 'assistant-hangup' | 'unexpected' | 'unknown';
+}
+export interface VoiceTimeline {
+    turns: PlacedTurn[];
+    callEndMs: number | undefined;
+    callEndReason: VoiceEvidence['callEndReason'];
+}
+export interface VoiceTurn extends TimedAudioReply {
+    readonly id: string;
+    readonly role: 'caller' | 'assistant' | 'system';
+    readonly endMs?: number;
+    readonly interrupted?: boolean;
+    readonly transcript?: string;
+}
+export declare function idOf(id: unknown, seen: Set<string>): string;
+export declare function readPlacedAudio(entry: Record<string, unknown>, budget: {
+    remaining: number;
+}): PlacedAudio;
+export declare function readVoiceEvidence(value: unknown, checkReprompts?: boolean): VoiceTimeline;
+export declare function timeOf(field: string, value: unknown): number;
+
+=== dist/esm/audio-pcm.d.ts ===
+export { MAX_BYTES, viewOf };
+import type { Pcm16 } from '@evalmany/core';
+declare const MAX_BYTES: number;
+export declare function audioOf(value: unknown, budget: {
+    remaining: number;
+}): Pcm16;
+export declare function digitallySilent(clip: Pcm16): boolean;
+export declare function parseWav(bytes: Uint8Array): Pcm16;
+export declare function recordOf(value: unknown, field: string): Record<string, unknown>;
+declare function viewOf(bytes: Uint8Array): DataView;
+
+=== dist/esm/audio.d.ts ===
+export type { Pcm16, Scorer, SpeechSegment } from '@evalmany/core';
+export type { TimedAudioReply, VoiceEvidence, VoiceTurn } from './voice-evidence.js';
+export { parseWav } from './audio-pcm.js';
+export { type SpeechIntelligibilityOptions, speechIntelligibility, } from './speech-intelligibility.js';
+export { type TurnTakingNaturalnessOptions, turnTakingNaturalness, } from './turn-taking-naturalness.js';
+export { type VoiceConsistencyOptions, voiceConsistency } from './voice-consistency.js';
+import type { Pcm16, Scorer, TranscriptionClient } from '@evalmany/core';
+import { type TimedAudioReply, type VoiceEvidence } from './voice-evidence.js';
+export interface AudioClippingOptions<O> {
+    output?: ((output: O) => readonly AudioReply[]) | undefined;
+    minRunFrames?: number | undefined;
+    name?: string | undefined;
+}
+export interface AudioReply {
+    readonly id: string;
+    readonly audio: Pcm16 | Uint8Array;
+}
+export interface ResponseLatencyOptions<O> {
+    output?: ((output: O) => readonly VoiceExchange[]) | undefined;
+    maxLatencyMs?: number | undefined;
+    model?: TranscriptionClient | undefined;
+    name?: string | undefined;
+}
+export interface VoiceExchange {
+    readonly id: string;
+    readonly callerSpeechEndMs: number;
+    readonly reply: TimedAudioReply;
+}
+export interface VoiceScorerOptions<O> {
+    output?: ((output: O) => VoiceEvidence) | undefined;
+    name?: string | undefined;
+}
+export interface VoiceTimingScorerOptions<O> extends VoiceScorerOptions<O> {
+    model?: TranscriptionClient | undefined;
+}
+export declare const abruptCutoff: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const agentResponsiveness: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
+export declare function audioClipping<O = unknown>(options?: AudioClippingOptions<O>): Scorer<unknown, O>;
+export declare const audioDropout: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const audioGlitch: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const audioIntegrity: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const audioLoop: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const deadStream: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare const heldTone: <O = unknown>(options?: VoiceScorerOptions<O>) => Scorer<unknown, O>;
+export declare function responseLatency<O = unknown>(options?: ResponseLatencyOptions<O>): Scorer<unknown, O>;
+export declare const voiceReliability: <O = unknown>(options?: VoiceTimingScorerOptions<O>) => Scorer<unknown, O>;
+
+=== dist/esm/conversation-tool-calls.d.ts ===
+export {};
+import { type Scorer } from '@evalmany/core';
+import { type ToolCallMatch, type ToolCallOrder, type ToolCallSpec } from './tool-calls.js';
+interface ConversationEvidence {
+    readonly turns: readonly {
+        readonly role: 'user' | 'assistant' | 'tool';
+        readonly toolCalls?: readonly {
+            name: string;
+            arguments?: unknown;
+            id?: string;
+        }[] | undefined;
+        readonly callId?: string | undefined;
+        readonly status?: 'ok' | 'error' | undefined;
+        readonly content?: string | undefined;
+    }[];
+}
+export interface ConversationToolCallSpec extends ToolCallSpec {
+    turn?: number | undefined;
+}
+export interface ConversationToolCallsOptions<O = unknown, E = unknown> {
+    name?: string | undefined;
+    order?: ToolCallOrder | undefined;
+    argsMatch?: ToolCallMatch | undefined;
+    resultsMatch?: ToolCallMatch | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => ConversationEvidence | undefined) | undefined;
+    expected?: readonly ConversationToolCallSpec[] | ((expected: E) => readonly ConversationToolCallSpec[] | undefined) | undefined;
+}
+export declare function conversationToolCalls<O = unknown, E = unknown>(options?: ConversationToolCallsOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/esm/edit-distance.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface EditDistanceOptions<O, E> {
+    name?: string | undefined;
+    threshold?: number | undefined;
+    ignoreCase?: boolean | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | ((expected: E) => string | undefined) | undefined;
+}
+export declare const MAX_EDIT_WORK = 2000000;
+export declare function editDistance<O = unknown, E = unknown>(options?: EditDistanceOptions<O, E>): Scorer<unknown, O, E>;
+export declare function editPoints(name: string, label: string, value: unknown): string[];
+export declare function editSimilarity(distance: number, longest: number): number;
+export declare function levenshtein(a: readonly string[], b: readonly string[]): number;
+
+=== dist/esm/exact.d.ts ===
+import { type Scorer } from '@evalmany/core';
+export interface ExactOptions<O, E, X> {
+    name?: string | undefined;
+    ignoreCase?: boolean | undefined;
+    trim?: boolean | undefined;
+    output?: ((output: O) => unknown) | undefined;
+    expected?: X | ((expected: E) => X | undefined) | undefined;
+}
+export declare function exact<O = unknown, E = unknown, X = unknown>(options?: ExactOptions<O, E, X>): Scorer<unknown, O, E>;
+
+=== dist/esm/includes.d.ts ===
+export {};
+import type { Scorer } from '@evalmany/core';
+export interface IncludesOptions<O, E> {
+    name?: string | undefined;
+    expected?: Needles | ((expected: E) => Needles | undefined) | undefined;
+    mode?: 'all' | 'any' | undefined;
+    ignoreCase?: boolean | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+}
+type Needles = string | readonly string[];
+export declare function includes<O = unknown, E = unknown>(options?: IncludesOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/esm/index.d.ts ===
+export type { Scorer } from '@evalmany/core';
+export { type BleuOptions, bleu, type MembershipOptions, membership, type RougeOptions, type RougeVariant, rouge, } from './lexical.js';
+export { type ConversationToolCallSpec, type ConversationToolCallsOptions, conversationToolCalls, } from './conversation-tool-calls.js';
+export { type EditDistanceOptions, editDistance } from './edit-distance.js';
+export { type ExactOptions, exact } from './exact.js';
+export { type IncludesOptions, includes } from './includes.js';
+export { type JsonSimilarityOptions, jsonSimilarity } from './json-similarity.js';
+export { type ListMatchOptions, listMatch } from './list-match.js';
+export { type LoopCheckData, type LoopCheckOptions, type LoopFinding, loopCheck, type RecursionFinding, type StagnantFinding, } from './loop-check.js';
+export { type NumericOptions, numeric } from './numeric.js';
+export { type RegexOptions, regex } from './regex.js';
+export { type SchemaOptions, type StandardSchemaV1, schema } from './schema.js';
+export { type SetItem, type SetMatchOptions, type SetMetric, setMatch, } from './set-match.js';
+export { type ToolCallMatch, type ToolCallOrder, type ToolCallSpec, type ToolCallsOptions, toolCalls, } from './tool-calls.js';
+export { type ToolPolicyOptions, toolPolicy } from './tool-policy.js';
+
+=== dist/esm/json-similarity.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface JsonSimilarityOptions<O = unknown, E = unknown, X = unknown> {
+    name?: string | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => unknown) | undefined;
+    expected?: X | ((expected: E) => X | undefined) | undefined;
+}
+export declare function jsonSimilarity<O = unknown, E = unknown, X = unknown>(options?: JsonSimilarityOptions<O, E, X>): Scorer<unknown, O, E>;
+
+=== dist/esm/lexical.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface BleuOptions<O, E> {
+    name?: string | undefined;
+    weights?: readonly number[] | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | readonly string[] | ((expected: E) => string | readonly string[] | undefined) | undefined;
+}
+export interface MembershipOptions<O, E> {
+    name?: string | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | readonly string[] | ((expected: E) => string | readonly string[] | undefined) | undefined;
+}
+export interface RougeOptions<O, E> {
+    name?: string | undefined;
+    variant?: RougeVariant | undefined;
+    stem?: boolean | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => string | undefined) | undefined;
+    expected?: string | ((expected: E) => string | undefined) | undefined;
+}
+export type RougeVariant = 'rouge1' | 'rouge2' | 'rougeL';
+export declare function bleu<O = unknown, E = unknown>(options?: BleuOptions<O, E>): Scorer<unknown, O, E>;
+export declare function membership<O = unknown, E = unknown>(options?: MembershipOptions<O, E>): Scorer<unknown, O, E>;
+export declare function normalizeMembership(text: string): string;
+export declare function rouge<O = unknown, E = unknown>(options?: RougeOptions<O, E>): Scorer<unknown, O, E>;
+export declare function rougeTokens(text: string, stem: boolean): string[];
+
+=== dist/esm/list-match.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface ListMatchOptions<O = unknown, E = unknown> {
+    name?: string | undefined;
+    threshold?: number | undefined;
+    allowExtra?: boolean | undefined;
+    similarity?: ((output: unknown, expected: unknown) => number) | undefined;
+    output?: ((output: O) => readonly unknown[] | undefined) | undefined;
+    expected?: readonly unknown[] | ((expected: E) => readonly unknown[] | undefined) | undefined;
+}
+export declare function listMatch<O = unknown, E = unknown>(options?: ListMatchOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/esm/loop-check.d.ts ===
+import { type Span } from '@evalmany/core';
+export interface LoopCheckData {
+    stagnant?: StagnantFinding;
+    recursion?: RecursionFinding;
+}
+export interface LoopCheckOptions {
+    name?: string | undefined;
+    maxStagnant?: number | undefined;
+    maxRecursion?: number | undefined;
+}
+export interface LoopFinding {
+    pass: boolean;
+    limit: number;
+    count: number;
+}
+export interface RecursionFinding extends LoopFinding {
+    name: string;
+    spanId: string;
+    spanIds: readonly string[];
+}
+export interface StagnantFinding extends LoopFinding {
+    identical: boolean;
+    spanIds: readonly string[];
+}
+export declare function loopCheck(options?: LoopCheckOptions): {
+    name: string;
+    version: string;
+    score(args: {
+        spans?: readonly Span[] | undefined;
+    }): {
+        value: number;
+        pass: boolean;
+        reason: string;
+        data: LoopCheckData;
+    };
+};
+
+=== dist/esm/numeric.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface NumericOptions<O, E> {
+    name?: string | undefined;
+    tolerance?: number | undefined;
+    relativeTolerance?: number | undefined;
+    scale?: number | 'relative' | undefined;
+    output?: ((output: O) => number | undefined) | undefined;
+    expected?: number | ((expected: E) => number | undefined) | undefined;
+}
+export declare function numeric<O = unknown, E = unknown>(options?: NumericOptions<O, E>): Scorer<unknown, O, E>;
+export declare function relativeSimilarity(a: number, b: number, d: number): number;
+
+=== dist/esm/regex.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface RegexOptions<O> {
+    name?: string | undefined;
+    pattern: RegExp;
+    output?: ((output: O) => string | undefined) | undefined;
+}
+export declare function regex<O = unknown>(options: RegexOptions<O>): Scorer<unknown, O, unknown>;
+
+=== dist/esm/schema.d.ts ===
+export {};
+import { type Scorer } from '@evalmany/core';
+export interface SchemaOptions<O> {
+    name?: string | undefined;
+    schema: StandardSchemaV1;
+    output?: ((output: O) => unknown) | undefined;
+}
+interface StandardIssue {
+    readonly message: string;
+    readonly path?: readonly (PropertyKey | {
+        readonly key: PropertyKey;
+    })[];
+}
+type StandardResult = {
+    readonly value: unknown;
+    readonly issues?: null | undefined;
+} | {
+    readonly issues: readonly StandardIssue[];
+};
+export interface StandardSchemaV1 {
+    readonly '~standard': {
+        validate(value: unknown): StandardResult | Promise<StandardResult>;
+    };
+}
+export declare function schema<O = unknown>(options: SchemaOptions<O>): Scorer<unknown, O, unknown>;
+
+=== dist/esm/set-match.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export type SetItem = string | number;
+export interface SetMatchOptions<O, E> {
+    name?: string | undefined;
+    metric?: SetMetric | undefined;
+    threshold?: number | undefined;
+    output?: ((output: O) => Iterable<SetItem> | undefined) | undefined;
+    expected?: Iterable<SetItem> | ((expected: E) => Iterable<SetItem> | undefined) | undefined;
+}
+export type SetMetric = 'f1' | 'jaccard' | 'precision' | 'recall';
+export declare function setMatch<O = unknown, E = unknown>(options?: SetMatchOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/esm/speech-intelligibility.d.ts ===
+import { type Pcm16, type Scorer, type TranscriptionClient } from '@evalmany/core';
+export interface SpeechIntelligibilityOptions<O, E> {
+    model: TranscriptionClient;
+    output?: ((output: O) => Pcm16 | Uint8Array | null | undefined) | undefined;
+    expected?: ((expected: E) => string | undefined) | undefined;
+    maxWer?: number | undefined;
+    name?: string | undefined;
+}
+export declare function speechIntelligibility<O = unknown, E = unknown>(options: SpeechIntelligibilityOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/esm/tool-calls.d.ts ===
+export {};
+import { type Scorer } from '@evalmany/core';
+export declare const COMPARE: Record<ToolCallOrder, Compare>;
+export interface Call {
+    name: string;
+    args: Record<string, unknown>;
+    result: unknown;
+    error: boolean | string;
+}
+type CallFields = Record<PropertyKey, unknown>;
+interface CallLimit {
+    max: number;
+    note: string;
+}
+export interface CallMatching {
+    readonly limit: CallLimit;
+    readonly compareResults: boolean;
+    visit(label: string, value: unknown, see: (where: string, raw: CallFields) => void): void;
+    parse(where: string, raw: CallFields, source: CallSource): Call;
+    read(source: 'expected' | 'output', value: unknown): Call[];
+    compare(wanted: Call[], actual: Call[]): {
+        value: number;
+        pass: boolean;
+        reason: string;
+    };
+}
+type CallSource = 'expected' | 'output' | 'conversation';
+type Compare = (wanted: Call[], actual: Call[], matcher: Matcher) => Comparison;
+interface Comparison {
+    hits: number;
+    total: number;
+    mismatch: string | undefined;
+}
+interface Matcher {
+    same: (want: Call, got: Call) => boolean;
+    show: (call: Call) => string;
+    missingResult: (want: Call, actual: Call[], from?: number) => string;
+}
+export type ToolCallMatch = 'equal' | 'subset' | 'ignore';
+export type ToolCallOrder = 'exact' | 'inOrder' | 'any';
+export interface ToolCallSpec {
+    name: string;
+    args?: object | undefined;
+    result?: unknown;
+}
+export interface ToolCallsOptions<O, E> {
+    name?: string | undefined;
+    order?: ToolCallOrder | undefined;
+    argsMatch?: ToolCallMatch | undefined;
+    resultsMatch?: ToolCallMatch | undefined;
+    output?: ((output: O) => readonly ToolCallSpec[] | undefined) | undefined;
+    expected?: readonly ToolCallSpec[] | ((expected: E) => readonly ToolCallSpec[] | undefined) | undefined;
+}
+export declare function toolCallMatching(name: string, order: ToolCallOrder, args: ToolCallMatch, results: ToolCallMatch): CallMatching;
+export declare function toolCalls<O = unknown, E = unknown>(options?: ToolCallsOptions<O, E>): Scorer<unknown, O, E>;
+
+=== dist/esm/tool-policy.d.ts ===
+import type { Scorer } from '@evalmany/core';
+export interface ToolPolicyOptions {
+    name?: string | undefined;
+    allowed?: readonly string[] | undefined;
+    forbidden?: readonly string[] | undefined;
+    maxCalls?: number | undefined;
+    allowRepeated?: boolean | undefined;
+    maxConsecutive?: number | undefined;
+}
+export declare function toolPolicy(options?: ToolPolicyOptions): Scorer<unknown, unknown>;
+
+=== dist/esm/turn-taking-naturalness.d.ts ===
+import type { Scorer, TranscriptionClient } from '@evalmany/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface TurnTakingNaturalnessOptions<O> {
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    model?: TranscriptionClient | undefined;
+    threshold?: number | undefined;
+    name?: string | undefined;
+}
+export declare function turnTakingNaturalness<O = unknown>(options?: TurnTakingNaturalnessOptions<O>): Scorer<unknown, O>;
+
+=== dist/esm/voice-consistency.d.ts ===
+import { type AudioEmbeddingClient, type Scorer } from '@evalmany/core';
+import { type VoiceEvidence } from './voice-evidence.js';
+export interface VoiceConsistencyOptions<O> {
+    model: AudioEmbeddingClient;
+    threshold: number;
+    output?: ((output: O) => VoiceEvidence | undefined) | undefined;
+    name?: string | undefined;
+}
+export declare function voiceConsistency<O = unknown>(options: VoiceConsistencyOptions<O>): Scorer<unknown, O>;
+
+=== dist/esm/voice-evidence.d.ts ===
+import type { Pcm16, SpeechSegment } from '@evalmany/core';
+export declare class CallClock {
+    #private;
+    readonly endMs: number | undefined;
+    constructor(turns: readonly PlacedTurn[], callEndMs: number | undefined);
+    idleMs(start: number, end: number): number;
+}
+export interface PlacedAudio {
+    startMs: number | undefined;
+    clipEndMs: number | undefined;
+    audio: Pcm16 | null | undefined;
+    speech: readonly SpeechSegment[] | undefined;
+}
+export interface PlacedTurn extends PlacedAudio {
+    id: string;
+    role: VoiceTurn['role'];
+    endMs: number | undefined;
+    interrupted: boolean;
+    repromptKey: string | undefined;
+}
+export interface TimedAudioReply {
+    readonly startMs?: number;
+    readonly audio?: Pcm16 | Uint8Array | null;
+    readonly speechSegments?: readonly SpeechSegment[];
+}
+export interface VoiceEvidence {
+    readonly turns: readonly VoiceTurn[];
+    readonly callEndMs?: number;
+    readonly callEndReason?: 'completed' | 'caller-hangup' | 'assistant-hangup' | 'unexpected' | 'unknown';
+}
+export interface VoiceTimeline {
+    turns: PlacedTurn[];
+    callEndMs: number | undefined;
+    callEndReason: VoiceEvidence['callEndReason'];
+}
+export interface VoiceTurn extends TimedAudioReply {
+    readonly id: string;
+    readonly role: 'caller' | 'assistant' | 'system';
+    readonly endMs?: number;
+    readonly interrupted?: boolean;
+    readonly transcript?: string;
+}
+export declare function idOf(id: unknown, seen: Set<string>): string;
+export declare function readPlacedAudio(entry: Record<string, unknown>, budget: {
+    remaining: number;
+}): PlacedAudio;
+export declare function readVoiceEvidence(value: unknown, checkReprompts?: boolean): VoiceTimeline;
+export declare function timeOf(field: string, value: unknown): number;

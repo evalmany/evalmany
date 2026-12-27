@@ -1,12 +1,12 @@
-import type { EvalCase, ModelClient, Scorer } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import type { EvalCase, ModelClient, Scorer } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import {
   canonicalJson,
   describeValue,
   isPlainObject,
   misuseError,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import {
   checkFunction,
   checkModel,

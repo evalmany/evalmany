@@ -8,7 +8,7 @@ Two files of this example derive from `instruction_following_eval` of [google-re
 >
 > Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 
-- [`real/ifeval-verifiers.ts`](real/ifeval-verifiers.ts) is a TypeScript port of the strict and loose verifiers of `instructions.py`, `instructions_util.py` and `evaluation_lib.py`. The trialkit authors changed them: the port covers 20 of the 25 instruction types, and each pattern spells out the meaning that it has in Python `re`.
+- [`real/ifeval-verifiers.ts`](real/ifeval-verifiers.ts) is a TypeScript port of the strict and loose verifiers of `instructions.py`, `instructions_util.py` and `evaluation_lib.py`. The evalmany authors changed them: the port covers 20 of the 25 instruction types, and each pattern spells out the meaning that it has in Python `re`.
 - [`test/real/fixtures/ifeval-verdicts.json`](test/real/fixtures/ifeval-verdicts.json) holds 313 verdicts of the official code. Its 66 rows with `origin: official-test` are the cases of `instructions_test.py`.
 
 These two files are under the Apache License 2.0 below, not under the [MIT license](../../LICENSE) of the repository. The prompts of IFEval in `real/samples/ifeval/` keep the license that [their notice](real/samples/ifeval/NOTICE) names.

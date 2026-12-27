@@ -18,7 +18,7 @@ let base: History;
 let head: History;
 let comparison: Comparison;
 
-useFixtures('trialkit-render-comparison-', async (made) => {
+useFixtures('evalmany-render-comparison-', async (made) => {
   dir = made;
   scenario = await writeScenario(dir);
   base = await readHistory([scenario.base]);
@@ -29,7 +29,7 @@ useFixtures('trialkit-render-comparison-', async (made) => {
 describe('renderComparison', () => {
   it('writes Markdown headings and ordered tables for a pull request', () => {
     const text = renderComparison(comparison, 'markdown');
-    expect(text.startsWith('## trialkit compare\n')).toBe(true);
+    expect(text.startsWith('## evalmany compare\n')).toBe(true);
     const headings = [...text.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
     expect(headings).toEqual([
       'classify · openai:gpt-5.2',
@@ -64,7 +64,7 @@ describe('renderComparison', () => {
     const text = renderComparison(comparison);
     expect(renderComparison(comparison, 'text')).toBe(text);
     const [title, underline] = text.split('\n', 2);
-    expect(title).toBe('trialkit compare');
+    expect(title).toBe('evalmany compare');
     expect(underline).toBe('='.repeat(title?.length ?? 0));
     expect(text).toContain('\nclassify · openai:gpt-5.2\n');
     expect(text).toContain(

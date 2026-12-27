@@ -186,7 +186,7 @@ describe('the shared corpus of odd files', () => {
 describe('the lines of a file', () => {
   /** Writes the events of a small run with `jsonlFile`, and returns its lines and its directory. */
   async function record(output = 'wrong'): Promise<{ dir: string; lines: string[] }> {
-    const dir = await tempDir('trialkit-lines-');
+    const dir = await tempDir('evalmany-lines-');
     const definition = scriptedEval({ a: ['fail'] });
     const result = await runEval(
       { ...definition, task: async () => output },
@@ -241,7 +241,7 @@ describe('the lines of a file', () => {
 
   it('counts the levels of a line before it parses the line, and without the parser', async () => {
     // The answer must not depend on how deep a parser can go. The line is not even JSON.
-    const dir = await tempDir('trialkit-lines-');
+    const dir = await tempDir('evalmany-lines-');
     const file = join(dir, 'deep.jsonl');
     await writeFile(file, `${'['.repeat(100_000)}\n`);
     const parse = vi.spyOn(JSON, 'parse').mockImplementation(() => {
@@ -308,7 +308,7 @@ describe('the depth of the lines that a run writes', () => {
     options: RunOptions,
     type: string,
   ): Promise<void> {
-    const dir = await tempDir('trialkit-depth-');
+    const dir = await tempDir('evalmany-depth-');
     const result = await runEval(definition, { ...options, reporters: [jsonlFile({ dir })] });
     expect(result.reporterErrors).toEqual([]);
 

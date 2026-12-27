@@ -3,13 +3,13 @@
     "name": "label keys collide after surrogate repair",
     "target": "labels",
     "keys": ["\ud83d", "\ude00"],
-    "error": "OpenTelemetry attribute key \"trialkit.label.\\ud83d\" cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys"
+    "error": "OpenTelemetry attribute key \"evalmany.label.\\ud83d\" cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys"
   },
   {
     "name": "label key collides with a literal replacement character",
     "target": "labels",
     "keys": ["�", "\ud83d"],
-    "error": "OpenTelemetry attribute key \"trialkit.label.\\ud83d\" cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys"
+    "error": "OpenTelemetry attribute key \"evalmany.label.\\ud83d\" cannot be encoded losslessly as UTF-8; use Unicode scalar characters in attribute keys"
   },
   {
     "name": "scorer keys collide after surrogate repair",

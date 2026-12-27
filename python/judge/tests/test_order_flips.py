@@ -9,8 +9,8 @@ from __future__ import annotations
 import asyncio
 import json
 
-from trialkit.core import EvalCase
-from trialkit.judge import (
+from evalmany.core import EvalCase
+from evalmany.judge import (
     LabeledOutput,
     ModelReply,
     ModelRequest,

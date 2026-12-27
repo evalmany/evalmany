@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from evalmany.core import Attachment
+from evalmany.core._logs import LOG_ATTACHMENT
 from python.core.tests.support import revive
-from trialkit.core import Attachment
-from trialkit.core._logs import LOG_ATTACHMENT
 
 
 def attachments(groups: list[dict[str, Any]]) -> tuple[Attachment, ...]:

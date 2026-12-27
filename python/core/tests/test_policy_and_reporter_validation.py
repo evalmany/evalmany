@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import AtLeast, run_eval
+from evalmany.core._jsontext import json_text
+from evalmany.core.adapter import start_run
 from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
-from trialkit.core import AtLeast, run_eval
-from trialkit.core._jsontext import json_text
-from trialkit.core.adapter import start_run
 
 
 @pytest.mark.parametrize(

@@ -3,13 +3,13 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { type RunResult, runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { type RunResult, runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import type { Revision } from './classify.ts';
 import { MODEL_LABEL, triageEval } from './triage.eval.ts';
 
 /**
- * The longest that one call of the `trialkit` CLI may run. A safety net for a CLI that hangs, not a
+ * The longest that one call of the `evalmany` CLI may run. A safety net for a CLI that hangs, not a
  * bound on speed. It is shorter than the Vitest test limit (one 120 s child plus 60 s), so a hung
  * CLI fails with ETIMEDOUT.
  */
@@ -60,10 +60,10 @@ export function invokeCli(args: readonly string[]): CliOutput {
   if (args[0] === 'compare' && args.some((arg) => arg === '--out' || arg.startsWith('--out='))) {
     throw new Error('invokeCli returns comparison output in stdout; do not supply --out');
   }
-  const dir = args[0] === 'compare' ? mkdtempSync(join(tmpdir(), 'trialkit-compare-')) : undefined;
+  const dir = args[0] === 'compare' ? mkdtempSync(join(tmpdir(), 'evalmany-compare-')) : undefined;
   const report = dir && join(dir, 'comparison.txt');
   try {
-    const command = [trialkitBin(), ...args];
+    const command = [evalmanyBin(), ...args];
     if (report) command.push('--out', report);
     return cliOutput(
       spawnSync(process.execPath, command, {
@@ -88,12 +88,12 @@ export function cliOutput(
   }: Pick<SpawnSyncReturns<string>, 'error' | 'signal' | 'status' | 'stdout' | 'stderr'>,
   report?: string,
 ): CliOutput {
-  if (error) throw new Error(`trialkit did not run to the end: ${error.message}`, { cause: error });
-  if (status === null) throw new Error(`trialkit ended on the signal ${signal}`);
-  const written = report && `trialkit: wrote ${report}`;
+  if (error) throw new Error(`evalmany did not run to the end: ${error.message}`, { cause: error });
+  if (status === null) throw new Error(`evalmany ended on the signal ${signal}`);
+  const written = report && `evalmany: wrote ${report}`;
   const lines = stderr.split('\n');
   if (status !== 0 && !(status === 1 && written && lines.includes(written))) {
-    throw new Error(`trialkit failed (exit ${status}): ${stderr.trim()}`);
+    throw new Error(`evalmany failed (exit ${status}): ${stderr.trim()}`);
   }
   return {
     status,
@@ -104,7 +104,7 @@ export function cliOutput(
 
 export async function withIsolatedDir<T>(fn: (rootDir: string) => Promise<T>): Promise<T> {
   // `realpathSync.native` expands 8.3 short names. The JavaScript `realpathSync` leaves them.
-  const rootDir = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-history-')));
+  const rootDir = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-history-')));
   try {
     return await fn(rootDir);
   } finally {
@@ -142,8 +142,8 @@ export async function runHistoryWorkflow(
  * Node runs the file named by `bin`. The same function is in examples/config-from-db/promote.ts: each
  * example stays copyable on its own.
  */
-function trialkitBin(): string {
-  const manifest = createRequire(import.meta.url).resolve('trialkit/package.json');
-  const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { trialkit: string } };
-  return join(dirname(manifest), bin.trialkit);
+function evalmanyBin(): string {
+  const manifest = createRequire(import.meta.url).resolve('evalmany/package.json');
+  const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { evalmany: string } };
+  return join(dirname(manifest), bin.evalmany);
 }

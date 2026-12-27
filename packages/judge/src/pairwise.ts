@@ -1,5 +1,5 @@
-import type { EvalCase, ModelClient, Scorer, TrialContext } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import type { EvalCase, ModelClient, Scorer, TrialContext } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import {
   askJudge,
   checkFunction,

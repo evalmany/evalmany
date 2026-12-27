@@ -1,6 +1,6 @@
 // Re-export peer types so apps can emit declarations for judges, reports, projections and
 // simulation tasks without a direct link to core (otherwise TS2883).
-export type { Interval, Scorer, Span, TrialContext } from '@trialkit/core';
+export type { Interval, Scorer, Span, TrialContext } from '@evalmany/core';
 export {
   type CalibrateOptions,
   type CalibrationError,

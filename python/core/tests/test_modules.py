@@ -1,4 +1,4 @@
-"""The public modules of `trialkit.core` list what they export; the other modules are private."""
+"""The public modules of `evalmany.core` list what they export; the other modules are private."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-import trialkit.core
-from trialkit.core import internal
-from trialkit.core._jsontext import nests_too_deep
+import evalmany.core
+from evalmany.core import internal
+from evalmany.core._jsontext import nests_too_deep
 
 ROOT = Path(__file__).resolve().parents[3]
 PUBLIC = ["adapter", "internal", "otel", "stats", "testing", "util"]
@@ -18,7 +18,7 @@ PUBLIC = ["adapter", "internal", "otel", "stats", "testing", "util"]
 
 def test_the_public_modules_are_the_documented_ones() -> None:
     names = sorted(
-        info.name for info in pkgutil.iter_modules(trialkit.core.__path__) if info.name[0] != "_"
+        info.name for info in pkgutil.iter_modules(evalmany.core.__path__) if info.name[0] != "_"
     )
 
     assert names == PUBLIC
@@ -26,7 +26,7 @@ def test_the_public_modules_are_the_documented_ones() -> None:
 
 @pytest.mark.parametrize("name", ["", *PUBLIC])
 def test_a_public_module_lists_what_it_exports(name: str) -> None:
-    module = importlib.import_module(f"trialkit.core.{name}" if name else "trialkit.core")
+    module = importlib.import_module(f"evalmany.core.{name}" if name else "evalmany.core")
 
     exported = module.__all__
     assert exported
@@ -35,7 +35,7 @@ def test_a_public_module_lists_what_it_exports(name: str) -> None:
 
 
 def test_internal_distinguishes_a_branded_mistake_from_an_ordinary_type_error() -> None:
-    from trialkit.core.adapter import misuse
+    from evalmany.core.adapter import misuse
 
     error = TypeError("invalid option")
     assert not internal.is_misuse(error)
@@ -70,7 +70,7 @@ def test_sibling_packages_import_only_public_modules_of_core() -> None:
             "scorers",
         )
         for file in (ROOT / "python" / package / "src").rglob("*.py")
-        if "trialkit.core._" in file.read_text("utf-8")
+        if "evalmany.core._" in file.read_text("utf-8")
     ]
 
     assert offenders == []

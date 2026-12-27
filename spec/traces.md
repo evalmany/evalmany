@@ -136,7 +136,7 @@ Each case is `{ id, input, tags: ["trace"], metadata }`, with no `expected`.
 - `writeTraceEvidence` / `write_trace_evidence` create a new JSON Lines file exclusively, with one canonical JSON object per line.
 - A failed write removes its incomplete file and reports a cleanup failure.
 
-The CLI `trialkit cases from-traces` requires `--out` and exactly one of `--redact <module>` and `--no-redact`; it supports repeated `--attribute key=value` and `--score-below name=number`, plus `--error`, `--input`, `--output`, `--existing` and `--limit`.
+The CLI `evalmany cases from-traces` requires `--out` and exactly one of `--redact <module>` and `--no-redact`; it supports repeated `--attribute key=value` and `--score-below name=number`, plus `--error`, `--input`, `--output`, `--existing` and `--limit`.
 
 - The evidence path replaces the case file extension with `.evidence.jsonl`.
 - A result with no case exits 1.

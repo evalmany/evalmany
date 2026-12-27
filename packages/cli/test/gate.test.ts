@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type CaseResult, rate } from '@trialkit/core';
+import { type CaseResult, rate } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { toJson } from '../src/commands/output.js';
 import {
@@ -23,7 +23,7 @@ let dir: string;
 let base: History;
 let head: History;
 
-useFixtures('trialkit-gate-', async (made) => {
+useFixtures('evalmany-gate-', async (made) => {
   dir = made;
   const gate = await writeGate(join(dir, 'gate'));
   base = await readHistory([gate.base]);
@@ -790,7 +790,7 @@ describe('set checks in a history', () => {
         type: 'RunStarted',
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
+        library: { name: '@evalmany/core', version: '0.0.0' },
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },

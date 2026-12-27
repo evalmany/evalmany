@@ -7,15 +7,15 @@
     "erasableSyntaxOnly": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
-      "@trialkit/core": ["../../packages/core/src/index.ts"],
-      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
-      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
-      "@trialkit/core/internal/node": ["../../packages/core/src/node/internal.ts"],
-      "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
-      "@trialkit/core/otel": ["../../packages/core/src/otel.ts"],
-      "@trialkit/judge/generate": ["../../packages/judge/src/generate.ts"],
-      "@trialkit/cases/write": ["../../packages/cases/src/write.ts"],
-      "@trialkit/cases/yaml": ["../../packages/cases/src/yaml.ts"]
+      "@evalmany/core": ["../../packages/core/src/index.ts"],
+      "@evalmany/core/util": ["../../packages/core/src/util.ts"],
+      "@evalmany/core/internal": ["../../packages/core/src/internal.ts"],
+      "@evalmany/core/internal/node": ["../../packages/core/src/node/internal.ts"],
+      "@evalmany/core/node": ["../../packages/core/src/node/index.ts"],
+      "@evalmany/core/otel": ["../../packages/core/src/otel.ts"],
+      "@evalmany/judge/generate": ["../../packages/judge/src/generate.ts"],
+      "@evalmany/cases/write": ["../../packages/cases/src/write.ts"],
+      "@evalmany/cases/yaml": ["../../packages/cases/src/yaml.ts"]
     }
   },
   "include": ["src", "scripts", "generate.test.ts", "vitest.config.ts"]

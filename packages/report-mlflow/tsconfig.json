@@ -3,11 +3,11 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@trialkit/core": ["../core/src/index.ts"],
-      "@trialkit/core/adapter": ["../core/src/adapter.ts"],
-      "@trialkit/core/internal": ["../core/src/internal.ts"],
-      "@trialkit/core/node": ["../core/src/node/index.ts"],
-      "@trialkit/core/util": ["../core/src/util.ts"]
+      "@evalmany/core": ["../core/src/index.ts"],
+      "@evalmany/core/adapter": ["../core/src/adapter.ts"],
+      "@evalmany/core/internal": ["../core/src/internal.ts"],
+      "@evalmany/core/node": ["../core/src/node/index.ts"],
+      "@evalmany/core/util": ["../core/src/util.ts"]
     }
   },
   "include": ["src", "test"]

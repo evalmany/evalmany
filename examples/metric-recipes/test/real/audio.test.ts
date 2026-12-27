@@ -21,7 +21,7 @@ import { RECIPES } from '../../recipes.ts';
 import { sha256, zipOf } from './audio-support.ts';
 
 async function zipFile<T>(bytes: Buffer, use: (file: string) => Promise<T>): Promise<T> {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-zip-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-zip-'));
   try {
     const file = join(folder, 'test.zip');
     await writeFile(file, bytes);

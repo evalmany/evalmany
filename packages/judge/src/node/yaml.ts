@@ -1,4 +1,4 @@
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 import { checkPromptText, type JudgeTemplate, loadTemplate, type PromptText } from '../template.js';
 import { requireFromModule } from './parser.cjs';
 
@@ -10,7 +10,7 @@ import { requireFromModule } from './parser.cjs';
  * no field is refused, so a misspelled `lables` is an error. Write `version` as text
  * (`version: "1"`): YAML reads `1` as a number, and `loadTemplate` refuses it.
  *
- * The file follows the YAML rules of the case files, which `readYamlMapping` of `@trialkit/cases`
+ * The file follows the YAML rules of the case files, which `readYamlMapping` of `@evalmany/cases`
  * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs a
  * runtime with `node:fs`, such as Node.js, Bun or Deno. A YAML problem is a `TypeError` with
  * `<path>:<line>: <reason>`. A template that `loadTemplate` refuses is a `TypeError` with
@@ -28,7 +28,7 @@ export function readTemplate(path: string): JudgeTemplate {
  * prompt hash. The placeholders are not checked here, because they depend on the metric:
  * `metricJudge` checks them when it makes the judge.
  *
- * The file follows the YAML rules of the case files, which `readYamlMapping` of `@trialkit/cases`
+ * The file follows the YAML rules of the case files, which `readYamlMapping` of `@evalmany/cases`
  * applies, so that package and its `yaml` peer must be installed. It reads a file, so it needs a
  * runtime with `node:fs`, such as Node.js, Bun or Deno. A YAML problem is a `TypeError` with
  * `<path>:<line>: <reason>`. A prompt that is not valid is a `TypeError` with `<path>: ` before its
@@ -55,7 +55,7 @@ function readChecked<T>(
 
 /** Loads only when a reader is called; do not hide a missing dependency inside the peer. */
 function yamlPeer(reader: string): { readYamlMapping(path: string): Record<string, unknown> } {
-  const name = '@trialkit/cases/yaml';
+  const name = '@evalmany/cases/yaml';
   try {
     return requireFromModule(name) as { readYamlMapping(path: string): Record<string, unknown> };
   } catch (error) {
@@ -69,7 +69,7 @@ function yamlPeer(reader: string): { readYamlMapping(path: string): Record<strin
       error.message.includes(`'${name}'`)
     ) {
       throw new Error(
-        `${reader}: optional peer "${name}" is required; install it with npm install --save-dev @trialkit/cases yaml`,
+        `${reader}: optional peer "${name}" is required; install it with npm install --save-dev @evalmany/cases yaml`,
         { cause: error },
       );
     }

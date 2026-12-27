@@ -1,9 +1,9 @@
 // The Trials area: each case with the outcome, scores, output and trajectory of its trials, for one
 // run or for the two runs of a pair side by side.
 
-import { type Html, html } from '@trialkit/core/internal';
-import { isPlainObject } from '@trialkit/core/util';
-import type { CaseFlip } from 'trialkit';
+import { type Html, html } from '@evalmany/core/internal';
+import { isPlainObject } from '@evalmany/core/util';
+import type { CaseFlip } from 'evalmany';
 import type { JsonObject } from '../protocol.js';
 import { clip, excerpt, oob } from './html.js';
 import { type PageState, type RunView, rowId, type TrialView, type ViewEvent } from './state.js';

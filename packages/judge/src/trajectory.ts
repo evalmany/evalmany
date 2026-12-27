@@ -1,6 +1,6 @@
-import type { Span } from '@trialkit/core';
-import { validateSpans } from '@trialkit/core/internal';
-import { canonicalJson, errorMessage, misuseError } from '@trialkit/core/util';
+import type { Span } from '@evalmany/core';
+import { validateSpans } from '@evalmany/core/internal';
+import { canonicalJson, errorMessage, misuseError } from '@evalmany/core/util';
 import { snapshotSpans } from './snapshot.js';
 
 const ATTRIBUTES = [

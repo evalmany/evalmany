@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isInfrastructureError } from '@trialkit/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { openaiEmbedding } from '../src/embedding.js';
 import { openaiCompatible, openaiDecisions } from '../src/openai.js';

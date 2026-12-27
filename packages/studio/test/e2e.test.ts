@@ -9,7 +9,7 @@ import { poll, removeFolder, studioHarness } from './harness.js';
 
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
-const STORE_ENV = 'TRIALKIT_STUDIO_TEST_STORE';
+const STORE_ENV = 'EVALMANY_STUDIO_TEST_STORE';
 let folder: string;
 let originalCwd: string;
 let originalStore: string | undefined;
@@ -20,7 +20,7 @@ beforeEach(async () => {
   closed = false;
   originalCwd = process.cwd();
   originalStore = process.env[STORE_ENV];
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-e2e-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-e2e-'));
   await writeFile(
     join(folder, 'store.json'),
     JSON.stringify({ config: { prompt: 'saved' }, cases: [{ id: 'a', input: 'one' }] }),

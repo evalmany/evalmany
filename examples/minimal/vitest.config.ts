@@ -7,8 +7,8 @@ export default defineConfig(({ mode }) => ({
     pool: 'forks',
     // The verbose reporter prints the trial counts under each test.
     reporters: ['verbose'],
-    // `pnpm record` is `vitest run --mode record`. It sets TRIALKIT_RECORD in every shell, which a
+    // `pnpm record` is `vitest run --mode record`. It sets EVALMANY_RECORD in every shell, which a
     // `VAR=1 command` prefix does not: that works in a POSIX shell only.
-    env: mode === 'record' ? { TRIALKIT_RECORD: '1' } : {},
+    env: mode === 'record' ? { EVALMANY_RECORD: '1' } : {},
   },
 }));

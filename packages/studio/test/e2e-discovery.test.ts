@@ -14,7 +14,7 @@ let studio: StudioServer;
 
 beforeEach(async () => {
   originalCwd = process.cwd();
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-discovery-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-discovery-'));
   process.execArgv.push('--import', loader);
   process.chdir(folder);
   studio = await startStudio(fixture);
@@ -129,9 +129,9 @@ it('runs edited rows from a test-file case source and skips the unselected rows'
 
 it('Stop ends the test runner and its descendant through the Studio server', async () => {
   await studio.close();
-  const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
+  const oldPidFile = process.env['EVALMANY_STUDIO_PIDFILE'];
   const pidFile = join(folder, 'runner-pids');
-  process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
+  process.env['EVALMANY_STUDIO_PIDFILE'] = pidFile;
   const hangingFixture = fileURLToPath(
     new URL('./fixtures/test-form/hang.studio.ts', import.meta.url),
   );
@@ -172,7 +172,7 @@ it('Stop ends the test runner and its descendant through the Studio server', asy
         /* already exited */
       }
     }
-    if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
-    else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
+    if (oldPidFile === undefined) delete process.env['EVALMANY_STUDIO_PIDFILE'];
+    else process.env['EVALMANY_STUDIO_PIDFILE'] = oldPidFile;
   }
 });

@@ -78,7 +78,7 @@ YYYY-MM-DD ("T" | "t") HH:MM:SS ["." digit+] ("Z" | "z" | ("+" | "-") HH:MM)
 - The fraction has any number of digits. A reader keeps the first three, so a time has whole milliseconds.
 - The value is the instant in UTC, in milliseconds since the epoch. `-00:00` is `Z`. The instant must fall in the years `0000` to `9999` of UTC, so `9999-12-31T23:59:59-23:59` is not a time.
 
-Core writes `YYYY-MM-DDTHH:MM:SS.mmmZ`. One parser in each language reads the other forms: `parseTime` in `@trialkit/core/internal` and `parse_time` in `trialkit.core.internal`. It returns `undefined` or `None` for text that is not a time. The command line (event `time`, `--since`), the MLflow upload and the OpenTelemetry reporter use it, and no package keeps its own parser. [times.json](fixtures/times.json) pins the rule: each row has the text and its milliseconds, or `null`.
+Core writes `YYYY-MM-DDTHH:MM:SS.mmmZ`. One parser in each language reads the other forms: `parseTime` in `@evalmany/core/internal` and `parse_time` in `evalmany.core.internal`. It returns `undefined` or `None` for text that is not a time. The command line (event `time`, `--since`), the MLflow upload and the OpenTelemetry reporter use it, and no package keeps its own parser. [times.json](fixtures/times.json) pins the rule: each row has the text and its milliseconds, or `null`.
 
 ## The corpus of odd files
 

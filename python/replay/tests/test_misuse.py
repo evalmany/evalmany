@@ -8,10 +8,9 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import equals
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import (
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import (
     Cassette,
     cassette_saver,
     read_cassette,
@@ -19,6 +18,7 @@ from trialkit.replay import (
     replay_http,
     write_cassette,
 )
+from python.core.tests.support import equals
 
 
 @pytest.mark.parametrize("media", ["application/json", "text/event-stream"])

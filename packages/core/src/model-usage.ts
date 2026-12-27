@@ -4,7 +4,7 @@ import { describeValue, errorMessage } from './text.js';
 import type { TokenUsage, TrialContext } from './types.js';
 import { projectUsage } from './usage.js';
 
-const METERED_RESPONSE = Symbol.for('trialkit:metered-response-error');
+const METERED_RESPONSE = Symbol.for('evalmany:metered-response-error');
 
 /** A rejected provider response can still report the usage it consumed. */
 export class MeteredResponseError extends Error {

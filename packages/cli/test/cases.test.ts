@@ -41,7 +41,7 @@ const rows = JSON.parse(
 }[];
 const directories: string[] = [];
 async function scratch(): Promise<string> {
-  const path = await mkdtemp(join(tmpdir(), 'trialkit-cli-traces-'));
+  const path = await mkdtemp(join(tmpdir(), 'evalmany-cli-traces-'));
   directories.push(path);
   return path;
 }
@@ -104,7 +104,7 @@ it.each(rows)('$name (shared trace case fixture)', async (row) => {
       .stderr.split('\n')
       .filter((line) => line.includes('warning:'));
     expect(warnings).toEqual(
-      row.warnings.map((warning) => `trialkit: warning: ${path}:${warning}`),
+      row.warnings.map((warning) => `evalmany: warning: ${path}:${warning}`),
     );
     expect(captureOutput.output().stderr).not.toContain('PRIVATE_');
     expect(captureOutput.output().stdout).not.toContain('PRIVATE_');
@@ -203,8 +203,8 @@ it('reports a draft left behind by a failed cleanup and keeps the evidence error
 
 it('keeps other commands usable when the optional peer is missing', async () => {
   const dir = await scratch();
-  const cli = join(dir, 'node_modules', 'trialkit');
-  const core = join(dir, 'node_modules', '@trialkit', 'core');
+  const cli = join(dir, 'node_modules', 'evalmany');
+  const core = join(dir, 'node_modules', '@evalmany', 'core');
   await mkdir(cli, { recursive: true });
   await mkdir(core, { recursive: true });
   await cp(fileURLToPath(new URL('../dist/', import.meta.url)), join(cli, 'dist'), {
@@ -240,7 +240,7 @@ it('keeps other commands usable when the optional peer is missing', async () => 
     '--no-redact',
   );
   expect(missing.status).toBe(2);
-  expect(missing.stderr).toContain('npm i @trialkit/cases');
+  expect(missing.stderr).toContain('npm i @evalmany/cases');
   const help = invoke('cases', 'generate', '--help');
   expect(help.stdout).toContain('--api-key-env');
   expect(help.stdout).toContain('https://api.openai.com/v1');
@@ -257,5 +257,5 @@ it('keeps other commands usable when the optional peer is missing', async () => 
     '--no-redact',
   );
   expect(missingJudge.status).toBe(2);
-  expect(missingJudge.stderr).toContain('npm i @trialkit/judge');
+  expect(missingJudge.stderr).toContain('npm i @evalmany/judge');
 });

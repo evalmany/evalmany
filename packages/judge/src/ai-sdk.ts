@@ -4,9 +4,9 @@ import {
   type ModelReply,
   type ModelRequest,
   type TokenUsage,
-} from '@trialkit/core';
-import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, trimText } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, trimText } from '@evalmany/core/util';
 import {
   generateText,
   jsonSchema,

@@ -2,7 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createSuite, type SuiteOptions } from '../src/adapter.js';
-import { runEval, type TrialkitEvent } from '../src/index.js';
+import { type EvalmanyEvent, runEval } from '../src/index.js';
 import {
   jsonlFile,
   type RunFileOptions,
@@ -129,7 +129,7 @@ describe('withDefaultReporters', () => {
         const events = text
           .trim()
           .split('\n')
-          .map((line) => JSON.parse(line) as TrialkitEvent);
+          .map((line) => JSON.parse(line) as EvalmanyEvent);
         return { file, runId: events[0]?.runId ?? '', types: events.map(({ type }) => type) };
       }),
     );

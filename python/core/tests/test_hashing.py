@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, dataset_hash
+from evalmany.core._hashing import canonical_cases, config_hash, hashed_cases
+from evalmany.core._jsontext import CONFIG_LEVELS, MAX_DEPTH, TOO_DEEP
+from evalmany.core.util import canonical_json, sha256_hex
 from python.core.tests.support import assert_frames_of_core_are_hidden, nested, revive
-from trialkit.core import Dataset, EvalCase, dataset_hash
-from trialkit.core._hashing import canonical_cases, config_hash, hashed_cases
-from trialkit.core._jsontext import CONFIG_LEVELS, MAX_DEPTH, TOO_DEEP
-from trialkit.core.util import canonical_json, sha256_hex
 
 
 def read_spec(path: str) -> Any:

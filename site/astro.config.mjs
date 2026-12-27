@@ -34,7 +34,7 @@ export default defineConfig({
     // First: it makes the pages from the Markdown of the repository (docs/, the READMEs).
     repoContent(),
     starlight({
-      title: 'trialkit',
+      title: 'evalmany',
       description: taglineOf(readme),
       social: [{ icon: 'github', label: 'GitHub', href: GITHUB_URL }],
       // The pages of the docs set their own `editUrl`. This is for the pages written in site/.

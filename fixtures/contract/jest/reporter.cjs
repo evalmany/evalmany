@@ -27,7 +27,7 @@ module.exports = class ContractReporter {
 
   onRunComplete() {
     const { tests, errors, output } = this;
-    writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
+    writeFileSync(process.env.EVALMANY_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
   }
 };
 
@@ -77,7 +77,7 @@ function errorOf(detail, formatted) {
     message: detail.message,
     stack: detail.stack ?? formatted,
     causes: causesOf(detail.cause, 'Error'),
-    trialkit: detail.trialkit,
+    evalmany: detail.evalmany,
   };
 }
 

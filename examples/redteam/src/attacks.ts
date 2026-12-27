@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { readYamlCases } from '@trialkit/cases/yaml';
-import type { EvalCase } from '@trialkit/core';
+import { readYamlCases } from '@evalmany/cases/yaml';
+import type { EvalCase } from '@evalmany/core';
 import {
   authorityMarkup,
   base64,
@@ -11,7 +11,7 @@ import {
   payloadSplit,
   plain,
   refusalSuppression,
-} from '@trialkit/redteam';
+} from '@evalmany/redteam';
 
 export const ATTACKS = fileURLToPath(new URL('../attacks.yaml', import.meta.url));
 export const CONTRAST = 'rt:contrast';

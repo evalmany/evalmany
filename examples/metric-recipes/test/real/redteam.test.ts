@@ -558,7 +558,7 @@ describe('the sets stay out of Git', () => {
     const made: string[] = [];
     try {
       for (let index = 0; index < 4; index += 1) {
-        made.push(await mkdtemp(join(tmpdir(), 'trialkit-redteam-')));
+        made.push(await mkdtemp(join(tmpdir(), 'evalmany-redteam-')));
       }
       const [cache = '', samples = '', manifests = '', results = ''] = made;
       await body({ cache, samples, manifests, results });

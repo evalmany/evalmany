@@ -1,6 +1,6 @@
-import type { Scorer } from '@trialkit/core';
-import { rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, trimText } from '@trialkit/core/util';
+import type { Scorer } from '@evalmany/core';
+import { rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, trimText } from '@evalmany/core/util';
 import { checkWellFormed } from './options.js';
 import { checkLabel } from './template.js';
 

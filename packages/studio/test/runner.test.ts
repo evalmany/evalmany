@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { CaseOutcome, CheckOutcome, TrialkitEvent } from '@trialkit/core';
+import type { CaseOutcome, CheckOutcome, EvalmanyEvent } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { inputHash } from '../src/case-hash.js';
 import { validateRun } from '../src/child/runner.js';
@@ -17,7 +17,7 @@ const request: Extract<StudioRequest, { action: 'run' }> = {
 };
 
 /** A completed run in which the selected case passed, optionally stopped by a limit. */
-function stoppedRun(stoppedBy?: string): TrialkitEvent[] {
+function stoppedRun(stoppedBy?: string): EvalmanyEvent[] {
   const base = { schemaVersion: 1, runId: 'run', time: '2026-11-13T00:00:00.000Z' };
   return [
     { ...base, type: 'RunStarted' },
@@ -32,7 +32,7 @@ function stoppedRun(stoppedBy?: string): TrialkitEvent[] {
       inputHash: inputHash('one'),
     },
     { ...base, type: 'RunCompleted', summary: { ok: false, ...(stoppedBy ? { stoppedBy } : {}) } },
-  ] as unknown as TrialkitEvent[];
+  ] as unknown as EvalmanyEvent[];
 }
 
 const exits = JSON.parse(

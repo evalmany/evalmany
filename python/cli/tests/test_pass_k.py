@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
-from trialkit.cli._history.types import HistoryRun, RunPolicy
-from trialkit.cli._rates import summarize_pass_k
+from evalmany.cli._history.types import HistoryRun, RunPolicy
+from evalmany.cli._rates import summarize_pass_k
 
 ROOT = Path(__file__).resolve().parents[3]
 AGGREGATE = json.loads((ROOT / "spec/fixtures/pass-at-k.json").read_text(encoding="utf-8"))[

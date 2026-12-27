@@ -8,7 +8,7 @@ import { faithfulnessV1 } from '../src/metrics.js';
 import { readTemplate } from '../src/node/yaml.js';
 import { aCase, fakeContext, fakeModel, judgeData, verdictText } from './helpers.js';
 
-// Vitest does not transform .cts, and the alias of `@trialkit/cases/yaml` loads the source of that
+// Vitest does not transform .cts, and the alias of `@evalmany/cases/yaml` loads the source of that
 // package. Give its parser lookup the resolver of this file, as the tests of the cases package do.
 // Built-entry tests (`scripts/install-test.mjs`) exercise the real resolver.
 vi.mock('../../cases/src/parser.cjs', async () => {

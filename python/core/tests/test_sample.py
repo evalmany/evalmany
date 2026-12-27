@@ -38,7 +38,7 @@ def test_the_sample_has_every_kind_of_event_and_every_outcome() -> None:
         "xfail",
         "xpass",
     }
-    assert events[0]["library"]["name"] == "trialkit-core"
+    assert events[0]["library"]["name"] == "evalmany-core"
     assert events[0]["labels"] == {"model": "fake:model", "commit": "abc123"}
 
 

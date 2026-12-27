@@ -1,4 +1,4 @@
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 
 // The runner of node.test.mjs hangs in its setup in this mode, before it records RunStarted.
 export default studio({

@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 function scratch(files: Record<string, string> = {}): string {
-  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-doctor-')));
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-doctor-')));
   folders.push(folder);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(folder, path)), { recursive: true });
@@ -119,7 +119,7 @@ async function init(root: string, args: string[] = []) {
   expect(code).toBe(0);
 }
 
-describe('trialkit doctor on the shared rows', () => {
+describe('evalmany doctor on the shared rows', () => {
   it.for(fixture.rows)('$name', async (row, { skip }) => {
     const text = (value: string) =>
       value
@@ -141,17 +141,17 @@ describe('trialkit doctor on the shared rows', () => {
   });
 });
 
-describe('trialkit doctor packages', () => {
-  const core: [string, string] = ['@trialkit/core', '0.1.0'];
+describe('evalmany doctor packages', () => {
+  const core: [string, string] = ['@evalmany/core', '0.1.0'];
 
   it('accepts installed packages that share a version and meet their peers', async () => {
     const root = scratch({ 'package.json': '{}' });
     install(root, [
       core,
       [
-        '@trialkit/vitest',
+        '@evalmany/vitest',
         '0.1.0',
-        { peerDependencies: { '@trialkit/core': '^0.1.0', vitest: '^4.1.12 || ^5.0.3' } },
+        { peerDependencies: { '@evalmany/core': '^0.1.0', vitest: '^4.1.12 || ^5.0.3' } },
       ],
       ['vitest', '5.0.5'],
     ]);
@@ -161,13 +161,13 @@ describe('trialkit doctor packages', () => {
 
   it('fails when the versions differ, and names both', async () => {
     const root = scratch({ 'package.json': '{}' });
-    install(root, [core, ['@trialkit/node-test', '0.2.0']]);
+    install(root, [core, ['@evalmany/node-test', '0.2.0']]);
     const { byName, code } = await checks(root);
     expect(code).toBe(1);
     const found = byName.get('packages');
     expect(found).toMatchObject({ status: 'fail' });
-    expect(found?.message).toContain('@trialkit/core 0.1.0');
-    expect(found?.message).toContain('@trialkit/node-test 0.2.0');
+    expect(found?.message).toContain('@evalmany/core 0.1.0');
+    expect(found?.message).toContain('@evalmany/node-test 0.2.0');
     expect(found?.fix).toBeTruthy();
   });
 
@@ -176,7 +176,7 @@ describe('trialkit doctor packages', () => {
     install(root, [
       core,
       [
-        '@trialkit/jest',
+        '@evalmany/jest',
         '0.1.0',
         {
           peerDependencies: {
@@ -196,7 +196,7 @@ describe('trialkit doctor packages', () => {
     expect(message).not.toContain('yaml');
   });
 
-  it('fails when no trialkit package is installed', async () => {
+  it('fails when no evalmany package is installed', async () => {
     const root = scratch({ 'package.json': '{}' });
     expect((await checks(root)).byName.get('packages')).toMatchObject({ status: 'fail' });
   });
@@ -210,16 +210,16 @@ describe('trialkit doctor packages', () => {
   });
 });
 
-describe('trialkit doctor packages: prereleases and where peers are found', () => {
+describe('evalmany doctor packages: prereleases and where peers are found', () => {
   const adapter: [string, string, Record<string, unknown>] = [
-    '@trialkit/vitest',
+    '@evalmany/vitest',
     '0.1.0',
     { peerDependencies: { vitest: '^4.1.12 || ^5.0.3' } },
   ];
 
   it('warns, and never passes, a peer that is a prerelease', async () => {
     const root = scratch({ 'package.json': '{}' });
-    install(root, [['@trialkit/core', '0.1.0'], adapter, ['vitest', '5.0.3-rc.1']]);
+    install(root, [['@evalmany/core', '0.1.0'], adapter, ['vitest', '5.0.3-rc.1']]);
     const found = (await checks(root)).byName.get('packages');
     expect(found).toMatchObject({ status: 'warn' });
     expect(found?.message).toContain('vitest 5.0.3-rc.1 is a prerelease; range not checked');
@@ -229,8 +229,8 @@ describe('trialkit doctor packages: prereleases and where peers are found', () =
   it('still fails a real problem beside a prerelease', async () => {
     const root = scratch({ 'package.json': '{}' });
     install(root, [
-      ['@trialkit/core', '0.1.0'],
-      ['@trialkit/node-test', '0.2.0'],
+      ['@evalmany/core', '0.1.0'],
+      ['@evalmany/node-test', '0.2.0'],
       adapter,
       ['vitest', '5.0.3-rc.1'],
     ]);
@@ -243,7 +243,7 @@ describe('trialkit doctor packages: prereleases and where peers are found', () =
     const store = join(root, 'node_modules', '.pnpm', 'adapter', 'node_modules');
     install(store.replace(/node_modules$/, ''), []);
     for (const [name, version, extra] of [
-      ['@trialkit/core', '0.1.0'],
+      ['@evalmany/core', '0.1.0'],
       adapter,
       ['vitest', '5.0.5'],
     ] as [string, string, Record<string, unknown>?][]) {
@@ -251,11 +251,11 @@ describe('trialkit doctor packages: prereleases and where peers are found', () =
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, JSON.stringify({ name, version, ...extra }));
     }
-    mkdirSync(join(root, 'node_modules', '@trialkit'), { recursive: true });
+    mkdirSync(join(root, 'node_modules', '@evalmany'), { recursive: true });
     for (const name of ['core', 'vitest'])
       symlinkSync(
-        join(store, '@trialkit', name),
-        join(root, 'node_modules', '@trialkit', name),
+        join(store, '@evalmany', name),
+        join(root, 'node_modules', '@evalmany', name),
         'junction',
       );
     install(root, [['vitest', '3.0.0']]);
@@ -263,12 +263,12 @@ describe('trialkit doctor packages: prereleases and where peers are found', () =
   });
 });
 
-describe('trialkit doctor peers outside the package folders', () => {
+describe('evalmany doctor peers outside the package folders', () => {
   it('warns when a peer is found only in a path that ES modules do not search', async () => {
     const root = scratch({ 'package.json': '{}' });
     install(root, [
-      ['@trialkit/core', '0.1.0'],
-      ['@trialkit/vitest', '0.1.0', { peerDependencies: { vitest: '^4.1.12 || ^5.0.3' } }],
+      ['@evalmany/core', '0.1.0'],
+      ['@evalmany/vitest', '0.1.0', { peerDependencies: { vitest: '^4.1.12 || ^5.0.3' } }],
     ]);
     const lib = scratch({
       'vitest/package.json': JSON.stringify({ name: 'vitest', version: '5.0.5' }),
@@ -290,15 +290,15 @@ describe('trialkit doctor peers outside the package folders', () => {
   });
 });
 
-describe('trialkit doctor runner', () => {
+describe('evalmany doctor runner', () => {
   it('fails when the detected runner has no adapter, and passes with one', async () => {
     const root = scratch({
       'package.json': JSON.stringify({ devDependencies: { vitest: '^5.0.5' } }),
     });
     const missing = (await checks(root)).byName.get('adapter');
     expect(missing).toMatchObject({ status: 'fail' });
-    expect(missing?.message).toContain('@trialkit/vitest');
-    install(root, [['@trialkit/vitest', '0.1.0']]);
+    expect(missing?.message).toContain('@evalmany/vitest');
+    install(root, [['@evalmany/vitest', '0.1.0']]);
     expect((await checks(root)).byName.get('adapter')).toMatchObject({ status: 'ok' });
   });
 
@@ -308,7 +308,7 @@ describe('trialkit doctor runner', () => {
   });
 });
 
-describe('trialkit doctor node:test report', () => {
+describe('evalmany doctor node:test report', () => {
   const project = (script?: string) =>
     JSON.stringify({ scripts: { test: 'node --test', ...(script && { eval: script }) } });
   const status = async (script?: string) => {
@@ -355,7 +355,7 @@ describe('trialkit doctor node:test report', () => {
   });
 });
 
-describe('trialkit doctor workflow', () => {
+describe('evalmany doctor workflow', () => {
   it('has no workflow check without a workflow, and passes on what init wrote', async () => {
     const root = scratch({ 'package.json': '{}' });
     expect((await checks(root)).byName.has('workflow')).toBe(false);
@@ -369,7 +369,7 @@ describe('trialkit doctor workflow', () => {
     const other = '89abcdef0123456789abcdef0123456789abcdef';
     const found = (await checks(root, [], { actionCommit: other })).byName.get('workflow');
     expect(found).toMatchObject({ status: 'warn' });
-    expect(found?.fix).toContain('trialkit init --dry-run');
+    expect(found?.fix).toContain('evalmany init --dry-run');
   });
 
   it('warns that it cannot compare when init cannot choose a runner', async () => {
@@ -387,7 +387,7 @@ describe('trialkit doctor workflow', () => {
   it('does not check a workflow that init did not write for this project', async () => {
     const root = scratch({ 'package.json': '{}' });
     await init(root);
-    const path = join(root, '.github', 'workflows', 'trialkit.yml');
+    const path = join(root, '.github', 'workflows', 'evalmany.yml');
     const text = readFileSync(path, 'utf8');
     writeFileSync(path, text.replace(/^# Project: .*$/m, '# Project: "other"'));
     expect((await checks(root)).byName.has('workflow')).toBe(false);
@@ -398,15 +398,15 @@ describe('trialkit doctor workflow', () => {
   it('warns about a workflow that was edited by hand', async () => {
     const root = scratch({ 'package.json': '{}' });
     await init(root);
-    const path = join(root, '.github', 'workflows', 'trialkit.yml');
+    const path = join(root, '.github', 'workflows', 'evalmany.yml');
     writeFileSync(path, `${readFileSync(path, 'utf8')}# local note\n`);
     const found = (await checks(root)).byName.get('workflow');
     expect(found).toMatchObject({ status: 'warn' });
-    expect(found?.fix).toMatch(/trialkit init --dry-run.*trialkit init --force/);
+    expect(found?.fix).toMatch(/evalmany init --dry-run.*evalmany init --force/);
   });
 });
 
-describe('trialkit doctor runtime', () => {
+describe('evalmany doctor runtime', () => {
   it('fails below the floor of the package metadata and passes at it', () => {
     expect(checkRuntime('20.11.0')).toMatchObject({ name: 'runtime', status: 'fail' });
     expect(checkRuntime('22.23.4')).toMatchObject({ status: 'ok' });
@@ -441,7 +441,7 @@ describe('trialkit doctor runtime', () => {
   });
 });
 
-describe('trialkit doctor cassettes', () => {
+describe('evalmany doctor cassettes', () => {
   const cassette = JSON.stringify({ version: 1, entries: [] });
 
   it('reads a symlinked cassette file, so a bad one fails', async ({ skip }) => {
@@ -467,7 +467,7 @@ describe('trialkit doctor cassettes', () => {
   });
 });
 
-describe('trialkit doctor cassettes that are not regular files', () => {
+describe('evalmany doctor cassettes that are not regular files', () => {
   const cassette = JSON.stringify({ version: 1, entries: [] });
 
   it('lists a link to a folder as skipped, and never reads it', async () => {
@@ -489,27 +489,27 @@ describe('trialkit doctor cassettes that are not regular files', () => {
   });
 });
 
-describe('trialkit doctor on a package.json that is not valid JSON', () => {
+describe('evalmany doctor on a package.json that is not valid JSON', () => {
   it('names the file, and accepts a byte order mark', async () => {
     const root = scratch({ 'package.json': '{"name":' });
     const bad = await doctor(root);
     expect(bad.code).toBe(1);
-    expect(bad.stderr).toContain(`trialkit: ${join(root, 'package.json')}: not valid JSON (`);
+    expect(bad.stderr).toContain(`evalmany: ${join(root, 'package.json')}: not valid JSON (`);
     writeFileSync(join(root, 'package.json'), '\uFEFF{}');
     expect((await doctor(root)).stderr).toBe('');
   });
 
   it('names the manifest of an installed package', async () => {
-    const root = scratch({ 'package.json': '{}', 'node_modules/@trialkit/core/package.json': '' });
+    const root = scratch({ 'package.json': '{}', 'node_modules/@evalmany/core/package.json': '' });
     const bad = await doctor(root);
     expect(bad.code).toBe(1);
     expect(bad.stderr).toContain(
-      `${join(root, 'node_modules', '@trialkit', 'core', 'package.json')}: not valid JSON (`,
+      `${join(root, 'node_modules', '@evalmany', 'core', 'package.json')}: not valid JSON (`,
     );
   });
 });
 
-describe('trialkit doctor gitignore without Git', () => {
+describe('evalmany doctor gitignore without Git', () => {
   it('warns that it cannot tell when Git is not installed', async () => {
     const root = scratch({ '.gitignore': 'eval-results/\n' });
     const path = process.env['PATH'];
@@ -524,7 +524,7 @@ describe('trialkit doctor gitignore without Git', () => {
   });
 });
 
-describe('trialkit doctor prerelease versions', () => {
+describe('evalmany doctor prerelease versions', () => {
   it('are not judged against a range', () => {
     expect(isPrerelease('5.0.3-rc.1')).toBe(true);
     expect(isPrerelease('5.0.3')).toBe(false);
@@ -532,7 +532,7 @@ describe('trialkit doctor prerelease versions', () => {
   });
 });
 
-describe('trialkit doctor output', () => {
+describe('evalmany doctor output', () => {
   it('prints a line per check with its fix, and exits 1 on a failure', async () => {
     const root = scratch({ 'package.json': '{}' });
     let stdout = '';
@@ -549,7 +549,7 @@ describe('trialkit doctor output', () => {
 
   it('exits 0 when nothing fails, even with warnings', async () => {
     const root = scratch({ 'package.json': '{}' });
-    install(root, [['@trialkit/core', '0.1.0']]);
+    install(root, [['@evalmany/core', '0.1.0']]);
     const { code, report } = await checks(root);
     expect(code).toBe(0);
     expect(report.status).toBe('warn');

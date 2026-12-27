@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
-import { defineEval, runEval, type TokenUsage, type TrialkitEvent } from '../src/index.js';
+import { defineEval, type EvalmanyEvent, runEval, type TokenUsage } from '../src/index.js';
 import { isolatedTests } from './adapter-support.js';
 import { readSpec } from './helpers.js';
 
@@ -12,7 +12,7 @@ const pass = { name: 'pass', version: '1', score: () => ({ value: 1, pass: true 
 
 describe('usage and cost', () => {
   it('records task and scorer usage separately and totals both in the trial and run', async () => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const result = await runEval(
       defineEval({
         name: 'usage',
@@ -56,7 +56,7 @@ describe('usage and cost', () => {
   });
 
   it('keeps scorer usage separate from overlapping test-body usage', async () => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const gate = Promise.withResolvers<void>();
     const suite = createTestSuite(
       'usage attribution',

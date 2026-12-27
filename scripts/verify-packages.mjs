@@ -25,27 +25,27 @@ import { nextBreaking, readPythonProjects, versionReport } from './release-versi
 
 const requireHere = createRequire(import.meta.url);
 
-const REPOSITORY = 'https://github.com/lzehrung/trialkit';
+const REPOSITORY = 'https://github.com/evalmany/evalmany';
 const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
-const TRIALKIT_PACKAGE = /^(?:@trialkit\/|trialkit$)/;
+const EVALMANY_PACKAGE = /^(?:@evalmany\/|evalmany$)/;
 const NODE_FLOOR = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   .engines.node;
-// What a Python distribution may require besides the trialkit distributions: the technology that
+// What a Python distribution may require besides the evalmany distributions: the technology that
 // it integrates. The TypeScript packages list the same as peers.
 const PYTHON_INTEGRATIONS = {
-  trialkit: [],
-  'pytest-trialkit': ['pytest'],
-  'trialkit-cases': ['ruamel.yaml'],
-  'trialkit-report-otel': ['opentelemetry-api'],
-  'trialkit-replay': ['httpx', 'httpx2'],
+  evalmany: [],
+  'pytest-evalmany': ['pytest'],
+  'evalmany-cases': ['ruamel.yaml'],
+  'evalmany-report-otel': ['opentelemetry-api'],
+  'evalmany-replay': ['httpx', 'httpx2'],
 };
 // A peer can supply modules under other package names: Jest provides `@jest/globals` to the test
 // files, and to the packages that they import.
 const PROVIDED_BY_PEER = { jest: ['@jest/globals'] };
 /** Required dual entries, with ESM and CommonJS types and code. */
 const REQUIRED_SUBPATHS = {
-  '@trialkit/judge': ['./generate', './anthropic', './typesafe'],
-  '@trialkit/cases': ['./write', './traces'],
+  '@evalmany/judge': ['./generate', './anthropic', './typesafe'],
+  '@evalmany/cases': ['./write', './traces'],
 };
 // The packages that run in every JavaScript runtime (AGENTS.md). Their declarations name no Node.js
 // module, so an app that has no `@types/node` compiles them. A `node/` folder of `dist` may.
@@ -60,12 +60,12 @@ if (neutralPattern === undefined)
 const RUNTIME_NEUTRAL = neutralPattern
   .match(/^packages\/\{([^}]+)\}/)[1]
   .split(',')
-  .map((name) => `@trialkit/${name}`);
+  .map((name) => `@evalmany/${name}`);
 
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
-  '@trialkit/scorers': ['UNICODE-LICENSE'],
-  '@trialkit/judge': [
+  '@evalmany/scorers': ['UNICODE-LICENSE'],
+  '@evalmany/judge': [
     'dist/esm/anthropic.js',
     'dist/esm/anthropic.d.ts',
     'dist/cjs/anthropic.js',
@@ -81,7 +81,7 @@ const PACKED_FILES = {
     'dist/cjs/generate.d.ts',
     'dist/cjs/generation-templates.js',
   ],
-  '@trialkit/cases': [
+  '@evalmany/cases': [
     'dist/esm/write.js',
     'dist/esm/write.d.ts',
     'dist/cjs/write.js',
@@ -144,7 +144,7 @@ function declaresFloor(range) {
  * the modules that its dist imports (`scanImports`).
  */
 export const rules = [
-  // Every package has zero runtime dependencies: model SDKs, runners and @trialkit/core are peers.
+  // Every package has zero runtime dependencies: model SDKs, runners and @evalmany/core are peers.
   // Optional and bundled dependencies add packages too.
   (pkg) => Object.keys(pkg.dependencies ?? {}).map((name) => `dependency ${name}: make it a peer`),
   (pkg) =>
@@ -179,7 +179,7 @@ export const rules = [
  * (undefined when they do not agree).
  */
 export const pythonRules = [
-  // A requirement is a trialkit distribution or the technology that the package integrates, and it
+  // A requirement is an evalmany distribution or the technology that the package integrates, and it
   // has a lower and an upper bound. An extra is a requirement too.
   (project, names) => {
     const allowed = [...names, ...(PYTHON_INTEGRATIONS[project.name] ?? [])].map(normalizeName);
@@ -187,7 +187,7 @@ export const pythonRules = [
       const problems = [];
       if (name !== undefined && !allowed.includes(name))
         problems.push(
-          `requirement ${text}: not a trialkit distribution or an integration of ${project.name}`,
+          `requirement ${text}: not an evalmany distribution or an integration of ${project.name}`,
         );
       // The next rule checks both bounds of the internal alpha interval.
       const alpha =
@@ -199,8 +199,8 @@ export const pythonRules = [
     });
   },
   // The distributions release with the npm packages, under one version. A requirement on another
-  // trialkit distribution accepts that version up to the next minor (the next major from 1.0): the
-  // range that the npm peers on @trialkit/core have.
+  // evalmany distribution accepts that version up to the next minor (the next major from 1.0): the
+  // range that the npm peers on @evalmany/core have.
   (project, names, npmVersion) => {
     if (npmVersion === undefined) return [];
     const problems = [];
@@ -225,8 +225,8 @@ export const pythonRules = [
     if (urls.Issues !== `${REPOSITORY}/issues`)
       problems.push(`urls.Issues is not ${REPOSITORY}/issues`);
     if (!urls.Homepage) problems.push('has no urls.Homepage');
-    if (!project.keywords?.includes('trialkit'))
-      problems.push('keywords do not include "trialkit"');
+    if (!project.keywords?.includes('evalmany'))
+      problems.push('keywords do not include "evalmany"');
     return problems;
   },
   // The README is the page on PyPI, which cannot follow a relative link.
@@ -265,7 +265,7 @@ if (import.meta.main) process.exitCode = (await withVerificationScratch(verify))
 /** Keep canonical scratch paths and report a folder that remains after removal retries. */
 export async function withVerificationScratch(run) {
   const base = process.env.VERIFY_SCRATCH_ROOT || tmpdir();
-  const scratch = realpathSync.native(mkdtempSync(join(base, 'trialkit-verify-')));
+  const scratch = realpathSync.native(mkdtempSync(join(base, 'evalmany-verify-')));
   try {
     return await run(scratch);
   } finally {
@@ -303,7 +303,7 @@ export async function verify(scratchDir, onPack) {
       onPack?.(packed.tarball);
       problems.push(...attw(pkg, packed.tarball));
       problems.push(...packedFilesProblems(pkg, packed.tarball));
-      if (pkg.name === 'trialkit')
+      if (pkg.name === 'evalmany')
         problems.push(...actionPinProblems(packed.tarball, process.cwd()));
     }
     report(pkg.name, 'policy, metadata, exports, imports, README, publint, attw', problems);
@@ -351,7 +351,7 @@ function metadataProblems(pkg, dir) {
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory },
     homepage: `${REPOSITORY}/tree/main/${directory}#readme`,
     bugs: { url: `${REPOSITORY}/issues` },
-    license: pkg.name === '@trialkit/scorers' ? 'MIT AND Unicode-3.0' : 'MIT',
+    license: pkg.name === '@evalmany/scorers' ? 'MIT AND Unicode-3.0' : 'MIT',
   };
   const problems = Object.entries(wanted)
     .filter(([key, value]) => !isDeepStrictEqual(pkg[key], value))
@@ -360,7 +360,7 @@ function metadataProblems(pkg, dir) {
     );
   // A scoped package publishes as restricted unless it says otherwise.
   if (pkg.publishConfig?.access !== 'public') problems.push('publishConfig.access is not "public"');
-  if (!pkg.keywords?.includes('trialkit')) problems.push('keywords do not include "trialkit"');
+  if (!pkg.keywords?.includes('evalmany')) problems.push('keywords do not include "evalmany"');
   return problems;
 }
 
@@ -413,10 +413,10 @@ export function actionPinProblems(tarball, repository, env) {
       },
     );
   } catch (error) {
-    return [`packed trialkit action pin cannot be read: ${error.message}`];
+    return [`packed evalmany action pin cannot be read: ${error.message}`];
   }
   const match = /export const ACTION_COMMIT = ['"]([a-f0-9]{40})['"];/.exec(source);
-  if (!match) return ['packed trialkit action pin is not a 40-hex commit'];
+  if (!match) return ['packed evalmany action pin is not a 40-hex commit'];
   try {
     execFile('git', ['cat-file', '-e', `${match[1]}:action/action.yml`], {
       cwd: repository,
@@ -424,7 +424,7 @@ export function actionPinProblems(tarball, repository, env) {
       stdio: 'pipe',
     });
   } catch {
-    return [`packed trialkit action pin ${match[1]} does not contain action/action.yml`];
+    return [`packed evalmany action pin ${match[1]} does not contain action/action.yml`];
   }
   return [];
 }
@@ -454,7 +454,7 @@ function exportsProblems(pkg, dir) {
 
 /**
  * `moduleResolution: node10` ignores `exports`, so it cannot see a subpath such as
- * `@trialkit/core/node`. `typesVersions` points it to the types of each subpath.
+ * `@evalmany/core/node`. `typesVersions` points it to the types of each subpath.
  */
 function typesVersionsProblems(pkg) {
   const problems = [];
@@ -525,10 +525,10 @@ function undeclaredImports(pkg, _dir, { external }) {
   );
 }
 
-/** An adapter's declarations reference trialkit types only, never the types of its peer. */
+/** An adapter's declarations reference evalmany types only, never the types of its peer. */
 function peerTypes(pkg, _dir, { external }) {
   const peers = Object.keys(pkg.peerDependencies ?? {}).filter(
-    (name) => !TRIALKIT_PACKAGE.test(name),
+    (name) => !EVALMANY_PACKAGE.test(name),
   );
   const found = external.filter(({ declaration, name }) => declaration && peers.includes(name));
   return [...new Set(found.map(({ file, name }) => `${file} imports ${name}`))];
@@ -640,7 +640,7 @@ function collectPeers(files, file, seen, declared, peers) {
       collectPeers(files, posix.join(posix.dirname(file), specifier), seen, declared, peers);
     } else if (isExternal(specifier)) {
       const name = moduleName(specifier);
-      if (declared.has(name) && !TRIALKIT_PACKAGE.test(name)) peers.add(name);
+      if (declared.has(name) && !EVALMANY_PACKAGE.test(name)) peers.add(name);
     }
   }
 }

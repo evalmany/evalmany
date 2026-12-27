@@ -6,9 +6,9 @@ import asyncio
 import json
 from typing import Any, cast
 
-from trialkit.core import EvalCase, ScoreValue, TrialContext
-from trialkit.judge import ModelReply, ModelRequest, from_function, metric_judge
-from trialkit.judge.metrics import entity_coverage_v1, transcript_fidelity_v1
+from evalmany.core import EvalCase, ScoreValue, TrialContext
+from evalmany.judge import ModelReply, ModelRequest, from_function, metric_judge
+from evalmany.judge.metrics import entity_coverage_v1, transcript_fidelity_v1
 
 
 def test_entity_coverage_sends_the_reference_and_records_a_fail() -> None:

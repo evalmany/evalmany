@@ -1,6 +1,6 @@
-import { infrastructureError } from '@trialkit/core';
-import { optionNames } from '@trialkit/core/internal';
-import { errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
+import { infrastructureError } from '@evalmany/core';
+import { optionNames } from '@evalmany/core/internal';
+import { errorMessage, isPlainObject, misuseError } from '@evalmany/core/util';
 import {
   type Cassette,
   type CassetteRequest,
@@ -84,7 +84,7 @@ export interface RecordingOptions {
   mode?: 'record' | 'auto' | undefined;
   /**
    * Called with the changed cassette after each append. Write it here, for example with
-   * `writeCassette` of `@trialkit/replay/node`. Saves can overlap and do not delay the live
+   * `writeCassette` of `@evalmany/replay/node`. Saves can overlap and do not delay the live
    * response. The recorder's `close()` awaits them. Default: nothing is called.
    */
   save?: ((cassette: Cassette) => void | Promise<void>) | undefined;

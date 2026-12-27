@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   consoleReporter,
+  type EvalmanyEvent,
   jsonlSink,
   rate,
   runEval,
-  type TrialkitEvent,
   tag,
 } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
@@ -67,7 +67,7 @@ describe('jsonlSink', () => {
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.every((line) => line.endsWith('\n'))).toBe(true);
     for (const line of lines) assertValidEvent(JSON.parse(line));
-    expect(lines.map((line) => JSON.parse(line) as TrialkitEvent)).toEqual(events.events);
+    expect(lines.map((line) => JSON.parse(line) as EvalmanyEvent)).toEqual(events.events);
     expect(closes).toBe(1);
   });
 
@@ -302,7 +302,7 @@ describe('consoleReporter', () => {
 
     for (const event of events.events) await reporter.onEvent?.(event);
     // The run is over: a second `RunCompleted` for its id does not print it again.
-    await reporter.onEvent?.(events.events.at(-1) as TrialkitEvent);
+    await reporter.onEvent?.(events.events.at(-1) as EvalmanyEvent);
     expect(output).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
-import { MAX_TIMER_MS } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { MAX_TIMER_MS } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import { type Fetch, kindOf, type Token } from './client.js';
 
 /** How to reach the server. `mlflowReporter`, `uploadJsonl` and `loadPrompt` take these options. */

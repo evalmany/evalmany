@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isInfrastructureError } from '@trialkit/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { generateLabels } from '../src/generate.js';
 import { fakeModel, rejection } from './helpers.js';

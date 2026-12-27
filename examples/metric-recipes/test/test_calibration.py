@@ -23,9 +23,9 @@ from recipes import (
 )
 from support import FakeModel, fake_model, read_spec, replies_for, reply_for
 
-from trialkit.core import wilson
-from trialkit.core.util import canonical_json, describe_value
-from trialkit.judge import ModelReply, ModelRequest
+from evalmany.core import wilson
+from evalmany.core.util import canonical_json, describe_value
+from evalmany.judge import ModelReply, ModelRequest
 
 LOADED = read_fixtures()
 FIXTURES = {item["fixture"]["id"]: item["fixture"] for item in LOADED}

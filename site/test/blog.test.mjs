@@ -20,7 +20,7 @@ import { hasPublicPost } from '../scripts/blog.mjs';
 const execFileAsync = promisify(execFile);
 
 function blog() {
-  const root = mkdtempSync(join(tmpdir(), 'trialkit-blog-'));
+  const root = mkdtempSync(join(tmpdir(), 'evalmany-blog-'));
   return {
     root,
     file(name, text) {

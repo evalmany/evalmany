@@ -51,6 +51,7 @@ export function noticeText(converter: ConverterIdentity): string {
   const lines = [
     'NOTICE',
     '',
+    // The project's former name: `--check` compares this text with the published samples.
     'These fixtures were converted from public datasets for the metric recipe calibration of trialkit',
     '(examples/metric-recipes). The texts belong to their authors and keep the licenses below.',
   ];

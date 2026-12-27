@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http
+from evalmany.core import InfrastructureError
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, read_cassette, recording_http
 
 FIXTURE = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/replay/utf8.json").read_text("utf-8")
@@ -39,7 +39,7 @@ def test_records_only_valid_utf8_json(row: dict[str, Any], family: str) -> None:
             assert isinstance(caught.value.__cause__, UnicodeDecodeError)
     else:
         client = importlib.import_module(family)
-        integration = importlib.import_module(f"trialkit.replay.{family}")
+        integration = importlib.import_module(f"evalmany.replay.{family}")
         transport = integration.recording_transport(
             client.MockTransport(
                 lambda _: client.Response(

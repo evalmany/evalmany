@@ -1,0 +1,608 @@
+# evalmany
+
+=== cli/__init__.pyi ===
+from ._history.read import read_comparison_history as read_comparison_history
+from ._main import main as main
+
+__all__ = ['read_comparison_history', 'main']
+
+=== cli/_args.pyi ===
+from dataclasses import dataclass, field
+from evalmany.cli._model.config import ConfigSelector as ConfigSelector
+from evalmany.cli._model.types import ComparisonSettings, SummaryOptions
+
+class UsageError(Exception): ...
+
+@dataclass(slots=True)
+class Arguments:
+    command: str
+    paths: list[str] = field(default_factory=list)
+    format: str = ...
+    out: str = ...
+    summary: SummaryOptions | None = ...
+    tags: str | None = ...
+    compare: ComparisonSettings | None = ...
+    eval_name: str | None = ...
+    base_config: list[ConfigSelector] = field(default_factory=list)
+    head_config: list[ConfigSelector] = field(default_factory=list)
+    fail_on_regression: bool = ...
+    allow_missing_base: bool = ...
+    case_id: str = ...
+    run_id: str | None = ...
+
+def parse(argv: list[str]) -> Arguments: ...
+
+=== cli/_history/decode.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Iterator, Mapping
+from dataclasses import dataclass
+from evalmany.cli._history.types import RecordedError as RecordedError, RunPolicy as RunPolicy, SampleRecord as SampleRecord
+from evalmany.core import FileRuns as FileRuns, ReadEvent as ReadEvent
+from typing import Any, Literal
+
+JUDGE_FIELDS: Incomplete
+
+class InvalidEvent(Exception): ...
+
+@dataclass(frozen=True, slots=True)
+class DecodedUsage:
+    input: int
+    output: int
+    cached: int | None = ...
+    reasoning: int | None = ...
+    cost: float | None = ...
+
+@dataclass(frozen=True, slots=True)
+class TrialScore:
+    name: str
+    version: str
+    value: float
+    passed: bool
+    judge: dict[str, str]
+    label: str | None = ...
+    order_consistent: bool | None = ...
+    reason: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class StartedEvent:
+    run_id: str
+    time: str
+    eval_name: str
+    dataset: dict[str, Any]
+    policy: RunPolicy
+    labels: dict[str, str]
+    config: dict[str, Any] | None
+    config_hash: str | None
+    sample: SampleRecord | None = ...
+
+@dataclass(frozen=True, slots=True)
+class TrialEvent:
+    case_id: str
+    trial: int
+    outcome: str
+    duration_ms: float
+    usage: DecodedUsage | None
+    scorer_usage: DecodedUsage | None
+    metrics: dict[str, float] | None
+    scores: list[TrialScore]
+    error_detail: RecordedError | None = ...
+    error: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class CaseStartedEvent:
+    case_id: str
+    tags: list[str]
+
+@dataclass(frozen=True, slots=True)
+class CaseCompletedEvent:
+    record: dict[str, Any]
+
+@dataclass(frozen=True, slots=True)
+class CheckCompletedEvent:
+    record: dict[str, Any]
+
+@dataclass(frozen=True, slots=True)
+class CompletedEvent:
+    ok: bool
+    usage: DecodedUsage | None
+    scorer_usage: DecodedUsage | None
+    stopped_by: str | None
+    error_class: Literal['infrastructure', 'misuse'] | None
+DecodedEvent = StartedEvent | TrialEvent | CaseStartedEvent | CaseCompletedEvent | CheckCompletedEvent | CompletedEvent
+
+def decode_event(event: Mapping[str, object]) -> DecodedEvent | None: ...
+def projected_files(paths: list[str], *, attachments: list[str] | None = None, run_ids: list[str] | None = None, attachment_names_for_case: str | None = None, reject_invalid_sample: bool = False) -> Iterator[tuple[FileRuns, dict[int, DecodedEvent]]]: ...
+
+=== cli/_history/read.pyi ===
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from evalmany.cli._history.decode import CompletedEvent, DecodedEvent as DecodedEvent, DecodedUsage as DecodedUsage, TrialScore as TrialScore
+from evalmany.cli._history.types import CaseRecord as CaseRecord, CheckRecord as CheckRecord, History as History, HistoryFile as HistoryFile, HistoryRun as HistoryRun, PairwiseCase as PairwiseCase, RecordedError as RecordedError, ScorerRecord as ScorerRecord, Tokens as Tokens
+from evalmany.core import ReadProblem as ReadProblem, ReadRun as ReadRun
+from typing import Any
+
+@dataclass(slots=True)
+class _Pairwise:
+    name: str
+    version: str
+    cases: dict[str, PairwiseCase] = field(default_factory=dict)
+
+@dataclass(slots=True)
+class _Metric:
+    values: list[float] = field(default_factory=list)
+    case_ids: list[str] = field(default_factory=list)
+
+@dataclass(slots=True)
+class _Builder:
+    tags: dict[str, list[str]] = field(default_factory=dict)
+    cases: list[CaseRecord] = field(default_factory=list)
+    checks: list[CheckRecord] = field(default_factory=list)
+    completion: CompletedEvent | None = ...
+    trials: int = ...
+    duration_ms: float = ...
+    tokens: Tokens | None = ...
+    started_trials: int = ...
+    cost: float = ...
+    missing_cost: bool = ...
+    missing_cached: bool = ...
+    missing_reasoning: bool = ...
+    scorer_tokens: int = ...
+    scorer_cost: float = ...
+    scorer_seen: bool = ...
+    missing_scorer_cost: bool = ...
+    missing_scorer: bool = ...
+    metrics: dict[str, _Metric] = field(default_factory=dict)
+    scores: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    scorers: dict[str, ScorerRecord] = field(default_factory=dict)
+    pairwise: dict[tuple[str, str], _Pairwise] | None = ...
+    trial_errors: dict[str, RecordedError] = field(default_factory=dict)
+
+def read_history(paths: Sequence[str]) -> History: ...
+def read_replay_history(path: str) -> History: ...
+def read_comparison_history(paths: Sequence[str]) -> History: ...
+def valid_spans(value: object) -> tuple[Any, ...] | None: ...
+
+=== cli/_history/types.pyi ===
+from _typeshed import Incomplete
+from evalmany.cli._history.decode import TrialScore as TrialScore
+from evalmany.core.adapter import RunnerTest as RunnerTest
+from typing import Any, Literal, NotRequired, TypedDict
+
+CaseOutcome: Incomplete
+CheckOutcome: Incomplete
+TrialOutcome: Incomplete
+CASE_OUTCOMES: tuple[CaseOutcome, ...]
+
+class AtLeast(TypedDict):
+    atLeast: int
+
+class RunPolicy(TypedDict):
+    trials: int
+    verdict: str | AtLeast
+    earlyStop: bool
+    errorRetries: int
+
+class RateEstimate(TypedDict):
+    passes: int
+    n: int
+    rate: float
+    low: NotRequired[float]
+    high: NotRequired[float]
+
+class FailEstimate(TypedDict):
+    fails: int
+    n: int
+    rate: float
+    low: NotRequired[float]
+    high: NotRequired[float]
+
+class DatasetRef(TypedDict):
+    id: str
+    hash: str
+    size: int
+
+class SampleRecord(TypedDict):
+    cases: int
+    seed: str
+    total: int
+    ids: list[str]
+
+class RecordedError(TypedDict):
+    errorClass: NotRequired[Literal['infrastructure', 'misuse']]
+    message: NotRequired[str]
+
+class CaseRecord(TypedDict):
+    caseId: str
+    outcome: CaseOutcome
+    passes: int
+    failures: int
+    errors: int
+    reason: NotRequired[str]
+    error: NotRequired[RecordedError]
+    inputHash: NotRequired[str]
+    test: NotRequired[RunnerTest]
+    tags: list[str]
+
+class CheckRecord(TypedDict):
+    name: str
+    outcome: CheckOutcome
+    reason: NotRequired[str]
+    errorClass: NotRequired[Literal['infrastructure', 'misuse']]
+
+class Tokens(TypedDict):
+    input: int
+    output: int
+    cached: NotRequired[int]
+    reasoning: NotRequired[int]
+
+class JudgeValues(TypedDict):
+    template: list[str]
+    model: list[str]
+    promptHash: list[str]
+    settingsHash: NotRequired[list[str]]
+    promptSource: NotRequired[list[str]]
+    replyModel: NotRequired[list[str]]
+
+class ScorerRecord(TypedDict):
+    name: str
+    versions: list[str]
+    judge: JudgeValues
+
+class PairwiseCounts(TypedDict):
+    candidate: int
+    baseline: int
+    tie: int
+    orderFlips: int
+    orderReported: int
+    agreedNotWorse: int
+
+class PairwiseCase(TypedDict):
+    caseId: str
+    candidate: int
+    baseline: int
+    tie: int
+    orderFlips: int
+    orderReported: int
+    agreedNotWorse: int
+
+class IntervalRange(TypedDict):
+    low: float
+    high: float
+
+class PairwiseSummary(TypedDict):
+    name: str
+    version: str
+    candidate: int
+    baseline: int
+    tie: int
+    orderFlips: int
+    orderReported: int
+    agreedNotWorse: int
+    n: int
+    candidateShare: float
+    candidateShareInterval: IntervalRange
+    notWorseRate: float | None
+    notWorseInterval: IntervalRange
+    orderFlipRate: float | None
+    orderFlipInterval: IntervalRange
+    cases: list[PairwiseCase]
+
+class HistoryRun(TypedDict):
+    runId: str
+    evalName: str
+    time: str
+    labels: dict[str, str]
+    config: NotRequired[dict[str, Any]]
+    configHash: NotRequired[str]
+    dataset: DatasetRef
+    sample: NotRequired[SampleRecord]
+    policy: RunPolicy
+    completed: bool
+    ok: bool | None
+    stoppedBy: NotRequired[str]
+    errorClass: NotRequired[Literal['infrastructure', 'misuse']]
+    file: str
+    cases: list[CaseRecord]
+    checks: list[CheckRecord]
+    outcomes: dict[str, int]
+    casePassRate: RateEstimate | None
+    trialPassRate: RateEstimate | None
+    errors: int
+    trials: int
+    tokens: Tokens | None
+    cost: float | None
+    scorerTokens: float | None
+    scorerCost: float | None
+    metrics: dict[str, list[float]]
+    metricCaseIds: NotRequired[dict[str, list[str]]]
+    meanTrialMs: float | None
+    scores: dict[str, dict[str, list[float]]]
+    pairwise: NotRequired[list[PairwiseSummary]]
+    scorers: list[ScorerRecord]
+
+class HistoryFile(TypedDict):
+    file: str
+    status: Literal['unreadable', 'empty', 'unusable'] | None
+
+class History(TypedDict):
+    runs: list[HistoryRun]
+    warnings: list[str]
+    files: NotRequired[list[HistoryFile]]
+
+class LogEntry(TypedDict):
+    sequence: int
+    offsetMs: float
+    message: str
+    data: NotRequired[Any]
+
+class TrialRecord(TypedDict):
+    trial: int
+    outcome: NotRequired[TrialOutcome]
+    spans: NotRequired[tuple[Any, ...]]
+    logs: NotRequired[list[LogEntry]]
+    run: NotRequired[dict[str, Any]]
+    scores: NotRequired[list[TrialScore]]
+    error: NotRequired[str]
+TrialRecordsByRun = dict[str, dict[str, list[TrialRecord]]]
+
+=== cli/_main.pyi ===
+from collections.abc import Sequence
+from evalmany.cli._args import Arguments as Arguments
+from evalmany.cli._history.types import History as History, HistoryRun as HistoryRun
+from evalmany.cli._model.config import RunSelection as RunSelection
+from evalmany.cli._model.types import Comparison as Comparison, HistorySummary as HistorySummary
+
+def main(argv: Sequence[str] | None = None) -> int: ...
+
+=== cli/_model/config.pyi ===
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.cli._history.types import HistoryRun as HistoryRun
+from evalmany.cli._model.types import Difference as Difference
+from typing import Any
+
+CONFIG: str
+
+def config_path(name: str) -> list[str] | None: ...
+def config_value(config: Mapping[str, Any] | None, path: Sequence[str]) -> Any: ...
+def by_text(by: Sequence[str]) -> str: ...
+def config_differences(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[Difference]: ...
+
+@dataclass(frozen=True, slots=True)
+class FieldMatch:
+    kind: str
+    text: str
+
+@dataclass(frozen=True, slots=True)
+class ConfigSelector:
+    kind: str
+    label: str
+    prefix: str = ...
+    path: tuple[str, ...] = ...
+    match: FieldMatch | None = ...
+
+def config_selectors(label: str, values: list[str] | None) -> list[ConfigSelector]: ...
+
+@dataclass(frozen=True, slots=True)
+class RunSelection:
+    all_runs: Sequence[HistoryRun]
+    of_eval: Sequence[HistoryRun]
+    selected: Sequence[HistoryRun]
+    selectors: Sequence[ConfigSelector]
+
+class ConfigAmbiguityError(TypeError): ...
+
+def select_configs(runs: Sequence[HistoryRun], selectors: Sequence[ConfigSelector], eval_name: str | None = None, path: str | None = None) -> RunSelection: ...
+def field_match(text: str) -> FieldMatch: ...
+def matches_config(run: Mapping[str, Any], selector: ConfigSelector) -> bool: ...
+
+=== cli/_model/types.pyi ===
+from _typeshed import Incomplete
+from dataclasses import dataclass
+from evalmany.cli._history.types import CaseRecord as CaseRecord, CheckRecord as CheckRecord, HistoryRun, PairwiseSummary as PairwiseSummary, RateEstimate as RateEstimate, RunPolicy as RunPolicy, SampleRecord as SampleRecord
+from typing import Any, Literal, NotRequired, TypedDict
+
+@dataclass(frozen=True, slots=True)
+class SummaryOptions:
+    by: list[str] | None = ...
+    mark: list[str] | None = ...
+    eval_name: str | None = ...
+    since: int | None = ...
+    last: int | None = ...
+    k: list[int] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class ComparisonSettings:
+    by: list[str] | None = ...
+    gate_flips: list[str] | Literal['all', 'none'] | None = ...
+    gate_rate: bool = ...
+    max_cost: float | None = ...
+    min_coverage: float = ...
+    allow_dataset_change: bool = ...
+    k: list[int] | None = ...
+    allow_removed: list[str] | None = ...
+    def __post_init__(self) -> None: ...
+
+@dataclass(frozen=True, slots=True)
+class CompareOptions(ComparisonSettings):
+    base_config: list[str] | None = ...
+    head_config: list[str] | None = ...
+
+class GateRule(TypedDict):
+    flips: str | list[str]
+    rate: bool
+    maxCost: NotRequired[float]
+    minCoverage: float
+    allowDatasetChange: bool
+
+class SeriesRun(HistoryRun):
+    datasetChanged: bool
+    policyChanges: list[dict[str, Any]]
+    labelChanges: list[dict[str, str]]
+
+class Flips(TypedDict):
+    previousRunId: str
+    latestRunId: str
+    cases: list[dict[str, Any]]
+    inputChanged: NotRequired[list[str]]
+
+class SeriesSummary(TypedDict):
+    key: list[str]
+    name: str
+    runs: list[SeriesRun]
+    caseConsistency: list[dict[str, Any]]
+    scoreDistributions: list[dict[str, Any]]
+    flips: Flips | None
+    pairwise: NotRequired[list[PairwiseSummary]]
+    passK: NotRequired[list[dict[str, Any]]]
+
+class EvalSummary(TypedDict):
+    name: str
+    series: list[SeriesSummary]
+
+class HistorySummary(TypedDict):
+    by: list[str]
+    mark: list[str]
+    since: str | None
+    last: int | None
+    k: NotRequired[list[int]]
+    evals: list[EvalSummary]
+
+class RunRef(TypedDict):
+    runId: str
+    time: str
+    labels: dict[str, str]
+    file: str
+    runs: int
+    policy: RunPolicy
+    stoppedBy: NotRequired[str]
+
+class Difference(TypedDict):
+    kind: Literal['dataset', 'policy', 'scorer', 'judge', 'config', 'label']
+    name: str
+    base: str
+    head: str
+
+class RateChange(TypedDict):
+    base: RateEstimate | None
+    head: RateEstimate | None
+    change: None
+
+class PairedRateChange(TypedDict):
+    base: float | None
+    head: float | None
+    cases: int
+    baseTrials: int
+    headTrials: int
+    change: dict[str, float] | None
+    reason: NotRequired[str]
+
+class PassRateChanges(TypedDict):
+    cases: RateChange
+    trials: RateChange
+    paired: PairedRateChange
+
+class CaseFlip(TypedDict):
+    caseId: str
+    kind: str
+    base: CaseRecord
+    head: CaseRecord
+    pValue: NotRequired[float]
+
+class CheckFlip(TypedDict):
+    name: str
+    kind: str
+    base: CheckRecord
+    head: CheckRecord
+
+class GateReasons(TypedDict):
+    cases: list[str]
+    errored: list[str]
+    checks: list[str]
+    trialPassRate: bool
+    stoppedEarly: bool
+    baseStoppedBy: NotRequired[str]
+    basePartial: NotRequired[dict[str, int]]
+    partialTrials: NotRequired[str]
+    removed: NotRequired[list[str]]
+    coverage: NotRequired[dict[str, float]]
+    partial: NotRequired[dict[str, int]]
+    cost: NotRequired[dict[str, Any]]
+    missingChecks: NotRequired[list[str]]
+
+FailureCategory: Incomplete
+
+class ErrorEvidence(TypedDict):
+    kind: Literal['case', 'check']
+    name: str
+    errorClass: Literal['infrastructure', 'misuse', 'unclassified']
+    message: str
+
+class Coverage(TypedDict):
+    baseline: int
+    compared: int
+    inputChanged: int
+    removed: int
+    added: int
+    uncounted: int
+    ratio: float | None
+    accepted: bool
+
+class NotCompared(TypedDict):
+    coverage: Coverage
+    sample: NotRequired[SampleRecord]
+    failureCategories: list[FailureCategory]
+    errors: list[ErrorEvidence]
+    name: str
+    key: list[str]
+    base: str
+    head: str
+    cases: NotRequired[dict[str, list[str]]]
+    noComparableCases: NotRequired[Literal[True]]
+    baseNoVerdicts: NotRequired[Literal[True]]
+    allowedRemoval: NotRequired[Literal[True]]
+    headNewestIncomplete: NotRequired[Literal[True]]
+    comparison: NotRequired[EvalComparison]
+    passK: NotRequired[list[dict[str, Any]]]
+    pairwise: NotRequired[list[dict[str, Any]]]
+    checksOnlyBase: NotRequired[list[str]]
+    checksOnlyHead: NotRequired[list[str]]
+    headStoppedBy: NotRequired[str]
+    baseStoppedBy: NotRequired[str]
+    headPartial: NotRequired[dict[str, int]]
+    cost: NotRequired[dict[str, Any]]
+
+class EvalComparison(TypedDict):
+    coverage: Coverage
+    sample: NotRequired[SampleRecord]
+    failureCategories: list[FailureCategory]
+    errors: list[ErrorEvidence]
+    name: str
+    key: list[str]
+    base: RunRef
+    head: RunRef
+    differences: list[Difference]
+    cases: dict[str, Any]
+    rates: PassRateChanges
+    rateGateDiagnostic: NotRequired[str]
+    passK: NotRequired[list[dict[str, Any]]]
+    pairwise: NotRequired[list[dict[str, Any]]]
+    usage: NotRequired[dict[str, dict[str, float | None]]]
+    metrics: NotRequired[dict[str, dict[str, float | None]]]
+    unattributedMetrics: NotRequired[dict[str, list[str]]]
+    tags: list[dict[str, Any]]
+    flips: list[CaseFlip]
+    checkFlips: list[CheckFlip]
+    checksOnlyBase: NotRequired[list[str]]
+    checksOnlyHead: NotRequired[list[str]]
+    failure: GateReasons | None
+
+class Comparison(TypedDict):
+    coverage: Coverage
+    failureCategories: list[FailureCategory]
+    by: list[str]
+    gate: GateRule
+    evals: list[EvalComparison]
+    notCompared: list[NotCompared]
+    failed: bool
+

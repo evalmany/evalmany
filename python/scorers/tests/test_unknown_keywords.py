@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-import trialkit.scorers as scorers
+import evalmany.scorers as scorers
 
 FACTORIES = sorted(name for name in scorers.__all__ if name != "Scorer")
 

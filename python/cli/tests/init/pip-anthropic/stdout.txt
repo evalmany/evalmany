@@ -1,7 +1,7 @@
 Detected: pip (--pm)
 create    evals/test_example_eval.py
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    pyproject.toml
 install   pip install --group dev
-Replay is offline. With ANTHROPIC_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).
+Replay is offline. With ANTHROPIC_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).

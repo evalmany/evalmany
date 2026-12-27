@@ -11,11 +11,11 @@ from typing import Any, cast
 
 import pytest
 
-import trialkit.judge.metrics as metrics
-from trialkit.core import DecisionReply, EvalCase, ScoreValue, from_decision_function
-from trialkit.core.testing import trial_context
-from trialkit.judge import ModelReply, from_function, metric_judge
-from trialkit.judge._metric_decisions import SETS
+import evalmany.judge.metrics as metrics
+from evalmany.core import DecisionReply, EvalCase, ScoreValue, from_decision_function
+from evalmany.core.testing import trial_context
+from evalmany.judge import ModelReply, from_function, metric_judge
+from evalmany.judge._metric_decisions import SETS
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads(

@@ -1,6 +1,6 @@
 // Lints workflow files with actionlint: the syntax, the expressions and contexts, the permissions,
 // and the inputs of local actions (`uses: ./action`). `pnpm test` runs it on the workflows of this
-// repository (scripts/test/actionlint.test.mjs) and on the workflows that `trialkit init` writes
+// repository (scripts/test/actionlint.test.mjs) and on the workflows that `evalmany init` writes
 // (packages/cli/test/init-goldens.test.ts). CI installs a pinned release (check.yml), so a missing
 // actionlint fails the check there: a lint that skips in CI would pass a workflow that nobody
 // checked. On a developer's machine a missing actionlint skips the lint, with a notice.

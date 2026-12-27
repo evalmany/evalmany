@@ -14,8 +14,8 @@
 //
 // Run: node examples/metric-recipes/real/ragtruth.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
-import type { Metadata } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
 import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';

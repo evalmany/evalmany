@@ -6,9 +6,9 @@ import type {
   RunSummary,
   Span,
   TrialOutcome,
-} from '@trialkit/core';
-import type { LogEntry } from '@trialkit/core/internal';
-import type { FileRuns } from '@trialkit/core/node';
+} from '@evalmany/core';
+import type { LogEntry } from '@evalmany/core/internal';
+import type { FileRuns } from '@evalmany/core/node';
 
 /** The trial policy of a run, as `RunStarted` records it: every field is set. */
 export type RunPolicy = RunStarted['policy'];
@@ -91,7 +91,7 @@ export const JUDGE_NAMES: Record<JudgeField, string> = {
 
 /**
  * The values of `data.judge` that a score carries. A field is set only when it is a string.
- * `promptSource` is `built-in` or `override` (`@trialkit/judge`); a record that has a `template`
+ * `promptSource` is `built-in` or `override` (`@evalmany/judge`); a record that has a `template`
  * and no source is one from before the field, which has only built-in prompts, so it is `built-in`.
  */
 export type JudgeFields = Partial<Record<JudgeField, string>>;

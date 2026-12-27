@@ -1,4 +1,4 @@
-import type { EvalCase } from '@trialkit/core';
+import type { EvalCase } from '@evalmany/core';
 
 /** One category question, with the definitions of the categories that the prompt of `classify` has. */
 const categoryOf = (ticket: string) =>
@@ -23,7 +23,7 @@ const POLICY = [
 
 /**
  * Easy and hard requests for a router, each with one exact answer: a word, a number of cents or a
- * clause number. The tag is the kind of the request: `rate` checks and `trialkit compare` give a
+ * clause number. The tag is the kind of the request: `rate` checks and `evalmany compare` give a
  * pass rate for each tag. The cases were written before any model answered one of them, and the
  * answers of the hard cases were worked out by hand and by a script.
  */

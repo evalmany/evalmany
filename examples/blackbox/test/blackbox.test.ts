@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { defineEval, infrastructureError, runEval, type TrialContext } from '@trialkit/core';
+import { defineEval, infrastructureError, runEval, type TrialContext } from '@evalmany/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { blackboxEval, connect, notes, runOptions, SETUP_TIMEOUT_MS } from '../evals/blackbox.ts';
 import { routeNote } from '../src/route.ts';

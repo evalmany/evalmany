@@ -18,10 +18,10 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from trialkit.cases import read_yaml_cases, write_cases
-from trialkit.core import EvalCase, read_cases
-from trialkit.core.internal import case_row
-from trialkit.core.util import canonical_json
+from evalmany.cases import read_yaml_cases, write_cases
+from evalmany.core import EvalCase, read_cases
+from evalmany.core.internal import case_row
+from evalmany.core.util import canonical_json
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/write-cases/expected.json").read_text(
@@ -679,10 +679,10 @@ def test_names_the_parser_that_is_missing_and_leaves_no_file(
 ) -> None:
     _hide_ruamel(monkeypatch)
     # The YAML-only module is lazy; start its import again with the peer absent.
-    monkeypatch.delitem(sys.modules, "trialkit.cases._yaml_write", raising=False)
+    monkeypatch.delitem(sys.modules, "evalmany.cases._yaml_write", raising=False)
     path = tmp_path / "draft.yaml"
 
-    with pytest.raises(ImportError, match=r"pip install trialkit-cases\[yaml\]"):
+    with pytest.raises(ImportError, match=r"pip install evalmany-cases\[yaml\]"):
         write_cases(path, [{"id": "a", "input": "x"}])
 
     assert not path.exists()

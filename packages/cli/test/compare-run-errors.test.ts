@@ -17,7 +17,7 @@ async function writeRun(path: string, runId: string, broken: boolean) {
       evalName: 'check',
       labels: {},
       dataset: { id: 'one', hash: 'same', size: 1 },
-      library: { name: 'trialkit', version: '0.1.0' },
+      library: { name: 'evalmany', version: '0.1.0' },
       policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
     },
     { type: 'CaseStarted', caseId: 'one', tags: [] },
@@ -33,7 +33,7 @@ async function writeRun(path: string, runId: string, broken: boolean) {
 }
 
 it.each(cases)('refuses run-level errors in the $side', async ({ side, args, diagnostic }) => {
-  await withTempDir('trialkit-run-error-', async (dir) => {
+  await withTempDir('evalmany-run-error-', async (dir) => {
     const base = join(dir, 'base.jsonl');
     const head = join(dir, 'head.jsonl');
     await writeRun(base, 'base-id', side === 'base');
@@ -41,7 +41,7 @@ it.each(cases)('refuses run-level errors in the $side', async ({ side, args, dia
     expect(await cli('compare', base, head, ...args)).toEqual({
       code: 1,
       stdout: '',
-      stderr: `trialkit: ${diagnostic}\n`,
+      stderr: `evalmany: ${diagnostic}\n`,
     });
   });
 });

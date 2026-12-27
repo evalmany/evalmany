@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import type { ReadEvent, ReadRun } from '@trialkit/core/node';
-import { isPlainObject } from '@trialkit/core/util';
+import type { ReadEvent, ReadRun } from '@evalmany/core/node';
+import { isPlainObject } from '@evalmany/core/util';
 import {
   type DecodedEvent,
   isPositiveCount,
@@ -77,7 +77,7 @@ export async function why(args: WhyArgs, io: Io): Promise<number> {
     const hint = nearest.length
       ? ` Nearest case ids: ${nearest.join(', ')}.`
       : ' Check --eval, --run, and the history paths.';
-    io.stderr(`trialkit why: no case ${shown(clipped(caseId))} in the selected runs.${hint}\n`);
+    io.stderr(`evalmany why: no case ${shown(clipped(caseId))} in the selected runs.${hint}\n`);
     return 1;
   }
   const result = explain(selected, caseId);

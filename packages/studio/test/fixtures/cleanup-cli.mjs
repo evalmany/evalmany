@@ -4,7 +4,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 
 const remove = fs.rm;
 fs.rm = async (path, ...args) => {
-  if (String(path).includes('trialkit-studio-')) {
+  if (String(path).includes('evalmany-studio-')) {
     process.stderr.write(`CLEANUP_PATH ${path}\n`);
     throw new Error('cleanup fixture failure');
   }
@@ -51,7 +51,7 @@ let running = false;
 while (!running) {
   try {
     running =
-      JSON.parse(await fs.readFile(process.env.TRIALKIT_STUDIO_TEST_STORE, 'utf8')).calls === 1;
+      JSON.parse(await fs.readFile(process.env.EVALMANY_STUDIO_TEST_STORE, 'utf8')).calls === 1;
   } catch {
     // The task is writing its readiness record.
   }

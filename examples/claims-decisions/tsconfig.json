@@ -7,7 +7,7 @@
     "erasableSyntaxOnly": true,
     // Typecheck runs before the build, so resolve the workspace package to its sources.
     "paths": {
-      "@trialkit/core": ["../../packages/core/src/index.ts"]
+      "@evalmany/core": ["../../packages/core/src/index.ts"]
     }
   },
   "include": ["claims.ts", "claims.test.ts"]

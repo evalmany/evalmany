@@ -29,6 +29,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import Span, StatusCode, Tracer
 
+from evalmany.core import Event, run_eval
+from evalmany.report_otel import otel_reporter
 from python.core.tests.support import (
     SPEC,
     assert_valid_event,
@@ -36,8 +38,6 @@ from python.core.tests.support import (
     keyword_defaults,
     scripted_eval,
 )
-from trialkit.core import Event, run_eval
-from trialkit.report_otel import otel_reporter
 
 T = TypeVar("T")
 
@@ -52,8 +52,8 @@ _BLOCKING_EXPORTER = textwrap.dedent(
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 
     from python.core.tests.support import scripted_eval
-    from trialkit.core import run_eval
-    from trialkit.report_otel import otel_reporter
+    from evalmany.core import run_eval
+    from evalmany.report_otel import otel_reporter
 
     entered = threading.Event()
     release = threading.Event()
@@ -360,22 +360,22 @@ class TestARealRun:
 
         assert result.reporter_errors == ()
         assert [span["name"] for span in fixture_spans(capture.spans())] == [
-            "trialkit.trial a #1",
-            "trialkit.case a",
-            "trialkit.trial b #1",
-            "trialkit.case b",
-            "trialkit.run scripted",
+            "evalmany.trial a #1",
+            "evalmany.case a",
+            "evalmany.trial b #1",
+            "evalmany.case b",
+            "evalmany.run scripted",
         ]
-        assert capture.named("trialkit.run scripted").parent is None
+        assert capture.named("evalmany.run scripted").parent is None
         assert len({required(span.get_span_context()).trace_id for span in capture.spans()}) == 1
         assert [span["parent"] for span in fixture_spans(capture.spans())] == [
-            ["trialkit.run scripted", "trialkit.case a"],
-            ["trialkit.run scripted"],
-            ["trialkit.run scripted", "trialkit.case b"],
-            ["trialkit.run scripted"],
+            ["evalmany.run scripted", "evalmany.case a"],
+            ["evalmany.run scripted"],
+            ["evalmany.run scripted", "evalmany.case b"],
+            ["evalmany.run scripted"],
             None,
         ]
-        assert capture.named("trialkit.trial b #1").status.description == (
+        assert capture.named("evalmany.trial b #1").status.description == (
             "scripted error in b trial 1"
         )
 
@@ -389,7 +389,7 @@ class TestARealRun:
             result = await run_eval(definition, reporters=[otel_reporter(tracer=capture.tracer)])
 
         assert result.reporter_errors == ()
-        run = capture.named("trialkit.run scripted")
+        run = capture.named("evalmany.run scripted")
         assert required(run.parent).span_id == ci.get_span_context().span_id
         assert required(run.get_span_context()).trace_id == ci.get_span_context().trace_id
 
@@ -410,15 +410,15 @@ class TestARealRun:
         assert sorted(span["parent"] or [] for span in spans) == [
             [],
             [],
-            ["trialkit.run first"],
-            ["trialkit.run first", "trialkit.case a"],
-            ["trialkit.run second"],
-            ["trialkit.run second", "trialkit.case a"],
+            ["evalmany.run first"],
+            ["evalmany.run first", "evalmany.case a"],
+            ["evalmany.run second"],
+            ["evalmany.run second", "evalmany.case a"],
         ]
         traces = {
             span.name: required(span.get_span_context()).trace_id
             for span in capture.spans()
-            if span.name.startswith("trialkit.run ")
+            if span.name.startswith("evalmany.run ")
         }
         assert len(set(traces.values())) == 2
 
@@ -438,7 +438,7 @@ class TestATracerThatFails:
     def test_ends_the_reporter_for_the_run_and_leaves_the_verdict_alone(
         self, capture: Capture
     ) -> None:
-        tracer = Forwarder(capture.tracer, fail_on="trialkit.case a")
+        tracer = Forwarder(capture.tracer, fail_on="evalmany.case a")
         definition, _ = scripted_eval({"a": ["pass"], "b": ["pass"]})
 
         result = asyncio.run(
@@ -450,14 +450,14 @@ class TestATracerThatFails:
             ("RuntimeError", "the tracer is down")
         ]
         # The reporter gets no more events of a run after the error: no later case starts.
-        assert tracer.started == ["trialkit.run scripted", "trialkit.case a"]
+        assert tracer.started == ["evalmany.run scripted", "evalmany.case a"]
         # The run span ended with the error: an SDK exports a span only when it ends.
-        assert [span.name for span in capture.spans()] == ["trialkit.run scripted"]
+        assert [span.name for span in capture.spans()] == ["evalmany.run scripted"]
 
     def test_ends_the_open_spans_with_error_the_children_first_and_raises_the_error(
         self, capture: Capture
     ) -> None:
-        tracer = Forwarder(capture.tracer, fail_on="trialkit.case c")
+        tracer = Forwarder(capture.tracer, fail_on="evalmany.case c")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("unfinished")
 
@@ -468,19 +468,19 @@ class TestATracerThatFails:
 
         spans = capture.spans()
         assert [span.name for span in spans[:-1]] == [
-            "trialkit.trial a #1",
-            "trialkit.case a",
-            "trialkit.trial b #1",
-            "trialkit.trial b #2",
-            "trialkit.case b",
+            "evalmany.trial a #1",
+            "evalmany.case a",
+            "evalmany.trial b #1",
+            "evalmany.trial b #2",
+            "evalmany.case b",
         ]
-        assert spans[-1].name.startswith("trialkit.run ")
+        assert spans[-1].name.startswith("evalmany.run ")
         for span in spans:
             assert span.status.status_code == StatusCode.ERROR
             assert "the tracer is down" in (span.status.description or "")
 
     def test_forgets_the_run_so_that_its_later_events_do_nothing(self, capture: Capture) -> None:
-        tracer = Forwarder(capture.tracer, fail_on="trialkit.case c")
+        tracer = Forwarder(capture.tracer, fail_on="evalmany.case c")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("unfinished")
         for event in events[:6]:
@@ -497,7 +497,7 @@ class TestATracerThatFails:
     def test_keeps_the_spans_of_another_run_that_shares_the_reporter(
         self, capture: Capture
     ) -> None:
-        tracer = Forwarder(capture.tracer, fail_on="trialkit.case a")
+        tracer = Forwarder(capture.tracer, fail_on="evalmany.case a")
         reporter = otel_reporter(tracer=tracer.as_tracer())
         first, second = events_of("unfinished"), copy.deepcopy(events_of("unfinished"))
         for event in second:
@@ -510,14 +510,14 @@ class TestATracerThatFails:
         reporter.on_event(second[7])  # RunCompleted, which closes the run that did not fail.
 
         assert [(span.name, span.status.status_code) for span in capture.spans()] == [
-            ("trialkit.run unfinished", StatusCode.ERROR),
-            ("trialkit.run unfinished", StatusCode.UNSET),
+            ("evalmany.run unfinished", StatusCode.ERROR),
+            ("evalmany.run unfinished", StatusCode.UNSET),
         ]
 
     def test_ignores_a_second_tracer_error_while_it_ends_the_spans_and_ends_the_others(
         self, capture: Capture
     ) -> None:
-        tracer = Forwarder(capture.tracer, fail_on="trialkit.case c", end_fails=["trialkit.case a"])
+        tracer = Forwarder(capture.tracer, fail_on="evalmany.case c", end_fails=["evalmany.case a"])
         reporter = otel_reporter(tracer=tracer.as_tracer())
         events = events_of("unfinished")
         for event in events[:6]:
@@ -527,10 +527,10 @@ class TestATracerThatFails:
             reporter.on_event(events[6])
 
         assert [span.name for span in capture.spans()][:4] == [
-            "trialkit.trial a #1",
-            "trialkit.trial b #1",
-            "trialkit.trial b #2",
-            "trialkit.case b",
+            "evalmany.trial a #1",
+            "evalmany.trial b #1",
+            "evalmany.trial b #2",
+            "evalmany.case b",
         ]
         assert len(capture.spans()) == 5
 
@@ -550,9 +550,9 @@ class TestATracerThatFails:
         assert [span.name for span in spans] == [
             "chat child",
             "invoke_agent parent",
-            "trialkit.trial agent #1",
-            "trialkit.case agent",
-            "trialkit.run recorded",
+            "evalmany.trial agent #1",
+            "evalmany.case agent",
+            "evalmany.run recorded",
         ]
         # `invoke_agent parent` recorded `ok`, and `OK` is final in an SDK: it must not be set.
         for span in spans:
@@ -575,9 +575,9 @@ class TestATracerThatFails:
         assert [span.name for span in capture.spans()] == [
             "execute_tool grandchild",
             "invoke_agent parent",
-            "trialkit.trial agent #1",
-            "trialkit.case agent",
-            "trialkit.run recorded",
+            "evalmany.trial agent #1",
+            "evalmany.case agent",
+            "evalmany.run recorded",
         ]
 
     def test_ends_every_recorded_span_when_ending_one_fails_and_raises_the_first_error(
@@ -599,9 +599,9 @@ class TestATracerThatFails:
             "execute_tool later",
             "execute_tool grandchild",
             "chat child",
-            "trialkit.trial agent #1",
-            "trialkit.case agent",
-            "trialkit.run recorded",
+            "evalmany.trial agent #1",
+            "evalmany.case agent",
+            "evalmany.run recorded",
         ]
         assert spans[0].status.status_code == StatusCode.ERROR
 
@@ -611,9 +611,9 @@ class TestATracerThatFails:
         names = [
             "invoke_agent parent",
             "chat child",
-            "trialkit.trial agent #1",
-            "trialkit.case agent",
-            "trialkit.run recorded",
+            "evalmany.trial agent #1",
+            "evalmany.case agent",
+            "evalmany.run recorded",
         ]
         tracer = Forwarder(capture.tracer, fail_on="execute_tool grandchild", status_fails=names)
         reporter = otel_reporter(tracer=tracer.as_tracer())
@@ -628,9 +628,9 @@ class TestATracerThatFails:
         assert [span.name for span in capture.spans()] == [
             "chat child",
             "invoke_agent parent",
-            "trialkit.trial agent #1",
-            "trialkit.case agent",
-            "trialkit.run recorded",
+            "evalmany.trial agent #1",
+            "evalmany.case agent",
+            "evalmany.run recorded",
         ]
         # The run is forgotten: the next event of it starts no span.
         started = list(tracer.started)
@@ -640,9 +640,9 @@ class TestATracerThatFails:
     @pytest.mark.parametrize(
         ("kind", "before", "names"),
         [
-            ("run", 0, ["trialkit.run unfinished"]),
-            ("case", 1, ["trialkit.case a", "trialkit.run unfinished"]),
-            ("trial", 2, ["trialkit.trial a #1", "trialkit.case a", "trialkit.run unfinished"]),
+            ("run", 0, ["evalmany.run unfinished"]),
+            ("case", 1, ["evalmany.case a", "evalmany.run unfinished"]),
+            ("trial", 2, ["evalmany.trial a #1", "evalmany.case a", "evalmany.run unfinished"]),
         ],
     )
     def test_ends_a_span_that_fails_after_it_started_with_error_and_registers_nothing(
@@ -687,7 +687,7 @@ class TestTheProvider:
             reporter.on_event(event)
 
         scopes = {required(span.instrumentation_scope).name for span in capture.spans()}
-        assert scopes == {"trialkit.report_otel"}
+        assert scopes == {"evalmany.report_otel"}
         assert len(capture.spans()) == 7
 
     def test_the_reporter_registers_no_provider_and_works_without_one(

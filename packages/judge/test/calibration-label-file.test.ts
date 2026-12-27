@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import type { Scorer } from '@trialkit/core';
-import { type ReadRun, readRuns } from '@trialkit/core/node';
+import type { Scorer } from '@evalmany/core';
+import { type ReadRun, readRuns } from '@evalmany/core/node';
 import { expect, it, vi } from 'vitest';
 import { calibrate, exportLabels } from '../src/index.js';
 

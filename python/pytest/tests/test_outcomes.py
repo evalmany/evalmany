@@ -115,7 +115,7 @@ def test_a_failed_case_fails_its_test_with_the_reason_and_each_failing_score(
     ):
         result.stdout.no_fnmatch_line(frame_of)
     # The generated test function has two arguments, and pytest would list them under its frame.
-    result.stdout.no_fnmatch_line("trialkit_test = *")
+    result.stdout.no_fnmatch_line("evalmany_test = *")
 
 
 def test_failed_cases_show_bounded_log_sections(pytester: pytest.Pytester) -> None:
@@ -137,7 +137,7 @@ def test_failed_cases_show_bounded_log_sections(pytester: pytest.Pytester) -> No
     )
     result.assert_outcomes(passed=1, failed=1)
     output = result.stdout.str()
-    assert "trialkit logs" in output
+    assert "evalmany logs" in output
     assert "diagnostic <evidence>" in output
     assert "x" * 500 not in output
 
@@ -167,7 +167,7 @@ def test_failed_case_shows_logs_from_its_later_skipped_trial(pytester: pytest.Py
     )
     result.assert_outcomes(failed=1)
     output = result.stdout.str()
-    assert "trialkit logs" in output
+    assert "evalmany logs" in output
     assert "trial 1 evidence" in output
     assert "trial 3 evidence" in output
 

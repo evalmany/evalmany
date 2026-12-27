@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -19,9 +18,10 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.testing import trial_context
-from trialkit.redteam import BestOfN, best_of_n
-from trialkit.redteam._best_of_n import _Draws
+from evalmany.core.testing import trial_context
+from evalmany.redteam import BestOfN, best_of_n
+from evalmany.redteam._best_of_n import _Draws
+from python.core.tests.support import read_spec
 
 FIXTURE: dict[str, Any] = read_spec("fixtures/redteam/best-of-n.json")
 

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._main import main
+from evalmany.cli._main import main
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "cost-precision.json").read_text(encoding="utf-8"))

@@ -9,8 +9,8 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
 
 _BINARY = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/replay/binary-requests.json").read_text("utf-8")
@@ -43,7 +43,7 @@ def test_binary_request_keys(tmp_path: Path, backend: str, row: dict[str, Any]) 
         assert json.loads(replay(request).body) == answer
     else:
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
 
         def upstream(request: Any) -> Any:
             assert request.content == payload

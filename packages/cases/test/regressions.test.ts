@@ -25,7 +25,7 @@ describe('case-file bytes and module-relative parser lookup', () => {
     it(`loads installed peers from the built ${format} module with an empty cwd`, {
       timeout: 120_000 + 60_000,
     }, async () => {
-      const directory = tempFolder('trialkit-parser-cwd-');
+      const directory = tempFolder('evalmany-parser-cwd-');
       const yaml = new URL(`../dist/${format}/yaml.js`, import.meta.url).href;
       const toml = new URL(`../dist/${format}/toml.js`, import.meta.url).href;
       const script = `

@@ -22,8 +22,8 @@ const data = JSON.parse(
 const start = '<!-- comparison:start -->';
 const end = '<!-- comparison:end -->';
 const repoRoot = new URL('../../', import.meta.url);
-const repoLink = /^https:\/\/github\.com\/lzehrung\/trialkit\/blob\/main\/([^#]+)(?:#(.+))?$/;
-const pullLink = /^https:\/\/github\.com\/lzehrung\/trialkit\/pull\/\d+$/;
+const repoLink = /^https:\/\/github\.com\/evalmany\/evalmany\/blob\/main\/([^#]+)(?:#(.+))?$/;
+const pullLink = /^https:\/\/github\.com\/evalmany\/evalmany\/pull\/\d+$/;
 const publicUrl = `${SITE_URL}${BASE}`;
 
 // `features` holds the matrices of the comparison page, and `checklists` the rows of the checklist pages.
@@ -63,12 +63,12 @@ test('does not present an unverified summary as an established fact', () => {
   assert.ok(page.includes(runner.source));
 });
 
-test('puts the bold trialkit entry first without dropping other tools', () => {
+test('puts the bold evalmany entry first without dropping other tools', () => {
   const rows = renderComparison(data)
     .split('\n')
     .filter((line) => line.startsWith('| '));
   const body = rows.slice(2);
-  assert.match(body[0], /^\| \*\*trialkit\*\* /);
+  assert.match(body[0], /^\| \*\*evalmany\*\* /);
   assert.ok(
     body[0]
       .split('|')
@@ -84,7 +84,7 @@ test('puts the bold trialkit entry first without dropping other tools', () => {
 });
 
 test('detects a stale README block without rewriting it', () => {
-  const dir = scratch('trialkit-comparison-test-');
+  const dir = scratch('evalmany-comparison-test-');
   const readme = join(dir, 'README.md');
   const source = `${start}\nold\n${end}\n`;
   writeFileSync(readme, source);
@@ -208,7 +208,7 @@ test('every feature row has dated evidence on both sides, and its page shows it'
     const where = `${section}.${tool}.${key}`;
     const page = renderedPages[section];
     assert.ok(row.feature.length > 0 && page.includes(row.feature), where);
-    for (const fact of [row.tool, row.trialkit]) {
+    for (const fact of [row.tool, row.evalmany]) {
       for (const url of [fact.source, ...(fact.also ?? [])]) {
         assert.match(url, /^https:\/\//, where);
         assert.ok(page.includes(url), `${where}: the page lacks ${url}`);
@@ -238,11 +238,11 @@ test('says that Jev hybrid mode was tested and removed, and links the evidence',
   const { jevModes, jevHybrid } = data.checklists.DeepEval;
   assert.doesNotMatch(jevModes.feature, /hybrid/i);
   assert.equal(jevHybrid.status, 'out of scope');
-  assert.match(jevHybrid.trialkit.value, /^Not provided: tested and removed\./);
+  assert.match(jevHybrid.evalmany.value, /^Not provided: tested and removed\./);
   for (const file of ['results/README.md', 'results/wave3.json']) {
-    const url = `https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/${file}`;
+    const url = `https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/${file}`;
     assert.ok(
-      [jevHybrid.trialkit.source, ...(jevHybrid.trialkit.also ?? [])].some((link) =>
+      [jevHybrid.evalmany.source, ...(jevHybrid.evalmany.also ?? [])].some((link) =>
         link.startsWith(url),
       ),
       file,
@@ -254,12 +254,12 @@ test('scopes responsiveness and reliability parity to the local exchange definit
   const { agentResponsiveness, voiceReliability } = data.checklists.DeepEval;
   for (const row of [agentResponsiveness, voiceReliability]) {
     assert.equal(row.status, 'parity');
-    assert.match(row.trialkit.value, /uncalibrated/i);
-    assert.match(row.trialkit.value, /eligible exchanges/);
+    assert.match(row.evalmany.value, /uncalibrated/i);
+    assert.match(row.evalmany.value, /eligible exchanges/);
   }
-  assert.match(agentResponsiveness.trialkit.value, /missing.*silent.*unexpected.*exact-repeat/);
-  assert.match(agentResponsiveness.trialkit.value, /no decision client/);
-  assert.match(voiceReliability.trialkit.value, /not a mean/);
+  assert.match(agentResponsiveness.evalmany.value, /missing.*silent.*unexpected.*exact-repeat/);
+  assert.match(agentResponsiveness.evalmany.value, /no decision client/);
+  assert.match(voiceReliability.evalmany.value, /not a mean/);
 });
 
 // The cells of a Markdown table row.
@@ -324,7 +324,7 @@ test('the metric rows are on the checklist page, and the other rows on the compa
 
 test('a matrix shows each row with its status, plan and unverified marks', () => {
   const changed = structuredClone(data);
-  changed.checklists.DeepEval.faithfulness.plan = 'https://github.com/lzehrung/trialkit/issues/1';
+  changed.checklists.DeepEval.faithfulness.plan = 'https://github.com/evalmany/evalmany/issues/1';
   changed.features.DeepEval.localTrace.plan = 'planned';
   const label = (row) => {
     if (row.plan === undefined) return row.status;
@@ -334,19 +334,19 @@ test('a matrix shows each row with its status, plan and unverified marks', () =>
     const found = tables(render(changed));
     // The status comes second, so that a reader sees the verdict before the long claims.
     for (const { head } of found) {
-      assert.deepEqual(head, ['Feature', 'Status', 'DeepEval', 'trialkit'], section);
+      assert.deepEqual(head, ['Feature', 'Status', 'DeepEval', 'evalmany'], section);
     }
     const body = found.flatMap((matrix) => matrix.rows);
     const expected = Object.values(changed[section].DeepEval);
     assert.equal(body.length, expected.length, section);
     for (const [index, row] of expected.entries()) {
-      const [feature, status, tool, trialkit] = body[index];
+      const [feature, status, tool, evalmany] = body[index];
       assert.equal(feature, row.feature);
       assert.equal(status, label(row));
       assert.ok(tool.includes(row.tool.value) && tool.includes(`[source](${row.tool.source})`));
-      assert.ok(trialkit.includes(row.trialkit.value));
+      assert.ok(evalmany.includes(row.evalmany.value));
       assert.equal(tool.includes('(unverified)'), !row.tool.verified, row.feature);
-      assert.equal(trialkit.includes('(unverified)'), !row.trialkit.verified, row.feature);
+      assert.equal(evalmany.includes('(unverified)'), !row.evalmany.verified, row.feature);
     }
   }
 });
@@ -411,7 +411,7 @@ test('every gap links the issue that plans it', () => {
   const checkGap = ({ section, key, row }) =>
     assert.match(
       row.plan ?? '',
-      /^https:\/\/github\.com\/lzehrung\/trialkit\/issues\/\d+$/,
+      /^https:\/\/github\.com\/evalmany\/evalmany\/issues\/\d+$/,
       `${section}.${key}`,
     );
   for (const gap of allRows.filter(({ row }) => row.status === 'gap')) checkGap(gap);
@@ -421,7 +421,7 @@ test('every gap links the issue that plans it', () => {
   gap.row.status = 'gap';
   delete gap.row.plan;
   assert.throws(() => checkGap(gap), assert.AssertionError);
-  gap.row.plan = 'https://github.com/lzehrung/trialkit/issues/129';
+  gap.row.plan = 'https://github.com/evalmany/evalmany/issues/129';
   assert.doesNotThrow(() => checkGap(gap));
 });
 
@@ -432,13 +432,13 @@ const citesPull = (fact) => [fact.source, ...(fact.also ?? [])].some((url) => pu
 function pendingProblems(entries) {
   const problems = [];
   for (const { tool, key, row } of entries) {
-    if (!isPending(row.trialkit)) continue;
+    if (!isPending(row.evalmany)) continue;
     const where = `${tool}.${key}`;
     if (row.status !== 'gap') problems.push(`${where}: names a pending recipe and is no gap`);
-    if (!citesPull(row.trialkit)) {
+    if (!citesPull(row.evalmany)) {
       problems.push(`${where}: names a pending recipe and cites no pull request`);
     }
-    if (row.trialkit.verified !== false) {
+    if (row.evalmany.verified !== false) {
       problems.push(`${where}: names a pending recipe and is verified`);
     }
   }
@@ -448,17 +448,17 @@ function pendingProblems(entries) {
 test('a fact that names pending work is a gap, cites its pull request and stays unverified', () => {
   assert.deepEqual(pendingProblems(allRows), []);
   // No row is pending once its recipe merges, so each rule is shown on a changed copy of a row.
-  const pullRequest = 'https://github.com/lzehrung/trialkit/pull/64';
+  const pullRequest = 'https://github.com/evalmany/evalmany/pull/64';
   const parity = allRows.find(({ row }) => row.status === 'parity');
   assert.ok(parity);
   const gap = structuredClone(parity);
   gap.row.status = 'gap';
-  gap.row.trialkit.source = 'https://example.com/source';
-  gap.row.trialkit.also = [];
-  gap.row.trialkit.verified = true;
+  gap.row.evalmany.source = 'https://example.com/source';
+  gap.row.evalmany.also = [];
+  gap.row.evalmany.verified = true;
   const problems = ({ row }, ...changes) => {
     const copy = structuredClone(row);
-    for (const change of changes) change(copy.trialkit);
+    for (const change of changes) change(copy.evalmany);
     return pendingProblems([{ tool: 'tool', key: 'row', row: copy }]);
   };
   const pending = (fact) => {
@@ -554,7 +554,7 @@ test('the README block links each page by its public address and counts the stat
     }
     if (hasGap) {
       rows[0].status = 'gap';
-      rows[0].plan = 'https://github.com/lzehrung/trialkit/issues/129';
+      rows[0].plan = 'https://github.com/evalmany/evalmany/issues/129';
     }
     const line = renderComparison(changed)
       .split('\n')
@@ -600,7 +600,7 @@ test('the checklist page names the gaps by group, or by feature when a gap has n
   };
   assert.ok(
     renderChecklistPage(changed, 'DeepEval').includes(
-      '5 metrics with sources. trialkit is ahead on 0 and at parity on 1. It is behind on 3, each with a plan. By group: First (2); Second (1). It leaves 1 out of scope.',
+      '5 metrics with sources. evalmany is ahead on 0 and at parity on 1. It is behind on 3, each with a plan. By group: First (2); Second (1). It leaves 1 out of scope.',
     ),
   );
   assert.ok(renderComparison(changed).includes('It is behind on 3, each with a plan. It leaves 1'));
@@ -638,16 +638,16 @@ test('a row that covers several metrics is counted as one row and as its metrics
   const page = renderChecklistPage(changed, 'DeepEval');
   assert.ok(
     page.includes(
-      '4 rows covering 8 metrics with sources. trialkit is ahead on 1 and at parity on 1 rows. It is behind on 2 rows (5 metrics), each with a plan. By group: Only (2). It leaves 0 out of scope.',
+      '4 rows covering 8 metrics with sources. evalmany is ahead on 1 and at parity on 1 rows. It is behind on 2 rows (5 metrics), each with a plan. By group: Only (2). It leaves 0 out of scope.',
     ),
   );
   assert.ok(
     renderComparison(changed).includes(
-      '4 rows covering 8 metrics with sources. trialkit is ahead on 1 and at parity on 1 rows. It is behind on 2 rows (5 metrics), each with a plan. It leaves 0 out of scope.',
+      '4 rows covering 8 metrics with sources. evalmany is ahead on 1 and at parity on 1 rows. It is behind on 2 rows (5 metrics), each with a plan. It leaves 0 out of scope.',
     ),
   );
   for (const row of Object.values(changed.checklists.DeepEval)) delete row.covers;
-  assert.ok(renderChecklistPage(changed, 'DeepEval').includes('4 metrics with sources. trialkit'));
+  assert.ok(renderChecklistPage(changed, 'DeepEval').includes('4 metrics with sources. evalmany'));
 });
 
 test('a row that says how many metrics it covers has the same number in `covers`', () => {
@@ -756,21 +756,21 @@ const footprintRow = (summary, name) =>
 test('every install count is measured on one basis and the README says so', () => {
   const summary = renderComparison(data);
   assert.match(summary, /\| deps \/ installed\s+\|/);
-  assert.match(footprintRow(summary, 'trialkit'), /\*\*0 \/ 2 · 0 \/ 2\*\*/);
+  assert.match(footprintRow(summary, 'evalmany'), /\*\*0 \/ 2 · 0 \/ 2\*\*/);
   assert.match(footprintRow(summary, 'LangSmith'), /1 \/ 5\s+\|$/);
   assert.match(footprintRow(summary, 'pydantic-evals'), /7 \/ 23\s+\|$/);
   assert.match(footprintRow(summary, 'Inspect AI'), /40 \/ 80\s+\|$/);
   assert.doesNotMatch(summary, /runner\)/);
   assert.match(summary, /already has its runner \(Vitest for npm, pytest for PyPI\)/);
   assert.match(summary, /brings its own runner was measured in an empty project/);
-  assert.match(summary, /trialkit shows npm, then PyPI/);
+  assert.match(summary, /evalmany shows npm, then PyPI/);
 
   const unverified = structuredClone(data);
   unverified.tools.find(({ name }) => name === 'LangSmith').facts.installPackages.verified = false;
-  unverified.tools.find(({ name }) => name === 'trialkit').facts.pypiInstallPackages.verified =
+  unverified.tools.find(({ name }) => name === 'evalmany').facts.pypiInstallPackages.verified =
     false;
   assert.match(footprintRow(renderComparison(unverified), 'LangSmith'), /1 \/ \?\s+\|$/);
-  assert.match(footprintRow(renderComparison(unverified), 'trialkit'), /\*\*0 \/ 2 · 0 \/ \?\*\*/);
+  assert.match(footprintRow(renderComparison(unverified), 'evalmany'), /\*\*0 \/ 2 · 0 \/ \?\*\*/);
 });
 
 const installFact = (copy, tool, key = 'installPackages') =>
@@ -781,7 +781,7 @@ test('every install count states its ecosystem and basis', () => {
   const installKeys = { npm: 'installPackages', pypi: 'pypiInstallPackages' };
   const pythonOnly = ['pydantic-evals', 'Inspect AI'];
   const published = {
-    trialkit: ['npm', 'pypi'],
+    evalmany: ['npm', 'pypi'],
     'pydantic-evals': ['pypi'],
     'Inspect AI': ['pypi'],
   };
@@ -798,8 +798,8 @@ test('every install count states its ecosystem and basis', () => {
       assert.ok(!('runnerCounted' in fact), name);
     }
   }
-  assert.equal(installFact(data, 'trialkit').preinstalled, 'vitest@5.1.2');
-  assert.equal(installFact(data, 'trialkit', 'pypiInstallPackages').preinstalled, 'pytest@9.2.0');
+  assert.equal(installFact(data, 'evalmany').preinstalled, 'vitest@5.1.2');
+  assert.equal(installFact(data, 'evalmany', 'pypiInstallPackages').preinstalled, 'pytest@9.2.0');
   assert.equal(installFact(data, 'promptfoo').preinstalled, null);
   for (const tool of pythonOnly) {
     assert.equal(installFact(data, tool, 'pypiInstallPackages').preinstalled, null, tool);
@@ -840,9 +840,9 @@ test('a missing or contradicted install basis, method or fact pair is rejected',
       /pydantic-evals .* must be pytest@<version> or null, got vitest@5.1.2/,
     ],
     [
-      'trialkit',
+      'evalmany',
       (facts) => (facts[pypi].method = ''),
-      /trialkit pypiInstallPackages: needs a method/,
+      /evalmany pypiInstallPackages: needs a method/,
     ],
     [
       'Inspect AI',
@@ -873,30 +873,30 @@ test('a missing or contradicted install basis, method or fact pair is rejected',
       /DeepEval: needs pypiInstallPackages and pypiDependencies; missing pypiInstallPackages/,
     ],
     [
-      'trialkit',
+      'evalmany',
       (facts) => delete facts.installPackages,
-      /trialkit: needs installPackages and dependencies; missing installPackages$/m,
+      /evalmany: needs installPackages and dependencies; missing installPackages$/m,
     ],
     [
-      'trialkit',
+      'evalmany',
       (facts) => delete facts.pypiDependencies,
-      /trialkit: needs pypiInstallPackages and pypiDependencies; missing pypiDependencies/,
+      /evalmany: needs pypiInstallPackages and pypiDependencies; missing pypiDependencies/,
     ],
     [
-      'trialkit',
+      'evalmany',
       (facts) => {
         delete facts[pypi];
         delete facts.pypiDependencies;
       },
-      /trialkit: needs pypiInstallPackages and pypiDependencies; missing pypiInstallPackages and pypiDependencies/,
+      /evalmany: needs pypiInstallPackages and pypiDependencies; missing pypiInstallPackages and pypiDependencies/,
     ],
     [
-      'trialkit',
+      'evalmany',
       (facts) => {
         delete facts.installPackages;
         delete facts.dependencies;
       },
-      /trialkit: needs installPackages and dependencies; missing installPackages and dependencies/,
+      /evalmany: needs installPackages and dependencies; missing installPackages and dependencies/,
     ],
   ];
   for (const [tool, change, expected] of cases) {
@@ -953,7 +953,7 @@ test('a deprecated tool is marked in its footprint row with its date and a link 
   assert.doesNotMatch(footprintRow(renderComparison(unverified), 'evalite'), /archived/);
 });
 
-/** A trialkit fact cites a file of this repository as its source. A pull request is extra evidence. */
+/** An evalmany fact cites a file of this repository as its source. A pull request is extra evidence. */
 function linkProblems(where, fact) {
   const problems = [];
   if (!repoLink.test(fact.source))
@@ -966,13 +966,13 @@ function linkProblems(where, fact) {
   return problems;
 }
 
-test('a trialkit fact cites a file of this repository, and a pull request is extra evidence only', () => {
+test('an evalmany fact cites a file of this repository, and a pull request is extra evidence only', () => {
   const found = allRows.flatMap(({ tool, key, row }) =>
-    linkProblems(`${tool}.${key}`, row.trialkit),
+    linkProblems(`${tool}.${key}`, row.evalmany),
   );
   assert.deepEqual(found, []);
-  const file = 'https://github.com/lzehrung/trialkit/blob/main/docs/guide.md';
-  const pull = 'https://github.com/lzehrung/trialkit/pull/64';
+  const file = 'https://github.com/evalmany/evalmany/blob/main/docs/guide.md';
+  const pull = 'https://github.com/evalmany/evalmany/pull/64';
   assert.deepEqual(linkProblems('fact', { source: file, also: [pull] }), []);
   assert.equal(linkProblems('fact', { source: pull, also: [file] }).length, 1);
   assert.equal(linkProblems('fact', { source: pull }).length, 1);
@@ -980,11 +980,11 @@ test('a trialkit fact cites a file of this repository, and a pull request is ext
   assert.equal(linkProblems('fact', wrong).length, 2);
 });
 
-test('the repository links of the trialkit evidence name existing files and headings', () => {
-  const trialkit = data.tools.find(({ name }) => name === 'trialkit');
+test('the repository links of the evalmany evidence name existing files and headings', () => {
+  const evalmany = data.tools.find(({ name }) => name === 'evalmany');
   const urls = [
-    ...Object.values(trialkit.facts).map(({ source }) => source),
-    ...allRows.flatMap(({ row }) => [row.trialkit.source, ...(row.trialkit.also ?? [])]),
+    ...Object.values(evalmany.facts).map(({ source }) => source),
+    ...allRows.flatMap(({ row }) => [row.evalmany.source, ...(row.evalmany.also ?? [])]),
     ...allRows.flatMap(({ row }) => (row.plan === undefined ? [] : [row.plan])),
   ];
   for (const url of urls) {

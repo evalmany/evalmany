@@ -66,7 +66,7 @@ function history(row: Fixture, side: Side, metadata?: object, newest = false): s
   const sample = metadata ?? (rule && { ...rule, total });
   const events: object[] = [
     {
-      library: { name: 'trialkit-fixture', version: '1' },
+      library: { name: 'evalmany-fixture', version: '1' },
       type: 'RunStarted',
       evalName: 'sample',
       dataset: {
@@ -155,7 +155,7 @@ function caseEvents(
 function guideArgs(base: string, head: string): string[] {
   const guide = readFileSync(new URL('../../../docs/guide.md', import.meta.url), 'utf8');
   const section = guide.split('### Sample cases on pull requests\n')[1]?.split('\n### ')[0];
-  const command = /^npx trialkit compare main-results pr-results (.+)$/m.exec(section ?? '')?.[1];
+  const command = /^npx evalmany compare main-results pr-results (.+)$/m.exec(section ?? '')?.[1];
   expect(command, 'the sampling guide must include the PR gate command').toBeDefined();
   return ['compare', base, head, ...(command ?? '').split(' '), '--format', 'json'];
 }
@@ -175,7 +175,7 @@ async function compare(
   format: 'json' | 'text' | 'markdown' = 'json',
   metadata?: object,
 ) {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-sampling-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-sampling-'));
   const base = join(folder, 'base.jsonl');
   const head = join(folder, 'head.jsonl');
   let stdout = '';
@@ -290,7 +290,7 @@ it.each([
 );
 
 it('reports a readable run beside an unreadable sampled run in the same file', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-sampling-report-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-sampling-report-'));
   try {
     const path = join(folder, 'runs.jsonl');
     const row = { name: 'report' };
@@ -322,7 +322,7 @@ it.each(invalidNewest)(
     expect(code, stderr).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).toContain('RunStarted: invalid sample in run "head-newest"');
-    const folder = await mkdtemp(join(tmpdir(), 'trialkit-invalid-sample-'));
+    const folder = await mkdtemp(join(tmpdir(), 'evalmany-invalid-sample-'));
     try {
       const path = join(folder, 'runs.jsonl');
       await writeFile(path, `${history(row, 'head')}\n${history(row, 'head', sample, true)}`);
@@ -351,7 +351,7 @@ it.each(duplicateCases)('$name', async (row) => {
 });
 
 it.each(invalidResults)('$name', async (row) => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-case-evidence-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-case-evidence-'));
   try {
     const before = join(folder, 'base.jsonl');
     const after = join(folder, 'head.jsonl');
@@ -413,7 +413,7 @@ function withCaseError(text: string, caseId: string | undefined): string {
 }
 
 async function memoryPair(row: Fixture): Promise<[HistoryRun, HistoryRun]> {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-sampling-memory-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-sampling-memory-'));
   try {
     const paths = [join(folder, 'base.jsonl'), join(folder, 'head.jsonl')];
     await writeFile(paths[0] as string, history(row, 'base'));

@@ -1,13 +1,13 @@
 [project]
-name = "trialkit"
+name = "evalmany"
 version = "0.1.0"
-description = "The trialkit command line without Node.js: report and compare eval runs, gate pull requests on regressions, and set up pytest evals with a pull-request workflow."
+description = "The evalmany command line without Node.js: report and compare eval runs, gate pull requests on regressions, and set up pytest evals with a pull-request workflow."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["trialkit-core>=0.1.0,<0.2"]
-keywords = ["eval", "evals", "llm", "cli", "regression", "pytest", "trialkit"]
+dependencies = ["evalmany-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "cli", "regression", "pytest", "evalmany"]
 classifiers = [
   "Environment :: Console",
   "Intended Audience :: Developers",
@@ -18,12 +18,12 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/lzehrung/trialkit"
-Repository = "https://github.com/lzehrung/trialkit"
-Issues = "https://github.com/lzehrung/trialkit/issues"
+Homepage = "https://github.com/evalmany/evalmany"
+Repository = "https://github.com/evalmany/evalmany"
+Issues = "https://github.com/evalmany/evalmany/issues"
 
 [project.scripts]
-trialkit = "trialkit.cli:main"
+evalmany = "evalmany.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
@@ -31,6 +31,6 @@ build-backend = "_build"
 backend-path = ["."]
 
 [tool.uv.build-backend]
-# PEP 420 namespace: the distribution `trialkit` adds `trialkit.cli` to `trialkit.core` and the rest.
-module-name = "trialkit.cli"
+# PEP 420 namespace: the distribution `evalmany` adds `evalmany.cli` to `evalmany.core` and the rest.
+module-name = "evalmany.cli"
 source-include = ["_build.py"]

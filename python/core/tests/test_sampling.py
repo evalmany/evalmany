@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, equals, read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -17,13 +16,14 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.core.adapter import (
+from evalmany.core.adapter import (
     CaseMarks,
     create_eval_suite,
     create_suite,
     eval_settings,
     start_run,
 )
+from python.core.tests.support import MemoryReporter, asynctest, equals, read_spec
 
 FIXTURE = read_spec("fixtures/sampling.json")
 ROWS = FIXTURE["dataset"]

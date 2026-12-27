@@ -1,7 +1,7 @@
 // Captures matching and forwarding inputs together before asynchronous normalization.
-import { infrastructureError } from '@trialkit/core';
-import { sha256BytesHex, validateSignal } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
+import { infrastructureError } from '@evalmany/core';
+import { sha256BytesHex, validateSignal } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, misuseError } from '@evalmany/core/util';
 import { type CassetteRequest, canonicalUrl, requestKey, urlProblem } from './cassette.js';
 import { isCredentialName, queryKey, redactBodyPaths } from './credentials.js';
 import { binaryRequestType } from './headers.js';
@@ -9,7 +9,7 @@ import { binaryRequestType } from './headers.js';
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 const MAX_REQUEST_READ_MS = 30_000;
 // Both the import and require entry points must recognize a repaired native clone.
-const REPAIRED_DISPATCHER = Symbol.for('trialkit:replay:dispatcher');
+const REPAIRED_DISPATCHER = Symbol.for('evalmany:replay:dispatcher');
 
 const INIT_FIELDS = new Set<PropertyKey>([
   'body',

@@ -5,7 +5,7 @@ import {
   type ModelClient,
   type ModelReply,
   type ModelRequest,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import Anthropic0 from 'anthropic0';
 import Anthropic0Min from 'anthropic0-min';
 import Anthropic1Min from 'anthropic1-min';

@@ -2,47 +2,47 @@
   "name": "example-config-from-db",
   "version": "0.0.0",
   "private": true,
-  "description": "Example app: an LLM step whose config (model, effort, prompts, response schema) and test tickets live in a database. A test gates the production config on recorded replies, a script runs the same eval on a candidate config and on production, records both runs with their config, and lets trialkit compare decide the promotion, and a studio page edits the candidate row and the tickets.",
+  "description": "Example app: an LLM step whose config (model, effort, prompts, response schema) and test tickets live in a database. A test gates the production config on recorded replies, a script runs the same eval on a candidate config and on production, records both runs with their config, and lets evalmany compare decide the promotion, and a studio page edits the candidate row and the tickets.",
   "type": "module",
   "scripts": {
     "test": "vitest run --maxWorkers=8",
     "promote": "node scripts/promote.ts",
     "record": "node scripts/promote.ts candidate --record",
-    "studio": "trialkit-studio triage.studio.ts",
-    "report": "trialkit report history --by config,configName",
+    "studio": "evalmany-studio triage.studio.ts",
+    "report": "evalmany report history --by config,configName",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "openai": "^7.47.0"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/replay": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
-    "@trialkit/studio": "workspace:*",
-    "@trialkit/vitest": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/replay": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
+    "@evalmany/studio": "workspace:*",
+    "@evalmany/vitest": "workspace:*",
     "@types/node": "^22.19.0",
-    "trialkit": "workspace:*",
+    "evalmany": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     },
-    "@trialkit/studio": {
+    "@evalmany/studio": {
       "injected": true
     },
-    "@trialkit/vitest": {
+    "@evalmany/vitest": {
       "injected": true
     },
-    "trialkit": {
+    "evalmany": {
       "injected": true
     }
   }

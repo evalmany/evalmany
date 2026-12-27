@@ -1,4 +1,4 @@
-import { isPlainObject } from '@trialkit/core/util';
+import { isPlainObject } from '@evalmany/core/util';
 import { fieldsProblem } from './reply.js';
 
 export interface TextPart {

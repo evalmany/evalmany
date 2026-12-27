@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeEval } from '@trialkit/vitest';
+import { describeEval } from '@evalmany/vitest';
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 import { suites } from '../definitions.js';
 import workers from '../parallel-workers.cjs';

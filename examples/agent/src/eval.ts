@@ -1,8 +1,8 @@
-import { defineEval, type EvalCase } from '@trialkit/core';
-import { metricJudge } from '@trialkit/judge';
-import { taskCompletionV1 } from '@trialkit/judge/metrics';
-import { openaiModel } from '@trialkit/judge/openai';
-import { type ToolCallSpec, toolCalls, toolPolicy } from '@trialkit/scorers';
+import { defineEval, type EvalCase } from '@evalmany/core';
+import { metricJudge } from '@evalmany/judge';
+import { taskCompletionV1 } from '@evalmany/judge/metrics';
+import { openaiModel } from '@evalmany/judge/openai';
+import { type ToolCallSpec, toolCalls, toolPolicy } from '@evalmany/scorers';
 import type OpenAI from 'openai';
 import { JUDGE_MODEL, supportAgent } from './agent.ts';
 

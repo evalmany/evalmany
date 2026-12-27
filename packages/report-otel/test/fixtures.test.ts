@@ -1,13 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { EvalmanyEvent } from '@evalmany/core';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import type { TrialkitEvent } from '@trialkit/core';
 import { describe, expect, it } from 'vitest';
 import { type OtelTracer, otelReporter } from '../src/index.js';
 
@@ -46,7 +46,7 @@ function readFixture(name: string): Fixture {
   return JSON.parse(readFileSync(join(FIXTURES, `${name}.spans.json`), 'utf8')) as Fixture;
 }
 
-function eventsOf(name: string): TrialkitEvent[] {
+function eventsOf(name: string): EvalmanyEvent[] {
   return readFileSync(join(FIXTURES, `${name}.events.jsonl`), 'utf8')
     .split('\n')
     .filter((line) => line !== '')
@@ -85,7 +85,7 @@ function fixtureSpans(spans: readonly ReadableSpan[]): FixtureSpan[] {
   });
 }
 
-async function exported(events: readonly TrialkitEvent[], genAi: boolean): Promise<FixtureSpan[]> {
+async function exported(events: readonly EvalmanyEvent[], genAi: boolean): Promise<FixtureSpan[]> {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
   try {
@@ -149,7 +149,7 @@ describe('the shared OpenTelemetry export fixtures', () => {
       };
       const reporter = otelReporter({ tracer });
       for (const event of eventsOf('timestamp-spellings')) await reporter.onEvent(event);
-      const backwards = spans.find((span) => span.name === 'trialkit.run backwards');
+      const backwards = spans.find((span) => span.name === 'evalmany.run backwards');
       expect(backwards?.end).toBe(backwards?.start);
       for (const span of spans) expect(span.end).toBeGreaterThanOrEqual(span.start);
     } finally {

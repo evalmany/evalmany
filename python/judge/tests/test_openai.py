@@ -18,9 +18,8 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import answering, score_judge, server
-from trialkit.core import InfrastructureError, TokenUsage
-from trialkit.judge import (
+from evalmany.core import InfrastructureError, TokenUsage
+from evalmany.judge import (
     JsonSchema,
     ModelClient,
     ModelMessage,
@@ -28,6 +27,7 @@ from trialkit.judge import (
     anthropic_model,
     openai_model,
 )
+from python.judge.tests.support import answering, score_judge, server
 
 # Both OpenAI APIs and Anthropic send their requests through one transport.
 MAKERS: list[Callable[..., ModelClient]] = [
@@ -51,8 +51,8 @@ MAKERS: list[Callable[..., ModelClient]] = [
     ids=lambda row: row["id"],
 )
 def test_lone_surrogate_evidence_reaches_the_http_server(row: dict[str, Any]) -> None:
-    from trialkit.core.util import sha256_hex
-    from trialkit.judge import rubric_judge, rubric_v1
+    from evalmany.core.util import sha256_hex
+    from evalmany.judge import rubric_judge, rubric_v1
 
     answer = {
         "model": "m",
@@ -245,7 +245,7 @@ def test_transient_http_retries_match_sdk_default(
     async def sleep(delay: float) -> None:
         delays.append(delay)
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -329,7 +329,7 @@ def test_connection_errors_retry_and_cancellation_stops_backoff(
             finally:
                 stopped.set()
 
-        monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+        monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
         model = openai_model(base_url="http://localhost", api_key="fake", model="m")
         task = asyncio.create_task(model.generate(ModelRequest(messages=[])))
         await sleeping.wait()
@@ -361,7 +361,7 @@ def test_connection_resets_retry_twice_with_bounded_backoff(
         delays.append(delay)
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Recovering())
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     model = openai_model(base_url="http://localhost", api_key="fake", model="m")
     reply = asyncio.run(model.generate(ModelRequest(messages=[])))
     assert reply.text == "ok"
@@ -384,7 +384,7 @@ def test_exhausted_connection_errors_name_the_client(monkeypatch: pytest.MonkeyP
         return None
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Down())
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     model = openai_model(base_url="http://localhost", api_key="fake", model="m")
     with pytest.raises(InfrastructureError, match="localhost:m: refused") as caught:
         asyncio.run(model.generate(ModelRequest(messages=[])))
@@ -403,7 +403,7 @@ def test_deadline_keeps_the_last_connection_error(monkeypatch: pytest.MonkeyPatc
         await asyncio.Event().wait()
 
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Down())
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     # This test exercises the real request deadline, not a bound on machine speed.
     model = openai_model(
         base_url="http://localhost", api_key="fake", model="m", request_timeout_ms=100
@@ -435,9 +435,9 @@ def test_malformed_success_replies_do_not_retry(
 def test_retry_headers_and_server_retry_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     from email.utils import formatdate
 
-    from trialkit.judge._http import _retry_delay, _retryable
+    from evalmany.judge._http import _retry_delay, _retryable
 
-    monkeypatch.setattr("trialkit.judge._http.time.time", lambda: 1000)
+    monkeypatch.setattr("evalmany.judge._http.time.time", lambda: 1000)
     for headers, expected in [
         ({"retry-after-ms": "250", "Retry-After": "2"}, 0.25),
         ({"retry-after-ms": "invalid", "Retry-After": "0.5"}, 0.5),
@@ -541,7 +541,7 @@ def test_retry_attempt_gets_only_the_remaining_deadline(
 ) -> None:
     from types import SimpleNamespace
 
-    from trialkit.judge.http import HttpRequest, HttpResponse
+    from evalmany.judge.http import HttpRequest, HttpResponse
 
     clock = [10.0]
     timeouts: list[float] = []
@@ -564,8 +564,8 @@ def test_retry_attempt_gets_only_the_remaining_deadline(
     async def sleep(_delay: float) -> None:
         clock[0] += 0.75
 
-    monkeypatch.setattr("trialkit.judge._http.time", SimpleNamespace(monotonic=lambda: clock[0]))
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     monkeypatch.setattr(urllib.request, "build_opener", lambda *_: Reply())
     model = openai_model(
         base_url="http://localhost",

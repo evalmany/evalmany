@@ -8,17 +8,17 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import DecisionRequest, InfrastructureError, ModelRequest, Pcm16
-from trialkit.judge import (
+from evalmany.core import DecisionRequest, InfrastructureError, ModelRequest, Pcm16
+from evalmany.judge import (
     anthropic_model,
     openai_compatible,
     openai_decisions,
     openai_model,
     typesafe_decisions,
 )
-from trialkit.judge.embedding import openai_embedding
-from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
-from trialkit.judge.vision import VisionRequest
+from evalmany.judge.embedding import openai_embedding
+from evalmany.judge.http import HttpRequest, HttpResponse, HttpTransport
+from evalmany.judge.vision import VisionRequest
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/model-client-routes.json").read_text(

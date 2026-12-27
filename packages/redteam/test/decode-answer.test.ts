@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { canaryLeak, decodeAnswer, plantCanary } from '../src/index.js';
 import { readFixture } from './helpers.js';

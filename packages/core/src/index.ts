@@ -26,12 +26,12 @@ export {
   type CaseCompleted,
   type CaseStarted,
   type CheckCompleted,
+  type EvalmanyEvent,
   type Reporter,
   type RunCompleted,
   type RunStarted,
   SCHEMA_VERSION,
   type TrialCompleted,
-  type TrialkitEvent,
   type TrialStarted,
 } from './events.js';
 export {

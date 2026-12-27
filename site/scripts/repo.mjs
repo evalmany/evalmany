@@ -6,19 +6,22 @@
  * The origin that serves the site. Change it, and `BASE`, when the site moves: see "Publish the
  * site" in site/README.md.
  */
-export const SITE_URL = 'https://trialkit.pages.dev';
+export const SITE_URL = 'https://evalmany.com';
 
 /** The path that the site is served under, with no trailing slash (`''` for a domain of its own). */
-export const BASE = '/trialkit';
+export const BASE = '';
 
 /**
  * The addresses that served the site before, each an origin and a path with no trailing slash. A
  * link to one of them fails the build. When the site moves, add the old address here.
  */
-export const RETIRED_ADDRESSES = ['https://lzehrung.github.io/trialkit'];
+export const RETIRED_ADDRESSES = [
+  'https://lzehrung.github.io/trialkit',
+  'https://trialkit.pages.dev/trialkit',
+];
 
 /** The repository, which a link to a file of the repository (not a page of the site) points to. */
-export const GITHUB_URL = 'https://github.com/lzehrung/trialkit';
+export const GITHUB_URL = 'https://github.com/evalmany/evalmany';
 
 /** The branch that those links name. */
 export const BRANCH = 'main';

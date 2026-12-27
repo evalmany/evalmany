@@ -3,7 +3,7 @@
 // paragraph with a question is a source list of one that is `sufficient` or `insufficient` for it.
 // This module holds what is specific to the dataset; `sufficiency.ts` mixes it with MuSiQue and
 // WikiContradict into the `context-sufficiency` fixture.
-import type { Metadata } from '@trialkit/core';
+import type { Metadata } from '@evalmany/core';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { type Dataset, provenance } from './shared/dataset.ts';
 import { evidenceFits } from './shared/selection.ts';

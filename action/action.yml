@@ -1,9 +1,9 @@
-name: trialkit comparison comment
-description: Posts or updates one pull-request comment with the Markdown of trialkit compare.
+name: evalmany comparison comment
+description: Posts or updates one pull-request comment with the Markdown of evalmany compare.
 inputs:
   file:
     description: >-
-      The --out file of `trialkit compare --format markdown`. A relative path starts in the
+      The --out file of `evalmany compare --format markdown`. A relative path starts in the
       workspace. An omitted path or a missing or blank file makes the comment say that nothing
       was compared.
       If GitHub cannot verify the current PR head, the action writes a step summary and skips
@@ -15,7 +15,7 @@ inputs:
     description: >-
       The hidden first line that identifies the comment. One line of at most 64,512 characters.
       Use one marker for each package of a monorepo.
-    default: "<!-- trialkit-compare -->"
+    default: "<!-- evalmany-compare -->"
   token:
     description: A token that can write pull requests.
     default: ${{ github.token }}

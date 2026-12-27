@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -16,9 +16,9 @@ from trialkit.core import (
     from_transcription_function,
     run_eval,
 )
-from trialkit.scorers._voice_evidence import read_voice_evidence
-from trialkit.scorers._voice_signal import energy_windows
-from trialkit.scorers.audio import (
+from evalmany.scorers._voice_evidence import read_voice_evidence
+from evalmany.scorers._voice_signal import energy_windows
+from evalmany.scorers.audio import (
     Pcm16,
     Scorer,
     VoiceEvidence,

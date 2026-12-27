@@ -2,14 +2,14 @@
 // place. The README is the contract: this module finds each part by its shape and fails, with a
 // message that says what is missing, when the README no longer has it. The shape:
 //
-//   # trialkit
+//   # evalmany
 //   **The tagline.**
 //   The first paragraph.
 //   > Pre-release: ...            (a block quote)
 //   ```sh                          (the install command)
 //   ```ts                          (the example; a first line `// file.ts` names the file)
 //   A caption paragraph (optional), then ```sh (the example command), then ```text (its output)
-//   ## Why trialkit                (a list of `**Title.** text`)
+//   ## Why evalmany                (a list of `**Title.** text`)
 //   ## Start here                  (a list)
 import { parse, toText } from './markdown.mjs';
 
@@ -122,9 +122,9 @@ export function readLanding(source, resolve) {
     caption: caption?.type === 'paragraph' ? html(caption.children) : '',
     output: nodes[output].value,
     outputTitle: run.value,
-    why: itemsOf(nodes, 'Why trialkit').map((item) => {
+    why: itemsOf(nodes, 'Why evalmany').map((item) => {
       const [lead, ...rest] = item.children[0]?.children ?? [];
-      if (lead?.type !== 'strong') throw fail('a bold lead-in in each "Why trialkit" item');
+      if (lead?.type !== 'strong') throw fail('a bold lead-in in each "Why evalmany" item');
       return { title: toText(lead).replace(/\.$/, ''), text: html(rest).trim() };
     }),
     start: itemsOf(nodes, 'Start here').map((item) => html(item.children[0].children)),

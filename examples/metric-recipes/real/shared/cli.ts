@@ -1,14 +1,14 @@
 // The command line of a converter.
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { Split } from '../../recipes.ts';
 import { convert } from './convert.ts';
 import type { AnyCase, Converter, ConvertOptions } from './converter.ts';
 
 /** The options of a converter command: `--cache DIR`, `--check` and `--rewrite-manifest`. */
 export function converterOptions(argv: readonly string[]): ConvertOptions {
-  let cache = join(homedir(), '.cache', 'trialkit-calibration');
+  let cache = join(homedir(), '.cache', 'evalmany-calibration');
   let check = false;
   let rewriteManifest = false;
   for (let index = 0; index < argv.length; index += 1) {

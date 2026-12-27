@@ -1,6 +1,6 @@
 // The calibration set of the summary judge: summaries that a person labeled, in the form that
 // `calibrate` takes. The Vitest test and `scripts/calibrate.ts` both use it.
-import type { Disagreement, LabeledOutput } from '@trialkit/judge';
+import type { Disagreement, LabeledOutput } from '@evalmany/judge';
 import labels from './summary-labels.json' with { type: 'json' };
 import { type Expected, tickets } from './triage.eval.ts';
 

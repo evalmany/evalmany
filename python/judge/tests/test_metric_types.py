@@ -6,8 +6,8 @@ from typing import assert_type
 
 import pytest
 
-from trialkit.core import Span
-from trialkit.judge import (
+from evalmany.core import Span
+from evalmany.judge import (
     Conversation,
     McpServer,
     Metric,
@@ -18,7 +18,7 @@ from trialkit.judge import (
     retrieval_turns,
     tool_decisions,
 )
-from trialkit.judge.metrics import (
+from evalmany.judge.metrics import (
     _Conversation,
     _ConversationTarget,
     _RequestAnswer,

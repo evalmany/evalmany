@@ -34,7 +34,7 @@ Agreement shows the range across complete text runs or main voice tests.
 - **Indicative:** The result fell short of the bar, or the data did not fully match the check.
 - **Uncalibrated:** No public test, or the test did not show useful agreement.
 
-A [stricter citation prompt](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison) did not do better on unseen ALCE answers, so we kept the current one.
+A [stricter citation prompt](https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison) did not do better on unseen ALCE answers, so we kept the current one.
 
 `voiceConsistency` cleared the bar only for its two-clip check on pairs where all listeners agreed, not for the full scorer. Another 28 built-in text metrics have no public test yet.
 
@@ -45,4 +45,4 @@ A [stricter citation prompt](https://github.com/lzehrung/trialkit/blob/main/exam
 - A judge can give a different grade when you run it again.
 - Most sets are half passes and half failures. Your mix may differ.
 
-[Read the full evidence, including the separate Jev results.](https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md)
+[Read the full evidence, including the separate Jev results.](https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/README.md)

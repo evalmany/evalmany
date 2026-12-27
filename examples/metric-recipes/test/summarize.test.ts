@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { wilson } from '@trialkit/core';
+import { wilson } from '@evalmany/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { requestsHashOf } from '../calibrate.ts';
 import {
@@ -168,7 +168,7 @@ async function setup(
   reports: Record<string, unknown>,
   options: Partial<Config> & { manifest?: unknown } = {},
 ): Promise<Config> {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-summarize-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-summarize-'));
   folders.push(folder);
   await mkdir(join(folder, 'reports', 'superseded'), { recursive: true });
   await mkdir(join(folder, 'manifests'));
@@ -797,7 +797,7 @@ describe('the frozen hybrid entries of wave 3', () => {
     ],
   };
   const fileOf = async (content: unknown) => {
-    const folder = await mkdtemp(join(tmpdir(), 'trialkit-frozen-'));
+    const folder = await mkdtemp(join(tmpdir(), 'evalmany-frozen-'));
     folders.push(folder);
     const file = join(folder, 'wave3.json');
     await writeFile(file, JSON.stringify(content));
@@ -813,7 +813,7 @@ describe('the frozen hybrid entries of wave 3', () => {
   });
 
   it('does not read the file for another wave', async () => {
-    const missing = join(tmpdir(), 'trialkit-no-such-folder', 'wave1.json');
+    const missing = join(tmpdir(), 'evalmany-no-such-folder', 'wave1.json');
     expect(await frozenEntries(1, missing)).toEqual([]);
   });
 
@@ -829,7 +829,7 @@ describe('the frozen hybrid entries of wave 3', () => {
   });
 
   it('has no frozen entry when the file is missing, and --check names the missing file', async () => {
-    const missing = join(tmpdir(), 'trialkit-no-such-folder', 'wave3.json');
+    const missing = join(tmpdir(), 'evalmany-no-such-folder', 'wave3.json');
     expect(await frozenEntries(3, missing)).toEqual([]);
     await expect(checkResults(missing, '{}\n')).rejects.toThrow(
       `summarize --check: ${missing} differs from the reports (the file is missing)`,

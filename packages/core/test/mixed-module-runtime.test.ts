@@ -4,9 +4,9 @@ import { expect, it } from 'vitest';
 
 it.each(['atLeast', 'notWorseThan'])('refuses mixed-format fixed-trial %s checks', (builder) => {
   const script = `
-    import * as esm from '@trialkit/core';
+    import * as esm from '@evalmany/core';
     import { createRequire } from 'node:module';
-    const cjs = createRequire(import.meta.url)('@trialkit/core');
+    const cjs = createRequire(import.meta.url)('@evalmany/core');
     for (const [runner, checks] of [[esm, cjs], [cjs, esm]]) {
       let starts = 0;
       const rates = checks.rate({name: 'fixed', over: 'trials'});
@@ -35,11 +35,11 @@ it('gates wrapped work across module formats in scorer and test body contexts', 
   const script = `
     import assert from 'node:assert/strict';
     import { createRequire } from 'node:module';
-    import * as esm from '@trialkit/core';
-    import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
+    import * as esm from '@evalmany/core';
+    import { createSuiteScopes, createTestSuite } from '@evalmany/core/adapter';
     const require = createRequire(import.meta.url);
-    const cjs = require('@trialkit/core');
-    const cjsAdapter = require('@trialkit/core/adapter');
+    const cjs = require('@evalmany/core');
+    const cjsAdapter = require('@evalmany/core/adapter');
     const scope = createSuiteScopes()(undefined);
     for (const [runner, suite, other] of [[esm, createTestSuite, cjs], [cjs, cjsAdapter.createTestSuite, esm]]) {
       for (const context of ['scorer', 'body']) {

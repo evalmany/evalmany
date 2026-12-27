@@ -1,6 +1,6 @@
 // Your changes: how the config and the cases of the page differ from the saved ones.
 
-import { canonicalJson } from '@trialkit/core/util';
+import { canonicalJson } from '@evalmany/core/util';
 import type { JsonObject } from '../protocol.js';
 import { type PageState, rowId } from './state.js';
 

@@ -1,5 +1,5 @@
 // A trial context for a unit test, outside a run. It uses only ECMAScript and web APIs, so it runs
-// in every runtime. The package exports this file as `@trialkit/core/testing`.
+// in every runtime. The package exports this file as `@evalmany/core/testing`.
 import { EventBus } from './events.js';
 import { startRecorder } from './recorder.js';
 import type { Attachment, TokenUsage, TrialContext } from './types.js';
@@ -22,7 +22,7 @@ export interface TrialContextOptions {
 
 /** A trial context that keeps what the code under test recorded through it. */
 export interface TestTrialContext extends TrialContext {
-  /** The values of `attach` and the entries of `log` (named `trialkit.log.v1`), in call order. */
+  /** The values of `attach` and the entries of `log` (named `evalmany.log.v1`), in call order. */
   readonly attachments: readonly Attachment[];
   /** The sum of the usage that `addUsage` added, as a trial records it. Absent before a call. */
   readonly usage: TokenUsage | undefined;

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { casesFromRows, runEval, type TrialkitEvent } from '@trialkit/core';
+import { casesFromRows, type EvalmanyEvent, runEval } from '@evalmany/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChildLine, StudioRequest } from '../src/protocol.js';
 import { type StudioServer, startStudio } from '../src/server/server.js';
@@ -113,7 +113,7 @@ it('accepts the form of a large structured store that loaded successfully', asyn
 
 it.each([false, true])('checks the real edited rows after a raw load (edit=%s)', async (edit) => {
   const cwd = process.cwd();
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-ingress-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-ingress-'));
   const saved = {
     evalName: 'example',
     config: { prompt: 'saved' },
@@ -145,7 +145,7 @@ it.each([false, true])('checks the real edited rows after a raw load (edit=%s)',
       return;
     }
     expect(request.cases).toEqual([{ id: 'a', input: 'one' }]);
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const { runId } = await runEval(
       {
         name: 'example',

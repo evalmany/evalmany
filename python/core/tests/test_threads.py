@@ -20,16 +20,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    asynctest,
-    events_of_the_task,
-    loop_problems,
-    made_by_the_task,
-    scripted_eval,
-    single_case_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Dataset,
     EvalCase,
@@ -42,7 +33,16 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._events import EventBus
+from evalmany.core._events import EventBus
+from python.core.tests.support import (
+    MemoryReporter,
+    asynctest,
+    events_of_the_task,
+    loop_problems,
+    made_by_the_task,
+    scripted_eval,
+    single_case_eval,
+)
 
 RIGHT = "right"
 # Scheduling allowance for an event the test sets. Not a bound on speed.
@@ -56,8 +56,8 @@ def assert_blocked_call_times_out(kind: str) -> None:
         import sys
         import threading
         from python.core.tests.support import single_case_eval
-        from trialkit.core import ScoreValue, run_eval
-        from trialkit.core import _trial
+        from evalmany.core import ScoreValue, run_eval
+        from evalmany.core import _trial
 
         async def main():
             entered = asyncio.Event()
@@ -476,7 +476,7 @@ class TestAThreadThatNeverEnds:
             import asyncio
             import threading
 
-            from trialkit.core import (
+            from evalmany.core import (
                 Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer,
             )
 
@@ -656,10 +656,10 @@ class TestCancelledUserWork:
             """
             import asyncio
             import sys
-            from trialkit.core import (
+            from evalmany.core import (
                 Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval, scorer,
             )
-            from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings
+            from evalmany.core.adapter import CaseMarks, create_eval_suite, eval_settings
 
             async def stubborn(*args):
                 while True:
@@ -727,7 +727,7 @@ def test_traceback_file_lookup_does_not_block_other_trials(source: str) -> None:
         import linecache
         import sys
         import threading
-        from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
+        from evalmany.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
 
         entered = threading.Event()
         release = threading.Event()

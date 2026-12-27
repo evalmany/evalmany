@@ -1,4 +1,4 @@
-import { parseTime, requireTime } from '@trialkit/core/internal';
+import { parseTime, requireTime } from '@evalmany/core/internal';
 
 /** What the reports write for a label or a value that is missing. */
 export const MISSING = '-';

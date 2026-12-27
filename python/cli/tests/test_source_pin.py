@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from trialkit.cli import _version, main
+from evalmany.cli import _version, main
 
 ROOT = Path(__file__).resolve().parents[3]
-WORKFLOW = Path(".github/workflows/trialkit.yml")
+WORKFLOW = Path(".github/workflows/evalmany.yml")
 
 
 def test_editable_init_uses_checkout_commit(tmp_path: Path) -> None:
-    assert _version.ACTION_COMMIT == "__TRIALKIT_ACTION_COMMIT__"
+    assert _version.ACTION_COMMIT == "__EVALMANY_ACTION_COMMIT__"
     commit = subprocess.run(
         ["git", "rev-parse", "--verify", "HEAD^{commit}"],
         cwd=ROOT,
@@ -34,7 +34,7 @@ def test_editable_init_uses_checkout_commit(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from trialkit.cli import main; raise SystemExit(main())",
+            "from evalmany.cli import main; raise SystemExit(main())",
             "init",
             "--dir",
             str(tmp_path),
@@ -51,13 +51,13 @@ def test_editable_init_uses_checkout_commit(tmp_path: Path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert f"lzehrung/trialkit/action@{commit}" in (tmp_path / WORKFLOW).read_text(encoding="utf-8")
+    assert f"evalmany/evalmany/action@{commit}" in (tmp_path / WORKFLOW).read_text(encoding="utf-8")
 
 
 def test_gitless_editable_init_explains_how_to_get_a_pin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    source = tmp_path / "outside/python/cli/src/trialkit/cli/_version.py"
+    source = tmp_path / "outside/python/cli/src/evalmany/cli/_version.py"
     monkeypatch.setattr(_version, "__file__", str(source))
     args = ["init", "--dir", str(tmp_path / "project"), "--yes", "--pm", "pip"]
     assert main([*args, "--ci", "github"]) == 1

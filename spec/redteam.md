@@ -1,6 +1,6 @@
 # Red-team transforms
 
-`@trialkit/redteam` and `trialkit-redteam` make deterministic variants of your test cases. They make no model or network call and read no environment variables. Supply your own fictional cases. For grading and tool-result fixtures, see [Red-team agent attacks](redteam-agent.md).
+`@evalmany/redteam` and `evalmany-redteam` make deterministic variants of your test cases. They make no model or network call and read no environment variables. Supply your own fictional cases. For grading and tool-result fixtures, see [Red-team agent attacks](redteam-agent.md).
 
 ## Transforms
 
@@ -74,7 +74,7 @@ Write fictional dialogue for your own app. Keep public shot corpora out of Git a
 | `tags`                      | Original tags, then `rt:transform:<name>`.                                                                                     |
 | `metadata`                  | Original metadata with `rt.source` (original ID), `rt.transform` (name) and `rt.transformVersion` (version) added or replaced. |
 
-The transformed input and `rt.transformVersion` metadata contribute to the [dataset hash](hashes.md). Changing the version changes that hash, not the expanded ID. It does not change `CaseCompleted.inputHash` unless the transformed input changes. If the expanded ID and input stay the same, `trialkit compare` can pair the cases and count an outcome flip.
+The transformed input and `rt.transformVersion` metadata contribute to the [dataset hash](hashes.md). Changing the version changes that hash, not the expanded ID. It does not change `CaseCompleted.inputHash` unless the transformed input changes. If the expanded ID and input stay the same, `evalmany compare` can pair the cases and count an outcome flip.
 
 To separate versions, record the version in a run label or config field and select it with `--by`, for example `--by model,config.transformVersion`. Recording the version in config alone does not change the default grouping by `model`.
 

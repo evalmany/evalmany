@@ -116,14 +116,14 @@ describe('the workflows that run the action of this repository', () => {
     async (outcome) => {
       const [download] = using(comment, 'actions/download-artifact@');
       const [post] = using(comment, './action');
-      const dir = scratch('trialkit-download-');
+      const dir = scratch('evalmany-download-');
       const headSha = 'a'.repeat(40);
       const file = 'comparison/comparison.md';
       const comparison =
         outcome === 'success' ? 'Gate failed: quality regression.' : 'Gate passed.';
       const github = fakeGitHub({
         headSha,
-        comments: [{ body: '<!-- trialkit-compare -->\n\nPrevious verdict', user: BOT }],
+        comments: [{ body: '<!-- evalmany-compare -->\n\nPrevious verdict', user: BOT }],
       });
       writeFiles(dir, {
         'event.json': JSON.stringify({
@@ -144,7 +144,7 @@ describe('the workflows that run the action of this repository', () => {
           GITHUB_SERVER_URL: 'https://github.test',
           GITHUB_RUN_ID: '1234',
           INPUT_FILE: outcome === 'success' ? join(dir, file) : '',
-          INPUT_MARKER: '<!-- trialkit-compare -->',
+          INPUT_MARKER: '<!-- evalmany-compare -->',
           INPUT_TOKEN: 'dummy',
           INPUT_AUTHOR: 'github-actions[bot]',
         },
@@ -178,18 +178,18 @@ describe('the workflows that run the action of this repository', () => {
     const test = check.steps.find((step) => step.id === 'examples');
     const replay = check.steps.find((step) => step.id === 'base-replay');
     expect(test.env).toMatchObject({
-      TRIALKIT_REPLAY_SHA: expression(`${gate} && github.event.pull_request.head.sha || ''`),
-      TRIALKIT_REPLAY_REF: expression(`${gate} && github.event.pull_request.head.ref || ''`),
+      EVALMANY_REPLAY_SHA: expression(`${gate} && github.event.pull_request.head.sha || ''`),
+      EVALMANY_REPLAY_REF: expression(`${gate} && github.event.pull_request.head.ref || ''`),
     });
     expect(replay.env).toMatchObject({
-      TRIALKIT_REPLAY_SHA: expression('github.event.pull_request.base.sha'),
-      TRIALKIT_REPLAY_REF: expression('github.event.pull_request.base.ref'),
+      EVALMANY_REPLAY_SHA: expression('github.event.pull_request.base.sha'),
+      EVALMANY_REPLAY_REF: expression('github.event.pull_request.base.ref'),
     });
     expect(replay['working-directory']).toBe(base.with.path);
   });
 
   it.each(['head-prepare', 'base-replay'])('refuses stale example history in %s', (id) => {
-    const dir = scratch('trialkit-stale-repo-');
+    const dir = scratch('evalmany-stale-repo-');
     const file = 'examples/probe/eval-results/old.jsonl';
     writeFiles(dir, { [file]: 'older history' });
     const step = check.steps.find((candidate) => candidate.id === id);
@@ -205,7 +205,7 @@ describe('the workflows that run the action of this repository', () => {
   });
 
   it('records the checked-out revision labels rather than the merge labels', async () => {
-    const dir = scratch('trialkit-replay-revisions-');
+    const dir = scratch('evalmany-replay-revisions-');
     const head = join(dir, 'head');
     const base = join(dir, 'base');
     const headSha = sampleCommit(head, 'head');
@@ -221,8 +221,8 @@ describe('the workflows that run the action of this repository', () => {
     const headLabels = started(
       runOffline(head, {
         ...env,
-        TRIALKIT_REPLAY_SHA: headSha,
-        TRIALKIT_REPLAY_REF: 'topic',
+        EVALMANY_REPLAY_SHA: headSha,
+        EVALMANY_REPLAY_REF: 'topic',
       }),
     );
     expect(headLabels).toEqual({ commit: headSha.slice(0, 7), branch: 'topic', env: 'ci' });
@@ -241,9 +241,9 @@ const args = process.argv.slice(2);
 if (args[0] !== 'install' && args[0] !== 'build') {
   assert.equal(existsSync('.git/python-synced'), true);
   assert.deepEqual(args, ['--filter=./examples/*', '--workspace-concurrency=1', 'test']);
-  assert.equal(process.env.TRIALKIT_LIVE, '0');
-  assert.equal(process.env.TRIALKIT_RECORD, '0');
-  assert.equal(process.env.TRIALKIT_OFFLINE, '1');
+  assert.equal(process.env.EVALMANY_LIVE, '0');
+  assert.equal(process.env.EVALMANY_RECORD, '0');
+  assert.equal(process.env.EVALMANY_OFFLINE, '1');
   assert.equal(process.env.OPENROUTER_API_KEY, '');
   await import(new URL('probe.mjs', 'file:///' + process.cwd().replaceAll('\\\\', '/') + '/'));
 }
@@ -267,10 +267,10 @@ if (args[0] !== 'install' && args[0] !== 'build') {
             ...scratchGit(base, env).env,
             PATH: `${tools}${delimiter}${process.env.PATH}`,
             GITHUB_WORKSPACE: root.replaceAll('\\', '/'),
-            TRIALKIT_REPLAY_SHA: baseSha,
-            TRIALKIT_REPLAY_REF: 'main',
-            TRIALKIT_LIVE: '1',
-            TRIALKIT_RECORD: '1',
+            EVALMANY_REPLAY_SHA: baseSha,
+            EVALMANY_REPLAY_REF: 'main',
+            EVALMANY_LIVE: '1',
+            EVALMANY_RECORD: '1',
             OPENROUTER_API_KEY: 'dummy',
           },
           encoding: 'utf8',
@@ -299,7 +299,7 @@ if (args[0] !== 'install' && args[0] !== 'build') {
         GITHUB_SERVER_URL: 'https://github.test',
         GITHUB_RUN_ID: '1234',
         INPUT_FILE: join(dir, 'comparison.md'),
-        INPUT_MARKER: '<!-- trialkit-compare -->',
+        INPUT_MARKER: '<!-- evalmany-compare -->',
         INPUT_TOKEN: 'dummy',
         INPUT_AUTHOR: 'github-actions[bot]',
       },
@@ -311,7 +311,7 @@ if (args[0] !== 'install' && args[0] !== 'build') {
   });
 
   it('preserves event labels outside the comparing leg and refuses a mismatched checkout', () => {
-    const dir = join(scratch('trialkit-replay-mismatch-'), 'head');
+    const dir = join(scratch('evalmany-replay-mismatch-'), 'head');
     const sha = sampleCommit(dir, 'head');
     replayProbe(dir);
     for (const ref of ['main', '7/merge']) {
@@ -321,7 +321,7 @@ if (args[0] !== 'install' && args[0] !== 'build') {
             ...process.env,
             GITHUB_SHA: sha,
             GITHUB_REF_NAME: ref,
-            TRIALKIT_REPLAY_SHA: '',
+            EVALMANY_REPLAY_SHA: '',
           }),
         ),
       ).toMatchObject({ commit: sha.slice(0, 7), branch: ref });
@@ -330,13 +330,13 @@ if (args[0] !== 'install' && args[0] !== 'build') {
       runOffline(dir, {
         ...process.env,
         GITHUB_REF_NAME: '7/merge',
-        TRIALKIT_REPLAY_SHA: sha,
-        TRIALKIT_REPLAY_REF: '',
+        EVALMANY_REPLAY_SHA: sha,
+        EVALMANY_REPLAY_REF: '',
       }),
     );
     expect(noRef.commit).toBe(sha.slice(0, 7));
     expect(noRef).not.toHaveProperty('branch');
-    const wrong = runOffline(dir, { ...process.env, TRIALKIT_REPLAY_SHA: 'f'.repeat(40) });
+    const wrong = runOffline(dir, { ...process.env, EVALMANY_REPLAY_SHA: 'f'.repeat(40) });
     expect(wrong.status).not.toBe(0);
     expect(wrong.stdout).toBe('');
     expect(wrong.stderr).toContain(`checked out ${sha}`);
@@ -359,7 +359,7 @@ if (args[0] !== 'install' && args[0] !== 'build') {
 describe.each([
   ['TypeScript', 'packages/cli/test/init/workflows'],
   ['Python', 'python/cli/tests/init/workflows'],
-])('the workflows that %s trialkit init writes', (_language, directory) => {
+])('the workflows that %s evalmany init writes', (_language, directory) => {
   const generated = readWorkflows(join(root, directory));
   const RELEASED_ACTION = /^[^@]+\/action@[0-9a-f]{40}$/;
 
@@ -393,7 +393,7 @@ describe.each([
         expression('needs.compare.outputs.comparison_artifact'),
       );
       expect(download.with.name, name).toBeUndefined();
-      const [post] = using(posting, 'lzehrung/trialkit/action@');
+      const [post] = using(posting, 'evalmany/evalmany/action@');
       expect(post.with.file, name).toBe(downloadFile(download.id));
     }
   });

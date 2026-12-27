@@ -27,7 +27,7 @@ Find the shared behavior of the TypeScript and Python packages here. Each contra
 | [reporters.md](reporters.md)             | The events and XML of the JUnit reporters, and the events and spans of the OpenTelemetry reporters, in both languages |
 | [mlflow.md](mlflow.md)                   | What the MLflow reporter and the prompt loader send                                                                   |
 | [cli.md](cli.md)                         | CLI output order, formatting, coverage, gate categories, error evidence and shared fixtures                           |
-| [init.md](init.md)                       | `trialkit init` of both CLIs: options, plan states, exit codes, writes, workflow marker                               |
+| [init.md](init.md)                       | `evalmany init` of both CLIs: options, plan states, exit codes, writes, workflow marker                               |
 | [studio-protocol.md](studio-protocol.md) | The Studio child protocol, version 1                                                                                  |
 
 ## Cases and traces

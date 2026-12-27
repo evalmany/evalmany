@@ -1,6 +1,6 @@
 Detected: pip (--pm)
 create    evals/test_example_eval.py
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    pyproject.toml
 install   pip install --group dev

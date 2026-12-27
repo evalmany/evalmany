@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import CaseResult, ScoreValue, TrialContext, run_eval
 from python.core.tests.support import (
     asynctest,
     made_by_the_task,
@@ -20,7 +21,6 @@ from python.core.tests.support import (
     scripted_eval,
     single_case_eval,
 )
-from trialkit.core import CaseResult, ScoreValue, TrialContext, run_eval
 
 _FIXTURE = read_spec("fixtures/event-values.json")
 

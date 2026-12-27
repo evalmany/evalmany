@@ -25,7 +25,7 @@ import { contractsOnDisk } from './contract-files.mjs';
 
 /** Makes the pages of this repository in a temporary folder, and returns what it made. */
 function generateHere() {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
     const out = join(dir, 'docs');
     const landing = join(dir, 'landing.json');
@@ -278,9 +278,9 @@ test('the comparison and the DeepEval checklist are made from docs/comparison.js
 test('the home page has the words of the README', () => {
   const { landing, pages } = generateHere();
   assert.ok(landing.tagline.length > 0);
-  // Each bullet of the README's "Why trialkit" list is one point of the home page.
+  // Each bullet of the README's "Why evalmany" list is one point of the home page.
   const why =
-    readFileSync(join(REPO, 'README.md'), 'utf8').split('## Why trialkit')[1]?.split('\n## ')[0] ??
+    readFileSync(join(REPO, 'README.md'), 'utf8').split('## Why evalmany')[1]?.split('\n## ')[0] ??
     '';
   assert.equal(landing.why.length, why.split('\n').filter((line) => line.startsWith('- ')).length);
   assert.ok(landing.why.length > 0);
@@ -343,7 +343,7 @@ test('navigation targets exist, quickstarts come first, and evidence is separate
   assert.match(calibration, /test it on answers from your app/);
   assert.ok(
     calibration.includes(
-      'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md',
+      'https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/README.md',
     ),
   );
   assert.doesNotMatch(calibration, /\bWilson\b|Removed after testing/);
@@ -351,7 +351,7 @@ test('navigation targets exist, quickstarts come first, and evidence is separate
 });
 
 test('a page that no source makes any more is removed, and other files stay', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
     const out = join(dir, 'docs');
     mkdirSync(join(out, 'guide'), { recursive: true });
@@ -376,13 +376,13 @@ test('a page that no source makes any more is removed, and other files stay', ()
   }
 });
 
-test('the CLI reference pages are labelled trialkit (CLI) and keep the package title', () => {
+test('the CLI reference pages are labelled evalmany (CLI) and keep the package title', () => {
   const { pages } = generateHere();
   for (const path of ['reference/typescript/cli.md', 'reference/python/cli.md']) {
     const page = pages.get(path);
     assert.ok(page, path);
-    assert.match(page, /^---\ntitle: "trialkit"\n/);
-    assert.ok(page.includes('\n  label: "trialkit (CLI)"\n'), path);
+    assert.match(page, /^---\ntitle: "evalmany"\n/);
+    assert.ok(page.includes('\n  label: "evalmany (CLI)"\n'), path);
   }
 });
 
@@ -390,7 +390,7 @@ test('the CLI reference pages are labelled trialkit (CLI) and keep the package t
 function smallRepository(root, source) {
   const page = (title) => `# ${title}\n\nA paragraph.\n\n## A part\n\nMore.\n`;
   const readme = [
-    '# trialkit',
+    '# evalmany',
     '',
     '**Evals in your own tests.**',
     '',
@@ -399,7 +399,7 @@ function smallRepository(root, source) {
     '> Pre-release: nothing is published yet.',
     '',
     '```sh',
-    'npm install trialkit',
+    'npm install evalmany',
     '```',
     '',
     '```ts',
@@ -415,7 +415,7 @@ function smallRepository(root, source) {
     'output',
     '```',
     '',
-    '## Why trialkit',
+    '## Why evalmany',
     '',
     '- **A reason.** Because.',
     '',
@@ -429,7 +429,7 @@ function smallRepository(root, source) {
     '',
     '| Package | Role |',
     '| --- | --- |',
-    '| [`@trialkit/core`](packages/core/README.md) | The core. |',
+    '| [`@evalmany/core`](packages/core/README.md) | The core. |',
     '',
   ].join('\n');
   const fact = (url) => ({
@@ -443,7 +443,7 @@ function smallRepository(root, source) {
     feature: 'First',
     status: 'parity',
     tool: fact('https://example.com/a'),
-    trialkit: fact(source),
+    evalmany: fact(source),
   };
   const comparison = {
     snapshot: '2026-01-01',
@@ -482,8 +482,8 @@ function smallRepository(root, source) {
     'spec/templates/a.v1.json': '{}\n',
     'examples/history/outcomes/README.md': page('Full PR comments'),
     'examples/metric-recipes/results/SUMMARY.md': page('How well do the judges agree with people?'),
-    'packages/core/README.md': page('@trialkit/core'),
-    'python/core/README.md': page('trialkit-core'),
+    'packages/core/README.md': page('@evalmany/core'),
+    'python/core/README.md': page('evalmany-core'),
     'examples/minimal/README.md': page('Example: minimal'),
   };
   for (const [name, text] of Object.entries(files)) {
@@ -493,7 +493,7 @@ function smallRepository(root, source) {
 }
 
 test('a link of the comparison data that cannot work fails the build, and the message names the page', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
     const made = (source) => {
       const root = join(dir, 'repository');
@@ -517,7 +517,7 @@ test('a link of the comparison data that cannot work fails the build, and the me
 
 /** Makes the pages of the small repository, with `files` added to it, and returns them by path. */
 function generateSmall(files = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
     const root = join(dir, 'repository');
     smallRepository(root, 'https://example.com/a');

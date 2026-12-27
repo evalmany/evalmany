@@ -10,8 +10,8 @@
 // whose two answers are the same text, all of them ties.
 //
 // Run: node examples/metric-recipes/real/mtbench.ts [--cache DIR] [--check] [--rewrite-manifest]
-import type { Metadata } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
 import type { Converter, FixtureSpec } from './shared/converter.ts';

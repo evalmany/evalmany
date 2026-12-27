@@ -1,4 +1,4 @@
-import type { EvalCase } from '@trialkit/core';
+import type { EvalCase } from '@evalmany/core';
 import type { Category } from './classify.ts';
 
 export const tickets: readonly EvalCase<string, Category>[] = [

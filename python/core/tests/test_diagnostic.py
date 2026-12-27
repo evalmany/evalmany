@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError
-from trialkit.core.internal import redact_diagnostic, redact_error
+from evalmany.core import InfrastructureError
+from evalmany.core.internal import redact_diagnostic, redact_error
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/model-client-diagnostics.json").read_text(

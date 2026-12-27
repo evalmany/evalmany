@@ -3,19 +3,19 @@
 // Do not declare globals: each block imports or defines the names it uses.
 
 declare module '*/classify.eval' {
-  export const classifyEval: import('@trialkit/core').EvalDefinition<string, string>;
+  export const classifyEval: import('@evalmany/core').EvalDefinition<string, string>;
 }
 
 declare module '*/triage.eval' {
-  export const triageEval: import('@trialkit/core').EvalDefinition<string, string>;
+  export const triageEval: import('@evalmany/core').EvalDefinition<string, string>;
 }
 
 /** The eval of a studio file: it takes the config. */
 declare module '*/triage.eval.ts' {
   export function triageEval(
-    client: import('@trialkit/judge/openai').OpenaiChatClient,
+    client: import('@evalmany/judge/openai').OpenaiChatClient,
     config: { model: string },
-  ): import('@trialkit/core').EvalDefinition<string, string>;
+  ): import('@evalmany/core').EvalDefinition<string, string>;
 }
 
 /** The module of the app that reads and writes its config and its cases (a studio file). */
@@ -25,7 +25,7 @@ declare module '*/src/db.ts' {
   export function readConfigSync(name: string): Config;
   export function writeCandidate(next: Config, options: { expect: Config }): void;
   export function queryTickets(): Promise<{ rows: unknown[] }>;
-  export function readTicketsSync(): import('@trialkit/core').EvalCase<string, string>[];
+  export function readTicketsSync(): import('@evalmany/core').EvalCase<string, string>[];
   export function writeTickets(next: unknown[], options: { expect: unknown[] }): void;
 }
 
@@ -33,25 +33,25 @@ declare module '*/triage.ts' {
   export function triageTicket(
     ticket: string,
     options: {
-      client: import('@trialkit/judge/openai').OpenaiChatClient;
+      client: import('@evalmany/judge/openai').OpenaiChatClient;
       model: string;
       signal?: AbortSignal;
     },
   ): Promise<{
     triage: { category: string; priority: number; summary: string };
-    usage: import('@trialkit/core').UsageInput;
+    usage: import('@evalmany/core').UsageInput;
   }>;
 
   /** The function of the studio files: the config picks the model. */
   export function triage(
-    client: import('@trialkit/judge/openai').OpenaiChatClient,
+    client: import('@evalmany/judge/openai').OpenaiChatClient,
     config: { model: string },
     input: string,
   ): Promise<string>;
 }
 
 declare module '*/judges.ts' {
-  export const summary: import('@trialkit/core').Scorer<
+  export const summary: import('@evalmany/core').Scorer<
     { ticket: string; internalNote: string },
     { summary: string }
   >;

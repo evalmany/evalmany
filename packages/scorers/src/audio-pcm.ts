@@ -1,12 +1,12 @@
-import type { Pcm16 } from '@trialkit/core';
+import type { Pcm16 } from '@evalmany/core';
 import {
   checkPcmFrames,
   MAX_PCM_BYTES,
   pcmByteView,
   pcmFormat,
   readPcm16,
-} from '@trialkit/core/internal';
-import { misuseError } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { misuseError } from '@evalmany/core/util';
 
 const MAX_BYTES = MAX_PCM_BYTES;
 

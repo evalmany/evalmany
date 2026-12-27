@@ -9,8 +9,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, asynctest
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -22,10 +21,11 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core import _context as context_module
-from trialkit.core import _run as run_module
-from trialkit.core import _trial as trial_module
-from trialkit.core._events import EventBus
+from evalmany.core import _context as context_module
+from evalmany.core import _run as run_module
+from evalmany.core import _trial as trial_module
+from evalmany.core._events import EventBus
+from python.core.tests.support import SPEC, asynctest
 
 FIXTURE = json.loads((SPEC / "fixtures/usage-overflow.json").read_text("utf-8"))
 FIELDS = {
@@ -188,12 +188,12 @@ async def test_usage_overflow_stops_only_remaining_work(
         assert [
             {"name": attachment.name, "value": attachment.value}
             for attachment in refused.attachments
-            if attachment.name != "trialkit.log.v1"
+            if attachment.name != "evalmany.log.v1"
         ] == diagnostics["attachments"]
         log = next(
             attachment.value
             for attachment in refused.attachments
-            if attachment.name == "trialkit.log.v1"
+            if attachment.name == "evalmany.log.v1"
         )
         assert log["message"] == diagnostics["log"]["message"]
         assert log["data"] == diagnostics["log"]["data"]

@@ -37,7 +37,7 @@ it.each(rows)('keeps creation and delivery under 1 MB without losing tags: $name
   expect(sizes.every(({ bytes }) => bytes <= 1_000_000)).toBe(true);
   const run = onlyRun(server);
   for (const [name, value] of Object.entries(labels))
-    expect(run.tags.get(`trialkit.label.${name}`)).toBe(value);
+    expect(run.tags.get(`evalmany.label.${name}`)).toBe(value);
   expect(run.status).toBe('FINISHED');
 });
 

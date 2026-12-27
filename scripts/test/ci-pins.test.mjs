@@ -209,7 +209,7 @@ describe('the check and the manual matrix', () => {
       expect(step.if).toBeUndefined();
       expect(steps.indexOf(step)).toBeGreaterThan(steps.indexOf(build));
     }
-    // The site tests make their HTML reports with the built `trialkit`.
+    // The site tests make their HTML reports with the built `evalmany`.
     const site = offline('pnpm --filter site test');
     expect(site).toBeDefined();
     expect(steps.indexOf(site)).toBeGreaterThan(steps.indexOf(build));

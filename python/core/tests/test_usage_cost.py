@@ -7,8 +7,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
-from trialkit.core import (
+from evalmany.core import (
     EvalCase,
     ModelReply,
     ScoreValue,
@@ -17,8 +16,9 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._usage import UsageCounter
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+from evalmany.core._usage import UsageCounter
+from evalmany.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+from python.core.tests.support import MemoryReporter, asynctest, single_case_eval
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/usage-aggregation.json").read_text()

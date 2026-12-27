@@ -1,7 +1,7 @@
 const { describeEval } = require('../../../../jest/dist/cjs/index.js');
-const { studioDraft } = require('@trialkit/studio/draft');
+const { studioDraft } = require('@evalmany/studio/draft');
 
-const draft = studioDraft(process.env.TRIALKIT_STUDIO_DRAFT);
+const draft = studioDraft(process.env.EVALMANY_STUDIO_DRAFT);
 const config = draft?.config ?? { prompt: 'saved' };
 if (config.mode === 'crash') throw new Error('fixture crash');
 const original = [

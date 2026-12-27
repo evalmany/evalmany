@@ -1,6 +1,6 @@
 """`pnpm compare:py`: the undefended Pip is the base, the defended Pip is the head.
 
-The exit status is the one of `trialkit compare --fail-on-regression`: 0 when the defense did not
+The exit status is the one of `evalmany compare --fail-on-regression`: 0 when the defense did not
 make anything worse.
 """
 

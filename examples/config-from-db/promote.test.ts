@@ -1,10 +1,10 @@
 // `pnpm test` replays the recorded promotion check of the row `candidate`: no network, no key, no
-// fee. The replay answers every case of both configs from `cassette.json`, and `trialkit compare`
+// fee. The replay answers every case of both configs from `cassette.json`, and `evalmany compare`
 // decides as it did for the recording. A change to a row of `db.json`, a prompt or a ticket makes a
 // request that the cassette does not hold: a case ends in `error`, and this test fails. README.md
 // shows how to record again.
 import { spawnSync } from 'node:child_process';
-import type { RunStarted, TrialCompleted, TrialkitEvent } from '@trialkit/core';
+import type { EvalmanyEvent, RunStarted, TrialCompleted } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { checkPromotion, cliOutput, describeDecision, withoutStacks } from './promote.ts';
 import { PRODUCTION, readConfig } from './src/db.ts';
@@ -39,7 +39,7 @@ it('replays the recorded check: the candidate regresses, so it does not replace 
   ).not.toEqual([]);
   expect(status).toBe(1);
   expect(stderr).toMatch(/regression/i);
-  expect(stderr).not.toContain('trialkit: wrote ');
+  expect(stderr).not.toContain('evalmany: wrote ');
 });
 
 // Neither case starts a run: a row that does not exist has no config, and a config cannot regress
@@ -61,7 +61,7 @@ it('prints the update for a candidate that passes: the row, the candidate and th
 });
 
 // Any code but 0 blocks: 1 is a regression or nothing to compare, and 2 is a bad argument.
-it.each([1, 2])('prints no update when trialkit compare exits with %i', (status) => {
+it.each([1, 2])('prints no update when evalmany compare exits with %i', (status) => {
   const text = describeDecision('candidate', status, `sha256:${'ab'.repeat(32)}`);
 
   expect(text).toContain('Do not promote "candidate"');
@@ -104,7 +104,7 @@ const error = {
 it.each(['error', 'fail'] as const)(
   'writes no stack to a history, not even the stack of a cause (%s trial)',
   async (outcome) => {
-    const written: TrialkitEvent[] = [];
+    const written: EvalmanyEvent[] = [];
     const trial = trialCompleted({ outcome, error });
 
     const { signal } = new AbortController();
@@ -133,13 +133,13 @@ it.each(['error', 'fail'] as const)(
 );
 
 it('passes an event without an error on as it is, and closes the reporter that it wraps', async () => {
-  const written: TrialkitEvent[] = [];
+  const written: EvalmanyEvent[] = [];
   let closed = 0;
   const reporter = withoutStacks({
     onEvent: (event) => void written.push(event),
     close: () => void closed++,
   });
-  const started: TrialkitEvent = {
+  const started: EvalmanyEvent = {
     schemaVersion: 1,
     runId: 'run',
     time: '2026-01-01T00:00:00.000Z',
@@ -163,18 +163,18 @@ it('reports a Node startup failure instead of a promotion verdict', () => {
   const args = [
     '--import',
     'data:text/javascript,console.log("startup")',
-    'no-such-trialkit-entry.cjs',
+    'no-such-evalmany-entry.cjs',
   ];
   const missing = spawnSync(process.execPath, args, {
     encoding: 'utf8',
     timeout: 120_000,
   });
   expect(missing.stdout.trim()).toBe('startup');
-  expect(() => cliOutput(missing, 'comparison.txt')).toThrow('no-such-trialkit-entry.cjs');
+  expect(() => cliOutput(missing, 'comparison.txt')).toThrow('no-such-evalmany-entry.cjs');
 });
 
 it('throws, and does not return the exit code 1, when the process cannot start', () => {
-  const missing = spawnSync('trialkit-no-such-command', [], {
+  const missing = spawnSync('evalmany-no-such-command', [], {
     encoding: 'utf8',
     timeout: 120_000,
   });

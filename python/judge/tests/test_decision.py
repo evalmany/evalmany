@@ -15,8 +15,8 @@ from typing import Any, cast
 
 import pytest
 
-import trialkit.judge as trialkit_judge
-from trialkit.core import (
+import evalmany.judge as evalmany_judge
+from evalmany.core import (
     Dataset,
     DecisionAnswer,
     DecisionReply,
@@ -30,15 +30,15 @@ from trialkit.core import (
     from_decision_function,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.judge import (
     LabeledOutput,
     calibrate,
     decision_judge,
     openai_decisions,
     typesafe_decisions,
 )
-from trialkit.judge._http import Transport
+from evalmany.judge._http import Transport
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/decisions/cases.json").read_text(
@@ -922,13 +922,13 @@ def test_decision_graph_and_conversation_steps_remain_public() -> None:
         "dag_choice_v1",
         "dag_verdict_v1",
     }
-    assert names <= set(trialkit_judge.__all__)
-    assert all(hasattr(trialkit_judge, name) for name in names)
+    assert names <= set(evalmany_judge.__all__)
+    assert all(hasattr(evalmany_judge, name) for name in names)
 
 
 @pytest.mark.parametrize("row", FIXTURE["openaiScoreReplies"], ids=lambda row: row["id"])
 def test_openai_whole_number_score_indexes(row: dict[str, Any]) -> None:
-    from trialkit.judge.http import HttpRequest, HttpResponse
+    from evalmany.judge.http import HttpRequest, HttpResponse
 
     def send(_request: HttpRequest) -> HttpResponse:
         return HttpResponse(200, {}, row["bodyText"].encode())

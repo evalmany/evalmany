@@ -1,4 +1,4 @@
-trialkit report <paths...> [options]
+evalmany report <paths...> [options]
 
   Reads the JSON Lines files of eval runs (each file path, and the .jsonl files under each
   directory) and writes a report: per eval and series, the pass rate over time, histograms of case
@@ -18,7 +18,7 @@ trialkit report <paths...> [options]
   --k <list>         Comma-separated positive integers for pass@k and pass^k.
   --format <format>  html (default), markdown or json.
   --out <file>       The output file, or - for stdout.
-                     Default: trialkit-report.html for HTML, stdout otherwise.
+                     Default: evalmany-report.html for HTML, stdout otherwise.
   --open             Open the HTML file after writing it (npm CLI only).
   --tags <prefix>    Instead of the history, show for each series its latest completed run, by tag:
                      for each tag that starts with the prefix, the cases, the decided cases (pass or
@@ -29,7 +29,7 @@ trialkit report <paths...> [options]
 
   Exit codes: 0 the report is written; 1 there are no runs to report, or an error occurred.
 
-trialkit why <case> [paths...] [options]
+evalmany why <case> [paths...] [options]
 
   Show the recorded case outcome, verdict rule, trials, scores, errors, and attachment names.
   Reads eval-results unless paths are given.
@@ -40,7 +40,7 @@ trialkit why <case> [paths...] [options]
 
   Exit codes: 0 the case is shown; 1 the case was not found or an error occurred.
 
-trialkit compare <base> <head> [options]
+evalmany compare <base> <head> [options]
 
   <base> and <head> are each a JSON Lines file or a directory of them. A series is the runs of one
   eval that have the same values of the --by names. For each series that both sides have, it

@@ -1,3 +1,3 @@
-from trialkit.judge import Conversation
+from evalmany.judge import Conversation
 
 seed: Conversation

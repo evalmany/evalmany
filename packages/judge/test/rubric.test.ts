@@ -1,4 +1,4 @@
-import { type EvalCase, fromFunction, isInfrastructureError } from '@trialkit/core';
+import { type EvalCase, fromFunction, isInfrastructureError } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { loadTemplate, rubricJudge, rubricV1 } from '../src/index.js';
 import {

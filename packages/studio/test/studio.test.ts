@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { defineEval, type EvalDefinition } from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
+import { defineEval, type EvalDefinition } from '@evalmany/core';
+import { isPlainObject } from '@evalmany/core/util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -175,11 +175,11 @@ addFormats.default(ajv);
 ajv.addSchema(eventsSchema);
 ajv.addSchema(schema);
 const validRequest = ajv.compile({
-  $ref: 'https://trialkit.dev/schemas/studio-protocol/1.json#/$defs/request',
+  $ref: 'https://evalmany.com/schemas/studio-protocol/1.json#/$defs/request',
 });
-const validLine = ajv.compile({ $ref: 'https://trialkit.dev/schemas/studio-protocol/1.json' });
+const validLine = ajv.compile({ $ref: 'https://evalmany.com/schemas/studio-protocol/1.json' });
 const validRunRequest = ajv.compile({
-  $ref: 'https://trialkit.dev/schemas/studio-protocol/1.json#/$defs/run',
+  $ref: 'https://evalmany.com/schemas/studio-protocol/1.json#/$defs/run',
 });
 
 function assertRunSchemaReason(value: unknown, message: string): void {

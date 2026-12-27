@@ -19,11 +19,11 @@ from mlflow_support import (
     deliver,
 )
 
-from trialkit.core import InfrastructureError
+from evalmany.core import InfrastructureError
 
 # This integration test needs the bus's explicit short deadline, which run_eval does not expose.
-from trialkit.core._events import EventBus
-from trialkit.report_mlflow import HttpRequest, HttpResponse, _reporter, mlflow_reporter
+from evalmany.core._events import EventBus
+from evalmany.report_mlflow import HttpRequest, HttpResponse, _reporter, mlflow_reporter
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 _DEADLINE_FIXTURE = _FIXTURES / "mlflow-deadlines.json"

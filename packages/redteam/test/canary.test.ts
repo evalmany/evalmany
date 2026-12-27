@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { EvalCase, Span } from '@trialkit/core';
-import { trialContext } from '@trialkit/core/testing';
+import type { EvalCase, Span } from '@evalmany/core';
+import { trialContext } from '@evalmany/core/testing';
 import { describe, expect, it } from 'vitest';
 import { canary, canaryLeak, decodeAnswer, expandCases, plain, plantCanary } from '../src/index.js';
 import { messageOf, readFixture, trialOf } from './helpers.js';
@@ -198,7 +198,7 @@ describe('canaryLeak', () => {
     const message = row.message.replaceAll('{plant}', 'plantCanary');
 
     if (row.misuse) {
-      // A mistake in the use of trialkit is an error, never a pass and never a quality failure.
+      // A mistake in the use of evalmany is an error, never a pass and never a quality failure.
       expect(trial.outcome).toBe('error');
       expect(trial.errorClass).toBe('misuse');
       expect(trial.error?.message).toBe(message);

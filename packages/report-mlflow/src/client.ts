@@ -1,5 +1,5 @@
-import { infrastructureError } from '@trialkit/core';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { infrastructureError } from '@evalmany/core';
+import { describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 
 /**
  * The part of `fetch` that this package uses. The global `fetch` fits. `signal` aborts when the
@@ -221,14 +221,14 @@ export class MlflowApi {
   }
 
   /**
-   * The run in this experiment that has this `trialkit.run_id` tag, or undefined. With several
+   * The run in this experiment that has this `evalmany.run_id` tag, or undefined. With several
    * matches, the one that started first. Only active runs count. The reply must agree with the
    * search: a run of another experiment or with another tag value is an error, not a match.
    * https://mlflow.org/docs/latest/api_reference/rest-api.html#search-runs
    */
   async findRun(
     experimentId: string,
-    trialkitRunId: string,
+    evalmanyRunId: string,
   ): Promise<{ id: string; warningId: string | undefined } | undefined> {
     const path = '/api/2.0/mlflow/runs/search';
     const call = `POST ${path}`;
@@ -237,7 +237,7 @@ export class MlflowApi {
       path,
       JSON.stringify({
         experiment_ids: [experimentId],
-        filter: `tags.\`trialkit.run_id\` = '${filterText(trialkitRunId)}'`,
+        filter: `tags.\`evalmany.run_id\` = '${filterText(evalmanyRunId)}'`,
         run_view_type: 'ACTIVE_ONLY',
         max_results: 1,
         order_by: ['attributes.start_time ASC'],
@@ -255,7 +255,7 @@ export class MlflowApi {
     }
     const [hit] = runs as unknown[];
     const id = required(hit, ['info', 'run_id'], call);
-    const contradiction = searchContradiction(hit, experimentId, trialkitRunId);
+    const contradiction = searchContradiction(hit, experimentId, evalmanyRunId);
     if (contradiction !== undefined) {
       throw infrastructureError(
         `mlflow: the reply of ${call} has a run that does not match the search: ${contradiction}; check the server`,
@@ -586,7 +586,7 @@ function printableId(id: string, token: string | undefined): string | undefined 
 function searchContradiction(
   hit: unknown,
   experimentId: string,
-  trialkitRunId: string,
+  evalmanyRunId: string,
 ): string | undefined {
   if (pick(hit, ['info', 'experiment_id']) !== experimentId) {
     return 'its experiment is not the one searched';
@@ -596,12 +596,12 @@ function searchContradiction(
   const tags = pick(hit, ['data', 'tags']);
   if (!Array.isArray(tags)) return 'it lists no tags';
   const values = tags
-    .filter((entry) => pick(entry, ['key']) === 'trialkit.run_id')
+    .filter((entry) => pick(entry, ['key']) === 'evalmany.run_id')
     .map((entry) => pick(entry, ['value']));
   // A server that lists a tag twice must agree with itself.
-  return values.length > 0 && values.every((value) => value === trialkitRunId)
+  return values.length > 0 && values.every((value) => value === evalmanyRunId)
     ? undefined
-    : 'its trialkit.run_id tag differs';
+    : 'its evalmany.run_id tag differs';
 }
 
 /**

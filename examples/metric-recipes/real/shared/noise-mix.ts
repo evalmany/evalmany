@@ -3,7 +3,7 @@
 // for the experiment: `loudness_matching.praat` sets the sentence to one RMS level, and
 // `MixSpeechNoise.praat` adds the noise at a signal-to-noise ratio and scales the sum back to the
 // intensity of the sentence. Plain arithmetic on doubles: the same input gives the same bytes.
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { Mix } from './audio.ts';
 
 /** A mono recording of 16-bit samples. */

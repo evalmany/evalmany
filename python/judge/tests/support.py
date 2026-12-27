@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from trialkit.core import EvalCase, ModelReply, Scorer, ScoreValue, TokenUsage, TrialContext
+from evalmany.core import EvalCase, ModelReply, Scorer, ScoreValue, TokenUsage, TrialContext
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 TEXT_REPLY_ENVELOPES = json.loads((_FIXTURES / "text-reply-envelopes.json").read_text("utf-8"))

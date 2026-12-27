@@ -43,7 +43,7 @@ async function inFolders(count: number, body: (folders: string[]) => Promise<voi
   const folders: string[] = [];
   try {
     for (let index = 0; index < count; index += 1) {
-      folders.push(await mkdtemp(join(tmpdir(), 'trialkit-real-')));
+      folders.push(await mkdtemp(join(tmpdir(), 'evalmany-real-')));
     }
     await body(folders);
   } finally {

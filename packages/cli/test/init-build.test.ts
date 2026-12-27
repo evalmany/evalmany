@@ -25,11 +25,11 @@ describe('the CLI build pin', () => {
       'utf8',
     );
     expect(source).toMatch(/export const ACTION_COMMIT = ['"][a-f0-9]{40}['"]/);
-    expect(source).not.toContain('__TRIALKIT_ACTION_COMMIT__');
+    expect(source).not.toContain('__EVALMANY_ACTION_COMMIT__');
   });
 
   it('fails before producing a package when there is no Git commit', () => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-build-no-git-')));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-build-no-git-')));
     folders.push(root);
     mkdirSync(join(root, 'scripts'));
     const copy = join(root, 'scripts/build.mjs');

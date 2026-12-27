@@ -230,7 +230,7 @@ export async function planInit(p: Project, args: InitArgs, supplied: Io) {
 
 async function init(args: InitArgs, io: Io): Promise<number> {
   if (args.runner === 'pytest')
-    throw new UsageError('pytest uses the Python CLI: run uvx trialkit init');
+    throw new UsageError('pytest uses the Python CLI: run uvx evalmany init');
   const p = project(args.dir);
   const { choice, files, commandArgs } = await planInit(p, args, io);
   const status = printPlan(io, choice, files, commandArgs, args.dryRun);

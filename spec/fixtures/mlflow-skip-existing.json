@@ -21,7 +21,7 @@
           "experimentId": "7",
           "startTime": 1000,
           "tags": {
-            "trialkit.run_id": "{{runId}}"
+            "evalmany.run_id": "{{runId}}"
           }
         }
       ],
@@ -31,7 +31,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -52,7 +52,7 @@
           "experimentId": "7",
           "startTime": 1000,
           "tags": {
-            "trialkit.run_id": "another-run"
+            "evalmany.run_id": "another-run"
           }
         },
         {
@@ -60,7 +60,7 @@
           "experimentId": "8",
           "startTime": 1000,
           "tags": {
-            "trialkit.run_id": "{{runId}}"
+            "evalmany.run_id": "{{runId}}"
           }
         }
       ],
@@ -70,7 +70,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -102,7 +102,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -127,7 +127,7 @@
           "experimentId": "7",
           "startTime": 2000,
           "tags": {
-            "trialkit.run_id": "{{runId}}"
+            "evalmany.run_id": "{{runId}}"
           }
         },
         {
@@ -135,7 +135,7 @@
           "experimentId": "7",
           "startTime": 1000,
           "tags": {
-            "trialkit.run_id": "{{runId}}"
+            "evalmany.run_id": "{{runId}}"
           }
         }
       ],
@@ -145,7 +145,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -173,7 +173,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   }
                 ]
@@ -187,7 +187,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   }
                 ]
@@ -202,7 +202,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -234,7 +234,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -260,7 +260,7 @@
           "experimentId": "7",
           "startTime": 1000,
           "tags": {
-            "trialkit.run_id": "{{runId}}"
+            "evalmany.run_id": "{{runId}}"
           }
         }
       ],
@@ -277,7 +277,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -305,7 +305,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -335,7 +335,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -369,7 +369,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -415,7 +415,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   }
                 ]
@@ -430,7 +430,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -462,7 +462,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   }
                 ]
@@ -477,7 +477,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -492,7 +492,7 @@
     },
     {
       "name": "hit with another tag value",
-      "description": "The hit has another trialkit.run_id value.",
+      "description": "The hit has another evalmany.run_id value.",
       "options": {},
       "existing": [],
       "searchReply": {
@@ -507,7 +507,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "another-run"
                   }
                 ]
@@ -522,7 +522,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -530,14 +530,14 @@
         }
       ],
       "error": {
-        "contains": ["does not match the search", "trialkit.run_id tag differs"],
+        "contains": ["does not match the search", "evalmany.run_id tag differs"],
         "excludes": []
       },
       "runsOnServer": 0
     },
     {
       "name": "hit without the tag",
-      "description": "The hit has tags, but none is trialkit.run_id.",
+      "description": "The hit has tags, but none is evalmany.run_id.",
       "options": {},
       "existing": [],
       "searchReply": {
@@ -567,7 +567,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -575,7 +575,7 @@
         }
       ],
       "error": {
-        "contains": ["does not match the search", "trialkit.run_id tag differs"],
+        "contains": ["does not match the search", "evalmany.run_id tag differs"],
         "excludes": []
       },
       "runsOnServer": 0
@@ -604,7 +604,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -633,7 +633,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   }
                 ]
@@ -648,7 +648,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -676,7 +676,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -704,7 +704,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -732,7 +732,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -762,7 +762,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -777,7 +777,7 @@
     },
     {
       "name": "hit with a second, different tag",
-      "description": "The hit lists trialkit.run_id twice: first with the run id searched for, then with another value. Every tag must agree.",
+      "description": "The hit lists evalmany.run_id twice: first with the run id searched for, then with another value. Every tag must agree.",
       "options": {},
       "existing": [],
       "searchReply": {
@@ -792,11 +792,11 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   },
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "another-run"
                   }
                 ]
@@ -811,7 +811,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]
@@ -819,7 +819,7 @@
         }
       ],
       "error": {
-        "contains": ["does not match the search", "trialkit.run_id tag differs"],
+        "contains": ["does not match the search", "evalmany.run_id tag differs"],
         "excludes": []
       },
       "runsOnServer": 0
@@ -842,7 +842,7 @@
               "data": {
                 "tags": [
                   {
-                    "key": "trialkit.run_id",
+                    "key": "evalmany.run_id",
                     "value": "{{runId}}"
                   }
                 ]
@@ -857,7 +857,7 @@
           "path": "/api/2.0/mlflow/runs/search",
           "body": {
             "experiment_ids": ["7"],
-            "filter": "tags.`trialkit.run_id` = '{{runId}}'",
+            "filter": "tags.`evalmany.run_id` = '{{runId}}'",
             "run_view_type": "ACTIVE_ONLY",
             "max_results": 1,
             "order_by": ["attributes.start_time ASC"]

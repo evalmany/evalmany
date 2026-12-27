@@ -19,7 +19,7 @@
       "errorRetries": 0
     },
     "library": {
-      "name": "trialkit",
+      "name": "evalmany",
       "version": "0.1.0"
     }
   },

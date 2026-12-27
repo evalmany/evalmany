@@ -1,4 +1,4 @@
-"""Tests of `trialkit.core.jsontext`: the check that guards the JSON Lines writer, and the rule
+"""Tests of `evalmany.core.jsontext`: the check that guards the JSON Lines writer, and the rule
 about depth in the reader. They mirror `packages/core/test/json.test.ts`.
 """
 
@@ -18,8 +18,7 @@ from typing import Any, ClassVar, NamedTuple
 
 import pytest
 
-from python.core.tests.support import nested, read_spec
-from trialkit.core._jsontext import (
+from evalmany.core._jsontext import (
     ATTACHMENT_LEVELS,
     CHECK_DATA_LEVELS,
     CONFIG_LEVELS,
@@ -34,6 +33,7 @@ from trialkit.core._jsontext import (
     number_text,
     utf16_order,
 )
+from python.core.tests.support import nested, read_spec
 
 
 @dataclass

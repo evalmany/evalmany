@@ -1,6 +1,6 @@
 Detected: npm (--pm), node-test, cts (existing.test.cts)
 create    evals/example.eval.test.cts
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/node-test@^0.1.0 trialkit@^0.1.0
+install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/node-test@^0.1.0 evalmany@^0.1.0

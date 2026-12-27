@@ -1,6 +1,6 @@
 # Image metrics
 
-`@trialkit/judge/vision` and `trialkit.judge.vision` use a separate vision port. Use the [OpenAI-compatible vision client](model-clients.md#vision-chat-completions) or supply your own client. The text port (`ModelClient`) does not accept images.
+`@evalmany/judge/vision` and `evalmany.judge.vision` use a separate vision port. Use the [OpenAI-compatible vision client](model-clients.md#vision-chat-completions) or supply your own client. The text port (`ModelClient`) does not accept images.
 
 ## Port and evidence
 
@@ -25,7 +25,7 @@ A text part is `{ type: "text", text }`.
 - An image part is `{ type: "image", mediaType, bytes }` (`media_type` in Python).
 - Supply in-memory `Uint8Array` or `bytes` with a matching `image/png` or `image/jpeg` header and positive dimensions.
 - This is a structural check, not a decode.
-- There are no trialkit limits on image sizes, dimensions, counts, or text length.
+- There are no evalmany limits on image sizes, dimensions, counts, or text length.
 - The app and provider set their own limits.
 - The judge does not fetch, convert, or resize media.
 - The client treats the parts and bytes as read-only.

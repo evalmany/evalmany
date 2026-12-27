@@ -8,9 +8,9 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import DecisionRequest
-from trialkit.judge import openai_decisions, typesafe_decisions
-from trialkit.judge.http import HttpRequest, HttpResponse
+from evalmany.core import DecisionRequest
+from evalmany.judge import openai_decisions, typesafe_decisions
+from evalmany.judge.http import HttpRequest, HttpResponse
 
 
 @pytest.mark.parametrize("provider", ["openai", "typesafe"])

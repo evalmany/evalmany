@@ -19,10 +19,10 @@ const minimal = join(root, 'examples/minimal');
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const scratch = scratchFolders();
 const paidEnv = {
-  TRIALKIT_RECORD: '1',
-  TRIALKIT_LIVE: '1',
-  TRIALKIT_OTHER_MODE: '1',
-  tRiAlKiT_future: '1',
+  EVALMANY_RECORD: '1',
+  EVALMANY_LIVE: '1',
+  EVALMANY_OTHER_MODE: '1',
+  EvAlMaNy_future: '1',
   ANTHROPIC_API_KEY: 'dummy',
   oPeNrOuTeR_aPi_KeY: 'dummy',
   EXAMPLE_TOKEN: 'dummy',
@@ -52,11 +52,11 @@ it.each(['check', 'check:merge', 'test', 'test:prepared'])(
   'cleans the %s pipeline before it starts',
   (script) => {
     const launcher = launcherFor(script);
-    const dir = scratch('trialkit-gate-env-');
+    const dir = scratch('evalmany-gate-env-');
     const keep = 'API_KEY_HELP';
     writeFiles(dir, {
       'probe.cjs': [
-        `const names = ${JSON.stringify([...Object.keys(paidEnv), keep, 'TRIALKIT_OFFLINE', 'TRIALKIT_CASSETTES'])};`,
+        `const names = ${JSON.stringify([...Object.keys(paidEnv), keep, 'EVALMANY_OFFLINE', 'EVALMANY_CASSETTES'])};`,
         'const values = Object.fromEntries(names.map((name) => [name, process.env[name] ?? null]));',
         'console.log(JSON.stringify(values));',
         'process.exitCode = Number(process.argv[2]);',
@@ -70,10 +70,10 @@ it.each(['check', 'check:merge', 'test', 'test:prepared'])(
     });
     expect(result.status, result.stderr).toBe(7);
     const safe = {
-      TRIALKIT_RECORD: '0',
-      TRIALKIT_LIVE: '0',
-      TRIALKIT_OTHER_MODE: null,
-      tRiAlKiT_future: null,
+      EVALMANY_RECORD: '0',
+      EVALMANY_LIVE: '0',
+      EVALMANY_OTHER_MODE: null,
+      EvAlMaNy_future: null,
       ANTHROPIC_API_KEY: '',
       oPeNrOuTeR_aPi_KeY: '',
       EXAMPLE_TOKEN: '',
@@ -81,15 +81,15 @@ it.each(['check', 'check:merge', 'test', 'test:prepared'])(
       AUTH_TOKEN: '',
       EXAMPLEAPI_KEY: '',
       API_KEY_HELP: 'keep',
-      TRIALKIT_OFFLINE: '1',
-      TRIALKIT_CASSETTES: 'replay',
+      EVALMANY_OFFLINE: '1',
+      EVALMANY_CASSETTES: 'replay',
     };
     expect(result.stdout.trim().split(/\r?\n/).map(JSON.parse)).toEqual([safe, safe]);
   },
 );
 
 it('forwards extra arguments verbatim to the last command in the pipeline', () => {
-  const dir = scratch('trialkit-gate-args-');
+  const dir = scratch('evalmany-gate-args-');
   writeFiles(dir, { 'probe.cjs': 'console.log(JSON.stringify(process.argv.slice(2)));\n' });
   const probe = `"${process.execPath}" probe.cjs`;
   const args = ['--', 'file with spaces.py', '', `a"b'c`, 'a&b|c', '%PATH%!PATH!', 'a\\'];
@@ -126,7 +126,7 @@ it('replays the minimal example despite live and record settings in the parent',
   const launcher = launcherFor('test');
   const vitest = join(minimal, 'node_modules/vitest/vitest.mjs');
   const command = `"${process.execPath}" "${vitest}" run --maxWorkers=1`;
-  const dir = scratch('trialkit-gate-replay-');
+  const dir = scratch('evalmany-gate-replay-');
   const example = copyMinimal(dir);
   const fetchLog = join(dir, 'fetch.log');
   const readyLog = join(dir, 'stub-ready.log');
@@ -156,8 +156,8 @@ it('replays the minimal example despite live and record settings in the parent',
   );
   const result = launch(launcher, command, example, {
     ...env,
-    TRIALKIT_LIVE: '1',
-    TRIALKIT_RECORD: '1',
+    EVALMANY_LIVE: '1',
+    EVALMANY_RECORD: '1',
     OPENROUTER_API_KEY: 'dummy-not-a-key',
   });
   const detail = `${result.stdout}\n${result.stderr}`;
@@ -177,25 +177,25 @@ it('replays the minimal example despite live and record settings in the parent',
 });
 
 it('drops inherited env preloads and pins the live switches', () => {
-  const dir = scratch('trialkit-gate-preload-');
+  const dir = scratch('evalmany-gate-preload-');
   const marker = join(dir, 'preload.log');
   writeFiles(dir, {
-    '.env': 'TRIALKIT_LIVE=1\nTRIALKIT_RECORD=1\nOPENROUTER_API_KEY=from-dotenv\n',
+    '.env': 'EVALMANY_LIVE=1\nEVALMANY_RECORD=1\nOPENROUTER_API_KEY=from-dotenv\n',
     'preload.mjs': [
       "import { appendFileSync } from 'node:fs';",
       'if (!process.argv.some((arg) => arg.includes("run-offline.mjs"))) {',
       `  appendFileSync(${JSON.stringify(marker)}, 'ran\\n');`,
-      "  process.env.TRIALKIT_LIVE = '1';",
+      "  process.env.EVALMANY_LIVE = '1';",
       '}',
     ].join('\n'),
     'probe.mjs': [
       "import { existsSync } from 'node:fs';",
       'process.loadEnvFile(new URL("./.env", import.meta.url));',
       'console.log(JSON.stringify({',
-      '  live: process.env.TRIALKIT_LIVE ?? null,',
-      '  record: process.env.TRIALKIT_RECORD ?? null,',
-      '  offline: process.env.TRIALKIT_OFFLINE ?? null,',
-      '  cassettes: process.env.TRIALKIT_CASSETTES ?? null,',
+      '  live: process.env.EVALMANY_LIVE ?? null,',
+      '  record: process.env.EVALMANY_RECORD ?? null,',
+      '  offline: process.env.EVALMANY_OFFLINE ?? null,',
+      '  cassettes: process.env.EVALMANY_CASSETTES ?? null,',
       '  key: process.env.OPENROUTER_API_KEY ?? null,',
       '  options: process.env.NODE_OPTIONS ?? null,',
       `  preload: existsSync(${JSON.stringify(marker)}),`,
@@ -225,7 +225,7 @@ it('drops inherited env preloads and pins the live switches', () => {
 it.each(['npm_config_node_options', 'PNPM_CONFIG_NODE_OPTIONS'])(
   'does not let pnpm restore a preload from %s',
   (setting) => {
-    const dir = scratch('trialkit-gate-pnpm-preload-');
+    const dir = scratch('evalmany-gate-pnpm-preload-');
     const marker = join(dir, 'preload.log');
     const preload = pathToFileURL(join(dir, 'preload.mjs')).href;
     writeFiles(dir, {
@@ -265,7 +265,7 @@ it('replays the minimal example when dotenv runs inside the test process', () =>
   const launcher = launcherFor('test');
   const vitest = join(minimal, 'node_modules/vitest/vitest.mjs');
   const command = `"${process.execPath}" "${vitest}" run classify.eval.test.ts -t double-charge --maxWorkers=1`;
-  const dir = scratch('trialkit-gate-dotenv-');
+  const dir = scratch('evalmany-gate-dotenv-');
   const example = copyMinimal(dir);
   const fetchLog = join(dir, 'fetch.log');
   const marker = join(dir, 'preload.log');
@@ -278,7 +278,7 @@ it('replays the minimal example when dotenv runs inside the test process', () =>
     ].join('\n'),
   });
   writeFiles(example, {
-    '.env': 'TRIALKIT_LIVE=1\nTRIALKIT_RECORD=1\nOPENROUTER_API_KEY=dummy-not-a-key\n',
+    '.env': 'EVALMANY_LIVE=1\nEVALMANY_RECORD=1\nOPENROUTER_API_KEY=dummy-not-a-key\n',
     'force-live.mjs': [
       "import { appendFileSync, readFileSync } from 'node:fs';",
       'const envFile = new URL("./.env", import.meta.url);',

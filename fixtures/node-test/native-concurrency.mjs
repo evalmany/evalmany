@@ -1,6 +1,6 @@
 import { afterEach, beforeEach } from 'node:test';
 import { setImmediate as checkpoint } from 'node:timers/promises';
-import { withDefaults } from '@trialkit/node-test';
+import { withDefaults } from '@evalmany/node-test';
 import { assertExpect, nativeCaseAbort, nativeConcurrency } from '../contract/definitions.ts';
 
 const finished = new Set();

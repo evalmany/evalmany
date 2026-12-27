@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import read_cassette, recording_http, replay_http
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import read_cassette, recording_http, replay_http
 
 
 def test_malformed_url_errors_omit_credentials(tmp_path: Path) -> None:

@@ -6,8 +6,8 @@ import {
   type Scorer,
   type SetCheck,
   type TrialPolicy,
-} from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+} from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { vi } from 'vitest';
 import { withTempDir } from './helpers.js';
 
@@ -245,7 +245,7 @@ export async function writeHistory(dir: string): Promise<RunIds> {
 
 /** Records a run in another directory, then writes its file cut off after the first case. */
 export function recordCutOff(dir: string, recording: Recording): Promise<string> {
-  return withTempDir('trialkit-cli-scratch-', async (scratch) => {
+  return withTempDir('evalmany-cli-scratch-', async (scratch) => {
     const runId = await record(scratch, recording);
     const name = `${recording.evalName ?? 'classify'}.${runId}.jsonl`;
     const lines = (await readFile(join(scratch, name), 'utf8')).split('\n');

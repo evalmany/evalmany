@@ -3,8 +3,8 @@
   <testsuite name="times" tests="7" failures="0" errors="0" skipped="1" time="62.500" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-times"/>
-      <property name="trialkit.ok" value="true"/>
+      <property name="evalmany.run_id" value="run-times"/>
+      <property name="evalmany.ok" value="true"/>
     </properties>
     <testcase classname="times" name="sum" time="1.500"/>
     <testcase classname="times" name="millisecond" time="0.001"/>

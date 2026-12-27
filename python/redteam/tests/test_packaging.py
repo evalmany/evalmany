@@ -1,4 +1,4 @@
-"""The wheel owns its namespace modules and typing marker, and needs only trialkit-core."""
+"""The wheel owns its namespace modules and typing marker, and needs only evalmany-core."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_wheel_contents_and_requirements(tmp_path: Path) -> None:
-    with built_wheel("trialkit-redteam", tmp_path) as (archive, metadata):
+    with built_wheel("evalmany-redteam", tmp_path) as (archive, metadata):
         names = archive.namelist()
         assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name
-        } == wheel_files(ROOT / "python/redteam/src", "trialkit/redteam")
-        assert "trialkit/__init__.py" not in names
-        assert_wheel_requirements(metadata, "trialkit-core>=0.1.0,<0.2")
+        } == wheel_files(ROOT / "python/redteam/src", "evalmany/redteam")
+        assert "evalmany/__init__.py" not in names
+        assert_wheel_requirements(metadata, "evalmany-core>=0.1.0,<0.2")
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)

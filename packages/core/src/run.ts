@@ -221,7 +221,7 @@ export async function openRun<I, E>(
       form: form.kind,
       evalName: spec.name,
       dataset: { id: spec.datasetId, hash, size: spec.datasetCases.length },
-      library: { name: '@trialkit/core', version: VERSION },
+      library: { name: '@evalmany/core', version: VERSION },
       policy: spec.policy,
       labels: { ...options.labels },
       ...(sample !== undefined && {

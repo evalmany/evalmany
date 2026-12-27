@@ -1,5 +1,5 @@
-import { requirePlainFunction, requireText } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { requirePlainFunction, requireText } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 
 /** What each scorer of this package reads from its options: its name and where its answer is. */
 export interface AnswerOptions<O> {

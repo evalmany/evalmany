@@ -15,22 +15,22 @@ from typing import Any, cast
 
 import pytest
 
-from pytest_trialkit import _form
-from pytest_trialkit._form import body_of
-from pytest_trialkit._runs import Binding
+from evalmany.core import AtLeast
+from evalmany.core.adapter import EvalSuite, EvalTestContext, create_eval_suite, eval_settings
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.pytest import describe_eval, eval_case
+from pytest_evalmany import _form
+from pytest_evalmany._form import body_of
+from pytest_evalmany._runs import Binding
 from python.pytest.tests.support import assert_case_outcomes, read_run, read_runs, verbose
-from trialkit.core import AtLeast
-from trialkit.core.adapter import EvalSuite, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.pytest import describe_eval, eval_case
 
 # The start of each test module of this file.
 FORM = '''
 import asyncio
 import pytest
 
-from trialkit.core import EvalCase, ScoreValue, jsonl_file, rate, scorer, tag
-from trialkit.pytest import describe_eval, eval_case
+from evalmany.core import EvalCase, ScoreValue, jsonl_file, rate, scorer, tag
+from evalmany.pytest import describe_eval, eval_case
 
 RECORD = jsonl_file(dir="results")
 
@@ -592,7 +592,7 @@ def test_the_counts_of_a_case_tell_passes_failures_and_errors_apart_also_when_tw
     result = run_form(
         pytester,
         """
-        from trialkit.core import AtLeast
+        from evalmany.core import AtLeast
 
         pytestmark = describe_eval(
             "mixed", task=classify, trials=4, verdict=AtLeast(1), early_stop=False,
@@ -1014,8 +1014,8 @@ def test_the_warning_of_an_xpass_case_on_the_first_line_of_its_file_reports_line
             assert eval_run("ok") == "ok"
 
 
-        from trialkit.core import jsonl_file
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.core import jsonl_file
+        from evalmany.pytest import describe_eval, eval_case
 
 
         def task(text, ctx):
@@ -1847,7 +1847,7 @@ def test_two_classes_of_one_module_run_with_their_own_policy_and_record_their_ow
     result = run_form(
         pytester,
         """
-        from trialkit.core import AtLeast
+        from evalmany.core import AtLeast
 
         TRIALS = {}
 
@@ -2456,7 +2456,7 @@ def test_describe_eval_takes_the_options_of_the_eval_with_the_same_types_and_def
 def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark() -> None:
     mark = describe_eval("classify", task=lambda text: text, trials=2, config={"model": "m"})
 
-    assert mark.name == "trialkit_eval"
+    assert mark.name == "evalmany_eval"
     with pytest.raises(ValueError, match=r"trials must be an integer >= 1, got 0"):
         describe_eval("classify", task=lambda text: text, trials=0)
     with pytest.raises(ValueError, match=r"verdict needs 17 passes, but there are 16 trials"):
@@ -2470,9 +2470,9 @@ def test_describe_eval_checks_its_options_when_it_is_called_and_returns_a_mark()
 
 
 def test_eval_case_checks_its_arguments_when_it_is_called() -> None:
-    assert eval_case(tags=["a"], metadata={"k": 1}, skip=None).name == "trialkit_case"
+    assert eval_case(tags=["a"], metadata={"k": 1}, skip=None).name == "evalmany_case"
     # Metadata needs the test id, which is known when pytest collects the marked test.
-    assert eval_case(metadata={"k": object()}).name == "trialkit_case"  # type: ignore[dict-item]
+    assert eval_case(metadata={"k": object()}).name == "evalmany_case"  # type: ignore[dict-item]
     with pytest.raises(TypeError, match=r"eval_case\.tags must be a list or tuple of strings"):
         eval_case(tags="a")
     # A reason is a non-empty string: `False`, `0` and `""` are no reasons.

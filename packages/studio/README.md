@@ -1,16 +1,16 @@
-# @trialkit/studio
+# @evalmany/studio
 
 > Unpublished, in development: this package is `private` and is not on npm. It works and is tested, but its API and page may change, or the package may be removed. Do not build a workflow that depends on it yet.
 
-Use Studio locally to edit config and cases interactively; use [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI to gate promotion.
+Use Studio locally to edit config and cases interactively; use [`evalmany compare`](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md) in CI to gate promotion.
 
 A local page to edit an eval's config and cases, run trials, compare with the saved config, and save a candidate. Your app owns the config and cases; the studio has no store.
 
 ## Install
 
-Studio is not on npm. Use it from a clone of the repository, as [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md) does.
+Studio is not on npm. Use it from a clone of the repository, as [`examples/config-from-db`](https://github.com/evalmany/evalmany/blob/main/examples/config-from-db/README.md) does.
 
-It requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@trialkit/core` and `trialkit`. ESM, with a CommonJS build of `@trialkit/studio/draft`.
+It requires Node.js 22.23.4 or later and TypeScript 5.4 or later. Peers: `@evalmany/core` and `evalmany`. ESM, with a CommonJS build of `@evalmany/studio/draft`.
 
 ## Example
 
@@ -18,7 +18,7 @@ A studio file connects an eval to your app's model client and its config and cas
 
 ```ts
 // evals/triage.studio.ts
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 import { type Config, queryTickets, readConfig, writeCandidate, writeTickets } from '../src/db.ts';
 import { client } from './client.js'; // your app's OpenAI SDK client
 import { triageEval } from './triage.eval.ts';
@@ -40,17 +40,17 @@ export default studio({
 Start the server with the file, then open the address that it prints:
 
 ```sh
-npx trialkit-studio evals/triage.studio.ts
+npx evalmany-studio evals/triage.studio.ts
 # http://127.0.0.1:41873/?token=<64 hexadecimal characters>
 ```
 
 - Runs can make real model calls. The page estimates trial attempts only for the loaded saved settings, not provider calls.
-- Save a candidate, not production. Use [`trialkit compare`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) in CI or a promotion script to gate promotion.
-- See the complete [`examples/config-from-db`](https://github.com/lzehrung/trialkit/blob/main/examples/config-from-db/README.md) app and the [design](https://github.com/lzehrung/trialkit/blob/main/docs/design.md#15-studio-alpha-parked).
+- Save a candidate, not production. Use [`evalmany compare`](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md) in CI or a promotion script to gate promotion.
+- See the complete [`examples/config-from-db`](https://github.com/evalmany/evalmany/blob/main/examples/config-from-db/README.md) app and the [design](https://github.com/evalmany/evalmany/blob/main/docs/design.md#15-studio-alpha-parked).
 
 ## Command
 
-`trialkit-studio <file> [--port <n>]` starts the server, prints the address of the page, and runs until `Ctrl+C`.
+`evalmany-studio <file> [--port <n>]` starts the server, prints the address of the page, and runs until `Ctrl+C`.
 
 | Argument       | Default     | Meaning                                                                                                                   |
 | -------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -71,10 +71,10 @@ A bad argument exits with code 2. A server that cannot start exits with code 1.
 | `runOptions(config)`            | Optional run options; see [Run options](#run-options).                                                                                                                                                                  |
 | `config.load()`                 | Returns a plain object of JSON values, or a promise of one.                                                                                                                                                             |
 | `config.save(next, { loaded })` | Saves a completed run's config. Refuse a stale write if the store no longer holds `loaded`.                                                                                                                             |
-| `cases.load()`                  | Optional; returns case rows accepted by [`casesFromRows`](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#cases-from-rows). Without it, cases come from the eval or test file and are read-only. |
+| `cases.load()`                  | Optional; returns case rows accepted by [`casesFromRows`](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#cases-from-rows). Without it, cases come from the eval or test file and are read-only. |
 | `cases.save(next, { loaded })`  | Optional; saves checked case rows. Without it, cases are read-only. Refuse a stale write if the store no longer holds `loaded`.                                                                                         |
 
-Each load, run and save imports the file in a new child process. Code edits apply to the next action. The child sends protocol on stdout and redirects `console.log` to stderr; errors show the child output. See the [protocol](https://github.com/lzehrung/trialkit/blob/main/spec/studio-protocol.md#studio-protocol).
+Each load, run and save imports the file in a new child process. Code edits apply to the next action. The child sends protocol on stdout and redirects `console.log` to stderr; errors show the child output. See the [protocol](https://github.com/evalmany/evalmany/blob/main/spec/studio-protocol.md#studio-protocol).
 
 Studio keeps the original loaded config for comparison and passes it to `config.save` as `loaded`. During load, `runOptions` and `eval` receive a working copy.
 
@@ -86,7 +86,7 @@ Config is displayed and recorded, so do not put secrets in it. Validate config f
 
 | Field          | Default              | Meaning                                                                                                                                                                                        |
 | -------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `labels`       | `{ studio: 'true' }` | String run labels. Reports group runs by them (`trialkit report eval-studio --by model`).                                                                                                      |
+| `labels`       | `{ studio: 'true' }` | String run labels. Reports group runs by them (`evalmany report eval-studio --by model`).                                                                                                      |
 | `tokenBudget`  | No budget            | Positive integer limit for the input and output tokens that tasks report with `ctx.addUsage`. Running trials finish; later work does not start. The page says so when no trial reported usage. |
 | `maxErrors`    | `10`                 | Positive integer limit for `error` trials. Core has no limit by default.                                                                                                                       |
 | `runTimeoutMs` | `600000`             | Case-execution deadline in milliseconds, an integer from 1 through 2147483647. Set checks and reporter closing can continue after it. Core has no deadline by default.                         |
@@ -102,7 +102,7 @@ Use `test` in place of `eval` to run an existing `describeEval` test file in you
 
 ```ts
 // evals/triage.studio.ts
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 import { queryTickets, readConfig, writeCandidate, writeTickets } from '../src/db.ts';
 
 export default studio({
@@ -120,14 +120,14 @@ export default studio({
 
 ```ts
 // evals/triage.eval.test.ts
-import { studioDraft } from '@trialkit/studio/draft';
-import { describeEval } from '@trialkit/vitest';
+import { studioDraft } from '@evalmany/studio/draft';
+import { describeEval } from '@evalmany/vitest';
 import { expect } from 'vitest';
 import { type Config, readConfigSync, readTicketsSync } from '../src/db.ts';
 import { triage } from '../src/triage.ts';
 import { client } from './client.js'; // your app's OpenAI SDK client
 
-const studioRun = studioDraft<Config, string, string>(process.env['TRIALKIT_STUDIO_DRAFT']); // undefined outside the studio
+const studioRun = studioDraft<Config, string, string>(process.env['EVALMANY_STUDIO_DRAFT']); // undefined outside the studio
 const config = studioRun?.config ?? readConfigSync('production');
 const cases = studioRun?.cases ?? readTicketsSync();
 describeEval(
@@ -148,7 +148,7 @@ describeEval(
 
 - **Runner and arguments:** `test.runner` is `vitest`, `jest`, or `node-test`; `test.file` resolves relative to the studio file. `args` defaults to `[]` (before the file for `node-test`; after for Vitest and Jest). Use `NODE_OPTIONS` for Vitest/Jest Node.js flags. `runOptions` cannot set `concurrency` with `test`.
 - **Vitest projects:** Pass `args: ['--project', 'evals']` only if your Vitest config defines a project named `evals`. Omit `args` to use your config's normal selection.
-- **Draft snapshot:** The runner starts in the studio's working directory and receives `TRIALKIT_STUDIO_DRAFT`. `studioDraft<C, I, E>(path)` from `@trialkit/studio/draft` reads the snapshot synchronously and returns `StudioDraft<C, I, E> | undefined` (`config`, `cases`, `options`).
+- **Draft snapshot:** The runner starts in the studio's working directory and receives `EVALMANY_STUDIO_DRAFT`. `studioDraft<C, I, E>(path)` from `@evalmany/studio/draft` reads the snapshot synchronously and returns `StudioDraft<C, I, E> | undefined` (`config`, `cases`, `options`).
 - **Type arguments:** `studioDraft<C, I, E>(path)` cannot infer types from a path. Pass config, input, and expected type arguments for typed values; otherwise `config` defaults to `Record<string, unknown>`.
 - **Applying options:** Spread `studioRun?.options` after the test's defaults to apply `trials`, `labels`, `maxErrors`, `runTimeoutMs`, optional `tokenBudget` and `filter`, and the JSONL reporter. Studio labels replace the test's labels.
 - **Case selection:** Select cases by ID. Edited or new cases require a row-driven test such as `it.for(cases)`; Studio cannot change hard-coded inputs. Without `cases`, the first Run without comparing runs the whole file and discovers read-only cases.
@@ -192,7 +192,7 @@ describeEval(
 - **Saved-run reuse:** Studio reloads saved settings and the candidate run before reuse. It reuses the latest clean saved-side run only when the run matches on eval name, config, full labels, trial policy, scorer names and versions, dataset hash, input hashes, and exact selected unchanged rows.
 - **Label and evidence rules:** Label keys and values must match regardless of key order (including lone surrogates). Missing saved labels disable reuse; draft labels can differ. Malformed optional evidence (like a broken trajectory or task output attachment) is omitted from Trials and does not block reuse when identity and results match.
 - **Clean-run and fallback rules:** A clean run reached `pass` or `fail` on at least one case with no interruption, error case, or error trial (including retried errors). Test-file datasets cannot prove full row values and always rerun. Studio also runs the saved side first if the candidate file disappears before Studio reads trial details.
-- **Comparison and verdict:** [`compareRuns`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md) compares both runs (edited cases compare because both sides share the same rows). A gate verdict appears only when all cases ran on both sides, rows equal loaded cases, and dataset hashes match. Subsets, edited rows, or unprovable row values show flips and rates without a verdict. The default flip gate covers `regression`. To gate cost, use [`trialkit compare --max-cost`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#compare) instead.
+- **Comparison and verdict:** [`compareRuns`](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md) compares both runs (edited cases compare because both sides share the same rows). A gate verdict appears only when all cases ran on both sides, rows equal loaded cases, and dataset hashes match. Subsets, edited rows, or unprovable row values show flips and rates without a verdict. The default flip gate covers `regression`. To gate cost, use [`evalmany compare --max-cost`](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md#compare) instead.
 - **No comparison:** If either action fails, records a different config, stops early, has an error case or trial, runs no case to `pass` or `fail`, or changes eval name, the page explains why it cannot compare. A clean candidate run still satisfies Save.
 
 ## Trajectories
@@ -205,7 +205,7 @@ describeEval(
 
 - Each run writes a JSON Lines file in `eval-studio/` under the working directory with its config, hash, and `studio: 'true'` label (test-file runs use UUID-only filenames).
 - The server loads history at startup and after a save; restart or save to see files added externally. Before reuse, it reloads the saved definition and candidate file.
-- Add `eval-studio/` to `.gitignore` or keep it as history; `trialkit report eval-studio --by config.model` reads it. Studio runs do not replace a CI promotion gate.
+- Add `eval-studio/` to `.gitignore` or keep it as history; `evalmany report eval-studio --by config.model` reads it. Studio runs do not replace a CI promotion gate.
 
 ## Security
 
@@ -223,8 +223,8 @@ describeEval(
 - Use a loader for syntax requiring a transform or path aliases:
 
 ```sh
-node --import tsx node_modules/@trialkit/studio/dist/esm/bin.js evals/triage.studio.ts
-NODE_OPTIONS='--import tsx' npx trialkit-studio evals/triage.studio.ts
+node --import tsx node_modules/@evalmany/studio/dist/esm/bin.js evals/triage.studio.ts
+NODE_OPTIONS='--import tsx' npx evalmany-studio evals/triage.studio.ts
 ```
 
 ## Limits

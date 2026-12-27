@@ -1,6 +1,6 @@
-import type { TrialContext } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys, requireText, sha256Sync } from '@trialkit/core/internal';
-import { canonicalJson, describeValue } from '@trialkit/core/util';
+import type { TrialContext } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys, requireText, sha256Sync } from '@evalmany/core/internal';
+import { canonicalJson, describeValue } from '@evalmany/core/util';
 import { requireWellFormed } from './transforms.js';
 
 /** The options of `bestOfN`. */

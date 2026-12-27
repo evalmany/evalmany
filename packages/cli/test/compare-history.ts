@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { rate, type Scorer, tag } from '@trialkit/core';
+import { rate, type Scorer, tag } from '@evalmany/core';
 import { vi } from 'vitest';
 import { exact, type Recording, record, recordCutOff } from './history.js';
 
@@ -47,7 +47,7 @@ export function promptHash(rubric: string): string {
   return `sha256:${createHash('sha256').update(rubric, 'utf8').digest('hex')}`;
 }
 
-/** A scorer that records `data.judge` as `@trialkit/judge` does. It passes when the output is right. */
+/** A scorer that records `data.judge` as `@evalmany/judge` does. It passes when the output is right. */
 function judgeScorer({ template, model, rubric }: Judge): Scorer<string, string, string> {
   return {
     name: 'tone',

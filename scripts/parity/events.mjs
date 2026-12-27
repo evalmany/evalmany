@@ -4,12 +4,12 @@
 // - `runId`: each run generates its own id.
 // - `time`: the timestamp is the wall clock when the event was emitted.
 // - `durationMs` on a trial and on the run summary: elapsed time depends on the machine.
-// - `offsetMs` of a `ctx.log` attachment (`trialkit.log.v1`): it is the time from the start of
+// - `offsetMs` of a `ctx.log` attachment (`evalmany.log.v1`): it is the time from the start of
 //   the trial to the log call. The sequence, message and data stay.
 // - `error.stack`, including `cause.stack`: the trace names the files of the language that
 //   threw. The error name and message stay.
-// - `library.name`: it is the package name of that language (`@trialkit/core` or
-//   `trialkit-core`). The version stays. A name that is not the expected one is left in place,
+// - `library.name`: it is the package name of that language (`@evalmany/core` or
+//   `evalmany-core`). The version stays. A name that is not the expected one is left in place,
 //   so the comparison fails.
 // Events of cases that run at the same time interleave, and that mix is not part of the
 // contract. That happens only when concurrency is above 1. Then a stable sort groups the events
@@ -21,7 +21,7 @@
 import { clip } from './check.mjs';
 
 /** The attachment name `ctx.log` records. */
-const LOG_ATTACHMENT = 'trialkit.log.v1';
+const LOG_ATTACHMENT = 'evalmany.log.v1';
 
 /**
  * Where an event sits when cases ran together. Events with no case stay at the ends:

@@ -8,36 +8,36 @@
     "test": "vitest run --maxWorkers=8",
     "compare": "node scripts/compare.ts",
     "record": "node scripts/compare.ts --record",
-    "report": "trialkit report history --by model",
+    "report": "evalmany report history --by model",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "openai": "^7.47.0"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
-    "@trialkit/replay": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
+    "@evalmany/replay": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
     "@types/node": "^22.19.0",
-    "trialkit": "workspace:*",
+    "evalmany": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "injected": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     },
-    "trialkit": {
+    "evalmany": {
       "injected": true
     }
   }

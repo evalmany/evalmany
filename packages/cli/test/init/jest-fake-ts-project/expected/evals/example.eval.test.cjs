@@ -1,4 +1,4 @@
-const { describeEval } = require('@trialkit/jest');
+const { describeEval } = require('@evalmany/jest');
 const { expect } = require('@jest/globals');
 
 // Replace this fake with the function that your app evaluates.

@@ -1,7 +1,7 @@
-// The part of a runner adapter that does not depend on the runner. `@trialkit/vitest`,
-// `@trialkit/jest` and `@trialkit/node-test` use it, and so can an adapter for another runner. It
+// The part of a runner adapter that does not depend on the runner. `@evalmany/vitest`,
+// `@evalmany/jest` and `@evalmany/node-test` use it, and so can an adapter for another runner. It
 // uses only ECMAScript and web APIs, so it runs in every runtime. The package exports this file as
-// `@trialkit/core/adapter`.
+// `@evalmany/core/adapter`.
 import { canonicalCases } from './hash.js';
 import { type ResolvedPolicy, requiredPasses, resolvePolicy } from './policy.js';
 import { startDefinitionRun } from './run.js';

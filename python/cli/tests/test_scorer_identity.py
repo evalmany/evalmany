@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import SummaryOptions
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import SummaryOptions
 
 
 def test_delimiter_containing_scorers_stay_separate() -> None:

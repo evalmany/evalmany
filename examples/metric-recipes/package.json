@@ -2,24 +2,24 @@
   "name": "example-metric-recipes",
   "version": "0.0.0",
   "private": true,
-  "description": "Example: calibrate the optional metric recipes of @trialkit/judge and trialkit-judge against fictional human labels or public labeled datasets, with a model that a person supplies. The tests use fake models only: no model, API key or network call.",
+  "description": "Example: calibrate the optional metric recipes of @evalmany/judge and evalmany-judge against fictional human labels or public labeled datasets, with a model that a person supplies. The tests use fake models only: no model, API key or network call.",
   "type": "module",
   "scripts": {
     "test": "vitest run --maxWorkers=8 && uv run --project ../.. --no-sync pytest -c pyproject.toml -n auto --maxprocesses=8",
     "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases recipes.py calibrate.py threshold.py conftest.py test"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "injected": true
     }
   }

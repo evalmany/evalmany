@@ -90,7 +90,7 @@ const distFolders = ['packages/cli/dist/esm', 'packages/judge/dist/esm'];
 
 /** `built` gives the scratch folder the dist folders that `refresh` looks for. */
 async function run(args, fail, { built = true } = {}) {
-  const cwd = scratch('trialkit-refresh-');
+  const cwd = scratch('evalmany-refresh-');
   if (built) for (const folder of distFolders) mkdirSync(join(cwd, folder), { recursive: true });
   const pnpm = join(cwd, 'fake-pnpm.mjs');
   writeFileSync(pnpm, fakePnpm);

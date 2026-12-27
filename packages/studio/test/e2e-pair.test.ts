@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type * as Evalmany from 'evalmany';
+import { readHistory } from 'evalmany';
 import { JSDOM } from 'jsdom';
-import type * as Trialkit from 'trialkit';
-import { readHistory } from 'trialkit';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type * as SavedRun from '../src/server/saved-run.js';
 import { type StudioServer, startStudio } from '../src/server/server.js';
@@ -18,8 +18,8 @@ const historyFailure = vi.hoisted(() => ({
   comparedChecks: undefined as number[] | undefined,
   rotateAfterRead: undefined as string | undefined,
 }));
-vi.mock('trialkit', async (importOriginal) => {
-  const actual = await importOriginal<typeof Trialkit>();
+vi.mock('evalmany', async (importOriginal) => {
+  const actual = await importOriginal<typeof Evalmany>();
   return {
     ...actual,
     compareRuns: (...args: Parameters<typeof actual.compareRuns>) => {
@@ -59,7 +59,7 @@ vi.mock('../src/server/saved-run.js', async (importOriginal) => {
 
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const fixture = fileURLToPath(new URL('./fixtures/pair.studio.ts', import.meta.url));
-const STORE_ENV = 'TRIALKIT_STUDIO_TEST_STORE';
+const STORE_ENV = 'EVALMANY_STUDIO_TEST_STORE';
 interface Store {
   config: { prompt: string; mode: string };
   cases: { id: string; input: string; expected?: string; tags?: string[] }[];
@@ -73,7 +73,7 @@ let studio: StudioServer;
 beforeEach(async () => {
   originalCwd = process.cwd();
   originalStore = process.env[STORE_ENV];
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-pair-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-pair-'));
   await writeStore({
     config: { prompt: 'saved', mode: 'normal' },
     cases: [

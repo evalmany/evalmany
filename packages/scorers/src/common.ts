@@ -4,8 +4,8 @@ import {
   type Span,
   type ToolCall,
   toolCallsOf,
-} from '@trialkit/core';
-import { describeValue, errorMessage, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { describeValue, errorMessage, misuseError } from '@evalmany/core/util';
 
 /**
  * The tool calls that the spans record. A tool operation without a name is invalid evidence, not a

@@ -1,11 +1,11 @@
-import { isInfrastructureError, type Scorer } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { misuseError } from '@trialkit/core/util';
+import { isInfrastructureError, type Scorer } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { misuseError } from '@evalmany/core/util';
 import { checkName, isArrayLength, pickOutput } from './common.js';
 
 /**
- * The part of the Standard Schema v1 interface that trialkit uses (https://standardschema.dev).
- * Zod, Valibot and ArkType implement it, so trialkit does not import any of them.
+ * The part of the Standard Schema v1 interface that evalmany uses (https://standardschema.dev).
+ * Zod, Valibot and ArkType implement it, so evalmany does not import any of them.
  */
 export interface StandardSchemaV1 {
   readonly '~standard': {

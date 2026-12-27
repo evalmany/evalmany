@@ -1,4 +1,4 @@
-import type { RateDifference } from '@trialkit/core';
+import type { RateDifference } from '@evalmany/core';
 import type {
   CaseRecord,
   CheckRecord,
@@ -9,7 +9,7 @@ import type {
   StoppedBy,
 } from '../read/types.js';
 
-/** Options of `summarizeHistory`; the flags of `trialkit report` set them. */
+/** Options of `summarizeHistory`; the flags of `evalmany report` set them. */
 export interface SummaryOptions {
   /**
    * The names whose values split the runs of an eval into series: labels, `config` (the hash of the
@@ -200,7 +200,7 @@ export interface PassKComparison {
 /** What one side has of a series of an eval: a completed run, only runs that did not complete, or no run. */
 export type SideState = 'completed' | 'incomplete' | 'none';
 
-/** Options of `compareRuns`; the flags of `trialkit compare` set them. */
+/** Options of `compareRuns`; the flags of `evalmany compare` set them. */
 export interface CompareOptions {
   /**
    * The names whose values pair the runs: labels, `config` (the hash of the config of a run) and

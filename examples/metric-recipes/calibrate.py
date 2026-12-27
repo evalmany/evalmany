@@ -32,8 +32,8 @@ from recipes import (
     trial_count,
 )
 
-from trialkit.core import DecisionClient, wilson
-from trialkit.core.util import (
+from evalmany.core import DecisionClient, wilson
+from evalmany.core.util import (
     canonical_json,
     describe_value,
     error_message,

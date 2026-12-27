@@ -12,16 +12,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    assert_valid_event,
-    asynctest,
-    nested,
-    read_spec,
-    revive,
-    single_case_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     ScoreValue,
     Span,
     TrialContext,
@@ -32,14 +23,23 @@ from trialkit.core import (
     scorer,
     tool_calls_of,
 )
-from trialkit.core._errors import is_misuse
-from trialkit.core._jsontext import json_text
-from trialkit.core._spans import validate_spans
-from trialkit.core.adapter import (
+from evalmany.core._errors import is_misuse
+from evalmany.core._jsontext import json_text
+from evalmany.core._spans import validate_spans
+from evalmany.core.adapter import (
     CaseMarks,
     EvalTestContext,
     create_eval_suite,
     eval_settings,
+)
+from python.core.tests.support import (
+    MemoryReporter,
+    assert_valid_event,
+    asynctest,
+    nested,
+    read_spec,
+    revive,
+    single_case_eval,
 )
 
 _VALID = cast("list[dict[str, Any]]", read_spec("fixtures/spans/valid.json"))

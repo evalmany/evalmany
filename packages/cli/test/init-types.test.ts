@@ -39,7 +39,7 @@ async function writeTypeProject(root: string, runner: string, model: string, syn
 it('typechecks every generated TypeScript runner and model without paid calls', {
   timeout: 120_000 + 120_000,
 }, async () => {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-types-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-types-')));
   folders.push(root);
   const repo = fileURLToPath(new URL('../../../', import.meta.url));
   const link = (name: string, target: string) => {
@@ -48,7 +48,7 @@ it('typechecks every generated TypeScript runner and model without paid calls', 
     symlinkSync(join(repo, target), destination, 'junction');
   };
   for (const name of ['core', 'vitest', 'jest', 'node-test', 'replay', 'judge'])
-    link(`@trialkit/${name}`, `packages/${name}`);
+    link(`@evalmany/${name}`, `packages/${name}`);
   link('vitest', 'node_modules/vitest');
   link('@jest/globals', 'packages/jest/node_modules/@jest/globals');
   link('@types/node', 'node_modules/@types/node');

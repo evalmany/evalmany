@@ -1,6 +1,6 @@
 // The same eval as the Vitest file, cases in parallel. Exit code 1 when a model fails a case or a check.
-import { consoleReporter, runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { consoleReporter, runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { evalSetup } from '../evals/setup.ts';
 import { runLabels, triageEval } from '../evals/triage.eval.ts';
 
@@ -10,8 +10,8 @@ if (specs.length === 0) {
   process.exit(2);
 }
 
-const { TRIALKIT_RESULTS_DIR } = process.env;
-const reporters = [consoleReporter(), jsonlFile({ dir: TRIALKIT_RESULTS_DIR ?? 'eval-results' })];
+const { EVALMANY_RESULTS_DIR } = process.env;
+const reporters = [consoleReporter(), jsonlFile({ dir: EVALMANY_RESULTS_DIR ?? 'eval-results' })];
 const results = await Promise.all(
   specs.map(async (spec) => {
     const { target, judge, closeRecording } = evalSetup(spec);

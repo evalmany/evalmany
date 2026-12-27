@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import TracebackType
 from typing import Any, Required, TypedDict
 
-from trialkit.report_mlflow import HttpRequest, HttpResponse
+from evalmany.report_mlflow import HttpRequest, HttpResponse
 
 Json = dict[str, Any]
 

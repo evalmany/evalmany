@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { type ReplayOptions, recordingFetch, replayFetch } from '../src/index.js';
 

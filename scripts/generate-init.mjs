@@ -70,7 +70,7 @@ for (const { id, runner, model, extension, pm = 'npm' } of cases) {
   const input = extension
     ? '{\n  "name": "init-example",\n  "private": true,\n  "type": "commonjs"\n}\n'
     : '{\n  "name": "init-example",\n  "private": true\n}\n';
-  const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-golden-')));
+  const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-golden-')));
   try {
     writeFileSync(join(scratch, 'package.json'), input);
     if (extension) {

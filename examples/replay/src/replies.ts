@@ -1,6 +1,6 @@
 // Fixed chat text for the local server. These strings are the whole assistant reply.
 // They are not the output of a hosted model.
-import { isPlainObject } from '@trialkit/core/util';
+import { isPlainObject } from '@evalmany/core/util';
 
 /** The prompt whose two replies show recording order and the 404 for a third call. */
 export const CYCLE_PROMPT = 'cycle';

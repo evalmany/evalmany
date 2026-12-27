@@ -1,4 +1,4 @@
-// Generated runs for the properties of `trialkit compare`, `trialkit report` and the JUnit
+// Generated runs for the properties of `evalmany compare`, `evalmany report` and the JUnit
 // reporters: runs with labels, config, tags, trials with scores, usage, spans, logs and errors, set
 // checks, and runs that stopped or never completed. A run is a plain description, so that fast-check
 // can shrink it, and `runEvents` makes its events.
@@ -258,7 +258,7 @@ function trialEvents(event, caseId, number, trial) {
       message: log.message,
       ...(log.data !== undefined && { data: log.data }),
     };
-    lines.push(event('AttachmentAdded', { caseId, trial: number, name: 'trialkit.log.v1', value }));
+    lines.push(event('AttachmentAdded', { caseId, trial: number, name: 'evalmany.log.v1', value }));
   });
   const spans = (trial.spans ?? []).map((span, index) => ({
     name: span.name,
@@ -360,7 +360,7 @@ export function runEvents(run, { runId, day }) {
     event('RunStarted', {
       evalName: run.evalName,
       dataset: { id: 'cases', hash: run.datasetHash ?? hash('0'), size: run.cases.length },
-      library: { name: '@trialkit/core', version: '0.1.0' },
+      library: { name: '@evalmany/core', version: '0.1.0' },
       policy: { trials, verdict: run.verdict, earlyStop: run.earlyStop, errorRetries: 0 },
       labels,
       ...(run.config !== undefined && { config: chosen.config, configHash: chosen.hash }),

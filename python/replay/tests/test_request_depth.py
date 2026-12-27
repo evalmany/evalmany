@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/request-depths.json").read_text(
@@ -39,7 +39,7 @@ def test_exact_request_depth_boundary(
         recording_http(upstream_stdlib, cassette, mode=mode)(HttpRequest("POST", url, {}, text))
     else:
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
 
         def upstream(request: Any) -> Any:
             nonlocal calls

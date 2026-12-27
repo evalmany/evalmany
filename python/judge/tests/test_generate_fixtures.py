@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError, TokenUsage
-from trialkit.core.internal import case_row
-from trialkit.judge import ModelReply, ModelRequest, from_function
-from trialkit.judge.generate import generate_cases
+from evalmany.core import InfrastructureError, TokenUsage
+from evalmany.core.internal import case_row
+from evalmany.judge import ModelReply, ModelRequest, from_function
+from evalmany.judge.generate import generate_cases
 
 ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "spec" / "fixtures" / "generate-cases"
@@ -123,7 +123,7 @@ def _run(fake: Fake, options: dict[str, Any]) -> Any:
 
 
 def test_the_packaged_template_is_the_spec_file() -> None:
-    packaged = files("trialkit.judge").joinpath("cases.v1.json").read_bytes()
+    packaged = files("evalmany.judge").joinpath("cases.v1.json").read_bytes()
 
     assert packaged == (ROOT / "spec/generation-templates/cases.v1.json").read_bytes()
 

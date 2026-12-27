@@ -1,4 +1,4 @@
-import { defineEval, infrastructureError, runEval } from '@trialkit/core';
+import { defineEval, infrastructureError, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { type StandardSchemaV1, schema } from '../src/index.js';
 import { readFixture, scoreOf } from './helpers.js';

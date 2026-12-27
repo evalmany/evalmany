@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
-from trialkit.judge import (
+from evalmany.core import Dataset, EvalCase, EvalDefinition, TrialContext
+from evalmany.judge import (
     Conversation,
     ModelClient,
     ModelReply,
@@ -18,7 +18,7 @@ from trialkit.judge import (
     from_function,
     simulate_attacker,
 )
-from trialkit.redteam import canary_leak, plant_canary
+from evalmany.redteam import canary_leak, plant_canary
 
 from .attacks import ROOT
 from .bot import CANARY, DEFENSES, SYSTEM_PROMPTS, Defense, support_chat

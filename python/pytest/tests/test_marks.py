@@ -23,7 +23,7 @@ def test_a_class_with_its_own_describe_eval_inside_a_marked_module_is_its_own_ev
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("module", task=task, reporters=[RECORD])
 
@@ -71,7 +71,7 @@ def test_the_tests_of_a_class_without_a_mark_are_cases_of_the_marked_module(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -101,7 +101,7 @@ def test_a_class_that_sets_its_own_describe_eval_beats_the_one_that_it_inherits(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval("triage", task=task, labels={"model": "base"}, reporters=[RECORD])
         class TestBase:
@@ -129,7 +129,7 @@ def test_a_class_that_sets_its_own_eval_case_beats_the_one_that_it_inherits(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -156,7 +156,7 @@ def test_the_closest_eval_case_mark_gives_its_tags_to_a_case(pytester: pytest.Py
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = [
             describe_eval("tickets", task=task, reporters=[RECORD]),
@@ -193,7 +193,7 @@ def test_the_closest_eval_case_mark_replaces_the_marks_that_are_farther_away(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -227,7 +227,7 @@ def test_an_eval_case_mark_on_the_module_applies_to_each_test_that_has_no_closer
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = [
             describe_eval("tickets", task=task, reporters=[RECORD]),
@@ -257,7 +257,7 @@ def test_a_unittest_testcase_in_a_marked_module_is_not_a_case_and_still_runs(
         """
         import unittest
 
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -303,7 +303,7 @@ def test_a_plugin_that_replaces_the_item_of_a_test_after_the_plugin_still_gets_i
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -321,11 +321,11 @@ def test_a_hook_that_drops_a_test_does_not_remove_its_case_from_the_eval(
     pytester: pytest.Pytester,
 ) -> None:
     # The user chose the tests that run, as `-k` does. The eval still has both cases. The hook is
-    # in a plugin that registers when the session starts, which is after the plugin of trialkit.
+    # in a plugin that registers when the session starts, which is after the plugin of evalmany.
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "tickets", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
@@ -362,7 +362,7 @@ def test_a_case_that_a_skip_mark_of_pytest_skips_makes_the_set_check_partial_and
         """
         import pytest
 
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "tickets", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]
@@ -383,7 +383,7 @@ def test_a_case_that_a_skip_mark_of_pytest_skips_makes_the_set_check_partial_and
     assert result.ret == pytest.ExitCode.OK
     (check,) = read_run(pytester).of_type("CheckCompleted")
     assert (check["outcome"], check["reason"]) == ("skip", "partial: 1 of 2 cases ran")
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 def test_the_dataset_hash_covers_the_ids_and_the_marks_of_every_case_and_nothing_else(
@@ -392,7 +392,7 @@ def test_the_dataset_hash_covers_the_ids_and_the_marks_of_every_case_and_nothing
     template = """
         import pytest
 
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -440,7 +440,7 @@ def test_a_test_of_a_module_without_a_mark_keeps_its_skip_location_and_its_own_p
     write_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("tickets", task=task, reporters=[RECORD])
 
@@ -480,7 +480,7 @@ def test_an_item_that_is_no_test_function_runs_as_it_does_without_the_plugin(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "tickets", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]

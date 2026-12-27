@@ -80,7 +80,7 @@ function readDocs(root) {
     specDocs,
     design,
     // A row of a package table in design §5 starts with the name of the package. (A search of the
-    // whole section would find `trialkit`, the name of the CLI, in any line.)
+    // whole section would find `evalmany`, the name of the CLI, in any line.)
     listed: (name) => {
       const row = new RegExp(
         `^\\|\\s*\`?${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}\`?\\s*\\|`,
@@ -242,7 +242,7 @@ export function agentsProblems(root = repoRoot) {
  */
 export async function siteLinkProblems(root = repoRoot) {
   const { generate } = await import('../site/scripts/generate.mjs');
-  const out = mkdtempSync(join(tmpdir(), 'trialkit-check-docs-'));
+  const out = mkdtempSync(join(tmpdir(), 'evalmany-check-docs-'));
   try {
     generate({ root, out: join(out, 'docs'), landing: join(out, 'landing.json') });
     return [];
@@ -260,7 +260,7 @@ async function main() {
     ...nameProblems(),
     // Each AGENTS.md: it fits the limit of Codex, the root file names it, and a CLAUDE.md imports it.
     ...agentsProblems(),
-    // Generated `trialkit report` and `trialkit compare` blocks in docs (needs `pnpm build`).
+    // Generated `evalmany report` and `evalmany compare` blocks in docs (needs `pnpm build`).
     ...reportProblems(),
     ...comparisonProblems(),
     // Compile selected TypeScript examples not marked as opt-outs (needs `pnpm build`).

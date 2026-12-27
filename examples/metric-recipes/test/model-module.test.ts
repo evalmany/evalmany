@@ -10,12 +10,12 @@ import {
   isInfrastructureError,
   type ModelClient,
   type ModelRequest,
-} from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 const doc = fileURLToPath(new URL('../model-module.md', import.meta.url));
-// Inside node_modules, so that the module finds `@trialkit/core` as the example does, and Git
+// Inside node_modules, so that the module finds `@evalmany/core` as the example does, and Git
 // ignores what a stopped test leaves.
 const scratch = fileURLToPath(new URL('../node_modules/', import.meta.url));
 

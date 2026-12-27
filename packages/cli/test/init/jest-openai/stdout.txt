@@ -1,7 +1,7 @@
 Detected: npm (--pm), jest, cjs (default)
 create    evals/example.eval.test.cjs
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   npm install --save-dev @trialkit/core@^0.1.0 @trialkit/jest@^0.1.0 trialkit@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0 @trialkit/replay@^0.1.0 openai@^7.0.0
-Replay is offline. With OPENROUTER_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).
+install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/jest@^0.1.0 evalmany@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0 @evalmany/replay@^0.1.0 openai@^7.0.0
+Replay is offline. With OPENROUTER_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).

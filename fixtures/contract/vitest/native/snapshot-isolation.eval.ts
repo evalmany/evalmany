@@ -1,5 +1,5 @@
 import { setImmediate as checkpoint } from 'node:timers/promises';
-import { describeEval, testExpect } from '@trialkit/vitest';
+import { describeEval, testExpect } from '@evalmany/vitest';
 import { aroundEach, expect } from 'vitest';
 
 const earlyExpect = Promise.withResolvers<void>();

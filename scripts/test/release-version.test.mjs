@@ -33,7 +33,7 @@ it('the npm install command printed by an alpha CLI accepts its own alpha', asyn
     );
     expect(code, output).toBe(0);
     const install = output.split('\n').find((line) => line.startsWith('install '));
-    for (const name of ['@trialkit/core', '@trialkit/node-test', 'trialkit']) {
+    for (const name of ['@evalmany/core', '@evalmany/node-test', 'evalmany']) {
       const range = install
         .split(/\s+/)
         .find((arg) => arg.startsWith(`${name}@`))

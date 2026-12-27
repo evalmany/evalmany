@@ -9,8 +9,7 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import score_judge
-from trialkit.core import (
+from evalmany.core import (
     EvalCase,
     InfrastructureError,
     ScoreValue,
@@ -18,7 +17,7 @@ from trialkit.core import (
     TrialContext,
     scorer,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     LabeledOutput,
     ModelClient,
     ModelReply,
@@ -28,6 +27,7 @@ from trialkit.judge import (
     classifier_v1,
     from_function,
 )
+from python.judge.tests.support import score_judge
 
 SHARED = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/classifier-matches.json").read_text(

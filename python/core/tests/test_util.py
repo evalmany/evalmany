@@ -1,4 +1,4 @@
-"""Tests of the helpers that `trialkit.core.util` and `trialkit.core.internal` export.
+"""Tests of the helpers that `evalmany.core.util` and `evalmany.core.internal` export.
 
 They mirror `packages/core/test/util.test.ts`. The fixtures of canonical JSON in `spec/` are shared
 with the TypeScript tests.
@@ -28,11 +28,10 @@ from typing import Any, TypedDict
 
 import pytest
 
-import trialkit.core
-from python.core.tests.support import asynctest, nested, read_spec, revive
-from trialkit.core import EvalCase, cases_from_rows, internal, util
-from trialkit.core._jsontext import MAX_DEPTH
-from trialkit.core._util import (
+import evalmany.core
+from evalmany.core import EvalCase, cases_from_rows, internal, util
+from evalmany.core._jsontext import MAX_DEPTH
+from evalmany.core._util import (
     MAX_CASE_FILE_DEPTH,
     _call_in_worker,
     call_in_thread,
@@ -53,6 +52,7 @@ from trialkit.core._util import (
     utf16_order,
     whole_number,
 )
+from python.core.tests.support import asynctest, nested, read_spec, revive
 
 
 @pytest.mark.parametrize("kind", ["future", "task"])
@@ -112,12 +112,12 @@ class TestModule:
 
     def test_json_levels_is_not_exported(self) -> None:
         # Core uses it, and its tests import it from the module that defines it.
-        assert "json_levels" not in {*util.__all__, *internal.__all__, *trialkit.core.__all__}
+        assert "json_levels" not in {*util.__all__, *internal.__all__, *evalmany.core.__all__}
 
     def test_is_not_exported_by_the_root_of_the_package(self) -> None:
         # The root has the API of core. The helpers are in the submodules, as in TypeScript.
         for name in (*util.__all__, *internal.__all__):
-            assert name not in trialkit.core.__all__
+            assert name not in evalmany.core.__all__
 
 
 class TestRetrieveException:
@@ -838,7 +838,7 @@ class TestCallInThread:
             return "late"
 
         def workers() -> set[threading.Thread]:
-            return {thread for thread in threading.enumerate() if thread.name == "trialkit-worker"}
+            return {thread for thread in threading.enumerate() if thread.name == "evalmany-worker"}
 
         before = workers()
         waiter = asyncio.ensure_future(call_in_thread(late))

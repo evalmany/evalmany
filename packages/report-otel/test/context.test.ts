@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { defineEval, runEval } from '@evalmany/core';
 import { type Context, type ContextManager, context, ROOT_CONTEXT } from '@opentelemetry/api';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { defineEval, runEval } from '@trialkit/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { otelReporter } from '../src/index.js';
 
@@ -74,12 +74,12 @@ describe('the run span', () => {
     await provider.forceFlush();
     const spans = exporter.getFinishedSpans();
     const job = spans.find((span) => span.name === 'ci-job');
-    const run = spans.find((span) => span.name === 'trialkit.run echo');
+    const run = spans.find((span) => span.name === 'evalmany.run echo');
     expect(job).toBeDefined();
     expect(run?.parentSpanContext?.spanId).toBe(job?.spanContext().spanId);
     expect(run?.spanContext().traceId).toBe(job?.spanContext().traceId);
     // The case span is a child of the run span, not of the active span.
-    const kase = spans.find((span) => span.name === 'trialkit.case a');
+    const kase = spans.find((span) => span.name === 'evalmany.case a');
     expect(kase?.parentSpanContext?.spanId).toBe(run?.spanContext().spanId);
   });
 
@@ -89,7 +89,7 @@ describe('the run span', () => {
     await runEval(definition, { reporters: [otelReporter({ tracer })] });
 
     await provider.forceFlush();
-    const run = exporter.getFinishedSpans().find((span) => span.name === 'trialkit.run echo');
+    const run = exporter.getFinishedSpans().find((span) => span.name === 'evalmany.run echo');
     expect(run).toBeDefined();
     expect(run?.parentSpanContext).toBeUndefined();
   });

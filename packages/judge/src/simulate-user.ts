@@ -1,5 +1,5 @@
-import type { ModelClient, TrialContext } from '@trialkit/core';
-import { checkTrialDispatch, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import type { ModelClient, TrialContext } from '@evalmany/core';
+import { checkTrialDispatch, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import type { Conversation, ConversationTurn } from './conversation.js';
 import { simulateUserV1 } from './generation-templates.js';
 import { fieldsProblem, replyUnreadable } from './reply.js';

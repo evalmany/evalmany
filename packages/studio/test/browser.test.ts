@@ -122,7 +122,7 @@ async function openPage(): Promise<JSDOM> {
 
 beforeEach(async () => {
   originalCwd = process.cwd();
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-browser-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-browser-'));
   process.chdir(folder);
   process.execArgv.push('--import', loader);
   requests = [];

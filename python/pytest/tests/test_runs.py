@@ -15,10 +15,7 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit import _runs as runs
-from pytest_trialkit._runs import Declaration, Registry, SuiteRun
-from python.pytest.tests.support import declare, echo, exact
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -27,13 +24,16 @@ from trialkit.core import (
     adapter,
     rate,
 )
-from trialkit.core.adapter import (
+from evalmany.core.adapter import (
     CaseMarks,
     EvalTestContext,
     TestReport,
     create_eval_suite,
     eval_settings,
 )
+from pytest_evalmany import _runs as runs
+from pytest_evalmany._runs import Declaration, Registry, SuiteRun
+from python.pytest.tests.support import declare, echo, exact
 
 
 def skipping(*skipped: str) -> Any:

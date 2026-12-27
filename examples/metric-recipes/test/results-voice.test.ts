@@ -5,7 +5,7 @@
 // No model, no key, no audio, no network.
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { rateDifference, wilson } from '@trialkit/core';
+import { rateDifference, wilson } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { AFTER_MS, BEFORE_MS } from '../real/icsi-mrda.ts';
 import { countBy } from '../real/support.ts';
@@ -1356,7 +1356,7 @@ describe('the voice results of the README', () => {
         part('Voice reproduction'),
         `It used to refuse a reply whose last segment ends after the clip: it rejected ${shippedClient.pilot.unmeasured} of the ${shippedClient.pilot.n} pilot cases`,
         `a probe of ${shippedClient.probe.clips} clips of ${shippedClient.probe.clipMs / 1000} s found ${over.length} whose last segment ends ${(Math.min(...over) / 1000).toFixed(1)} s to ${(Math.max(...over) / 1000).toFixed(1)} s after the clip`,
-        '[#345](https://github.com/lzehrung/trialkit/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end',
+        '[#345](https://github.com/evalmany/evalmany/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end',
         'The `allsstar` runs used the shipped client after that fix, with a small speller that turns the digits that remain into words',
       );
       const contract = await read('../../../spec/model-clients.md');
@@ -1378,7 +1378,7 @@ describe('the voice results of the README', () => {
       }
       expectQuotes(
         part('Voice reproduction'),
-        `ran through \`calibrate\` of \`@trialkit/judge\` with ${hvb.concurrency} calls at a time`,
+        `ran through \`calibrate\` of \`@evalmany/judge\` with ${hvb.concurrency} calls at a time`,
         `with the scorer at its default \`threshold\` of ${hosted.scorerThreshold}`,
         'The two holdouts (`vcc2020` and `allsstar`) ran after the freeze of their picks',
       );

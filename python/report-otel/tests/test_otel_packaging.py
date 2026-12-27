@@ -16,16 +16,16 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
-    with built_wheel("trialkit-report-otel", tmp_path) as (archive, metadata):
+    with built_wheel("evalmany-report-otel", tmp_path) as (archive, metadata):
         names = archive.namelist()
         assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name
-        } == wheel_files(ROOT / "python/report-otel/src", "trialkit/report_otel")
-        assert "trialkit/__init__.py" not in names
-        assert metadata["Name"] == "trialkit-report-otel"
+        } == wheel_files(ROOT / "python/report-otel/src", "evalmany/report_otel")
+        assert "evalmany/__init__.py" not in names
+        assert metadata["Name"] == "evalmany-report-otel"
         # 1.45.2 is the first release of the API that GHSA-mf5v-w3w3-f6cg does not affect.
         assert_wheel_requirements(
-            metadata, "trialkit-core>=0.1.0,<0.2", "opentelemetry-api>=1.45.2,<2"
+            metadata, "evalmany-core>=0.1.0,<0.2", "opentelemetry-api>=1.45.2,<2"
         )
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)

@@ -12,9 +12,9 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import EvalCase, Span
-from trialkit.core._errors import error_class
-from trialkit.judge import (
+from evalmany.core import EvalCase, Span
+from evalmany.core._errors import error_class
+from evalmany.judge import (
     Conversation,
     LabeledOutput,
     ModelReply,
@@ -25,7 +25,7 @@ from trialkit.judge import (
     retrieval_turns,
     tool_decisions,
 )
-from trialkit.judge.metrics import context_ranking_v1, faithfulness_v1, tool_appropriateness_v1
+from evalmany.judge.metrics import context_ranking_v1, faithfulness_v1, tool_appropriateness_v1
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/conversation-projection.json").read_text("utf-8"))

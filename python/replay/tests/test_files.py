@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.replay import Cassette, read_cassette, write_cassette
+from evalmany.replay import Cassette, read_cassette, write_cassette
 
 
 def cassette(body: object = "二\n✓") -> Cassette:
@@ -42,7 +42,7 @@ def test_creates_parent_folders_two_space_json_lf_and_replaces_atomically(
         seen.append(draft)
         replace(source, destination)
 
-    monkeypatch.setattr("trialkit.replay._files.os.replace", observe)
+    monkeypatch.setattr("evalmany.replay._files.os.replace", observe)
     write_cassette(path, cassette("new"))
     assert read_cassette(path) == cassette("new")
     assert seen
@@ -108,7 +108,7 @@ def test_failures_preserve_the_previous_file_and_remove_draft(
         def fail_replace(*args: object) -> None:
             raise OSError("replace failed")
 
-        monkeypatch.setattr("trialkit.replay._files.os.replace", fail_replace)
+        monkeypatch.setattr("evalmany.replay._files.os.replace", fail_replace)
     else:
         original = Path.open
 
@@ -148,7 +148,7 @@ def test_cleanup_failure_names_the_draft_and_keeps_original_cause(
     def fail_unlink(self: Path, *, missing_ok: bool = False) -> None:
         raise PermissionError("cannot unlink")
 
-    monkeypatch.setattr("trialkit.replay._files.os.replace", fail_replace)
+    monkeypatch.setattr("evalmany.replay._files.os.replace", fail_replace)
     monkeypatch.setattr(Path, "unlink", fail_unlink)
     with pytest.raises(OSError, match="cannot remove temporary cassette") as caught:
         write_cassette(path, cassette("new"))

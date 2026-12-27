@@ -1,13 +1,13 @@
 [project]
-name = "trialkit-cases"
+name = "evalmany-cases"
 version = "0.1.0"
-description = "Read trialkit eval cases from YAML and TOML files, and write drafts to YAML or JSON Lines."
+description = "Read evalmany eval cases from YAML and TOML files, and write drafts to YAML or JSON Lines."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["trialkit-core>=0.1.0,<0.2"]
-keywords = ["eval", "evals", "llm", "testing", "trialkit"]
+dependencies = ["evalmany-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "testing", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
@@ -20,13 +20,13 @@ classifiers = [
 yaml = ["ruamel.yaml>=0.17.11,<0.20"]
 
 [project.urls]
-Homepage = "https://github.com/lzehrung/trialkit"
-Repository = "https://github.com/lzehrung/trialkit"
-Issues = "https://github.com/lzehrung/trialkit/issues"
+Homepage = "https://github.com/evalmany/evalmany"
+Repository = "https://github.com/evalmany/evalmany"
+Issues = "https://github.com/evalmany/evalmany/issues"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "trialkit.cases"
+module-name = "evalmany.cases"

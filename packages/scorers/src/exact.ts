@@ -1,12 +1,12 @@
-import { isInfrastructureError, type Scorer, type ScoreValue } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import { isInfrastructureError, type Scorer, type ScoreValue } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import {
   describeValue,
   errorMessage,
   isPlainObject,
   misuseError,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { checkName, expectedFrom, isArrayLength, pickOutput } from './common.js';
 import { lowercase } from './lowercase.js';
 

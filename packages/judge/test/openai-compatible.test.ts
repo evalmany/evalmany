@@ -7,7 +7,7 @@ import {
   type ModelRequest,
   runEval,
   type TokenUsage,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import { rubricJudge } from '../src/index.js';
 import { type OpenaiCompatibleOptions, openaiCompatible } from '../src/openai.js';

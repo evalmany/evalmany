@@ -1,6 +1,6 @@
-import type { Scorer, ScoreValue } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import type { Scorer, ScoreValue } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import {
   assertUnit,
   checkName,

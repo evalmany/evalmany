@@ -32,7 +32,7 @@ function fakeSpawn(results = {}) {
 
 /** The launcher tests need a scratch path, not a copy of every built package. */
 function fakeInstall(_root, file) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-bun-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-bun-'));
   return { dir, script: join(dir, file.split(/[\\/]/).at(-1)) };
 }
 
@@ -88,7 +88,7 @@ describe('runInOtherRuntimes', () => {
     const again = run({}).options[1]?.env?.DENO_DIR;
 
     expect(calls[1]?.[0]).toBe('deno');
-    expect(denoDir).toContain(`${sep}trialkit-deno-`);
+    expect(denoDir).toContain(`${sep}evalmany-deno-`);
     expect(denoDir.startsWith(realpathSync.native(tmpdir()) + sep)).toBe(true);
     expect(again).not.toBe(denoDir);
     expect(existsSync(denoDir)).toBe(false);
@@ -97,7 +97,7 @@ describe('runInOtherRuntimes', () => {
   it('names a Deno cache folder that cannot be removed, and keeps the first error', () => {
     const busy = Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
     const { removed, remove } = recordingRemove((dir) => {
-      if (dir.includes(`${sep}trialkit-deno-`)) throw busy;
+      if (dir.includes(`${sep}evalmany-deno-`)) throw busy;
     });
     let thrown;
     try {
@@ -105,7 +105,7 @@ describe('runInOtherRuntimes', () => {
     } catch (error) {
       thrown = error;
     }
-    const deno = removed.find((dir) => dir.includes(`${sep}trialkit-deno-`));
+    const deno = removed.find((dir) => dir.includes(`${sep}evalmany-deno-`));
     try {
       expect(deno).toBeDefined();
       expect(thrown?.message).toBe(`could not remove the Deno cache folder ${deno}`);
@@ -148,7 +148,7 @@ describe('runInOtherRuntimes', () => {
         },
       }),
     ).toThrow(failure);
-    const bun = removed.find((dir) => dir.includes(`${sep}trialkit-bun-`));
+    const bun = removed.find((dir) => dir.includes(`${sep}evalmany-bun-`));
     expect(bun).toBeDefined();
     expect(existsSync(bun)).toBe(false);
   });
@@ -174,7 +174,7 @@ describe('runInOtherRuntimes', () => {
     expect(made).toHaveLength(1);
     expect(removed).toContain(made[0]);
     expect(existsSync(made[0])).toBe(false);
-    const bun = removed.find((dir) => dir.includes(`${sep}trialkit-bun-`));
+    const bun = removed.find((dir) => dir.includes(`${sep}evalmany-bun-`));
     expect(existsSync(bun)).toBe(false);
   });
 
@@ -183,7 +183,7 @@ describe('runInOtherRuntimes', () => {
 
     expect(calls[0]?.[0]).toBe('bun');
     expect(calls[0]?.[1]).not.toBe(FILE);
-    expect(calls[0]?.[1]).toContain(`${sep}trialkit-bun-`);
+    expect(calls[0]?.[1]).toContain(`${sep}evalmany-bun-`);
     expect(existsSync(calls[0][1])).toBe(false);
     expect(calls[1]).toEqual(['deno', 'run', '-A', FILE]);
     expect(ok).toBe(true);
@@ -229,15 +229,15 @@ describe('runInOtherRuntimes', () => {
 });
 
 it('copies root SDK fixtures, subpath peers, their dependencies and installed peers into Bun scratch', () => {
-  const root = scratch('trialkit-smoke-peers-');
+  const root = scratch('evalmany-smoke-peers-');
   const manifest = JSON.stringify({
-    name: '@trialkit/neutral',
+    name: '@evalmany/neutral',
     main: './dist/index.js',
     peerDependencies: { 'fixture-peer': '^1.0.0' },
   });
   const entry = `
     import './smoke-runtimes.mjs';
-    import '@trialkit/neutral';
+    import '@evalmany/neutral';
     import sdk from 'fixture-sdk/test.js';
     console.log(sdk);
   `;
@@ -249,8 +249,8 @@ it('copies root SDK fixtures, subpath peers, their dependencies and installed pe
     'scripts/child-process.mjs': readFileSync(join(dirname(FILE), 'child-process.mjs'), 'utf8'),
     'packages/neutral/package.json': manifest,
     'packages/neutral/dist/index.js': neutral,
-    'node_modules/@trialkit/neutral/package.json': manifest,
-    'node_modules/@trialkit/neutral/dist/index.js': neutral,
+    'node_modules/@evalmany/neutral/package.json': manifest,
+    'node_modules/@evalmany/neutral/dist/index.js': neutral,
     'node_modules/fixture-peer/package.json': JSON.stringify({
       name: 'fixture-peer',
       main: './index.js',

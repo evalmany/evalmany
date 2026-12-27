@@ -4,7 +4,7 @@ import {
   type EvalDefinition,
   type Interval,
   runEval,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import type { LanguageModelUsage as Usage7 } from 'ai';
 import type { LanguageModelUsage as Usage6 } from 'ai6';
 import { describe, expect, expectTypeOf, it } from 'vitest';
@@ -18,7 +18,7 @@ import {
 } from '../src/index.js';
 import { choiceText, fakeContext, fakeModel, verdictText } from './helpers.js';
 
-// These tests are checked by tsc (`pnpm --filter @trialkit/judge typecheck`): a type error fails
+// These tests are checked by tsc (`pnpm --filter @evalmany/judge typecheck`): a type error fails
 // them. No test writes a generic argument, and no picker has more than one annotated parameter.
 
 interface Ticket {

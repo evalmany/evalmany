@@ -1,4 +1,4 @@
-import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { JsonSnapshot, NO_SNAPSHOT, SnapshotProblem } from './snapshot.js';
 
 /** One recorded user message, assistant decision or tool result. */

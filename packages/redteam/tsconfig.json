@@ -3,10 +3,10 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
-      "@trialkit/core": ["../core/src/index.ts"],
-      "@trialkit/core/internal": ["../core/src/internal.ts"],
-      "@trialkit/core/testing": ["../core/src/testing.ts"],
-      "@trialkit/core/util": ["../core/src/util.ts"]
+      "@evalmany/core": ["../core/src/index.ts"],
+      "@evalmany/core/internal": ["../core/src/internal.ts"],
+      "@evalmany/core/testing": ["../core/src/testing.ts"],
+      "@evalmany/core/util": ["../core/src/util.ts"]
     }
   },
   "include": ["src", "test"]

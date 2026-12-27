@@ -57,7 +57,7 @@ describe('init golden matrix', () => {
   });
 
   it('passes the golden regeneration check', () => {
-    const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-check-')));
+    const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-check-')));
     folders.push(cwd);
     const script = fileURLToPath(new URL('../../../scripts/generate-init.mjs', import.meta.url));
     const result = spawnSync(process.execPath, [script, '--check'], {
@@ -72,7 +72,7 @@ describe('init golden matrix', () => {
 
   it.each(cases)('%s writes the expected files and output', async (name) => {
     const fixture = new URL(`${name}/`, ROOT);
-    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-golden-test-')));
+    const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-golden-test-')));
     folders.push(scratch);
     cpSync(new URL('input/', fixture), scratch, { recursive: true });
     const args: string[] = JSON.parse(readFileSync(new URL('argv.json', fixture), 'utf8'));

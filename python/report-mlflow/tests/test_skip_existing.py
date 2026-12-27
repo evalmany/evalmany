@@ -14,7 +14,7 @@ import pytest
 from mlflow_fake import Call, FakeMlflow, FakeRun
 from mlflow_support import HOST, asynctest
 
-from trialkit.report_mlflow import HttpResponse, Skipped, mlflow_reporter, upload_jsonl
+from evalmany.report_mlflow import HttpResponse, Skipped, mlflow_reporter, upload_jsonl
 
 SPEC = Path(__file__).resolve().parents[3] / "spec" / "fixtures"
 FIXTURE = json.loads((SPEC / "mlflow-skip-existing.json").read_text("utf-8"))
@@ -68,7 +68,7 @@ def existing_run(run_id: str = RUN_ID) -> dict[str, Any]:
         "id": "existing-1",
         "experimentId": "7",
         "startTime": 1,
-        "tags": {"trialkit.run_id": run_id},
+        "tags": {"evalmany.run_id": run_id},
     }
 
 
@@ -85,7 +85,7 @@ class TestSharedCases:
         run_id = case.get("runId", RUN_ID)
         fake = seeded(fill(case["existing"], run_id), fill(case.get("searchReply"), run_id))
         file = write(tmp_path, "a.jsonl", run_id)
-        caplog.set_level(logging.INFO, logger="trialkit.report_mlflow")
+        caplog.set_level(logging.INFO, logger="evalmany.report_mlflow")
         attempt = upload_jsonl([file], **options(fake, skip_existing=True, **case["options"]))
 
         if "error" in case:
@@ -131,7 +131,7 @@ class TestSkipExisting:
                     "id": "existing-1",
                     "experimentId": "7",
                     "startTime": 1,
-                    "tags": {"trialkit.run_id": RUN_ID},
+                    "tags": {"evalmany.run_id": RUN_ID},
                 }
             ],
             None,
@@ -182,7 +182,7 @@ class TestSkipExisting:
                     "id": "existing-1",
                     "experimentId": "7",
                     "startTime": 1,
-                    "tags": {"trialkit.run_id": RUN_ID},
+                    "tags": {"evalmany.run_id": RUN_ID},
                 }
             ],
             None,

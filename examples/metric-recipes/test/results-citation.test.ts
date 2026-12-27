@@ -1,8 +1,8 @@
 // Only the two control holdouts count as public evidence. The other arm and development
 // cases let a reader check the decision without the prompts' replies or any dataset text.
 import { readFileSync } from 'node:fs';
-import { wilson } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import { wilson } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { expect, it } from 'vitest';
 import { classesOf, classRates } from '../calibrate.ts';
 import { sha256 } from '../real/shared/hash.ts';

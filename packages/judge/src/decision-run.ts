@@ -5,9 +5,9 @@ import type {
   DecisionReply,
   JsonValue,
   TokenUsage,
-} from '@trialkit/core';
-import { isMeteredResponseError, recordReplyUsage } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { isMeteredResponseError, recordReplyUsage } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, misuseError } from '@evalmany/core/util';
 import { modelCallFailed, replyUnreadable } from './reply.js';
 
 export function decisionClientOf(value: unknown, option: string): DecisionClient {

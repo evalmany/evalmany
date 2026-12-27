@@ -21,8 +21,8 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 
-from trialkit.core import Event
-from trialkit.report_otel import otel_reporter
+from evalmany.core import Event
+from evalmany.report_otel import otel_reporter
 
 # Above anything a generated history sets on one span. Length stays unlimited, the SDK default.
 _LIMITS = SpanLimits(

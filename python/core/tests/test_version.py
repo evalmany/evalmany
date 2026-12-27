@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-import trialkit.core as core
-from trialkit.core import adapter
-from trialkit.core._version import VERSION
+import evalmany.core as core
+from evalmany.core import adapter
+from evalmany.core._version import VERSION
 
 
 def test_the_version_in_the_events_is_the_version_of_the_distribution() -> None:

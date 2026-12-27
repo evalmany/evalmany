@@ -10,9 +10,9 @@ from typing import Any, cast
 
 import pytest
 
+from evalmany.replay import Cassette
+from evalmany.replay._types import _StreamResponse
 from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.replay import Cassette
-from trialkit.replay._types import _StreamResponse
 
 
 @pytest.mark.parametrize("family", FAMILIES)

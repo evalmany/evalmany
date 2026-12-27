@@ -5,7 +5,7 @@ import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
 import { readCassette, writeCassette } from '../src/node/index.js';
 import { ask, entryOf, json, numberedFetch, startServer, tempFolder } from './helpers.js';
 
-const dir = tempFolder('trialkit-replay-');
+const dir = tempFolder('evalmany-replay-');
 
 describe('writeCassette and readCassette', () => {
   it('writes a versioned envelope', () => {

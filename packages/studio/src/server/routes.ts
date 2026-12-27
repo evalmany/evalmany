@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { html } from '@trialkit/core/internal';
-import { readHistory, readTrials, renderReport, summarizeHistory } from 'trialkit';
+import { html } from '@evalmany/core/internal';
+import { readHistory, readTrials, renderReport, summarizeHistory } from 'evalmany';
 import type { FormIndex } from '../form-field.js';
 import {
   canRun,
@@ -22,7 +22,7 @@ import type { Workspace } from './run.js';
 
 const STATIC_ROOT = new URL(
   './static/',
-  pathToFileURL(createRequire(import.meta.url).resolve('@trialkit/studio/package.json')),
+  pathToFileURL(createRequire(import.meta.url).resolve('@evalmany/studio/package.json')),
 );
 const STATIC_FILES = new Map([
   [

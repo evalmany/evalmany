@@ -93,7 +93,7 @@ describe('the offline replay SDK gate', () => {
         ],
         options: {
           cwd: expect.any(String),
-          env: { MARKER: 'kept', TRIALKIT_REPLAY_SDK_GROUP: group },
+          env: { MARKER: 'kept', EVALMANY_REPLAY_SDK_GROUP: group },
           stdio: 'inherit',
         },
       })),

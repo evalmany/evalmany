@@ -1,4 +1,4 @@
-import type { Comparison } from 'trialkit';
+import type { Comparison } from 'evalmany';
 
 /** The comparison and whether the page may show its gate verdict. */
 export interface StudioComparison {

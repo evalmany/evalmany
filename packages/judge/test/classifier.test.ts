@@ -1,4 +1,4 @@
-import { isInfrastructureError } from '@trialkit/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   classifierJudge,

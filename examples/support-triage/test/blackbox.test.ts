@@ -3,7 +3,7 @@
 // cost. `evals/triage.blackbox.test.ts` runs the same eval on the recordings.
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { fromFunction, type ModelClient, runEval } from '@trialkit/core';
+import { fromFunction, type ModelClient, runEval } from '@evalmany/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blackboxEval, connect, SETUP_TIMEOUT_MS } from '../evals/triage.blackbox.ts';
 import { type RunningServer, startTriageServer } from '../src/server.ts';

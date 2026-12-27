@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/response-depths.json").read_text(
@@ -42,7 +42,7 @@ def test_deep_response_read_replay_record_and_rewrite(
         if backend == "stdlib":
             return replay_http(entries)(HttpRequest("GET", url, {}, b"")).body
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
         with http.Client(transport=adapter.replay_transport(entries), trust_env=False) as client:
             return bytes(client.get(url).content)
 
@@ -59,7 +59,7 @@ def test_deep_response_read_replay_record_and_rewrite(
         assert record(HttpRequest("GET", url, {}, b"")).body == body
     else:
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
         with http.Client(
             transport=adapter.recording_transport(
                 http.MockTransport(
@@ -78,7 +78,7 @@ def test_deep_response_read_replay_record_and_rewrite(
 
 
 def test_deep_json_uses_no_python_recursion_and_keeps_scalar_rules() -> None:
-    from trialkit.replay._json import dumps, loads
+    from evalmany.replay._json import dumps, loads
 
     nested = "[" * 510 + "0" + "]" * 510
     text = '{"nested":' + nested + r',"empty":[],"object":{},"text":"\ud800","string":"a\\b"}'
@@ -94,7 +94,7 @@ def test_deep_json_uses_no_python_recursion_and_keeps_scalar_rules() -> None:
 
 
 def test_response_cycles_fail_without_confusing_repeated_references() -> None:
-    from trialkit.replay._json import dumps
+    from evalmany.replay._json import dumps
 
     shared: list[object] = [0]
     assert dumps([shared, shared]) == "[[0],[0]]"

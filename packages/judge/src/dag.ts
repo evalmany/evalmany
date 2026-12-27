@@ -10,9 +10,9 @@ import type {
   Scorer,
   ScoreValue,
   TrialContext,
-} from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, misuseError, sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, misuseError, sha256Hex } from '@evalmany/core/util';
 import { type Conversation, readConversation } from './conversation.js';
 import {
   type CheckedGraph,

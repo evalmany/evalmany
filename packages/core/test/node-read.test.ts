@@ -83,7 +83,7 @@ describe('readRuns', () => {
 
     const [found] = await readAll([file], {
       runIds: ['ts-trace'],
-      attachments: ['trialkit.log.v1'],
+      attachments: ['evalmany.log.v1'],
       check: (item) => {
         checked.push(item.runId);
         return undefined;
@@ -97,7 +97,7 @@ describe('readRuns', () => {
       'invalid JSON',
       'schemaVersion undefined is not supported',
     ]);
-    const [none] = await readAll([file], { runIds: [], attachments: ['trialkit.log.v1'] });
+    const [none] = await readAll([file], { runIds: [], attachments: ['evalmany.log.v1'] });
     expect(none?.runs).toEqual([]);
     expect(none?.problems.map((problem) => problem.reason)).toEqual([
       'invalid JSON',
@@ -338,8 +338,8 @@ describe('readRuns problems', () => {
 
     expect(found?.problems).toEqual([
       { line: 2, reason: 'invalid JSON' },
-      { line: 3, reason: 'not a trialkit event' },
-      { line: 4, reason: 'not a trialkit event' },
+      { line: 3, reason: 'not an evalmany event' },
+      { line: 4, reason: 'not an evalmany event' },
       { line: 5, reason: 'schemaVersion 2 is not supported' },
       { line: 6, reason: 'schemaVersion "1" is not supported' },
       { line: 7, reason: 'no run id' },

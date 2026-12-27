@@ -12,7 +12,7 @@ import shared from '../shared.cjs';
 const { causesOf } = shared;
 
 /** The line that the test file of the abort run prints (abort/abort.eval.ts). */
-const CANCEL_REQUEST = 'trialkit-contract: cancel the run';
+const CANCEL_REQUEST = 'evalmany-contract: cancel the run';
 
 export default class ContractReporter {
   #vitest;
@@ -41,7 +41,7 @@ export default class ContractReporter {
       for (const suite of testModule.children.allSuites()) add(suite.fullName, suite.errors());
     }
     const output = this.#output;
-    writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
+    writeFileSync(process.env.EVALMANY_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
   }
 }
 
@@ -51,12 +51,12 @@ function record(test) {
   return {
     name: test.fullName,
     state,
-    errors: errors.map(({ name, message, stack, cause, trialkit }) => ({
+    errors: errors.map(({ name, message, stack, cause, evalmany }) => ({
       name,
       message,
       stack,
       causes: causesOf(cause),
-      trialkit,
+      evalmany,
     })),
     note,
     annotations: test.annotations().map(({ type, message }) => `${type}: ${message}`),

@@ -6,10 +6,10 @@ import type {
   TokenUsage,
   TrialCompleted,
   TrialStarted,
-} from '@trialkit/core';
-import { parseTime } from '@trialkit/core/internal';
-import type { ReadEvent } from '@trialkit/core/node';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { parseTime } from '@evalmany/core/internal';
+import type { ReadEvent } from '@evalmany/core/node';
+import { describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 
 type Timing = Pick<RunStarted, 'runId' | 'time'>;
 export type HistoryStart = Omit<RunStarted, 'schemaVersion' | 'dataset' | 'config'> & {

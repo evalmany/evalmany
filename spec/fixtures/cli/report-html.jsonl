@@ -2,7 +2,7 @@
 {"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"CaseStarted","caseId":"refund<1>","tags":["regression"]}
 {"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"TrialStarted","caseId":"refund<1>","trial":1}
 {"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"AttachmentAdded","caseId":"refund<1>","trial":1,"name":"run","value":{"input":{"query":"<refund>","42":"numeric key"},"output":"<reply>"}}
-{"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"AttachmentAdded","caseId":"refund<1>","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":0.25,"message":"Looked up <refund>","data":{"a":1}}}
+{"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"AttachmentAdded","caseId":"refund<1>","trial":1,"name":"evalmany.log.v1","value":{"sequence":1,"offsetMs":0.25,"message":"Looked up <refund>","data":{"a":1}}}
 {"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"TrialCompleted","caseId":"refund<1>","trial":1,"outcome":"pass","durationMs":25,"scores":[{"name":"score&","version":"1","value":1,"pass":true,"reason":"<not markup>","data":{"judge":{"template":"check<one>@1","model":"fixture:model"}}}],"spans":[{"name":"lookup <tool>","spanId":"tool-1","status":"ok","start":0.5,"end":2.25,"attributes":{"gen_ai.operation.name":"execute_tool","gen_ai.tool.name":"search"}}],"usage":{"inputTokens":12,"outputTokens":2,"cost":0.002}}
 {"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"CaseCompleted","caseId":"refund<1>","outcome":"pass","passes":1,"failures":0,"errors":0}
 {"schemaVersion":1,"time":"2026-11-01T10:00:00Z","runId":"v1","type":"RunCompleted","summary":{"ok":true}}
@@ -15,4 +15,4 @@
 {"schemaVersion":1,"time":"2026-11-02T11:45:00Z","runId":"interrupted","type":"RunStarted","evalName":"Incomplete & safe","dataset":{"id":"cases","hash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1},"library":{"name":"fixture","version":"1"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{"model":"beta"}}
 {"schemaVersion":1,"time":"2026-11-02T11:45:00Z","runId":"interrupted","type":"CaseStarted","caseId":"in progress","tags":[]}
 {"schemaVersion":1,"time":"2026-11-02T11:45:00Z","runId":"interrupted","type":"TrialStarted","caseId":"in progress","trial":1}
-{"schemaVersion":1,"time":"2026-11-02T11:45:00Z","runId":"interrupted","type":"AttachmentAdded","caseId":"in progress","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":1,"message":"Still running"}}
+{"schemaVersion":1,"time":"2026-11-02T11:45:00Z","runId":"interrupted","type":"AttachmentAdded","caseId":"in progress","trial":1,"name":"evalmany.log.v1","value":{"sequence":1,"offsetMs":1,"message":"Still running"}}

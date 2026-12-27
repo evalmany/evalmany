@@ -10,10 +10,10 @@ from typing import cast
 
 import pytest
 
+from evalmany.core import InfrastructureError
+from evalmany.replay import Cassette, _state
+from evalmany.replay._types import _StreamResponse
 from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.core import InfrastructureError
-from trialkit.replay import Cassette, _state
-from trialkit.replay._types import _StreamResponse
 
 FIXTURE = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/replay/decoded-limit.json").read_text("utf-8")

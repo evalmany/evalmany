@@ -340,6 +340,30 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.4
         version: 2.6.4
+      '@evalmany/cases':
+        specifier: workspace:*
+        version: link:packages/cases
+      '@evalmany/core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@evalmany/judge':
+        specifier: workspace:*
+        version: link:packages/judge
+      '@evalmany/redteam':
+        specifier: workspace:*
+        version: link:packages/redteam
+      '@evalmany/replay':
+        specifier: workspace:*
+        version: link:packages/replay
+      '@evalmany/report-mlflow':
+        specifier: workspace:*
+        version: link:packages/report-mlflow
+      '@evalmany/report-otel':
+        specifier: workspace:*
+        version: link:packages/report-otel
+      '@evalmany/scorers':
+        specifier: workspace:*
+        version: link:packages/scorers
       '@opentelemetry/api':
         specifier: 1.9.0
         version: 1.9.0
@@ -349,30 +373,6 @@ importers:
       '@opentelemetry/sdk-trace-base':
         specifier: 2.12.1
         version: 2.12.1(@opentelemetry/api@1.9.0)
-      '@trialkit/cases':
-        specifier: workspace:*
-        version: link:packages/cases
-      '@trialkit/core':
-        specifier: workspace:*
-        version: link:packages/core
-      '@trialkit/judge':
-        specifier: workspace:*
-        version: link:packages/judge
-      '@trialkit/redteam':
-        specifier: workspace:*
-        version: link:packages/redteam
-      '@trialkit/replay':
-        specifier: workspace:*
-        version: link:packages/replay
-      '@trialkit/report-mlflow':
-        specifier: workspace:*
-        version: link:packages/report-mlflow
-      '@trialkit/report-otel':
-        specifier: workspace:*
-        version: link:packages/report-otel
-      '@trialkit/scorers':
-        specifier: workspace:*
-        version: link:packages/scorers
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -416,30 +416,30 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
     devDependencies:
+      '@evalmany/core':
+        specifier: workspace:*
+        version: file:packages/core
+      '@evalmany/judge':
+        specifier: workspace:*
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/replay':
+        specifier: workspace:*
+        version: file:packages/replay(@evalmany/core@file:packages/core)
+      '@evalmany/scorers':
+        specifier: workspace:*
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.0
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
-      '@trialkit/core':
-        specifier: workspace:*
-        version: file:packages/core
-      '@trialkit/judge':
-        specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/replay':
-        specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
-      '@trialkit/scorers':
-        specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -452,30 +452,30 @@ importers:
 
   examples/blackbox:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
-      '@trialkit/vitest':
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.5)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@packages+replay)
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@packages+replay)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -485,10 +485,10 @@ importers:
 
   examples/claims-decisions:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
       '@types/node':
@@ -507,35 +507,35 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/replay':
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/replay':
         specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
-      '@trialkit/scorers':
+        version: file:packages/replay(@evalmany/core@file:packages/core)
+      '@evalmany/scorers':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -549,40 +549,40 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
-      '@trialkit/studio':
+      '@evalmany/studio':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/replay':
+      '@evalmany/replay':
         specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
-      '@trialkit/scorers':
+        version: file:packages/replay(@evalmany/core@file:packages/core)
+      '@evalmany/scorers':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
-      '@trialkit/studio':
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
+      '@evalmany/studio':
         specifier: workspace:*
-        version: file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)))
-      '@trialkit/vitest':
+        version: file:packages/studio(@evalmany/core@file:packages/core)(evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)))
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.5)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -592,22 +592,22 @@ importers:
 
   examples/generate-cases:
     dependenciesMeta:
-      '@trialkit/cases':
+      '@evalmany/cases':
         injected: true
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
     devDependencies:
-      '@trialkit/cases':
+      '@evalmany/cases':
         specifier: workspace:*
-        version: file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
-      '@trialkit/core':
+        version: file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -623,25 +623,25 @@ importers:
 
   examples/history:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@packages+replay)
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@packages+replay)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -651,17 +651,17 @@ importers:
 
   examples/metric-recipes:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -678,35 +678,35 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/replay':
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/replay':
         specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
-      '@trialkit/vitest':
+        version: file:packages/replay(@evalmany/core@file:packages/core)
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.5)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -718,40 +718,40 @@ importers:
 
   examples/redteam:
     dependenciesMeta:
-      '@trialkit/cases':
+      '@evalmany/cases':
         injected: true
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
-      '@trialkit/redteam':
+      '@evalmany/redteam':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/cases':
+      '@evalmany/cases':
         specifier: workspace:*
-        version: file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
-      '@trialkit/core':
+        version: file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/redteam':
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/redteam':
         specifier: workspace:*
-        version: file:packages/redteam(@trialkit/core@file:packages/core)
-      '@trialkit/replay':
+        version: file:packages/redteam(@evalmany/core@file:packages/core)
+      '@evalmany/replay':
         specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
+        version: file:packages/replay(@evalmany/core@file:packages/core)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -764,27 +764,27 @@ importers:
 
   examples/redteam-agent:
     dependenciesMeta:
-      '@trialkit/cases':
+      '@evalmany/cases':
         injected: true
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/redteam':
+      '@evalmany/redteam':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
     devDependencies:
-      '@trialkit/cases':
+      '@evalmany/cases':
         specifier: workspace:*
-        version: file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
-      '@trialkit/core':
+        version: file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/redteam':
+      '@evalmany/redteam':
         specifier: workspace:*
-        version: file:packages/redteam(@trialkit/core@file:packages/core)
-      '@trialkit/scorers':
+        version: file:packages/redteam(@evalmany/core@file:packages/core)
+      '@evalmany/scorers':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -804,17 +804,17 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/replay':
+      '@evalmany/replay':
         specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
+        version: file:packages/replay(@evalmany/core@file:packages/core)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -831,40 +831,40 @@ importers:
         specifier: ^7.47.0
         version: 7.47.0(undici@7.30.1)(zod@4.6.7)
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/judge':
+      '@evalmany/judge':
         injected: true
-      '@trialkit/replay':
+      '@evalmany/replay':
         injected: true
-      '@trialkit/scorers':
+      '@evalmany/scorers':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
-      trialkit:
+      evalmany:
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/replay':
+        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/replay':
         specifier: workspace:*
-        version: file:packages/replay(@trialkit/core@file:packages/core)
-      '@trialkit/scorers':
+        version: file:packages/replay(@evalmany/core@file:packages/core)
+      '@evalmany/scorers':
         specifier: workspace:*
-        version: file:packages/scorers(@trialkit/core@file:packages/core)
-      '@trialkit/vitest':
+        version: file:packages/scorers(@evalmany/core@file:packages/core)
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.5)
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
-      trialkit:
+      evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -874,17 +874,17 @@ importers:
 
   fixtures/jest-29:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/jest':
+      '@evalmany/jest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/jest':
+      '@evalmany/jest':
         specifier: workspace:*
-        version: file:packages/jest(@trialkit/core@file:packages/core)(jest@29.7.0(@types/node@24.19.2)(supports-color@7.2.0))
+        version: file:packages/jest(@evalmany/core@file:packages/core)(jest@29.7.0(@types/node@24.19.2)(supports-color@7.2.0))
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -894,17 +894,17 @@ importers:
 
   fixtures/jest-29.0.0:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/jest':
+      '@evalmany/jest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/jest':
+      '@evalmany/jest':
         specifier: workspace:*
-        version: file:packages/jest(@trialkit/core@file:packages/core)(jest@29.0.0(@types/node@24.19.2)(supports-color@7.2.0))
+        version: file:packages/jest(@evalmany/core@file:packages/core)(jest@29.0.0(@types/node@24.19.2)(supports-color@7.2.0))
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -914,17 +914,17 @@ importers:
 
   fixtures/jest-30:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/jest':
+      '@evalmany/jest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/jest':
+      '@evalmany/jest':
         specifier: workspace:*
-        version: file:packages/jest(@trialkit/core@file:packages/core)(jest@30.5.2(@types/node@24.19.2)(supports-color@7.2.0))
+        version: file:packages/jest(@evalmany/core@file:packages/core)(jest@30.5.2(@types/node@24.19.2)(supports-color@7.2.0))
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -934,17 +934,17 @@ importers:
 
   fixtures/jest-30.0.0:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/jest':
+      '@evalmany/jest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/jest':
+      '@evalmany/jest':
         specifier: workspace:*
-        version: file:packages/jest(@trialkit/core@file:packages/core)(jest@30.0.0(@types/node@24.19.2)(supports-color@7.2.0))
+        version: file:packages/jest(@evalmany/core@file:packages/core)(jest@30.0.0(@types/node@24.19.2)(supports-color@7.2.0))
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -954,48 +954,48 @@ importers:
 
   fixtures/node-test:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/node-test':
+      '@evalmany/node-test':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/node-test':
+      '@evalmany/node-test':
         specifier: workspace:*
-        version: file:packages/node-test(@trialkit/core@file:packages/core)
+        version: file:packages/node-test(@evalmany/core@file:packages/core)
 
   fixtures/vitest-4.1.12:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@4.1.12)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@4.1.12)
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
 
   fixtures/vitest-5:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.5)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -1005,17 +1005,17 @@ importers:
 
   fixtures/vitest-5.0.3:
     dependenciesMeta:
-      '@trialkit/core':
+      '@evalmany/core':
         injected: true
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         injected: true
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: file:packages/core
-      '@trialkit/vitest':
+      '@evalmany/vitest':
         specifier: workspace:*
-        version: file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.3)
+        version: file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.3)
       vite:
         specifier: ^8.0.0
         version: 8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -1025,7 +1025,7 @@ importers:
 
   packages/cases:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
       smol-toml:
@@ -1043,16 +1043,16 @@ importers:
 
   packages/cli:
     devDependencies:
-      '@trialkit/cases':
+      '@evalmany/cases':
         specifier: workspace:*
         version: link:../cases
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
-      '@trialkit/judge':
+      '@evalmany/judge':
         specifier: workspace:*
         version: link:../judge
-      '@trialkit/replay':
+      '@evalmany/replay':
         specifier: workspace:*
         version: link:../replay
 
@@ -1060,12 +1060,12 @@ importers:
 
   packages/jest:
     devDependencies:
+      '@evalmany/core':
+        specifier: workspace:*
+        version: link:../core
       '@jest/globals':
         specifier: ^30.5.2
         version: 30.5.2(supports-color@7.2.0)
-      '@trialkit/core':
-        specifier: workspace:*
-        version: link:../core
       jest:
         specifier: ^30.5.2
         version: 30.5.2(@types/node@22.20.5)(supports-color@7.2.0)
@@ -1075,10 +1075,10 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.11.0
         version: 1.11.0(zod@4.6.7)
-      '@trialkit/cases':
+      '@evalmany/cases':
         specifier: workspace:*
         version: link:../cases
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
       ai:
@@ -1126,19 +1126,19 @@ importers:
 
   packages/node-test:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
 
   packages/redteam:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
 
   packages/replay:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
       openai:
@@ -1150,21 +1150,21 @@ importers:
 
   packages/report-mlflow:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
 
   packages/report-otel:
     devDependencies:
+      '@evalmany/core':
+        specifier: workspace:*
+        version: link:../core
       '@opentelemetry/api':
         specifier: 1.9.0
         version: 1.9.0
       '@opentelemetry/sdk-trace-base':
         specifier: 2.12.0
         version: 2.12.0(@opentelemetry/api@1.9.0)
-      '@trialkit/core':
-        specifier: workspace:*
-        version: link:../core
       otel-api-min:
         specifier: npm:@opentelemetry/api@1.0.0
         version: '@opentelemetry/api@1.0.0'
@@ -1174,28 +1174,28 @@ importers:
 
   packages/scorers:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
 
   packages/studio:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
       '@types/jsdom':
         specifier: ^30.0.0
         version: 30.0.0
+      evalmany:
+        specifier: workspace:*
+        version: link:../cli
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1
-      trialkit:
-        specifier: workspace:*
-        version: link:../cli
 
   packages/vitest:
     devDependencies:
-      '@trialkit/core':
+      '@evalmany/core':
         specifier: workspace:*
         version: link:../core
       vitest:
@@ -1959,6 +1959,85 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@evalmany/cases@file:packages/cases':
+    resolution: {directory: packages/cases, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+      smol-toml: ^1.9.0
+      yaml: ^2.8.3
+    peerDependenciesMeta:
+      smol-toml:
+        optional: true
+      yaml:
+        optional: true
+
+  '@evalmany/core@file:packages/core':
+    resolution: {directory: packages/core, type: directory}
+    engines: {node: '>=22.23.4'}
+
+  '@evalmany/jest@file:packages/jest':
+    resolution: {directory: packages/jest, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+      jest: ^29.0.0 || ^30.0.0
+
+  '@evalmany/judge@file:packages/judge':
+    resolution: {directory: packages/judge, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@anthropic-ai/sdk': '>=0.91.1 <1.0.0 || ^1.0.0'
+      '@evalmany/cases': workspace:^
+      '@evalmany/core': workspace:^
+      ai: ^6.0.214 || ^7.0.4
+    peerDependenciesMeta:
+      '@anthropic-ai/sdk':
+        optional: true
+      '@evalmany/cases':
+        optional: true
+      ai:
+        optional: true
+
+  '@evalmany/node-test@file:packages/node-test':
+    resolution: {directory: packages/node-test, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+
+  '@evalmany/redteam@file:packages/redteam':
+    resolution: {directory: packages/redteam, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+
+  '@evalmany/replay@file:packages/replay':
+    resolution: {directory: packages/replay, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+
+  '@evalmany/scorers@file:packages/scorers':
+    resolution: {directory: packages/scorers, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+
+  '@evalmany/studio@file:packages/studio':
+    resolution: {directory: packages/studio, type: directory}
+    engines: {node: '>=22.23.4'}
+    hasBin: true
+    peerDependencies:
+      '@evalmany/core': workspace:^
+      evalmany: workspace:^
+
+  '@evalmany/vitest@file:packages/vitest':
+    resolution: {directory: packages/vitest, type: directory}
+    engines: {node: '>=22.23.4'}
+    peerDependencies:
+      '@evalmany/core': workspace:^
+      vitest: ^4.1.12 || ^5.0.3
 
   '@exodus/bytes@1.16.0':
     resolution: {integrity: sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==}
@@ -2921,85 +3000,6 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
-
-  '@trialkit/cases@file:packages/cases':
-    resolution: {directory: packages/cases, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-      smol-toml: ^1.9.0
-      yaml: ^2.8.3
-    peerDependenciesMeta:
-      smol-toml:
-        optional: true
-      yaml:
-        optional: true
-
-  '@trialkit/core@file:packages/core':
-    resolution: {directory: packages/core, type: directory}
-    engines: {node: '>=22.23.4'}
-
-  '@trialkit/jest@file:packages/jest':
-    resolution: {directory: packages/jest, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-      jest: ^29.0.0 || ^30.0.0
-
-  '@trialkit/judge@file:packages/judge':
-    resolution: {directory: packages/judge, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@anthropic-ai/sdk': '>=0.91.1 <1.0.0 || ^1.0.0'
-      '@trialkit/cases': workspace:^
-      '@trialkit/core': workspace:^
-      ai: ^6.0.214 || ^7.0.4
-    peerDependenciesMeta:
-      '@anthropic-ai/sdk':
-        optional: true
-      '@trialkit/cases':
-        optional: true
-      ai:
-        optional: true
-
-  '@trialkit/node-test@file:packages/node-test':
-    resolution: {directory: packages/node-test, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-
-  '@trialkit/redteam@file:packages/redteam':
-    resolution: {directory: packages/redteam, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-
-  '@trialkit/replay@file:packages/replay':
-    resolution: {directory: packages/replay, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-
-  '@trialkit/scorers@file:packages/scorers':
-    resolution: {directory: packages/scorers, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-
-  '@trialkit/studio@file:packages/studio':
-    resolution: {directory: packages/studio, type: directory}
-    engines: {node: '>=22.23.4'}
-    hasBin: true
-    peerDependencies:
-      '@trialkit/core': workspace:^
-      trialkit: workspace:^
-
-  '@trialkit/vitest@file:packages/vitest':
-    resolution: {directory: packages/vitest, type: directory}
-    engines: {node: '>=22.23.4'}
-    peerDependencies:
-      '@trialkit/core': workspace:^
-      vitest: ^4.1.12 || ^5.0.3
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -4133,6 +4133,23 @@ packages:
   etag@1.8.1:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
+
+  evalmany@file:packages/cli:
+    resolution: {directory: packages/cli, type: directory}
+    engines: {node: '>=22.23.4'}
+    hasBin: true
+    peerDependencies:
+      '@evalmany/cases': workspace:^
+      '@evalmany/core': workspace:^
+      '@evalmany/judge': workspace:^
+      '@evalmany/replay': workspace:^
+    peerDependenciesMeta:
+      '@evalmany/cases':
+        optional: true
+      '@evalmany/judge':
+        optional: true
+      '@evalmany/replay':
+        optional: true
 
   event-target-shim@5.0.1:
     resolution: {integrity: sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ==}
@@ -6423,23 +6440,6 @@ packages:
     resolution: {integrity: sha512-BcDSDW+SIGWVOns1Zm6Yg91q9AEj7eaID0QDY9oIqJD1A8dscNwMcl9Sms2DeuWCNov1X0/oXanHGYQBSLwZsg==}
     engines: {node: ^22.14.0 || >=24.0.0}
 
-  trialkit@file:packages/cli:
-    resolution: {directory: packages/cli, type: directory}
-    engines: {node: '>=22.23.4'}
-    hasBin: true
-    peerDependencies:
-      '@trialkit/cases': workspace:^
-      '@trialkit/core': workspace:^
-      '@trialkit/judge': workspace:^
-      '@trialkit/replay': workspace:^
-    peerDependenciesMeta:
-      '@trialkit/cases':
-        optional: true
-      '@trialkit/judge':
-        optional: true
-      '@trialkit/replay':
-        optional: true
-
   trim-lines@3.0.1:
     resolution: {integrity: sha512-kRj8B+YHZCc9kQYdWfJB2/oUl9rA99qbowYYBtr4ui4mZyAQ2JpvVBd/6U2YloATfqBhBTSMhTpgBHtU0Mf3Rg==}
 
@@ -7679,6 +7679,87 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      smol-toml: 1.9.1
+      yaml: 2.9.1
+
+  '@evalmany/core@file:packages/core': {}
+
+  '@evalmany/jest@file:packages/jest(@evalmany/core@file:packages/core)(jest@29.0.0(@types/node@24.19.2)(supports-color@7.2.0))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      jest: 29.0.0(@types/node@24.19.2)(supports-color@7.2.0)
+
+  '@evalmany/jest@file:packages/jest(@evalmany/core@file:packages/core)(jest@29.7.0(@types/node@24.19.2)(supports-color@7.2.0))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      jest: 29.7.0(@types/node@24.19.2)(supports-color@7.2.0)
+
+  '@evalmany/jest@file:packages/jest(@evalmany/core@file:packages/core)(jest@30.0.0(@types/node@24.19.2)(supports-color@7.2.0))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      jest: 30.0.0(@types/node@24.19.2)(supports-color@7.2.0)
+
+  '@evalmany/jest@file:packages/jest(@evalmany/core@file:packages/core)(jest@30.5.2(@types/node@24.19.2)(supports-color@7.2.0))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      jest: 30.5.2(@types/node@24.19.2)(supports-color@7.2.0)
+
+  '@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
+      '@evalmany/cases': file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
+      ai: 7.0.159(zod@4.6.7)
+
+  '@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
+      '@evalmany/cases': link:packages/cases
+      ai: 7.0.159(zod@4.6.7)
+
+  '@evalmany/node-test@file:packages/node-test(@evalmany/core@file:packages/core)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+
+  '@evalmany/redteam@file:packages/redteam(@evalmany/core@file:packages/core)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+
+  '@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+
+  '@evalmany/scorers@file:packages/scorers(@evalmany/core@file:packages/core)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+
+  '@evalmany/studio@file:packages/studio(@evalmany/core@file:packages/core)(evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)))':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      evalmany: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
+
+  '@evalmany/vitest@file:packages/vitest(@evalmany/core@file:packages/core)(vitest@4.1.12)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+
+  '@evalmany/vitest@file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.3)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      vitest: 5.0.3(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
+
+  '@evalmany/vitest@file:packages/vitest(@evalmany/core@file:packages/core)(vitest@5.0.5)':
+    dependencies:
+      '@evalmany/core': file:packages/core
+      vitest: 5.0.5(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
 
   '@exodus/bytes@1.16.0': {}
 
@@ -8951,87 +9032,6 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      smol-toml: 1.9.1
-      yaml: 2.9.1
-
-  '@trialkit/core@file:packages/core': {}
-
-  '@trialkit/jest@file:packages/jest(@trialkit/core@file:packages/core)(jest@29.0.0(@types/node@24.19.2)(supports-color@7.2.0))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      jest: 29.0.0(@types/node@24.19.2)(supports-color@7.2.0)
-
-  '@trialkit/jest@file:packages/jest(@trialkit/core@file:packages/core)(jest@29.7.0(@types/node@24.19.2)(supports-color@7.2.0))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      jest: 29.7.0(@types/node@24.19.2)(supports-color@7.2.0)
-
-  '@trialkit/jest@file:packages/jest(@trialkit/core@file:packages/core)(jest@30.0.0(@types/node@24.19.2)(supports-color@7.2.0))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      jest: 30.0.0(@types/node@24.19.2)(supports-color@7.2.0)
-
-  '@trialkit/jest@file:packages/jest(@trialkit/core@file:packages/core)(jest@30.5.2(@types/node@24.19.2)(supports-color@7.2.0))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      jest: 30.5.2(@types/node@24.19.2)(supports-color@7.2.0)
-
-  '@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
-      '@trialkit/cases': file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
-      ai: 7.0.159(zod@4.6.7)
-
-  '@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
-      '@trialkit/cases': link:packages/cases
-      ai: 7.0.159(zod@4.6.7)
-
-  '@trialkit/node-test@file:packages/node-test(@trialkit/core@file:packages/core)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-
-  '@trialkit/redteam@file:packages/redteam(@trialkit/core@file:packages/core)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-
-  '@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-
-  '@trialkit/scorers@file:packages/scorers(@trialkit/core@file:packages/core)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-
-  '@trialkit/studio@file:packages/studio(@trialkit/core@file:packages/core)(trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)))':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      trialkit: file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core))
-
-  '@trialkit/vitest@file:packages/vitest(@trialkit/core@file:packages/core)(vitest@4.1.12)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      vitest: 4.1.12(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
-
-  '@trialkit/vitest@file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.3)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      vitest: 5.0.3(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
-
-  '@trialkit/vitest@file:packages/vitest(@trialkit/core@file:packages/core)(vitest@5.0.5)':
-    dependencies:
-      '@trialkit/core': file:packages/core
-      vitest: 5.0.5(@opentelemetry/api@1.9.0)(@types/node@22.20.5)(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1))
-
   '@tybys/wasm-util@0.10.4':
     dependencies:
       tslib: 2.9.1
@@ -10179,6 +10179,38 @@ snapshots:
       '@types/estree': 1.0.10
 
   etag@1.8.1: {}
+
+  evalmany@file:packages/cli(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      '@evalmany/cases': file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
+      '@evalmany/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/replay': file:packages/replay(@evalmany/core@file:packages/core)
+
+  evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      '@evalmany/cases': link:packages/cases
+      '@evalmany/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/replay': file:packages/replay(@evalmany/core@file:packages/core)
+
+  evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      '@evalmany/cases': link:packages/cases
+      '@evalmany/judge': link:packages/judge
+      '@evalmany/replay': file:packages/replay(@evalmany/core@file:packages/core)
+
+  evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@packages+replay):
+    dependencies:
+      '@evalmany/core': file:packages/core
+    optionalDependencies:
+      '@evalmany/cases': link:packages/cases
+      '@evalmany/judge': link:packages/judge
+      '@evalmany/replay': link:packages/replay
 
   event-target-shim@5.0.1: {}
 
@@ -13786,38 +13818,6 @@ snapshots:
   tr46@7.0.0:
     dependencies:
       punycode: 2.3.1
-
-  trialkit@file:packages/cli(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)):
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      '@trialkit/cases': file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
-      '@trialkit/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@file:packages/cases(@trialkit/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/replay': file:packages/replay(@trialkit/core@file:packages/core)
-
-  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)):
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      '@trialkit/cases': link:packages/cases
-      '@trialkit/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
-      '@trialkit/replay': file:packages/replay(@trialkit/core@file:packages/core)
-
-  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@file:packages/replay(@trialkit/core@file:packages/core)):
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      '@trialkit/cases': link:packages/cases
-      '@trialkit/judge': link:packages/judge
-      '@trialkit/replay': file:packages/replay(@trialkit/core@file:packages/core)
-
-  trialkit@file:packages/cli(@trialkit/cases@packages+cases)(@trialkit/core@file:packages/core)(@trialkit/judge@packages+judge)(@trialkit/replay@packages+replay):
-    dependencies:
-      '@trialkit/core': file:packages/core
-    optionalDependencies:
-      '@trialkit/cases': link:packages/cases
-      '@trialkit/judge': link:packages/judge
-      '@trialkit/replay': link:packages/replay
 
   trim-lines@3.0.1: {}
 

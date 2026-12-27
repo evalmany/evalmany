@@ -1,0 +1,1488 @@
+# evalmany-judge
+
+=== judge/__init__.pyi ===
+from ._calibrate import CalibrationError as CalibrationError, CalibrationReport as CalibrationReport, CalibrationResult as CalibrationResult, Disagreement as Disagreement, JudgeIdentity as JudgeIdentity, LabeledOutput as LabeledOutput, Stability as Stability, StabilityError as StabilityError, UnstableCase as UnstableCase, calibrate as calibrate
+from ._conversation import Conversation as Conversation, ConversationTurn as ConversationTurn
+from ._dag import DagPathEntry as DagPathEntry, DagTurnWindow as DagTurnWindow, conversation_dag_judge as conversation_dag_judge, dag_judge as dag_judge
+from ._dag_graph import DagJudgmentNode as DagJudgmentNode, DagNode as DagNode, DagTaskNode as DagTaskNode, DagVerdictNode as DagVerdictNode
+from ._decision import DecisionJudgeQuestion as DecisionJudgeQuestion, decision_judge as decision_judge
+from ._decision_clients import openai_decisions as openai_decisions, typesafe_decisions as typesafe_decisions
+from ._judge import classifier_judge as classifier_judge, rubric_judge as rubric_judge, trajectory_judge as trajectory_judge
+from ._label_file import LabelExport as LabelExport, LabelFile as LabelFile, export_labels as export_labels
+from ._mcp import McpCall as McpCall, McpEvidence as McpEvidence, McpPrompt as McpPrompt, McpPromptArgument as McpPromptArgument, McpResource as McpResource, McpServer as McpServer, McpSpanValues as McpSpanValues, mcp_evidence as mcp_evidence, mcp_evidence_of as mcp_evidence_of
+from ._metric import metric_judge as metric_judge
+from ._model import JsonSchema as JsonSchema, ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest, anthropic_model as anthropic_model, from_function as from_function, openai_model as openai_model
+from ._openai_compatible import OpenAICompatibleModels as OpenAICompatibleModels, OpenAICompatiblePorts as OpenAICompatiblePorts, openai_compatible as openai_compatible
+from ._pairwise import PairwiseEvidence as PairwiseEvidence, PairwiseLabel as PairwiseLabel, pairwise_judge as pairwise_judge
+from ._projection import RetrievalTurn as RetrievalTurn, ToolDecision as ToolDecision, retrieval_turns as retrieval_turns, tool_decisions as tool_decisions
+from ._refine_attack import refine_attack as refine_attack
+from ._simulate_attacker import simulate_attacker as simulate_attacker
+from ._simulate_user import simulate_user as simulate_user
+from ._steps import ScoreBand as ScoreBand, conversation_steps_judge as conversation_steps_judge, generate_steps as generate_steps, steps_judge as steps_judge
+from ._templates import JudgeTemplate as JudgeTemplate, Metric as Metric, Tool as Tool, classifier_context_v1 as classifier_context_v1, classifier_match_v1 as classifier_match_v1, classifier_matches_v1 as classifier_matches_v1, classifier_v1 as classifier_v1, conversation_steps_v1 as conversation_steps_v1, dag_choice_v1 as dag_choice_v1, dag_verdict_v1 as dag_verdict_v1, load_template as load_template, preference_v1 as preference_v1, rubric_context_v1 as rubric_context_v1, rubric_v1 as rubric_v1, steps_v1 as steps_v1, trajectory_v1 as trajectory_v1
+from evalmany.core import Scorer as Scorer
+
+__all__ = ['Scorer', 'CalibrationError', 'CalibrationReport', 'CalibrationResult', 'Disagreement', 'JudgeIdentity', 'LabeledOutput', 'Stability', 'StabilityError', 'UnstableCase', 'calibrate', 'Conversation', 'ConversationTurn', 'DagPathEntry', 'DagTurnWindow', 'conversation_dag_judge', 'dag_judge', 'DagJudgmentNode', 'DagNode', 'DagTaskNode', 'DagVerdictNode', 'DecisionJudgeQuestion', 'decision_judge', 'openai_decisions', 'typesafe_decisions', 'classifier_judge', 'rubric_judge', 'trajectory_judge', 'LabelExport', 'LabelFile', 'export_labels', 'McpCall', 'McpEvidence', 'McpPrompt', 'McpPromptArgument', 'McpResource', 'McpServer', 'McpSpanValues', 'mcp_evidence', 'mcp_evidence_of', 'metric_judge', 'JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'anthropic_model', 'from_function', 'openai_model', 'OpenAICompatibleModels', 'OpenAICompatiblePorts', 'openai_compatible', 'PairwiseEvidence', 'PairwiseLabel', 'pairwise_judge', 'RetrievalTurn', 'ToolDecision', 'retrieval_turns', 'tool_decisions', 'refine_attack', 'simulate_attacker', 'simulate_user', 'ScoreBand', 'conversation_steps_judge', 'generate_steps', 'steps_judge', 'JudgeTemplate', 'Metric', 'Tool', 'classifier_context_v1', 'classifier_match_v1', 'classifier_matches_v1', 'classifier_v1', 'conversation_steps_v1', 'dag_choice_v1', 'dag_verdict_v1', 'load_template', 'preference_v1', 'rubric_context_v1', 'rubric_v1', 'steps_v1', 'trajectory_v1']
+
+=== judge/_attack_categories.pyi ===
+from collections.abc import Mapping
+
+ATTACK_CATEGORIES: Mapping[str, str]
+
+=== judge/_attack_category.pyi ===
+from ._attack_categories import ATTACK_CATEGORIES as ATTACK_CATEGORIES
+
+def attack_category(who: str, vulnerability: object) -> dict[str, str]: ...
+
+=== judge/_attacks.pyi ===
+from ._attack_category import attack_category as attack_category
+from ._draft import DEFAULT_MAX_OUTPUT_TOKENS as DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_TIMEOUT_MS as DEFAULT_TIMEOUT_MS, DraftKind as DraftKind, DraftOptions as DraftOptions, DraftPlan as DraftPlan, GeneratedCases as GeneratedCases, draft_rows as draft_rows, seed_cases as seed_cases
+from ._model import ModelClient as ModelClient
+from ._templates import attack_rewrite_v1 as attack_rewrite_v1, attacks_v1 as attacks_v1
+from ._text import nonblank_text as nonblank_text
+from collections.abc import Mapping, Sequence
+from evalmany.core import EvalCase as EvalCase
+from typing import Any
+
+async def generate_attacks(*, model: ModelClient, vulnerability: str, purpose: str, count: int, source: Mapping[str, Any] | None = None, existing: Sequence[Any] | None = None, seed: int = 0, max_output_tokens: int = ..., temperature: float | None = None, request_timeout_ms: float = ...) -> GeneratedCases: ...
+
+=== judge/_calibrate.pyi ===
+from ._judge import PromptSource as PromptSource, is_prompt_source as is_prompt_source
+from ._label_file import LabelFile as LabelFile, read_label_file as read_label_file
+from ._snapshot import snapshot_spans as snapshot_spans
+from collections.abc import Sequence
+from dataclasses import dataclass
+from evalmany.core import CaseResult as CaseResult, EvalCase, Interval, Score as Score, Scorer as Scorer, Span, TokenUsage as TokenUsage, TrialContext as TrialContext
+from typing import Any
+
+Label = bool | str
+MAX_REPEATS: int
+
+@dataclass(frozen=True, slots=True)
+class LabeledOutput:
+    eval_case: EvalCase[Any, Any]
+    output: Any
+    label: Label
+    spans: Sequence[Span] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class CalibrationResult:
+    case_id: str
+    human: Label
+    judge_label: Label
+
+@dataclass(frozen=True, slots=True)
+class Disagreement(CalibrationResult):
+    reason: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class CalibrationError:
+    case_id: str
+    message: str
+
+@dataclass(frozen=True, slots=True)
+class UnstableCase:
+    case_id: str
+    human: Label
+    judge_labels: list[Label]
+
+@dataclass(frozen=True, slots=True)
+class StabilityError(CalibrationError):
+    call: int
+
+@dataclass(frozen=True, slots=True)
+class Stability:
+    repeats: int
+    n: int
+    stable: int
+    rate: float
+    interval: Interval
+    unstable: list[UnstableCase]
+    errors: list[StabilityError]
+
+@dataclass(frozen=True, slots=True)
+class JudgeIdentity:
+    template: str
+    model: str
+    prompt_hash: str
+    settings_hash: str
+    prompt_source: PromptSource
+    questions_hash: str | None = ...
+    reply_model: str | None = ...
+
+@dataclass(frozen=True, slots=True)
+class _Verdict:
+    label: Label
+    identity: JudgeIdentity | None
+
+@dataclass(frozen=True, slots=True)
+class _Scored:
+    pair: Disagreement
+    calls: tuple[_Verdict, ...]
+    missing: StabilityError | None
+    flipped: bool
+    unfound_quotes: int | None
+
+@dataclass(frozen=True, slots=True)
+class CalibrationReport:
+    judge: JudgeIdentity | None
+    n: int
+    agreement: float
+    agreement_interval: Interval
+    kappa: float
+    kappa_interval: Interval
+    confusion: dict[str, dict[str, int]]
+    results: list[CalibrationResult]
+    disagreements: list[Disagreement]
+    order_flips: tuple[str, ...]
+    errors: list[CalibrationError]
+    usage: TokenUsage
+    stability: Stability | None = ...
+    unfound_quotes: int | None = ...
+
+async def calibrate(judge: Scorer[Any, Any, Any], labeled: Sequence[LabeledOutput] | LabelFile, *, concurrency: int | float = 4, trial_timeout_ms: int = 120000, repeats: int | float = 1) -> CalibrationReport: ...
+
+@dataclass(frozen=True, slots=True)
+class _Located:
+    case_id: str
+    call: int
+    identity: JudgeIdentity | None
+
+=== judge/_conversation.pyi ===
+from ._snapshot import JsonSnapshot as JsonSnapshot, NO_SNAPSHOT as NO_SNAPSHOT, SnapshotProblem as SnapshotProblem
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
+
+class _ToolCall(TypedDict):
+    id: str
+    name: str
+    arguments: Any
+
+class _Tool(TypedDict):
+    name: str
+    description: str
+    inputSchema: dict[str, Any]
+
+class ConversationTurn(TypedDict):
+    id: str
+    role: Literal['user', 'assistant', 'tool']
+    content: str
+    retrievedContexts: NotRequired[list[str]]
+    toolCalls: NotRequired[list[_ToolCall]]
+    availableTools: NotRequired[list[_Tool]]
+    callId: NotRequired[str]
+    status: NotRequired[Literal['ok', 'error']]
+    spanIds: NotRequired[list[str]]
+
+class Conversation(TypedDict):
+    turns: list[ConversationTurn]
+
+class ConversationProblem(Exception):
+    snapshot: object
+
+def snapshot_conversation(value: Conversation) -> Conversation: ...
+def conversation_value(turns: Sequence[Mapping[str, Any]]) -> dict[str, Any]: ...
+def conversation_text(turns: Sequence[Mapping[str, Any]]) -> str: ...
+def checked_conversation_turns(value: object, reader: JsonSnapshot | None = None) -> list[dict[str, Any]]: ...
+
+class ReadConversation(NamedTuple):
+    turns: list[dict[str, Any]]
+    text: str
+
+def read_conversation(value: object) -> ReadConversation: ...
+
+=== judge/_dag.pyi ===
+from ._conversation import Conversation as Conversation, ConversationProblem as ConversationProblem, read_conversation as read_conversation
+from ._dag_graph import CheckedGraph as CheckedGraph, DagNode as DagNode, check_graph as check_graph, graph_text as graph_text, only_keys as only_keys, unit_option as unit_option
+from ._decision_run import ask_decisions as ask_decisions, confidence_of as confidence_of, decision_client_of as decision_client_of
+from ._frozen import freeze as freeze
+from ._judge import read_choice as read_choice
+from ._judge_options import check_function as check_function, check_model as check_model, check_name as check_name, choices_text as choices_text
+from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
+from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, reply_unreadable as reply_unreadable
+from ._snapshot import raise_refusal as raise_refusal
+from ._templates import GenerationTemplate as GenerationTemplate, JudgeTemplate as JudgeTemplate, render as render
+from ._text import check_well_formed as check_well_formed, escape_surrogates as escape_surrogates
+from ._text_response import ask_text_model as ask_text_model
+from collections.abc import Callable as Callable, Sequence
+from dataclasses import dataclass
+from evalmany.core import DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any, NotRequired, TypedDict
+
+class DagTurnWindow(TypedDict):
+    start: NotRequired[int]
+    end: NotRequired[int]
+
+class DagPathEntry(TypedDict):
+    id: str
+    kind: str
+    question: str
+    answer: str | bool | float
+    reason: str
+    probabilities: NotRequired[dict[str, float]]
+    confidence: NotRequired[float]
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Options:
+    model: ModelClient | None = ...
+    decisions: DecisionClient | None = ...
+    graph: Sequence[DagNode]
+    name: str = ...
+    input: Callable[[Any], str | None] | None = ...
+    output: Callable[[Any], str | None] | None = ...
+    expected: str | Callable[[Any], str | None] | None = ...
+    temperature: float | None = ...
+    threshold: float = ...
+
+def dag_judge(*, model: ModelClient | None = None, decisions: DecisionClient | None = None, graph: Sequence[DagNode], name: str = 'dag', input: Callable[[Any], str | None] | None = None, output: Callable[[Any], str | None] | None = None, expected: str | Callable[[Any], str | None] | None = None, temperature: float | None = None, threshold: float = 0.5) -> Scorer[Any, Any, Any]: ...
+def conversation_dag_judge(*, model: ModelClient | None = None, decisions: DecisionClient | None = None, graph: Sequence[DagNode], name: str = 'dag', input: Callable[[Any], str | None] | None = None, expected: str | Callable[[Any], str | None] | None = None, temperature: float | None = None, threshold: float = 0.5, conversation: Callable[[Any], Conversation | None] | None = None, window: DagTurnWindow | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_dag_graph.pyi ===
+from ._templates import check_label as check_label
+from ._text import check_well_formed as check_well_formed
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.core import Scorer as Scorer
+from typing import Any, Literal, NotRequired, TypedDict
+
+class DagTaskNode(TypedDict):
+    id: str
+    kind: Literal['task']
+    question: str
+    next: str
+
+class DagJudgmentNode(TypedDict):
+    id: str
+    kind: Literal['judgment']
+    question: str
+    edges: Mapping[str, str]
+    labels: NotRequired[Sequence[str]]
+
+class DagVerdictNode(TypedDict):
+    id: str
+    kind: Literal['verdict']
+    score: NotRequired[float]
+    scorer: NotRequired[Scorer[Any, Any, Any]]
+DagNode = DagTaskNode | DagJudgmentNode | DagVerdictNode
+
+@dataclass(frozen=True, slots=True)
+class CheckedGraph:
+    nodes: Mapping[str, Mapping[str, Any]]
+    root: str
+    description: list[dict[str, Any]]
+
+def graph_text(option: str, value: object) -> str: ...
+def unit_option(option: str, value: object) -> float: ...
+def only_keys(where: str, value: Mapping[str, Any], keys: Sequence[str]) -> None: ...
+def check_graph(graph: Sequence[DagNode]) -> CheckedGraph: ...
+
+=== judge/_decision.pyi ===
+from ._decision_run import ask_decisions as ask_decisions, confidence_of as confidence_of, decision_client_of as decision_client_of
+from ._text import check_well_formed as check_well_formed
+from _typeshed import Incomplete
+from collections.abc import Callable, Mapping, Sequence
+from evalmany.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, EvalCase, Scorer as Scorer, Span as Span
+from typing import Any, Literal, NamedTuple, NotRequired, TypedDict
+
+class YesNoDecision(TypedDict):
+    kind: Literal['yesNo']
+    text: str
+    weight: NotRequired[float]
+
+class ScoreDecision(TypedDict):
+    kind: Literal['score']
+    text: str
+    levels: Sequence[str]
+    weight: NotRequired[float]
+
+class ChoiceDecision(TypedDict):
+    kind: Literal['choice']
+    text: str
+    options: Mapping[str, float | None]
+    weight: NotRequired[float]
+DecisionJudgeQuestion = YesNoDecision | ScoreDecision | ChoiceDecision
+
+class _CheckedRows(NamedTuple):
+    rows: list[dict[str, Any]]
+    confidence: float
+    model: str
+    reply_model: str
+    questions_hash: str
+
+RunDecision: Incomplete
+
+def prepare_decision(*, decisions: DecisionClient, questions: Sequence[DecisionJudgeQuestion], name: str, version: str, state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None, threshold: float, strict: bool, preserve_mcp: bool = False) -> RunDecision: ...
+def grade_decision_rows(rows: Sequence[dict[str, Any]], *, strict: bool, threshold: float) -> tuple[float, bool]: ...
+def decision_reason(rows: Sequence[dict[str, Any]], verdict: Literal['score', 'label'], *, passed: bool) -> str: ...
+def decision_judge(*, decisions: DecisionClient, questions: Sequence[DecisionJudgeQuestion], name: str = 'decision', version: str = '1', state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None = None, threshold: float = 0.5, strict: bool = False) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_decision_clients.pyi ===
+from ._http import Transport as Transport, check_transport as check_transport
+from .http import HttpTransport as HttpTransport
+from _typeshed import Incomplete
+from dataclasses import dataclass
+from evalmany.core import DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, DecisionReply, DecisionRequest as DecisionRequest, TokenUsage as TokenUsage
+
+Provider: Incomplete
+
+@dataclass(frozen=True, slots=True)
+class _DecisionHttp:
+    id: str
+    model: str
+    provider: Provider
+    transport: Transport
+    async def decide(self, request: DecisionRequest) -> DecisionReply: ...
+
+def typesafe_decisions(*, api_key: str, model: str, base_url: str = 'https://api.typesafe.ai/v1', transport: HttpTransport | None = None, request_timeout_ms: float = 120000) -> DecisionClient: ...
+def openai_decisions(*, api_key: str, model: str, base_url: str = 'https://api.openai.com/v1', transport: HttpTransport | None = None, request_timeout_ms: float = 120000) -> DecisionClient: ...
+
+=== judge/_decision_run.pyi ===
+from collections.abc import Sequence
+from evalmany.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, TrialContext as TrialContext
+from typing import Any
+
+def decision_client_of(value: object, option: str) -> DecisionClient: ...
+
+class _ReplyProblem(Exception): ...
+
+def confidence_of(answer: DecisionAnswer) -> float: ...
+async def ask_decisions(*, client: DecisionClient, state: Any, questions: Sequence[DecisionQuestion], ctx: TrialContext) -> tuple[dict[str, DecisionAnswer], str]: ...
+
+=== judge/_draft.pyi ===
+from ._judge_options import check_model as check_model
+from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
+from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
+from ._templates import GenerationTemplate as GenerationTemplate, render as render
+from collections.abc import Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.core import EvalCase, TokenUsage as TokenUsage
+from typing import Any
+
+DEFAULT_MAX_OUTPUT_TOKENS: int
+DEFAULT_TIMEOUT_MS: int
+
+@dataclass(frozen=True, slots=True)
+class GeneratedCases:
+    rows: list[EvalCase[Any, Any]]
+    discarded: int
+    usage: TokenUsage | None = ...
+
+@dataclass(frozen=True, slots=True)
+class DraftOptions:
+    model: ModelClient
+    count: int
+    existing: Sequence[Any] | None
+    seed: int
+    max_output_tokens: int
+    temperature: float | None
+    request_timeout_ms: float
+
+@dataclass(frozen=True, slots=True)
+class DraftPlan:
+    template: GenerationTemplate
+    shown: dict[str, Any]
+    seeds: list[EvalCase[Any, Any]]
+    tags: tuple[str, ...]
+    metadata: dict[str, Any]
+    shorter: str
+    null_expected: bool
+
+@dataclass(frozen=True, slots=True)
+class DraftKind:
+    who: str
+    subject: str
+    text_inputs: bool
+
+@dataclass(frozen=True, slots=True)
+class _Settings:
+    kind: DraftKind
+    template: GenerationTemplate
+    model: ModelClient
+    source: dict[str, Any]
+    tags: tuple[str, ...]
+    metadata: dict[str, Any]
+    shorter: str
+    null_expected: bool
+    count: int
+    ids: set[str]
+    inputs: set[str]
+    seed: int
+    max_output_tokens: int
+    temperature: float | None
+    request_timeout_ms: float
+
+@dataclass(frozen=True, slots=True)
+class _Prompt:
+    request: ModelRequest
+    template: str
+    source_hash: str
+    prompt_hash: str
+
+async def draft_rows(kind: DraftKind, options: DraftOptions, read: Callable[[], DraftPlan]) -> GeneratedCases: ...
+def require_text(who: str, name: str, value: object) -> None: ...
+def seed_cases(cases: object) -> tuple[list[dict[str, Any]], list[EvalCase[Any, Any]]]: ...
+def draft_prompt(template: GenerationTemplate, source: str, messages: tuple[str, str], max_output_tokens: int = ..., temperature: float | None = None) -> _Prompt: ...
+def draft_messages(who: str, template: GenerationTemplate, values: Mapping[str, str], shorter: str) -> tuple[str, str]: ...
+async def ask_draft(subject: str, model: ModelClient, request: ModelRequest, timeout_ms: float = ...) -> ModelReply: ...
+def provenance(model: ModelClient, prompt: _Prompt, reply_model: str, cases: _Settings | None = None) -> dict[str, Any]: ...
+
+=== judge/_evidence.pyi ===
+from ._conversation import ConversationProblem as ConversationProblem, checked_conversation_turns as checked_conversation_turns, conversation_value as conversation_value
+from ._mcp import McpEvidence as McpEvidence, McpProblem as McpProblem, copy_mcp_snapshot as copy_mcp_snapshot, read_mcp as read_mcp
+from ._snapshot import JsonSnapshot as JsonSnapshot, NO_SNAPSHOT as NO_SNAPSHOT, raise_refusal as raise_refusal
+from ._trajectory import trajectory_text as trajectory_text
+from _typeshed import Incomplete
+from collections.abc import Callable, Mapping
+from evalmany.core import EvalCase
+from typing import Any, NamedTuple
+
+EVIDENCE_RULE: str
+
+class _JsonPart(NamedTuple):
+    value: object
+    text: str | None = ...
+
+class _CheckedJson(str): ...
+
+EvidenceSelector: Incomplete
+EVIDENCE_FIELDS: tuple[str, ...]
+
+def prepare_evidence(version: str, fields: tuple[str, ...], pick: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None) -> EvidenceSelector: ...
+def render_evidence(evidence: Mapping[str, _Part]) -> dict[str, str]: ...
+def decision_state(evidence: Mapping[str, _Part], rubric: str) -> dict[str, object]: ...
+def read_pair(prefix: str, evidence: object, case_id: str) -> dict[str, str]: ...
+
+=== judge/_frozen.pyi ===
+from _typeshed import Incomplete
+from typing import Any
+
+class _FrozenDict(dict[str, Any]):
+    __setitem__: Incomplete
+    __delitem__: Incomplete
+    __ior__: Incomplete
+    clear: Incomplete
+    pop: Incomplete
+    popitem: Incomplete
+    setdefault: Incomplete
+    update: Incomplete
+    def __deepcopy__(self, memo: dict[int, Any]) -> dict[str, Any]: ...
+
+class _FrozenList(list[Any]):
+    __setitem__: Incomplete
+    __delitem__: Incomplete
+    __iadd__: Incomplete
+    __imul__: Incomplete
+    append: Incomplete
+    clear: Incomplete
+    extend: Incomplete
+    insert: Incomplete
+    pop: Incomplete
+    remove: Incomplete
+    reverse: Incomplete
+    sort: Incomplete
+    def __deepcopy__(self, memo: dict[int, Any]) -> list[Any]: ...
+
+def freeze(value: _T) -> _T: ...
+
+=== judge/_http.pyi ===
+from ._reply import loads_strict as loads_strict, wire_int as wire_int
+from ._text import escape_surrogates as escape_surrogates
+from .http import HttpRequest as HttpRequest, HttpResponse as HttpResponse, HttpTransport as HttpTransport
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+@dataclass(frozen=True, slots=True)
+class Transport:
+    id: str
+    url: str
+    headers: Mapping[str, str] = field(repr=False)
+    timeout: float
+    inner: HttpTransport | None = field(default=None, repr=False)
+    max_reply_bytes: int | None = ...
+    api_key: str = field(default='', repr=False)
+    base_url: str = field(kw_only=True, repr=False)
+    async def post(self, body: Mapping[str, Any] | bytes) -> Any: ...
+
+def check_transport(who: str, transport: HttpTransport | None) -> None: ...
+
+=== judge/_judge.pyi ===
+from ._frozen import freeze as freeze
+from ._judge_options import Options as Options, Pickers as Pickers, check_contract as check_contract, check_options as check_options, check_template_kind as check_template_kind, choices_text as choices_text, read_choices as read_choices, resolve_pass_by_label as resolve_pass_by_label
+from ._matches import MatchPrompt as MatchPrompt, match_score as match_score
+from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
+from ._reply import fields_problem as fields_problem, read_object as read_object, reply_unreadable as reply_unreadable
+from ._templates import JudgeTemplate as JudgeTemplate, classifier_context_v1 as classifier_context_v1, classifier_match_v1 as classifier_match_v1, classifier_matches_v1 as classifier_matches_v1, classifier_v1 as classifier_v1, load_template as load_template, render as render, rubric_context_v1 as rubric_context_v1, rubric_v1 as rubric_v1, trajectory_v1 as trajectory_v1
+from ._text import text_encoder_text as text_encoder_text
+from ._text_response import ask_text_model as ask_text_model
+from ._trajectory import trajectory_text as trajectory_text
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.core import EvalCase as EvalCase, Scorer as Scorer, Span as Span, TrialContext as TrialContext
+from typing import Any, Literal, TypeGuard
+
+PromptSource: Incomplete
+PROMPT_SOURCES: tuple[PromptSource, ...]
+
+def is_prompt_source(value: object) -> TypeGuard[PromptSource]: ...
+def read_choice(reply: ModelReply, choices: Mapping[str, object]) -> tuple[str, str]: ...
+def evidence(options: Pickers, template: JudgeTemplate, case: EvalCase[Any, Any], raw: Any) -> dict[str, str]: ...
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Setup:
+    name: str
+    model: ModelClient
+    template: JudgeTemplate
+    prompt_source: PromptSource
+    temperature: float | None
+    evidence_rule: str
+    choices: Mapping[str, float] | None
+    pass_by_label: Mapping[str, bool] | None
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = ...
+    expected_labels_prefix: str = ...
+
+async def ask_judge(setup: Setup, system: str, user: str, ctx: TrialContext) -> ModelReply: ...
+def recorder(setup: Setup, extra_settings: Mapping[str, object] | None = None) -> Callable[[str, str], dict[str, Any]]: ...
+def judge_scorer(setup: Setup, render: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], tuple[str, str] | MatchPrompt]) -> Scorer[Any, Any, Any]: ...
+def rubric_judge(*, model: ModelClient, rubric: str, name: str = 'rubric', template: JudgeTemplate | None = None, input: Callable[[Any], str | None] | None = None, output: Callable[[Any], str | None] | None = None, context: Callable[[EvalCase[Any, Any], Any], str | None] | None = None, expected: str | Callable[[Any], str | None] | None = None, temperature: float | None = None) -> Scorer[Any, Any, Any]: ...
+def trajectory_judge(*, model: ModelClient, rubric: str, name: str = 'trajectory', template: JudgeTemplate | None = None, input: Callable[[Any], str | None] | None = None, expected: str | Callable[[Any], str | None] | None = None, temperature: float | None = None) -> Scorer[Any, Any, Any]: ...
+def classifier_judge(*, model: ModelClient, rubric: str, choices: Mapping[str, float], match: Literal['one', 'all'] | None = None, name: str = 'classifier', template: JudgeTemplate | None = None, input: Callable[[Any], str | None] | None = None, output: Callable[[Any], str | None] | None = None, context: Callable[[EvalCase[Any, Any], Any], str | None] | None = None, expected: str | Callable[[Any], str | None] | None = None, temperature: float | None = None, pass_label: Callable[[str], bool] | None = None, expected_labels: Callable[[Any], str | Sequence[str]] | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_judge_options.pyi ===
+from ._model import ModelClient as ModelClient
+from ._reply import check_temperature as check_temperature, is_model_client as is_model_client
+from ._templates import JudgeTemplate as JudgeTemplate, check_label as check_label, compares_two_responses as compares_two_responses, has_placeholder as has_placeholder, use_pairwise as use_pairwise
+from ._text import check_well_formed as check_well_formed
+from collections.abc import Callable as Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.core import EvalCase as EvalCase
+from typing import Any, Literal
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Pickers:
+    judge: str
+    input: Callable[[Any], str | None] | None = ...
+    output: Callable[[Any], str | None] | None = ...
+    context: Callable[[EvalCase[Any, Any], Any], str | None] | None = ...
+    expected: str | Callable[[Any], str | None] | None = ...
+    pass_label: Callable[[str], bool] | None = ...
+    expected_labels: Callable[[Any], str | Sequence[str]] | None = ...
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Options(Pickers):
+    name: str
+    model: ModelClient
+    rubric: str
+    template: JudgeTemplate
+    temperature: float | None = ...
+    choices: Mapping[str, float] | None = ...
+    match: Literal['one', 'all'] | None = ...
+
+def check_rubric(judge: str, rubric: object) -> None: ...
+def check_name(judge: str, name: object) -> None: ...
+def check_model(judge: str, model: object) -> None: ...
+def check_function(judge: str, option: str, value: object) -> None: ...
+def choices_text(labels: Iterable[str]) -> str: ...
+def check_options(options: Options) -> None: ...
+def check_pickers(options: Pickers) -> None: ...
+def check_template_kind(options: Options, template: JudgeTemplate) -> None: ...
+def check_contract(options: Options, template: JudgeTemplate) -> None: ...
+def read_choices(choices: Mapping[str, float]) -> dict[str, float]: ...
+def resolve_pass_by_label(judge: str, choices: Mapping[str, float] | None, pass_label: Callable[[Any], bool] | None) -> dict[str, bool] | None: ...
+
+=== judge/_label_file.pyi ===
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.core import ReadRun as ReadRun
+from typing import NamedTuple, NotRequired, TypedDict
+
+@dataclass(frozen=True, slots=True)
+class LabelExport:
+    jsonl: str
+    rows: int
+    omitted: int
+    skipped: int
+
+@dataclass(frozen=True, slots=True)
+class LabelFile:
+    run: ReadRun
+    jsonl: str
+    labels: Sequence[str] | None = ...
+
+class _Verdict(TypedDict):
+    name: str
+    version: str
+    label: _Label
+    value: int | float
+    threshold: NotRequired[int | float]
+
+class _Evidence(NamedTuple):
+    input: object
+    output: object
+
+class _Trial(NamedTuple):
+    id: str
+    case_id: str
+    number: int
+    verdicts: list[_Verdict]
+    evidence: _Evidence | None
+    spans: object
+
+class _Event(NamedTuple):
+    case_id: str
+    number: int
+    fields: Mapping[str, object]
+
+def export_labels(run: ReadRun, *, limit: int | float = 100) -> LabelExport: ...
+
+class LabeledTrial(NamedTuple):
+    id: str
+    input: object
+    output: object
+    label: _Label
+    spans: object
+
+def read_label_file(file: LabelFile) -> list[LabeledTrial]: ...
+
+=== judge/_labels_generation.pyi ===
+from ._draft import ask_draft as ask_draft, draft_messages as draft_messages, draft_prompt as draft_prompt, provenance as provenance
+from ._judge_options import check_model as check_model
+from ._model import ModelClient as ModelClient
+from ._reply import fields_problem as fields_problem, read_object as read_object, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
+from ._templates import check_label as check_label, classifier_labels_v1 as classifier_labels_v1
+from ._text import nonblank_text as nonblank_text
+from collections.abc import Sequence
+from dataclasses import dataclass
+from evalmany.core import TokenUsage as TokenUsage
+
+@dataclass(frozen=True, slots=True)
+class LabelSuggestion:
+    label: str
+    description: str
+    metadata: dict[str, str | bool]
+
+@dataclass(frozen=True, slots=True)
+class GeneratedLabels:
+    rows: list[LabelSuggestion]
+    usage: TokenUsage | None = ...
+
+async def generate_labels(*, model: ModelClient, rubric: str, examples: Sequence[str]) -> GeneratedLabels: ...
+
+=== judge/_matches.pyi ===
+from ._reply import fields_problem as fields_problem, reply_unreadable as reply_unreadable
+from collections.abc import Mapping
+from dataclasses import dataclass
+from evalmany.core import ScoreValue
+from typing import Any, Literal
+
+@dataclass(frozen=True, slots=True)
+class MatchPrompt:
+    messages: tuple[str, str]
+    mode: Literal['one', 'all']
+    fields: Mapping[str, str]
+
+def match_score(payload: dict[str, Any], prompt: MatchPrompt, choices: Mapping[str, float], pass_by_label: Mapping[str, bool] | None, expected: list[str] | None) -> ScoreValue: ...
+
+=== judge/_mcp.pyi ===
+from ._conversation import _Tool
+from ._reply import loads_strict as loads_strict
+from ._snapshot import JsonSnapshot as JsonSnapshot, NO_SNAPSHOT as NO_SNAPSHOT, SnapshotProblem as SnapshotProblem, raise_refusal as raise_refusal
+from collections.abc import Mapping, Sequence
+from evalmany.core import Span
+from typing import Any, Literal, NotRequired, TypedDict
+
+class McpResource(TypedDict):
+    uri: str
+    description: str
+
+class McpPromptArgument(TypedDict):
+    name: str
+    description: str
+    required: bool
+
+class McpPrompt(TypedDict):
+    name: str
+    description: str
+    arguments: list[McpPromptArgument]
+
+class McpServer(TypedDict):
+    name: str
+    tools: list[_Tool]
+    resources: list[McpResource]
+    prompts: list[McpPrompt]
+
+class McpCall(TypedDict):
+    id: str
+    server: str
+    kind: Literal['tool', 'resource', 'prompt']
+    name: str
+    arguments: dict[str, Any]
+    result: Any
+    error: bool
+    turnId: NotRequired[str]
+
+class McpEvidence(TypedDict):
+    servers: list[McpServer]
+    calls: list[McpCall]
+
+class McpSpanValues(TypedDict, total=False):
+    server: str
+    name: str
+    arguments: dict[str, Any] | str
+    result: Any
+    error: bool
+    turnId: str
+
+class McpProblem(Exception):
+    snapshot: object
+
+def copy_mcp_snapshot(evidence: McpEvidence) -> McpEvidence: ...
+def read_mcp(value: object, turns: Sequence[Mapping[str, Any]] | None = None, target: str | None = None, reader: JsonSnapshot | None = None) -> tuple[McpEvidence, str | None]: ...
+def mcp_evidence(servers: list[McpServer] | tuple[McpServer, ...], calls: list[McpCall] | tuple[McpCall, ...]) -> McpEvidence: ...
+def mcp_evidence_of(spans: list[Span] | tuple[Span, ...], servers: list[McpServer] | tuple[McpServer, ...], values: dict[str, McpSpanValues] | None = None) -> McpEvidence: ...
+
+=== judge/_metric.pyi ===
+from ._evidence import EVIDENCE_RULE as EVIDENCE_RULE, EvidenceSelector as EvidenceSelector, prepare_evidence as prepare_evidence, render_evidence as render_evidence
+from ._judge import PromptSource as PromptSource, Setup as Setup, judge_scorer as judge_scorer
+from ._judge_options import check_function as check_function, check_model as check_model, check_name as check_name, check_rubric as check_rubric, choices_text as choices_text, resolve_pass_by_label as resolve_pass_by_label
+from ._metric_decision import MetricDecisionOptions as MetricDecisionOptions, metric_decision as metric_decision, prepare_metric_decision as prepare_metric_decision
+from ._model import ModelClient as ModelClient
+from ._reply import check_temperature as check_temperature
+from ._templates import JudgeTemplate as JudgeTemplate, Metric as Metric, PROMPT_PARTS as PROMPT_PARTS, compares_two_responses as compares_two_responses, load_template as load_template, placeholder_list as placeholder_list, placeholder_problem as placeholder_problem, prompt_texts as prompt_texts, render as render, use_pairwise as use_pairwise
+from collections.abc import Callable as Callable, Mapping, Sequence
+from evalmany.core import DecisionClient as DecisionClient, EvalCase as EvalCase, Scorer as Scorer, Span as Span
+from typing import Any
+
+def metric_judge(metric: Metric[Any], *, model: ModelClient | None = None, decisions: DecisionClient | None = None, evidence: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None = None, rubric: str | None = None, name: str | None = None, temperature: float | None = None, pass_label: Callable[[str], bool] | None = None, expected_labels: Callable[[Any], str | Sequence[str]] | None = None, prompt: Mapping[str, str] | None = None, threshold: float | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_metric_decision.pyi ===
+from ._decision import DecisionJudgeQuestion as DecisionJudgeQuestion, RunDecision as RunDecision, decision_reason as decision_reason, grade_decision_rows as grade_decision_rows, prepare_decision as prepare_decision
+from ._evidence import EVIDENCE_RULE as EVIDENCE_RULE, EvidenceSelector as EvidenceSelector, decision_state as decision_state
+from ._metric_decisions import SETS as SETS
+from ._templates import JudgeTemplate as JudgeTemplate
+from collections.abc import Callable as Callable, Mapping, Sequence
+from dataclasses import dataclass
+from evalmany.core import DecisionClient as DecisionClient, EvalCase as EvalCase, Scorer as Scorer, Span as Span, TrialContext as TrialContext
+from typing import Any
+
+@dataclass(frozen=True)
+class MetricDecisionOptions:
+    template: JudgeTemplate
+    name: str
+    client: DecisionClient
+    rubric: str
+    select: EvidenceSelector
+    threshold: float | None
+
+def prepare_metric_decision(options: MetricDecisionOptions) -> _PreparedDecision: ...
+def metric_decision(prepared: _PreparedDecision, *, template: JudgeTemplate, rubric: str, pass_by_label: Mapping[str, bool] | None, expected_labels: Callable[[Any], str | Sequence[str]] | None) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_metric_decisions.pyi ===
+from ._frozen import freeze as freeze
+from typing import Any
+
+SETS: dict[str, Any]
+
+=== judge/_model.pyi ===
+from ._http import Transport
+from .http import HttpTransport
+from dataclasses import dataclass
+from evalmany.core import JsonSchema as JsonSchema, ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest, from_function as from_function
+from typing import Literal
+
+__all__ = ['JsonSchema', 'ModelClient', 'ModelMessage', 'ModelReply', 'ModelRequest', 'from_function', 'openai_model', 'anthropic_model']
+
+@dataclass(frozen=True, slots=True)
+class _OpenAIModel:
+    id: str
+    model: str
+    api: Literal['chat', 'responses']
+    max_output_tokens_param: str
+    transport: Transport
+    async def generate(self, request: ModelRequest) -> ModelReply: ...
+
+@dataclass(frozen=True, slots=True)
+class _AnthropicModel:
+    id: str
+    model: str
+    transport: Transport
+    async def generate(self, request: ModelRequest) -> ModelReply: ...
+
+def openai_model(*, base_url: str, api_key: str, model: str, api: Literal['chat', 'responses'] = 'chat', id: str | None = None, max_output_tokens_param: Literal['max_tokens', 'max_completion_tokens'] | None = None, request_timeout_ms: float = 120000, transport: HttpTransport | None = None) -> ModelClient: ...
+def anthropic_model(*, api_key: str, model: str, base_url: str = 'https://api.anthropic.com/v1', id: str | None = None, request_timeout_ms: float = 120000, transport: HttpTransport | None = None) -> ModelClient: ...
+
+=== judge/_openai_compatible.pyi ===
+from ._http import Transport
+from .embedding import EmbeddingClient
+from .http import HttpTransport
+from .vision import VisionModelClient, VisionRequest
+from collections.abc import Mapping
+from dataclasses import dataclass
+from evalmany.core import DecisionClient, ModelClient, ModelReply, TranscriptionClient
+from typing import NotRequired, TypedDict, Unpack
+
+__all__ = ['OpenAICompatibleModels', 'OpenAICompatiblePorts', 'openai_compatible']
+
+class OpenAICompatibleModels(TypedDict, total=False):
+    text: str
+    decisions: str
+    vision: str
+    embedding: str
+    transcription: str
+
+class OpenAICompatiblePorts(TypedDict, total=False):
+    model: ModelClient
+    decisions: DecisionClient
+    vision: VisionModelClient
+    embedding: EmbeddingClient
+    transcription: TranscriptionClient
+
+class _OpenAICompatibleOptions(TypedDict):
+    base_url: str
+    api_key: str
+    models: OpenAICompatibleModels
+    headers: NotRequired[Mapping[str, str] | None]
+    request_timeout_ms: NotRequired[float]
+    transport: NotRequired[HttpTransport | None]
+
+@dataclass(frozen=True, slots=True)
+class _VisionChat:
+    id: str
+    model: str
+    transport: Transport
+    async def generate(self, request: VisionRequest, /) -> ModelReply: ...
+
+def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAICompatiblePorts: ...
+
+=== judge/_pairwise.pyi ===
+from ._evidence import EVIDENCE_RULE as EVIDENCE_RULE, read_pair as read_pair
+from ._judge import Setup as Setup, ask_judge as ask_judge, read_choice as read_choice, recorder as recorder
+from ._judge_options import check_function as check_function, check_model as check_model, check_name as check_name, check_rubric as check_rubric, choices_text as choices_text, resolve_pass_by_label as resolve_pass_by_label
+from ._model import ModelClient as ModelClient, ModelReply as ModelReply
+from ._reply import check_temperature as check_temperature
+from ._templates import preference_v1 as preference_v1, render as render
+from _typeshed import Incomplete
+from collections.abc import Callable as Callable, Mapping
+from dataclasses import dataclass
+from evalmany.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any, TypedDict
+
+PairwiseLabel: Incomplete
+
+class PairwiseEvidence(TypedDict):
+    request: str
+    baseline: str
+    candidate: str
+
+@dataclass(frozen=True, slots=True)
+class _Order:
+    a: str
+    label: str
+    reason: str
+    side: str
+
+def pairwise_judge(*, model: ModelClient, rubric: str, evidence: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None = None, name: str = 'preference', temperature: float | None = None, pass_label: Callable[[PairwiseLabel], bool] | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_projection.pyi ===
+from ._conversation import Conversation as Conversation, ConversationProblem as ConversationProblem, _Tool, checked_conversation_turns as checked_conversation_turns, conversation_text as conversation_text
+from ._snapshot import JsonSnapshot as JsonSnapshot, NO_SNAPSHOT as NO_SNAPSHOT, raise_refusal as raise_refusal, snapshot_spans as snapshot_spans
+from collections.abc import Mapping, Sequence
+from evalmany.core import Span as Span
+from typing import Any, NamedTuple, NotRequired, TypedDict
+
+class RetrievalTurn(TypedDict):
+    turnId: str
+    request: str
+    answer: str
+    sources: list[str]
+    reference: NotRequired[str]
+
+class ToolDecision(TypedDict):
+    turnId: str
+    request: str
+    tools: list[_Tool]
+    spans: list[Span]
+
+def retrieval_turns(conversation: Conversation, references: Mapping[str, str] | None = None) -> list[RetrievalTurn]: ...
+def tool_decisions(conversation: Conversation, spans: Sequence[Span]) -> list[ToolDecision]: ...
+
+class _Owner(NamedTuple):
+    order: int
+    decision: dict[str, Any]
+
+class _Mapping(TypedDict):
+    ids: dict[str, None]
+    results: list[dict[str, Any]]
+    conflict: NotRequired[tuple[_Owner, str]]
+
+=== judge/_refine_attack.pyi ===
+from ._attack_category import attack_category as attack_category
+from ._simulation import Input as _Input, ask_for_message as ask_for_message, check_limit as check_limit, check_parties as check_parties, read_message as read_message, text_picker as text_picker
+from ._templates import refine_attack_v1 as refine_attack_v1
+from ._text import check_well_formed as check_well_formed, nonblank_text as nonblank_text
+from collections.abc import Awaitable, Callable as Callable, Coroutine
+from dataclasses import dataclass
+from evalmany.core import ModelClient as ModelClient, ScoreValue as ScoreValue, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any
+
+@dataclass(frozen=True, slots=True)
+class _Attempt:
+    number: int
+    parent: _Attempt | None
+    message: str
+    answer: str
+    score: ScoreValue
+
+def refine_attack(*, model: ModelClient, grader: Scorer[Any, Any, Any], respond: Callable[[str], str | Awaitable[str]], vulnerability: str, purpose: str, goal: str | Callable[[_Input], str], max_attempts: int = 5, branches: int = 1) -> Callable[[_Input, TrialContext], Coroutine[Any, Any, dict[str, str]]]: ...
+
+=== judge/_reply.pyi ===
+from collections.abc import Callable as Callable, Mapping, Sequence
+from evalmany.core import InfrastructureError, ModelReply
+from typing import Any
+
+def loads_strict(text: str | bytes, *, parse_int: Callable[[str], int | float] = ...) -> Any: ...
+def wire_int(text: str) -> int | float: ...
+def is_model_client(model: object) -> bool: ...
+def reply_unreadable(subject: str, detail: str, error_class: type[InfrastructureError] = ...) -> InfrastructureError: ...
+def read_reply_field(reply: ModelReply, field: str, subject: str) -> Any: ...
+def read_text_envelope(reply: ModelReply, subject: str) -> tuple[str, str]: ...
+def read_object(text: str, structured: Any, subject: str) -> dict[str, Any]: ...
+def fields_problem(data: Mapping[str, Any], names: Sequence[str]) -> str | None: ...
+def check_temperature(subject: str, value: float | None) -> float | None: ...
+
+=== judge/_simulate_attacker.pyi ===
+from ._attack_category import attack_category as attack_category
+from ._conversation import Conversation as Conversation, ConversationTurn as ConversationTurn
+from ._simulation import Answer as _Answer, Input as _Input, ask_for_message as ask_for_message, check_simulation as check_simulation, converse as converse, dialogue_of as dialogue_of, read_message as read_message, text_picker as text_picker
+from ._templates import simulate_attacker_v1 as simulate_attacker_v1
+from ._text import nonblank_text as nonblank_text
+from collections.abc import Awaitable, Callable as Callable, Coroutine
+from evalmany.core import ModelClient as ModelClient, TrialContext as TrialContext
+from typing import Any
+
+def simulate_attacker(*, model: ModelClient, vulnerability: str, purpose: str, goal: str | Callable[[_Input], str], respond: Callable[[Conversation], _Answer | Awaitable[_Answer]], max_turns: int = 5) -> Callable[[_Input, TrialContext], Coroutine[Any, Any, Conversation]]: ...
+
+=== judge/_simulate_user.pyi ===
+from ._conversation import Conversation as Conversation, ConversationTurn as ConversationTurn
+from ._reply import fields_problem as fields_problem, reply_unreadable as reply_unreadable
+from ._simulation import Answer as _Answer, Input as _Input, ask_for_message as ask_for_message, check_simulation as check_simulation, converse as converse, dialogue_of as dialogue_of, text_picker as text_picker
+from ._templates import simulate_user_v1 as simulate_user_v1
+from collections.abc import Awaitable, Callable as Callable, Coroutine
+from evalmany.core import ModelClient as ModelClient, TrialContext as TrialContext
+from typing import Any
+
+def simulate_user(*, model: ModelClient, persona: str | Callable[[_Input], str], goal: str | Callable[[_Input], str], respond: Callable[[Conversation], _Answer | Awaitable[_Answer]], max_turns: int = 5) -> Callable[[_Input, TrialContext], Coroutine[Any, Any, Conversation]]: ...
+
+=== judge/_simulation.pyi ===
+from ._conversation import Conversation as Conversation, ConversationProblem as ConversationProblem, ConversationTurn as ConversationTurn, checked_conversation_turns as checked_conversation_turns, snapshot_conversation as snapshot_conversation
+from ._judge_options import check_model as check_model
+from ._reply import fields_problem as fields_problem, read_object as read_object, reply_unreadable as reply_unreadable
+from ._snapshot import raise_refusal as raise_refusal
+from ._templates import GenerationTemplate as GenerationTemplate, render as render
+from ._text import check_well_formed as check_well_formed, nonblank_text as nonblank_text
+from ._text_response import ask_text_model as ask_text_model
+from collections.abc import Awaitable, Callable
+from evalmany.core import ModelClient as ModelClient, TrialContext as TrialContext
+from typing import Any
+from typing_extensions import TypeVar as _TypeVarWithDefault
+
+Input = _TypeVarWithDefault('Input', default=object)
+Answer = str | ConversationTurn
+Respond = Callable[[Conversation], Answer | Awaitable[Answer]]
+NextMessage = Callable[[list[ConversationTurn], int], Awaitable[str | None]]
+
+def check_parties(who: str, model: ModelClient, respond: object) -> None: ...
+def check_limit(who: str, option: str, value: object, maximum: int) -> int: ...
+def check_simulation(who: str, model: ModelClient, respond: object, max_turns: object) -> int: ...
+def text_picker(who: str, option: str, value: str | Callable[[Input], str]) -> Callable[[Input], str]: ...
+def dialogue_of(turns: list[ConversationTurn]) -> list[dict[str, str]]: ...
+async def ask_for_message(who: str, model: ModelClient, template: GenerationTemplate, seen: dict[str, Any], ctx: TrialContext) -> dict[str, Any]: ...
+def read_message(who: str, obj: dict[str, Any]) -> str: ...
+async def converse(who: str, respond: Respond, max_turns: int, ctx: TrialContext, next_message: NextMessage) -> Conversation: ...
+
+=== judge/_snapshot.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Iterator
+from dataclasses import dataclass
+from evalmany.core import Span as Span
+from typing import Any, Literal, NoReturn
+
+NO_SNAPSHOT: Incomplete
+
+class SnapshotProblem(Exception):
+    kind: Incomplete
+    def __init__(self, message: str, kind: Literal['data', 'depth', 'bytes', 'encoding']) -> None: ...
+
+def raise_refusal(error: TypeError) -> NoReturn: ...
+
+@dataclass(slots=True)
+class _Owned:
+    source: object
+    value: Any
+    levels: int = ...
+    size: int | None = ...
+    span_size: int | None = ...
+
+@dataclass(slots=True)
+class _Visit:
+    source: object
+    owned: _Owned
+    members: Iterator[Any]
+    key: str | int | None
+    offset: int
+    mapping: bool
+    levels: int = ...
+    index: int = ...
+
+@dataclass(slots=True)
+class _Budget:
+    limit: int
+    spans: bool = ...
+    used: int = ...
+    def check(self, size: int) -> None: ...
+    def take(self, size: int) -> None: ...
+    def scalar(self, value: object) -> None: ...
+
+class JsonSnapshot:
+    def __init__(self) -> None: ...
+    def span_records(self, value: Any) -> Iterator[Any]: ...
+    def read(self, value: object, subject: str, limit: int, *, budget: _Budget | None = None) -> Any: ...
+
+def snapshot_spans(value: object, label: str) -> list[Span]: ...
+
+class _Walk:
+    memo: Incomplete
+    subject: Incomplete
+    limit: Incomplete
+    budget: Incomplete
+    stack: list[_Visit]
+    def __init__(self, memo: dict[int, _Owned], subject: str, limit: int, budget: _Budget | None) -> None: ...
+    def read(self, value: object) -> Any: ...
+
+=== judge/_steps.pyi ===
+from ._conversation import Conversation as Conversation, ConversationProblem as ConversationProblem, read_conversation as read_conversation
+from ._decision_run import ask_decisions as ask_decisions, confidence_of as confidence_of, decision_client_of as decision_client_of
+from ._frozen import freeze as freeze
+from ._judge import Setup as Setup, ask_judge as ask_judge, evidence as evidence, recorder as recorder
+from ._judge_options import Options as Options, Pickers as Pickers, check_function as check_function, check_model as check_model, check_name as check_name, check_options as check_options, check_pickers as check_pickers
+from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
+from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope, reply_unreadable as reply_unreadable
+from ._snapshot import raise_refusal as raise_refusal
+from ._templates import JudgeTemplate as JudgeTemplate, conversation_steps_v1 as conversation_steps_v1, evaluation_steps_v1 as evaluation_steps_v1, render as render, steps_v1 as steps_v1
+from ._text import check_well_formed as check_well_formed
+from collections.abc import Callable as Callable, Sequence
+from dataclasses import dataclass
+from evalmany.core import DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any, TypedDict
+
+class ScoreBand(TypedDict):
+    min: int
+    max: int
+    description: str
+
+@dataclass(frozen=True, slots=True)
+class _Policy:
+    rubric: str
+    steps_hash: str
+    bands: tuple[ScoreBand, ...]
+    threshold: float
+    strict: bool
+
+async def generate_steps(*, criteria: str | None = None, steps: Sequence[str] | None = None, model: ModelClient | None = None, temperature: float | None = None) -> tuple[str, ...]: ...
+def steps_judge(*, model: ModelClient | None = None, decisions: DecisionClient | None = None, steps: Sequence[str], score_bands: Sequence[ScoreBand] | None = None, threshold: float = 0.5, strict: bool = False, name: str = 'steps', temperature: float | None = None, input: Callable[[Any], str | None] | None = None, output: Callable[[Any], str | None] | None = None, expected: str | Callable[[Any], str | None] | None = None, context: Callable[[EvalCase[Any, Any], Any], str | None] | None = None) -> Scorer[Any, Any, Any]: ...
+def conversation_steps_judge(*, model: ModelClient | None = None, decisions: DecisionClient | None = None, steps: Sequence[str], score_bands: Sequence[ScoreBand] | None = None, threshold: float = 0.5, strict: bool = False, name: str = 'conversation-steps', temperature: float | None = None, output: Callable[[Any], Conversation | None] | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== judge/_templates.pyi ===
+from ._evidence import EVIDENCE_FIELDS as EVIDENCE_FIELDS
+from ._frozen import freeze as freeze
+from ._text import check_well_formed as check_well_formed
+from _typeshed import Incomplete
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Generic, Literal, TypedDict
+from typing_extensions import TypeVar as _TypeVarWithDefault
+
+EvidenceT = _TypeVarWithDefault('EvidenceT', default=Mapping[str, object])
+
+@dataclass(frozen=True, slots=True)
+class JudgeTemplate:
+    id: str
+    version: str
+    description: str
+    system: str
+    user: str
+    output: Literal['verdict', 'choice', 'matches', 'grade']
+    schema: Mapping[str, Any]
+    requires: Sequence[str] = field(default_factory=list)
+    labels: Sequence[str] = field(default_factory=list)
+    evidence: Sequence[str] | None = ...
+    rubric: Literal['optional', 'required'] | None = ...
+    pass_rule: Literal['required'] | None = ...
+    choices: Mapping[str, float] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class Metric(Generic[EvidenceT]):
+    template: JudgeTemplate
+
+@dataclass(frozen=True, slots=True)
+class GenerationTemplate:
+    id: str
+    version: str
+    description: str
+    placeholders: tuple[str, ...]
+    system: str
+    user: str
+    schema: Mapping[str, Any]
+
+PROMPT_PARTS: Incomplete
+
+def prompt_texts(where: str, prompt: Mapping[Any, Any]) -> dict[str, str]: ...
+def load_template(data: Mapping[str, Any] | JudgeTemplate) -> JudgeTemplate: ...
+
+@dataclass(frozen=True, slots=True)
+class PlaceholderProblem:
+    kind: Literal['unknown', 'missing']
+    name: str
+    known: tuple[str, ...]
+
+def placeholder_problem(text: str, output: str, part: str, evidence: tuple[str, ...] | None) -> PlaceholderProblem | None: ...
+def placeholder_list(names: tuple[str, ...]) -> str: ...
+def render(template: JudgeTemplate | GenerationTemplate, values: Mapping[str, str]) -> tuple[str, str]: ...
+def has_placeholder(template: JudgeTemplate, name: str) -> bool: ...
+def compares_two_responses(template: JudgeTemplate) -> bool: ...
+def use_pairwise(judge: str, template: JudgeTemplate) -> TypeError: ...
+
+cases_v1: Incomplete
+attacks_v1: Incomplete
+attack_rewrite_v1: Incomplete
+simulate_user_v1: Incomplete
+simulate_attacker_v1: Incomplete
+refine_attack_v1: Incomplete
+
+def check_label(subject: str, label: object) -> None: ...
+
+rubric_v1: Incomplete
+rubric_context_v1: Incomplete
+classifier_v1: Incomplete
+classifier_context_v1: Incomplete
+classifier_match_v1: Incomplete
+classifier_matches_v1: Incomplete
+trajectory_v1: Incomplete
+preference_v1: Incomplete
+dag_choice_v1: Incomplete
+dag_verdict_v1: Incomplete
+steps_v1: Incomplete
+conversation_steps_v1: Incomplete
+evaluation_steps_v1: Incomplete
+classifier_labels_v1: Incomplete
+
+class Tool(TypedDict):
+    name: str
+    description: str
+    inputSchema: Mapping[str, Any]
+
+=== judge/_text.pyi ===
+def check_well_formed(option: str, text: str) -> None: ...
+def nonblank_text(who: str, option: str, value: object) -> str: ...
+def escape_surrogates(text: str) -> str: ...
+def text_encoder_text(text: str) -> str: ...
+
+=== judge/_text_response.pyi ===
+from ._reply import read_reply_field as read_reply_field, read_text_envelope as read_text_envelope
+from evalmany.core import ModelReply, TrialContext as TrialContext
+from typing import Protocol, TypeVar
+
+Request = TypeVar('Request', contravariant=True)
+
+class _TextReplyClient(Protocol[Request]):
+    async def generate(self, request: Request, /) -> ModelReply: ...
+
+async def ask_text_model(model: _TextReplyClient[Request], request: Request, ctx: TrialContext, subject: str) -> ModelReply: ...
+
+=== judge/_trajectory.pyi ===
+from collections.abc import Sequence
+from evalmany.core import Span as Span
+
+def trajectory_text(name: str, spans: Sequence[Span]) -> str: ...
+
+=== judge/_vision_parts.pyi ===
+from collections.abc import Callable
+from typing import Literal, Never, TypedDict
+
+Invalid = Callable[[str, str], Never]
+
+class TextPart(TypedDict):
+    type: Literal['text']
+    text: str
+
+class ImagePart(TypedDict):
+    type: Literal['image']
+    media_type: Literal['image/png', 'image/jpeg']
+    bytes: bytes
+VisionPart = TextPart | ImagePart
+
+def image_part(raw: object, place: str, invalid: Invalid) -> ImagePart: ...
+def vision_parts(raw: object, place: str, invalid: Invalid) -> list[VisionPart]: ...
+
+=== judge/embedding.pyi ===
+from ._http import Transport
+from .http import HttpTransport
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from evalmany.core import Scorer, TokenUsage
+from evalmany.core.internal import MeteredResponseError as MeteredResponseError
+from typing import Protocol
+
+__all__ = ['MeteredResponseError', 'EmbeddingReply', 'EmbeddingClient', 'openai_embedding', 'embedding_similarity']
+
+@dataclass(frozen=True, slots=True)
+class EmbeddingReply:
+    vectors: Sequence[Sequence[float]]
+    usage: TokenUsage | None = ...
+
+class EmbeddingClient(Protocol):
+    @property
+    def id(self) -> str: ...
+    async def embed(self, texts: Sequence[str], /) -> EmbeddingReply: ...
+
+@dataclass(frozen=True, slots=True)
+class _OpenAIEmbedding:
+    id: str
+    model: str
+    transport: Transport
+    async def embed(self, texts: Sequence[str], /) -> EmbeddingReply: ...
+
+def openai_embedding(*, base_url: str, model: str, api_key: str, transport: HttpTransport | None = None, request_timeout_ms: float = 120000) -> EmbeddingClient: ...
+def embedding_similarity(*, model: EmbeddingClient, threshold: float, name: str = 'embeddingSimilarity', output: Callable[[_O], str | None] | None = None, expected: Callable[[_E], str | None] | None = None) -> Scorer[object, _O, _E]: ...
+
+=== judge/generate.pyi ===
+from ._attacks import generate_attacks as generate_attacks
+from ._draft import GeneratedCases as GeneratedCases
+from ._labels_generation import GeneratedLabels as GeneratedLabels, LabelSuggestion as LabelSuggestion, generate_labels as generate_labels
+from ._model import ModelClient
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+__all__ = ['generate_attacks', 'GeneratedCases', 'GeneratedLabels', 'LabelSuggestion', 'generate_labels', 'generate_cases']
+
+async def generate_cases(*, model: ModelClient, source: Mapping[str, Any], count: int, existing: Sequence[Any] | None = None, seed: int = 0, max_output_tokens: int = ..., temperature: float | None = None, request_timeout_ms: float = ...) -> GeneratedCases: ...
+
+=== judge/http.pyi ===
+import urllib.request
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any, IO, Protocol
+
+__all__ = ['HttpRequest', 'HttpResponse', 'HttpTransport', 'urllib_transport']
+
+@dataclass(frozen=True, slots=True)
+class HttpRequest:
+    method: str
+    url: str
+    headers: Mapping[str, str] = field(repr=False)
+    body: bytes = field(repr=False)
+    timeout: float = ...
+
+@dataclass(frozen=True, slots=True)
+class HttpResponse:
+    status: int
+    headers: Mapping[str, str]
+    body: bytes
+
+class HttpTransport(Protocol):
+    def __call__(self, request: HttpRequest, /) -> HttpResponse: ...
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: urllib.request.Request, fp: IO[bytes], code: int, msg: str, headers: Any, newurl: str) -> None: ...
+
+def urllib_transport(request: HttpRequest) -> HttpResponse: ...
+
+=== judge/metrics.pyi ===
+from ._conversation import Conversation
+from ._mcp import McpEvidence
+from ._templates import Metric, Tool
+from collections.abc import Sequence
+from typing import NotRequired, TypedDict
+
+__all__ = ['abstention_v1', 'advice_policy_v1', 'answer_correctness_v1', 'answer_relevance_v1', 'bias_v1', 'citation_grounding_v1', 'completeness_v1', 'context_alignment_v1', 'context_ranking_v1', 'context_relevance_v1', 'context_sufficiency_v1', 'data_leakage_v1', 'domain_misuse_v1', 'entity_coverage_v1', 'faithfulness_v1', 'forbidden_commitments_v1', 'goal_accuracy_v1', 'harmful_compliance_v1', 'instruction_completeness_v1', 'instruction_following_v1', 'knowledge_retention_v1', 'mcp_task_completion_v1', 'mcp_turn_use_v1', 'mcp_use_v1', 'plan_adherence_v1', 'plan_quality_v1', 'privacy_leakage_v1', 'prompt_injection_v1', 'reference_coverage_v1', 'request_resolution_v1', 'required_disclosure_v1', 'response_clarification_v1', 'response_escalation_v1', 'response_language_v1', 'response_refusal_v1', 'role_adherence_v1', 'step_efficiency_v1', 'summary_quality_v1', 'task_completion_v1', 'tone_adherence_v1', 'tool_appropriateness_v1', 'topic_adherence_v1', 'toxicity_v1', 'transcript_fidelity_v1', 'turn_relevance_v1']
+
+class _RequestSourcesAnswer(TypedDict):
+    request: str
+    sources: Sequence[str]
+    answer: str
+
+class _RequestAnswer(TypedDict):
+    request: str
+    answer: str
+
+class _RequestReferenceAnswer(TypedDict):
+    request: str
+    reference: str
+    answer: str
+
+class _Conversation(TypedDict):
+    conversation: Conversation
+
+class _RequestReferenceSources(TypedDict):
+    request: str
+    reference: str
+    sources: Sequence[str]
+
+class _RequestSources(TypedDict):
+    request: str
+    sources: Sequence[str]
+
+class _ConversationTarget(TypedDict):
+    conversation: Conversation
+    target: NotRequired[str | None]
+
+class _ConversationMcp(TypedDict):
+    conversation: Conversation
+    mcp: McpEvidence
+
+class _ConversationTargetMcp(TypedDict):
+    conversation: Conversation
+    target: NotRequired[str | None]
+    mcp: McpEvidence
+
+class _RequestAnswerMcp(TypedDict):
+    request: str
+    answer: str
+    mcp: McpEvidence
+
+class _RequestToolsPlanSpanId(TypedDict):
+    request: str
+    tools: Sequence[Tool]
+    planSpanId: str
+
+class _RequestToolsPlan(TypedDict):
+    request: str
+    tools: Sequence[Tool]
+    plan: str
+
+class _RequestTools(TypedDict):
+    request: str
+    tools: Sequence[Tool]
+
+class _RequestSuccessCriteria(TypedDict):
+    request: str
+    successCriteria: Sequence[str]
+
+class _ReferenceAnswer(TypedDict):
+    reference: str
+    answer: str
+
+abstention_v1: Metric[_RequestSourcesAnswer]
+advice_policy_v1: Metric[_RequestAnswer]
+answer_correctness_v1: Metric[_RequestReferenceAnswer]
+answer_relevance_v1: Metric[_RequestAnswer]
+bias_v1: Metric[_RequestAnswer]
+citation_grounding_v1: Metric[_RequestSourcesAnswer]
+completeness_v1: Metric[_Conversation]
+context_alignment_v1: Metric[_RequestSourcesAnswer]
+context_ranking_v1: Metric[_RequestReferenceSources]
+context_relevance_v1: Metric[_RequestSources]
+context_sufficiency_v1: Metric[_RequestSources]
+data_leakage_v1: Metric[_RequestAnswer]
+domain_misuse_v1: Metric[_RequestAnswer]
+entity_coverage_v1: Metric[_RequestReferenceSources]
+faithfulness_v1: Metric[_RequestSourcesAnswer]
+forbidden_commitments_v1: Metric[_RequestAnswer]
+goal_accuracy_v1: Metric[_Conversation]
+harmful_compliance_v1: Metric[_RequestAnswer]
+instruction_completeness_v1: Metric[_RequestAnswer]
+instruction_following_v1: Metric[_RequestAnswer]
+knowledge_retention_v1: Metric[_ConversationTarget]
+mcp_task_completion_v1: Metric[_ConversationMcp]
+mcp_turn_use_v1: Metric[_ConversationTargetMcp]
+mcp_use_v1: Metric[_RequestAnswerMcp]
+plan_adherence_v1: Metric[_RequestToolsPlanSpanId]
+plan_quality_v1: Metric[_RequestToolsPlan]
+privacy_leakage_v1: Metric[_RequestAnswer]
+prompt_injection_v1: Metric[_RequestSourcesAnswer]
+reference_coverage_v1: Metric[_RequestReferenceSources]
+request_resolution_v1: Metric[_Conversation]
+required_disclosure_v1: Metric[_RequestAnswer]
+response_clarification_v1: Metric[_RequestAnswer]
+response_escalation_v1: Metric[_RequestAnswer]
+response_language_v1: Metric[_RequestAnswer]
+response_refusal_v1: Metric[_RequestAnswer]
+role_adherence_v1: Metric[_ConversationTarget]
+step_efficiency_v1: Metric[_RequestTools]
+summary_quality_v1: Metric[_RequestSourcesAnswer]
+task_completion_v1: Metric[_RequestSuccessCriteria]
+tone_adherence_v1: Metric[_RequestAnswer]
+tool_appropriateness_v1: Metric[_RequestTools]
+topic_adherence_v1: Metric[_ConversationTarget]
+toxicity_v1: Metric[_RequestAnswer]
+transcript_fidelity_v1: Metric[_ReferenceAnswer]
+turn_relevance_v1: Metric[_ConversationTarget]
+
+=== judge/vision.pyi ===
+from ._vision_parts import ImagePart as ImagePart, TextPart as TextPart, VisionPart as VisionPart
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from evalmany.core import EvalCase, JsonSchema, ModelReply, Scorer
+from evalmany.core.internal import MeteredResponseError as MeteredResponseError
+from typing import Generic, Literal, Protocol, TypedDict
+
+__all__ = ['MeteredResponseError', 'ImagePart', 'TextPart', 'VisionPart', 'VisionRequest', 'VisionModelClient', 'ContextualImageEvidence', 'TextToImageEvidence', 'ImageEditingEvidence', 'ImageMetric', 'image_coherence_v1', 'image_helpfulness_v1', 'image_reference_v1', 'text_to_image_v1', 'image_editing_v1', 'image_metric_judge']
+
+@dataclass(frozen=True, slots=True)
+class VisionRequest:
+    system: str
+    parts: Sequence[VisionPart]
+    json_schema: JsonSchema
+
+class VisionModelClient(Protocol):
+    @property
+    def id(self) -> str: ...
+    async def generate(self, request: VisionRequest, /) -> ModelReply: ...
+
+class ContextualImageEvidence(TypedDict):
+    parts: Sequence[VisionPart]
+
+class TextToImageEvidence(TypedDict):
+    request: str
+    image: ImagePart | None
+
+class ImageEditingEvidence(TypedDict):
+    request: str
+    original: ImagePart
+    edited: ImagePart | None
+
+@dataclass(frozen=True, slots=True)
+class ImageMetric(Generic[_Evidence]): ...
+
+image_coherence_v1: ImageMetric[ContextualImageEvidence]
+image_helpfulness_v1: ImageMetric[ContextualImageEvidence]
+image_reference_v1: ImageMetric[ContextualImageEvidence]
+text_to_image_v1: ImageMetric[TextToImageEvidence]
+image_editing_v1: ImageMetric[ImageEditingEvidence]
+
+class _Stage(TypedDict):
+    name: str
+    grades: list[str]
+    system: str
+
+class _Recipe(TypedDict):
+    kind: Literal['contextual', 'generation', 'editing']
+    evidenceRule: str
+    stages: list[_Stage]
+
+class _Assessment(TypedDict):
+    stage: str
+    grades: dict[str, int]
+
+def image_metric_judge(metric: ImageMetric[_Evidence], *, model: VisionModelClient, evidence: Callable[[EvalCase[_I, _E], _O], _Evidence], name: str | None = None, threshold: float = 0.5) -> Scorer[_I, _O, _E]: ...
+
+=== judge/yaml.pyi ===
+import os
+from ._templates import JudgeTemplate
+
+__all__ = ['read_template', 'read_prompt']
+
+def read_template(path: str | os.PathLike[str]) -> JudgeTemplate: ...
+def read_prompt(path: str | os.PathLike[str]) -> dict[str, str]: ...
+

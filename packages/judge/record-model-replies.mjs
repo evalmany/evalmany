@@ -1,5 +1,5 @@
 // Manual only. This makes a paid model call. It prints a fixture row; it never edits a fixture.
-// Build @trialkit/judge first, then run:
+// Build @evalmany/judge first, then run:
 // node packages/judge/record-model-replies.mjs --paid chat|responses|anthropic MODEL [--temperature=0]
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';

@@ -114,7 +114,7 @@ it('reports a new test reading a Python-only fixture', () => {
 });
 
 function repository(files = {}) {
-  const dir = scratch('trialkit-ci-scope-');
+  const dir = scratch('evalmany-ci-scope-');
   const { git, env } = scratchGit(dir);
   git('init', '--quiet');
   git('config', 'user.name', 'Test');
@@ -141,8 +141,8 @@ function repository(files = {}) {
 describe('CI scope by changed path', () => {
   it.each([
     ['python', 'python/core/tests/test_read.py'],
-    ['both', 'python/core/src/trialkit/core/_read.py'],
-    ['both', 'python/pytest/src/pytest_trialkit/_runs.py'],
+    ['both', 'python/core/src/evalmany/core/_read.py'],
+    ['both', 'python/pytest/src/pytest_evalmany/_runs.py'],
     ['both', 'python/cli/_build.py'],
     ['both', 'python/cli/LICENSE'],
     ['both', 'python/scorers/UNICODE-LICENSE'],
@@ -174,18 +174,18 @@ describe('CI scope by changed path', () => {
     ['both', 'python/core/README.md'],
     ['both', 'python/core/pyproject.toml'],
     ['both', 'pyproject.toml'],
-    ['both', 'python/judge/src/trialkit/judge/faithfulness.v1.json'],
-    ['both', 'python/judge/src/trialkit/judge/metrics.py'],
-    ['both', 'python/judge/src/trialkit/judge/_metric_decisions.py'],
+    ['both', 'python/judge/src/evalmany/judge/faithfulness.v1.json'],
+    ['both', 'python/judge/src/evalmany/judge/metrics.py'],
+    ['both', 'python/judge/src/evalmany/judge/_metric_decisions.py'],
     ['both', 'python/cli/tests/init/workflows/replay.yml'],
-    ['both', 'python/cli/src/trialkit/cli/_render/report.py'],
+    ['both', 'python/cli/src/evalmany/cli/_render/report.py'],
     ['both', 'examples/quickstart-pytest/test_example.py'],
     ['both', 'examples/metric-recipes/real/samples/data.json'],
     ['both', 'examples/redteam/py/test_redteam.py'],
     ['both', 'examples/redteam-agent/py/test_redteam_agent.py'],
     ['both', 'action/action.yml'],
-    ['both', 'api/npm/trialkit-core.txt'],
-    ['both', 'api/python/trialkit-core.txt'],
+    ['both', 'api/npm/evalmany-core.txt'],
+    ['both', 'api/python/evalmany-core.txt'],
   ])('selects %s for %s', (lane, path) => {
     expect(laneFor(path)).toBe(lane);
   });
@@ -476,7 +476,7 @@ describe('scope selection in the workflow', () => {
     ['selects TypeScript only', 'console.log("typescript=true\\npython=false");', typescript],
     ['selects both lanes', 'console.log("typescript=true\\npython=true");'],
   ])('publishes valid outputs when the script %s', (_name, source, expected = both) => {
-    const cwd = scratch('trialkit-workflow-scope-');
+    const cwd = scratch('evalmany-workflow-scope-');
     if (source !== undefined) writeFiles(cwd, { 'scripts/ci-scope.mjs': source });
     execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
       cwd,

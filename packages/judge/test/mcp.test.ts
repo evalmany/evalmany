@@ -7,9 +7,9 @@ import {
   infrastructureError,
   runEval,
   type Span,
-} from '@trialkit/core';
-import { validateSpans } from '@trialkit/core/internal';
-import { canonicalJson } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { validateSpans } from '@evalmany/core/internal';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { readSpec, revive } from '../../core/test/helpers.js';
 import {

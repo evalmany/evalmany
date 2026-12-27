@@ -13,7 +13,7 @@ TEMPLATES = ["attacks", "attack-rewrite", "simulate-attacker", "refine-attack"]
 
 def _template(name: str) -> dict[str, Any]:
     """The copy that the wheel ships, which `pnpm generate:templates` writes from the YAML."""
-    text = files("trialkit.judge").joinpath(f"{name}.v1.json").read_text("utf-8")
+    text = files("evalmany.judge").joinpath(f"{name}.v1.json").read_text("utf-8")
     template: dict[str, Any] = json.loads(text)
     return template
 

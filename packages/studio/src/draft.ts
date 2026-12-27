@@ -1,8 +1,8 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { casesFromRows, type EvalCase, type Reporter } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { casesFromRows, type EvalCase, type Reporter } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { canonicalJson, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { isRunTimeoutMs } from './process.js';
 
 /** The config, row-driven cases and describeEval options from a Studio run. */

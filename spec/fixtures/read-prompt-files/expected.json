@@ -1,5 +1,5 @@
 {
-  "description": "Prompt files for readPrompt (@trialkit/judge/yaml) and read_prompt (trialkit.judge.yaml). A file gives either `prompt`, the exact `system` and `user` text that the reader returns, or the first `error`: `{ line, reason }` for a problem of the YAML file, and `{ reason }` for a prompt that the reader refuses. The message of the first is `<file>:<line>: <reason>`, and of the second `<file>: <reason>`. A reader does not check placeholders: the metric judge does.",
+  "description": "Prompt files for readPrompt (@evalmany/judge/yaml) and read_prompt (evalmany.judge.yaml). A file gives either `prompt`, the exact `system` and `user` text that the reader returns, or the first `error`: `{ line, reason }` for a problem of the YAML file, and `{ reason }` for a prompt that the reader refuses. The message of the first is `<file>:<line>: <reason>`, and of the second `<file>: <reason>`. A reader does not check placeholders: the metric judge does.",
   "files": {
     "faithfulness.yaml": {
       "prompt": {

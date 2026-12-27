@@ -7,7 +7,7 @@ import {
   isInfrastructureError,
   runEval,
   type TokenUsage,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import { embeddingSimilarity, openaiEmbedding } from '../src/embedding.js';
 import { aCase, fakeContext, rejection } from './helpers.js';

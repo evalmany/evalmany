@@ -1,4 +1,4 @@
-import { describeValue, misuseError } from '@trialkit/core/util';
+import { describeValue, misuseError } from '@evalmany/core/util';
 
 /** An absent value as it is, since it holds no secret, and any other as `label`. */
 export function describeRedacted(value: unknown, label: string): string {

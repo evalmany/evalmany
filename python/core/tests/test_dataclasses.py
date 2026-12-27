@@ -1,4 +1,4 @@
-"""The value objects of `trialkit.core` are frozen and have no `__dict__`.
+"""The value objects of `evalmany.core` are frozen and have no `__dict__`.
 
 `README.md` says it in its section on definitions. A result, a definition or an option cannot change
 after core made it, and it takes no memory for a dict of its own. The tests look at every dataclass
@@ -14,7 +14,7 @@ import pkgutil
 
 import pytest
 
-import trialkit.core
+import evalmany.core
 
 # The dataclasses that change on purpose, each with the reason. Every one is private.
 MUTABLE = {
@@ -31,10 +31,10 @@ MUTABLE = {
 
 
 def core_dataclasses() -> dict[str, type]:
-    """Every dataclass that a module of `trialkit.core` defines, by `module.Name`."""
+    """Every dataclass that a module of `evalmany.core` defines, by `module.Name`."""
     found: dict[str, type] = {}
-    for info in pkgutil.iter_modules(trialkit.core.__path__):
-        module = importlib.import_module(f"trialkit.core.{info.name}")
+    for info in pkgutil.iter_modules(evalmany.core.__path__):
+        module = importlib.import_module(f"evalmany.core.{info.name}")
         for name, cls in inspect.getmembers(module, inspect.isclass):
             if cls.__module__ == module.__name__ and dataclasses.is_dataclass(cls):
                 found[f"{info.name}.{name}"] = cls

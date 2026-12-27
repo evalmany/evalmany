@@ -1,4 +1,4 @@
-## trialkit report
+## evalmany report
 
 1 eval, 6 runs (2 incomplete), from 2026-11-01 09:00 to 2026-11-01 12:00 UTC. Series by model.
 

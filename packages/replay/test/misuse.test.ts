@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { expect, it, vi } from 'vitest';
 import { recordingFetch, replayFetch } from '../src/index.js';
 import { readCassette, writeCassette } from '../src/node/index.js';

@@ -5,15 +5,15 @@
   "description": "Runs the contract suite (fixtures/contract) on the lowest Vitest 4.",
   "type": "module",
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/vitest": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/vitest": "workspace:*",
     "vitest": "4.1.12"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/vitest": {
+    "@evalmany/vitest": {
       "injected": true
     }
   }

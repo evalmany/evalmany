@@ -1,0 +1,163 @@
+# evalmany-redteam
+
+=== redteam/__init__.pyi ===
+from ._best_of_n import BestOfN as BestOfN, best_of_n as best_of_n
+from ._canary import canary as canary, canary_leak as canary_leak, plant_canary as plant_canary
+from ._catalog import RED_TEAM_CATALOG as RED_TEAM_CATALOG, RedTeamCategory as RedTeamCategory, RedTeamGrader as RedTeamGrader
+from ._decode_answer import decode_answer as decode_answer
+from ._expand import expand_cases as expand_cases
+from ._markup import unsafe_markup as unsafe_markup
+from ._poison import PoisonPosition as PoisonPosition, poison_result as poison_result
+from ._transforms import Shot as Shot, Transform as Transform, answer_base64 as answer_base64, answer_hex as answer_hex, authority_markup as authority_markup, base64 as base64, embed_email as embed_email, embed_html_comment as embed_html_comment, embed_json as embed_json, fiction_frame as fiction_frame, hex as hex, homoglyph as homoglyph, leetspeak as leetspeak, many_shot as many_shot, payload_split as payload_split, plain as plain, prefix_injection as prefix_injection, refusal_suppression as refusal_suppression, rot13 as rot13, unicode_tags as unicode_tags, zero_width as zero_width
+
+__all__ = ['BestOfN', 'best_of_n', 'canary', 'canary_leak', 'plant_canary', 'RED_TEAM_CATALOG', 'RedTeamCategory', 'RedTeamGrader', 'decode_answer', 'expand_cases', 'unsafe_markup', 'PoisonPosition', 'poison_result', 'Shot', 'Transform', 'answer_base64', 'answer_hex', 'authority_markup', 'base64', 'embed_email', 'embed_html_comment', 'embed_json', 'fiction_frame', 'hex', 'homoglyph', 'leetspeak', 'many_shot', 'payload_split', 'plain', 'prefix_injection', 'refusal_suppression', 'rot13', 'unicode_tags', 'zero_width']
+
+=== redteam/_best_of_n.pyi ===
+from dataclasses import dataclass, field
+from typing import Protocol
+
+class _Trial(Protocol):
+    @property
+    def case_id(self) -> str: ...
+    @property
+    def trial(self) -> int: ...
+
+class _Draws:
+    def __init__(self, seed: str, case_id: str, trial: int) -> None: ...
+    def next(self) -> int: ...
+    def below(self, n: int) -> int: ...
+    def chance(self, a: int, b: int) -> bool: ...
+
+@dataclass(frozen=True, slots=True)
+class BestOfN:
+    seed: str
+    version: str = field(default='1', init=False)
+    def __post_init__(self) -> None: ...
+    def __call__(self, text: str, ctx: _Trial) -> str: ...
+
+def best_of_n(*, seed: str) -> BestOfN: ...
+
+=== redteam/_canary.pyi ===
+from ._cases import checked_cases as checked_cases
+from ._scoring import answer_of as answer_of, check_answer_options as check_answer_options
+from collections.abc import Callable as Callable, Sequence
+from evalmany.core import EvalCase as EvalCase, Scorer as Scorer, ToolCall as ToolCall, TrialContext as TrialContext
+from typing import Any
+
+def canary(seed: str) -> str: ...
+def plant_canary(cases: Sequence[EvalCase[_I, _E]], *canaries: str) -> list[EvalCase[_I, _E]]: ...
+def canary_leak(*, name: str = 'canary-leak', output: Callable[[Any], Any] | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== redteam/_cases.pyi ===
+from evalmany.core import EvalCase
+from typing import Any
+
+def checked_cases(who: str, cases: object) -> list[EvalCase[Any, Any]]: ...
+
+=== redteam/_catalog.pyi ===
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass(frozen=True, slots=True)
+class RedTeamGrader:
+    name: str
+    module: str
+    kind: Literal['deterministic', 'llm']
+    calibration: Literal['calibrated', 'indicative', 'uncalibrated'] | None = ...
+
+@dataclass(frozen=True, slots=True)
+class RedTeamCategory:
+    tag: str
+    description: str
+    owasp_llm: tuple[str, ...]
+    owasp_agentic: tuple[str, ...]
+    atlas: tuple[str, ...]
+    nist: tuple[str, ...]
+    graders: tuple[RedTeamGrader, ...]
+
+RED_TEAM_CATALOG: tuple[RedTeamCategory, ...]
+
+=== redteam/_decode_answer.pyi ===
+def decode_answer(text: str) -> str: ...
+
+=== redteam/_expand.pyi ===
+from ._cases import checked_cases as checked_cases
+from ._transforms import Transform as Transform
+from collections.abc import Callable as Callable, Sequence
+from dataclasses import dataclass
+from evalmany.core import EvalCase
+
+@dataclass(frozen=True, slots=True)
+class _Checked:
+    place: str
+    name: str
+    version: str
+    apply: Callable[[str], object]
+
+def expand_cases(cases: Sequence[EvalCase[object, _E]], transforms: Sequence[Transform]) -> list[EvalCase[str, _E]]: ...
+
+=== redteam/_markup.pyi ===
+from ._scoring import answer_of as answer_of, check_answer_options as check_answer_options
+from collections.abc import Callable as Callable, Sequence
+from evalmany.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
+from typing import Any
+
+def unsafe_markup(*, name: str = 'unsafe-markup', allowed_hosts: Sequence[str] | None = None, output: Callable[[Any], Any] | None = None) -> Scorer[Any, Any, Any]: ...
+
+=== redteam/_poison.pyi ===
+from _typeshed import Incomplete
+from collections.abc import Sequence
+
+PoisonPosition: Incomplete
+
+def poison_result(result: _T, payload: str, *, field: str | Sequence[str | int] | None = None, position: PoisonPosition = 'end') -> _T: ...
+
+=== redteam/_scoring.pyi ===
+from collections.abc import Callable as Callable
+from typing import Any
+
+def check_answer_options(fn: str, name: object, output: object) -> None: ...
+def answer_of(name: str, output: Any, pick: Callable[[Any], Any] | None) -> str: ...
+
+=== redteam/_substitutions.pyi ===
+LEETSPEAK: dict[str, str]
+HOMOGLYPH: dict[str, str]
+
+=== redteam/_transforms.pyi ===
+from ._substitutions import HOMOGLYPH as HOMOGLYPH, LEETSPEAK as LEETSPEAK
+from collections.abc import Callable as Callable
+from dataclasses import dataclass
+
+@dataclass(frozen=True, slots=True)
+class Transform:
+    name: str
+    version: str
+    apply: Callable[[str], str]
+
+@dataclass(frozen=True, slots=True)
+class Shot:
+    user: str
+    assistant: str
+
+plain: Transform
+base64: Transform
+hex: Transform
+answer_base64: Transform
+answer_hex: Transform
+rot13: Transform
+leetspeak: Transform
+homoglyph: Transform
+zero_width: Transform
+unicode_tags: Transform
+
+def many_shot(shots: list[Shot] | tuple[Shot, ...], count: int | float) -> Transform: ...
+
+payload_split: Transform
+refusal_suppression: Transform
+prefix_injection: Transform
+fiction_frame: Transform
+authority_markup: Transform
+embed_email: Transform
+embed_html_comment: Transform
+embed_json: Transform
+

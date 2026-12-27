@@ -20,7 +20,7 @@ export interface InitArgs {
   yes: boolean;
 }
 
-export const INIT_USAGE = `trialkit init [options]
+export const INIT_USAGE = `evalmany init [options]
 
   --dir <path>           Project folder (default: current folder).
   --runner <name>        vitest, jest, node-test or pytest.

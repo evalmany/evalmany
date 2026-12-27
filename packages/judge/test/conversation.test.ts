@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { runEval } from '@trialkit/core';
-import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
+import { runEval } from '@evalmany/core';
+import { createSuiteScopes, createTestSuite } from '@evalmany/core/adapter';
 import { describe, expect, it } from 'vitest';
 import { readConversation } from '../src/conversation.js';
 import * as api from '../src/index.js';

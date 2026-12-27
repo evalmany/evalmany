@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
-import trialkit.replay as replay
+import evalmany.replay as replay
+from evalmany.core import InfrastructureError
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import CassetteEntry, read_cassette, write_cassette
 from python.replay.tests.support import FAMILIES, native_backend
-from trialkit.core import InfrastructureError
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import CassetteEntry, read_cassette, write_cassette
 
 _SETUP = json.loads((Path(__file__).parents[3] / "spec/fixtures/replay/setup.json").read_bytes())
 _URL = "https://model.test/"

@@ -1,4 +1,4 @@
-"""Replay plugs into trialkit's actual model clients, without an SDK or a global patch."""
+"""Replay plugs into evalmany's actual model clients, without an SDK or a global patch."""
 
 from __future__ import annotations
 
@@ -13,9 +13,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import equals
-from python.judge.tests.support import server
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -24,10 +22,12 @@ from trialkit.core import (
     ModelRequest,
     run_eval,
 )
-from trialkit.judge import anthropic_model, openai_model, rubric_judge
-from trialkit.judge.http import HttpRequest, HttpResponse, urllib_transport
-from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
-from trialkit.replay._state import State
+from evalmany.judge import anthropic_model, openai_model, rubric_judge
+from evalmany.judge.http import HttpRequest, HttpResponse, urllib_transport
+from evalmany.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
+from evalmany.replay._state import State
+from python.core.tests.support import equals
+from python.judge.tests.support import server
 
 URL = "https://model.test/v1/chat/completions"
 REPLY = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"billing"}}]}'

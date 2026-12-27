@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import CompareError, compare_runs
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import CompareError, compare_runs
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/run-errors.json").read_text("utf-8")
@@ -31,7 +31,7 @@ def write_run(path: Path, run_id: str, *, broken: bool) -> None:
             "evalName": "check",
             "labels": {},
             "dataset": {"id": "one", "hash": "same", "size": 1},
-            "library": {"name": "trialkit", "version": "0.1.0"},
+            "library": {"name": "evalmany", "version": "0.1.0"},
             "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
         },
         {"type": "CaseStarted", "caseId": "one", "tags": []},
@@ -72,7 +72,7 @@ def test_the_cli_refuses_a_run_with_a_run_error_on_either_side(
     code = main(["compare", str(base), str(head), *row["args"]])
 
     output = capsys.readouterr()
-    assert (code, output.out, output.err) == (1, "", f"trialkit: {row['diagnostic']}\n")
+    assert (code, output.out, output.err) == (1, "", f"evalmany: {row['diagnostic']}\n")
 
 
 def test_the_model_refuses_the_same_runs_and_the_message_has_no_recorded_text(

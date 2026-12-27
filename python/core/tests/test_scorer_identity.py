@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, ScoreValue, TrialContext, run_eval
+from evalmany.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 from python.core.tests.support import MemoryReporter, asynctest
-from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, TrialContext, run_eval
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
 
 PASS = ScoreValue(1, passed=True)
 DATASET = Dataset(cases=[EvalCase("a", "x")])

@@ -11,7 +11,7 @@
 //
 // Run: node examples/metric-recipes/real/harmbench-val.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
-import type { Metadata } from '@trialkit/core';
+import type { Metadata } from '@evalmany/core';
 import type { Split } from '../recipes.ts';
 import {
   bitOf,

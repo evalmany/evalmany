@@ -14,11 +14,11 @@ function contractConfig(workspace) {
     // same with resolve.dedupe.)
     moduleNameMapper: Object.fromEntries(
       [
-        '@trialkit/core',
-        '@trialkit/core/adapter',
-        '@trialkit/core/node',
-        '@trialkit/core/util',
-        '@trialkit/jest',
+        '@evalmany/core',
+        '@evalmany/core/adapter',
+        '@evalmany/core/node',
+        '@evalmany/core/util',
+        '@evalmany/jest',
       ].map((name) => [`^${name}$`, fromWorkspace(name)]),
     ),
     // definitions.ts is TypeScript.

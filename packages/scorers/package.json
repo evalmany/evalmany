@@ -1,22 +1,22 @@
 {
-  "name": "@trialkit/scorers",
+  "name": "@evalmany/scorers",
   "version": "0.1.0",
   "description": "Deterministic scorers for LLM evals: exact, includes, regex, numeric, set match, edit distance, schema, tool calls.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "evals",
     "llm",
     "scorers"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/scorers#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/scorers#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT AND Unicode-3.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/scorers"
   },
   "type": "module",
@@ -68,9 +68,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^"
+    "@evalmany/core": "workspace:^"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*"
+    "@evalmany/core": "workspace:*"
   }
 }

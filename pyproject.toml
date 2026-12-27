@@ -3,29 +3,29 @@
 members = ["python/*"]
 
 [tool.uv.sources]
-trialkit-core = { workspace = true }
-trialkit = { workspace = true }
-pytest-trialkit = { workspace = true }
-trialkit-report-mlflow = { workspace = true }
-trialkit-report-otel = { workspace = true }
-trialkit-replay = { workspace = true }
-trialkit-scorers = { workspace = true }
-trialkit-judge = { workspace = true }
-trialkit-cases = { workspace = true }
-trialkit-redteam = { workspace = true }
+evalmany-core = { workspace = true }
+evalmany = { workspace = true }
+pytest-evalmany = { workspace = true }
+evalmany-report-mlflow = { workspace = true }
+evalmany-report-otel = { workspace = true }
+evalmany-replay = { workspace = true }
+evalmany-scorers = { workspace = true }
+evalmany-judge = { workspace = true }
+evalmany-cases = { workspace = true }
+evalmany-redteam = { workspace = true }
 
 [dependency-groups]
 dev = [
-  "trialkit-core",
-  "trialkit",
-  "pytest-trialkit",
-  "trialkit-report-mlflow",
-  "trialkit-report-otel",
-  "trialkit-replay",
-  "trialkit-scorers",
-  "trialkit-judge",
-  "trialkit-cases",
-  "trialkit-redteam",
+  "evalmany-core",
+  "evalmany",
+  "pytest-evalmany",
+  "evalmany-report-mlflow",
+  "evalmany-report-otel",
+  "evalmany-replay",
+  "evalmany-scorers",
+  "evalmany-judge",
+  "evalmany-cases",
+  "evalmany-redteam",
   "ruamel.yaml>=0.17.11,<0.20",
   "pytest>=9.0.3,<10",
   "ruff>=0.9",
@@ -47,9 +47,9 @@ dev = [
 
 [tool.uv]
 conflicts = [
-  [{ package = "trialkit-replay", group = "replay-httpx" }, { package = "trialkit-replay", group = "replay-httpx2-floor" }],
-  [{ package = "trialkit-replay", group = "replay-httpx" }, { package = "trialkit-replay", group = "replay-httpx2-current" }],
-  [{ package = "trialkit-replay", group = "replay-httpx2-floor" }, { package = "trialkit-replay", group = "replay-httpx2-current" }],
+  [{ package = "evalmany-replay", group = "replay-httpx" }, { package = "evalmany-replay", group = "replay-httpx2-floor" }],
+  [{ package = "evalmany-replay", group = "replay-httpx" }, { package = "evalmany-replay", group = "replay-httpx2-current" }],
+  [{ package = "evalmany-replay", group = "replay-httpx2-floor" }, { package = "evalmany-replay", group = "replay-httpx2-current" }],
 ]
 
 [tool.pytest.ini_options]
@@ -87,7 +87,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["trialkit", "pytest_trialkit"]
+known-first-party = ["evalmany", "pytest_evalmany"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -97,7 +97,7 @@ explicit_package_bases = true
 mypy_path = ["python/core/src", "python/cli/src", "python/pytest/src", "python/report-mlflow/src", "python/report-otel/src", "python/replay/src", "python/scorers/src", "python/judge/src", "python/cases/src", "python/redteam/src"]
 
 [tool.coverage.run]
-source = ["trialkit", "pytest_trialkit"]
+source = ["evalmany", "pytest_evalmany"]
 
 [tool.coverage.report]
 show_missing = false

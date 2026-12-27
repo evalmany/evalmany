@@ -90,7 +90,7 @@ export interface TrialCounting {
  * Stable key of the `TrialCounting` on the `evaluate` of a check: copied checks and ESM/CommonJS
  * instances share the rule.
  */
-export const countsTrials = Symbol.for('trialkit:trial-rate');
+export const countsTrials = Symbol.for('evalmany:trial-rate');
 
 /** The `TrialCounting` of a check, or `undefined` when it does not count trials. */
 export function trialCounting(check: SetCheck): TrialCounting | undefined {

@@ -2,8 +2,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { wilson } from '@trialkit/core';
-import { canonicalJson, describeValue } from '@trialkit/core/util';
+import { wilson } from '@evalmany/core';
+import { canonicalJson, describeValue } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   calibrateRecipes,
@@ -135,7 +135,7 @@ describe('the snapshot of a freeze', () => {
   });
 
   it('is refused by a holdout run when what the judge sends changed, with the fixture bytes the same', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-freeze-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-metric-freeze-'));
     try {
       const file = join(directory, 'freeze.json');
       const snapshot = await snapshotOf(loaded, fakeModel([]), {});
@@ -158,7 +158,7 @@ describe('the snapshot of a freeze', () => {
   });
 
   it('requires a freeze before holdout and refuses a changed model, settings, template, requests or fixture', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-metric-freeze-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-metric-freeze-'));
     try {
       const file = join(directory, 'freeze.json');
       const snapshot = await snapshotOf(loaded, fakeModel([]), {});

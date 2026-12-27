@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { type ToolCallSpec, toolCalls } from '../src/index.js';
 import { COMPARE } from '../src/tool-calls.js';

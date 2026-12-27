@@ -6,7 +6,8 @@ import textwrap
 
 import pytest
 
-from pytest_trialkit._runs import Declaration, SuiteRun
+from evalmany.core import Dataset, EvalCase, EvalDefinition, TrialContext, rate
+from pytest_evalmany._runs import Declaration, SuiteRun
 from python.pytest.tests.support import (
     declare,
     exact,
@@ -17,7 +18,6 @@ from python.pytest.tests.support import (
     verbose,
     write_module,
 )
-from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, rate
 
 # What a plugin for a random order does: it changes the order in `pytest_collection_modifyitems`.
 # This one puts the `set checks` tests first. Python sorts stable, so the other tests keep their
@@ -27,8 +27,8 @@ REORDER = """
         items.sort(key=lambda item: "set checks" not in item.name)
 """
 
-# A plugin that changes the order after the plugin of trialkit has kept `set checks` last. Of two
-# wrappers with one priority, the one that registers later finishes later. The plugin of trialkit
+# A plugin that changes the order after the plugin of evalmany has kept `set checks` last. Of two
+# wrappers with one priority, the one that registers later finishes later. The plugin of evalmany
 # registers in `pytest_configure`, and this plugin in `pytest_sessionstart`, which runs after it.
 REORDER_LAST = """
     import pytest
@@ -44,8 +44,8 @@ REORDER_LAST = """
         session.config.pluginmanager.register(ReorderLast(), "reorder-last")
 """
 
-# A plugin that `-p` loads before the entry point of trialkit. It registers its wrapper in
-# `pytest_configure`, as a plugin for a random order may do. The plugin of trialkit must register
+# A plugin that `-p` loads before the entry point of evalmany. It registers its wrapper in
+# `pytest_configure`, as a plugin for a random order may do. The plugin of evalmany must register
 # its own wrapper after it: of two wrappers with one priority, the later one has the last word.
 REORDER_IN_CONFIGURE = """
     import pytest
@@ -100,7 +100,7 @@ def test_set_checks_runs_after_the_cases_when_a_plugin_puts_it_first(
 ) -> None:
     result = run_module(pytester, ONE_FAILING_CASE, "-v", conftest=REORDER)
 
-    # The plugin put `set checks` first. The plugin of trialkit moved it to the end.
+    # The plugin put `set checks` first. The plugin of evalmany moved it to the end.
     result.assert_outcomes(passed=2, failed=2)
     assert "ran after" not in result.stdout.str()
     result.stdout.re_match_lines(
@@ -224,7 +224,7 @@ def test_a_case_that_runs_after_set_checks_fails_and_says_why(pytester: pytest.P
         conftest=REORDER_LAST,
     )
 
-    # A plugin put `set checks` first after the plugin of trialkit made the order right. `set
+    # A plugin put `set checks` first after the plugin of evalmany made the order right. `set
     # checks` ran first, and ended the run. It had no case to check, so it skipped.
     result.assert_outcomes(failed=2, skipped=1)
     # The README says a case run after set checks fails; this is the adapter's order diagnostic.

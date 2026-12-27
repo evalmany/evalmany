@@ -1,4 +1,4 @@
-// Properties: `trialkit compare` and `trialkit report` of the two CLIs write the same bytes to
+// Properties: `evalmany compare` and `evalmany report` of the two CLIs write the same bytes to
 // stdout and stderr, and end with the same exit code, for generated histories (runs with labels,
 // config, tags, scores, usage, spans, logs, errors and set checks, whole or cut off) and generated
 // options. Each property covers one command and one format.

@@ -10,8 +10,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, asynctest, scripted_eval
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     CaseResult,
     Dataset,
@@ -24,9 +23,10 @@ from trialkit.core import (
     scorer,
     tag,
 )
-from trialkit.core._errors import is_misuse
-from trialkit.core._results import Score, TrialResult
-from trialkit.core.adapter import create_suite, eval_settings
+from evalmany.core._errors import is_misuse
+from evalmany.core._results import Score, TrialResult
+from evalmany.core.adapter import create_suite, eval_settings
+from python.core.tests.support import SPEC, asynctest, scripted_eval
 
 FIXTURE = json.loads((SPEC / "fixtures/mean-check.json").read_text("utf-8"))
 

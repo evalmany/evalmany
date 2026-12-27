@@ -37,6 +37,7 @@ export const FLORES: Dataset = {
   license: 'CC-BY-SA-4.0',
   licenseUrl:
     'https://huggingface.co/datasets/Muennighoff/flores200/raw/9660f10339cfc46a369a4d95fccb301a739c3fa8/README.md',
+  // The project's former name: the published manifest and samples hold this text.
   attribution: `FLORES-200, NLLB Team et al. (2022), professional translators and the Wikipedia, Wikinews and Wikivoyage article authors identified by metadata.articleUrl; CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Source release: ${SOURCE}. trialkit constructed the sentence pairings; the answer is a parallel sentence, not a reply. The adapted samples remain CC-BY-SA-4.0.`,
 };
 

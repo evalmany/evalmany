@@ -86,7 +86,7 @@ beforeEach(async () => {
   control.tempDir = '';
   control.failCleanup = false;
   originalCwd = process.cwd();
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-close-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-close-'));
   process.chdir(folder);
   studio = await startStudio('unused');
   await studio.initialLoad;

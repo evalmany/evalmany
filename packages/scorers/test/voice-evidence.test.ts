@@ -1,4 +1,4 @@
-import { defineEval, fromTranscriptionFunction, runEval, type SpeechSegment } from '@trialkit/core';
+import { defineEval, fromTranscriptionFunction, runEval, type SpeechSegment } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import {
   abruptCutoff,

@@ -1,4 +1,4 @@
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
 import { type Project, readInitText, runners, workflowPath } from '../init/detect.js';
 import { SYNTAXES } from '../init/options.js';
 import { type FilePlan, scripts as initScripts } from '../init/plan.js';
@@ -21,7 +21,7 @@ export function checkNodeTestReport(p: Project): Check | undefined {
       'warn',
       'node-test-report',
       'package.json has no eval script',
-      'run trialkit init to add one',
+      'run evalmany init to add one',
     );
   if (
     SYNTAXES.some(
@@ -58,14 +58,14 @@ export async function checkWorkflow(p: Project, dir: string, io: Io): Promise<Ch
       'warn',
       'workflow',
       `cannot compare the workflow with init: ${errorMessage(error)}`,
-      `run trialkit init --dry-run${where} to see why`,
+      `run evalmany init --dry-run${where} to see why`,
     );
   }
   if (row?.action === 'unchanged') return passed('workflow', `${row.display} is up to date`);
   return problem(
     'warn',
     'workflow',
-    `${row?.display ?? path} differs from what trialkit init writes now`,
-    `trialkit init --dry-run${where} shows the change; trialkit init --force${where} applies it and also replaces other changed init files`,
+    `${row?.display ?? path} differs from what evalmany init writes now`,
+    `evalmany init --dry-run${where} shows the change; evalmany init --force${where} applies it and also replaces other changed init files`,
   );
 }

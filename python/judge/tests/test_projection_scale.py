@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from trialkit.judge import Conversation, tool_decisions
+from evalmany.judge import Conversation, tool_decisions
 
 
 def test_ownership_does_not_rescan_all_turns_for_every_other_decision() -> None:

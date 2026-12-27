@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition
+from evalmany.pytest import describe_eval, eval_suite
 from python.pytest.tests.support import echo, exact, read_run, run_module
-from trialkit.core import Dataset, EvalCase, EvalDefinition
-from trialkit.pytest import describe_eval, eval_suite
 
 
 def test_describe_eval_collects_the_kept_cases_and_deselects_the_others(
@@ -17,7 +17,7 @@ def test_describe_eval_collects_the_kept_cases_and_deselects_the_others(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo",
@@ -85,7 +85,7 @@ def test_a_sample_that_covers_the_module_runs_every_test_and_records_the_rule(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo", task=task, sample={"cases": 5, "seed": "pr"}, reporters=[RECORD]

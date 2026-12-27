@@ -1,6 +1,6 @@
-import type { ModelClient, ModelReply } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys, validateSignal } from '@trialkit/core/internal';
-import { errorMessage } from '@trialkit/core/util';
+import type { ModelClient, ModelReply } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys, validateSignal } from '@evalmany/core/internal';
+import { errorMessage } from '@evalmany/core/util';
 import { checkModel } from './engine.js';
 import { evaluationStepsV1 } from './generation-templates.js';
 import { temperatureOption } from './options.js';

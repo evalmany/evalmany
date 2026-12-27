@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from trialkit.cli import _init as init_package
-from trialkit.cli import _version, main
-from trialkit.cli._init import run_init
-from trialkit.cli._init.options import INIT_USAGE
-from trialkit.cli._init.process import _ask, _install, process_io
+from evalmany.cli import _init as init_package
+from evalmany.cli import _version, main
+from evalmany.cli._init import run_init
+from evalmany.cli._init.options import INIT_USAGE
+from evalmany.cli._init.process import _ask, _install, process_io
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
@@ -75,7 +75,7 @@ def test_redirected_dry_run_is_utf8_with_a_legacy_stream_encoding(
     command = [
         sys.executable,
         "-c",
-        "from trialkit.cli import main; raise SystemExit(main())",
+        "from evalmany.cli import main; raise SystemExit(main())",
         "init",
         "--dir",
         str(project),
@@ -140,7 +140,7 @@ def test_the_command_line_turns_a_usage_error_into_exit_code_two(
 
     output = capsys.readouterr()
     assert code == 2
-    assert output.err.startswith("trialkit: Unknown option '--wat'\n")
+    assert output.err.startswith("evalmany: Unknown option '--wat'\n")
 
 
 def test_the_command_line_reaches_init_with_the_arguments_after_it(
@@ -169,8 +169,8 @@ def test_an_interrupt_ends_with_exit_code_130_and_says_what_was_written(
     assert run_init(["--yes"]) == 130
 
     assert capsys.readouterr().err == (
-        "\ntrialkit: interrupted\n"
-        "trialkit: init write failed for pyproject.toml; already written: evals/x.py\n"
+        "\nevalmany: interrupted\n"
+        "evalmany: init write failed for pyproject.toml; already written: evals/x.py\n"
     )
 
 
@@ -229,4 +229,4 @@ def test_the_installer_runs_a_command_in_the_folder_and_reports_a_failure(tmp_pa
     with pytest.raises(RuntimeError, match=r"failed \(3\)"):
         _install([sys.executable, "-c", "raise SystemExit(3)"], tmp_path)
     with pytest.raises(RuntimeError, match="could not run"):
-        _install(["trialkit-no-such-command"], tmp_path)
+        _install(["evalmany-no-such-command"], tmp_path)

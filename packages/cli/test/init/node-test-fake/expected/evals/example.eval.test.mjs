@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describeEval } from '@trialkit/node-test';
+import { describeEval } from '@evalmany/node-test';
 
 // Replace this fake with the function that your app evaluates.
 const replies = ['billing', 'billing', 'billing'];

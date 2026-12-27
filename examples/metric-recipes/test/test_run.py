@@ -26,8 +26,8 @@ from recipes import (
 )
 from support import FakeModel, fake_model, real_fixture, reply_for
 
-from trialkit.core import TokenUsage
-from trialkit.judge import ModelClient, ModelReply, ModelRequest, from_function
+from evalmany.core import TokenUsage
+from evalmany.judge import ModelClient, ModelReply, ModelRequest, from_function
 
 USAGE = "Usage: uv run --no-sync python examples/metric-recipes/calibrate.py MODEL_MODULE"
 

@@ -16,7 +16,7 @@ const runStarted = (over: Record<string, unknown> = {}) => ({
   type: 'RunStarted',
   evalName: 'classify',
   dataset,
-  library: { name: '@trialkit/core', version: '0.0.0' },
+  library: { name: '@evalmany/core', version: '0.0.0' },
   policy,
   labels: { model: 'm' },
   ...over,

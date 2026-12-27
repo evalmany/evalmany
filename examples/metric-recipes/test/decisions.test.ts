@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fromDecisionFunction } from '@trialkit/core';
+import { fromDecisionFunction } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { calibrateRecipes, freezeSnapshot, type Snapshot, snapshotOf } from '../calibrate.ts';
 import {
@@ -19,7 +19,7 @@ const script = join(root, 'examples/metric-recipes/calibrate.ts');
 const loaded = await readFixtures();
 
 async function inFolder(body: (directory: string) => Promise<void>) {
-  const directory = await mkdtemp(join(tmpdir(), 'trialkit-decision-calibration-'));
+  const directory = await mkdtemp(join(tmpdir(), 'evalmany-decision-calibration-'));
   try {
     await body(directory);
   } finally {

@@ -14,7 +14,7 @@
         "hash": "sha256:8eae5bcdf02e85227cb338cc4d0cc26a02cad9c1191487b2a1b447b11a44ea78",
         "size": 3
       },
-      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "library": { "name": "@evalmany/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
       "labels": {}
     },
@@ -204,10 +204,10 @@
         "run_name": "sparse 2026-01-15T09:30:05.123Z",
         "start_time": 1768469405123,
         "tags": [
-          { "key": "trialkit.eval", "value": "sparse" },
-          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09" },
+          { "key": "evalmany.eval", "value": "sparse" },
+          { "key": "evalmany.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09" },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:8eae5bcdf02e85227cb338cc4d0cc26a02cad9c1191487b2a1b447b11a44ea78"
           }
         ]
@@ -224,7 +224,7 @@
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "0" },
-          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.name", "value": "@evalmany/core" },
           { "key": "library.version", "value": "0.0.0" }
         ]
       }
@@ -266,7 +266,7 @@
           { "key": "judge.partial.template", "value": "rubric@1" },
           { "key": "judge.empty.model", "value": "recorded-later" }
         ],
-        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+        "tags": [{ "key": "evalmany.ok", "value": "false" }]
       }
     },
     {
@@ -287,10 +287,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
-            "trialkit.case_id": "a",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "evalmany.case_id": "a",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -308,10 +308,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
-            "trialkit.case_id": "a",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "evalmany.case_id": "a",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -329,10 +329,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
-            "trialkit.case_id": "a",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "evalmany.case_id": "a",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -350,10 +350,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
-            "trialkit.case_id": "a",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "evalmany.case_id": "a",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -372,10 +372,10 @@
           "rationale": "",
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
-            "trialkit.case_id": "a",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "evalmany.case_id": "a",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -385,20 +385,20 @@
       "path": "/api/3.0/mlflow/traces/tr-b/assessments",
       "body": {
         "assessment": {
-          "assessment_name": "trialkit_error",
+          "assessment_name": "evalmany_error",
           "trace_id": "tr-b",
           "create_time": "2026-01-15T09:30:06.873Z",
           "last_update_time": "2026-01-15T09:30:06.873Z",
-          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "source": { "source_type": "CODE", "source_id": "@evalmany/core@0.0.0" },
           "feedback": {
             "value": null,
             "error": { "error_code": "Error", "error_message": "the trial ended in error" }
           },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
-            "trialkit.case_id": "b",
-            "trialkit.trial": "1"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b09",
+            "evalmany.case_id": "b",
+            "evalmany.trial": "1"
           }
         }
       }

@@ -3,8 +3,8 @@ import {
   type ModelReply,
   type TokenUsage,
   type TrialContext,
-} from '@trialkit/core';
-import { isMeteredResponseError, recordReplyUsage } from '@trialkit/core/internal';
+} from '@evalmany/core';
+import { isMeteredResponseError, recordReplyUsage } from '@evalmany/core/internal';
 import { modelCallFailed, readTextEnvelope, readTextField } from './reply.js';
 
 /** Account a text call at its judge boundary, including usage carried by a rejected envelope. */

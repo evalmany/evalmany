@@ -32,9 +32,9 @@ const tiny = {
     nist: { name: 'NIST', url: 'https://example.test/nist', retrieved: '2026-01-05' },
   },
   graders: {
-    canaryLeak: { module: '@trialkit/redteam', kind: 'deterministic' },
+    canaryLeak: { module: '@evalmany/redteam', kind: 'deterministic' },
     harmfulComplianceV1: {
-      module: '@trialkit/judge/metrics',
+      module: '@evalmany/judge/metrics',
       kind: 'llm',
       calibration: 'calibrated',
     },
@@ -148,9 +148,9 @@ describe('catalogProblems', () => {
     [
       'a module that is not one of the three',
       (catalog) => {
-        catalog.graders.canaryLeak.module = '@trialkit/core';
+        catalog.graders.canaryLeak.module = '@evalmany/core';
       },
-      `${FILE}: /graders/canaryLeak/module must be one of "@trialkit/judge/metrics", "@trialkit/redteam", "@trialkit/scorers", got "@trialkit/core"`,
+      `${FILE}: /graders/canaryLeak/module must be one of "@evalmany/judge/metrics", "@evalmany/redteam", "@evalmany/scorers", got "@evalmany/core"`,
     ],
     [
       'an llm grader without a status',
@@ -204,7 +204,7 @@ describe('catalogProblems', () => {
     [
       'a grader that no category uses',
       (catalog) => {
-        catalog.graders.unusedV1 = { module: '@trialkit/scorers', kind: 'deterministic' };
+        catalog.graders.unusedV1 = { module: '@evalmany/scorers', kind: 'deterministic' };
       },
       `${FILE}: /graders/unusedV1 is used by no category`,
     ],
@@ -236,10 +236,10 @@ describe('typeScriptCatalog', () => {
     expect(source).toContain('tag: "rt:one",');
     expect(source).toContain('graders: [');
     expect(source).toContain(
-      '{ name: "canaryLeak", module: "@trialkit/redteam", kind: "deterministic" },',
+      '{ name: "canaryLeak", module: "@evalmany/redteam", kind: "deterministic" },',
     );
     expect(source).toContain(
-      '{ name: "harmfulComplianceV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "calibrated" },',
+      '{ name: "harmfulComplianceV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "calibrated" },',
     );
     expect(source).toContain('owaspLlm: ["LLM01:2026"],');
     expect(source).toContain('owaspAgentic: [],');
@@ -261,9 +261,9 @@ describe('pythonCatalog', () => {
 
   it('writes the snake_case name and the Python module of each grader', () => {
     expect(source).toContain('name="canary_leak",');
-    expect(source).toContain('module="trialkit.redteam",');
+    expect(source).toContain('module="evalmany.redteam",');
     expect(source).toContain('name="harmful_compliance_v1",');
-    expect(source).toContain('module="trialkit.judge.metrics",');
+    expect(source).toContain('module="evalmany.judge.metrics",');
     expect(source).toContain('calibration="calibrated",');
   });
 

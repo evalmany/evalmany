@@ -1,23 +1,23 @@
 {
-  "name": "@trialkit/vitest",
+  "name": "@evalmany/vitest",
   "version": "0.1.0",
-  "description": "Run trialkit LLM evals as Vitest 4 and 5 tests: one test per case, a verdict from repeated trials.",
+  "description": "Run evalmany LLM evals as Vitest 4 and 5 tests: one test per case, a verdict from repeated trials.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "evals",
     "llm",
     "testing",
     "vitest"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/vitest#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/vitest#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/vitest"
   },
   "type": "module",
@@ -44,11 +44,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^",
+    "@evalmany/core": "workspace:^",
     "vitest": "^4.1.12 || ^5.0.3"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
+    "@evalmany/core": "workspace:*",
     "vitest": "^5.0.5"
   }
 }

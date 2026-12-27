@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.scorers import list_match
 from python.scorers.tests.support import read_fixture, score
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.scorers import list_match
 
 
 @pytest.mark.parametrize("row", read_fixture("list-match.json"), ids=lambda row: row["why"])

@@ -3,10 +3,10 @@ import { registerHooks } from 'node:module';
 // Run the real TypeScript entry and its workspace peers before the packages are built.
 // Built CommonJS runners use their packages' normal require entries.
 const sources = new Map([
-  ['@trialkit/studio', new URL('../../src/index.ts', import.meta.url).href],
-  ['@trialkit/core', new URL('../../../core/src/index.ts', import.meta.url).href],
-  ['@trialkit/core/node', new URL('../../../core/src/node/index.ts', import.meta.url).href],
-  ['@trialkit/core/util', new URL('../../../core/src/util.ts', import.meta.url).href],
+  ['@evalmany/studio', new URL('../../src/index.ts', import.meta.url).href],
+  ['@evalmany/core', new URL('../../../core/src/index.ts', import.meta.url).href],
+  ['@evalmany/core/node', new URL('../../../core/src/node/index.ts', import.meta.url).href],
+  ['@evalmany/core/util', new URL('../../../core/src/util.ts', import.meta.url).href],
 ]);
 
 registerHooks({

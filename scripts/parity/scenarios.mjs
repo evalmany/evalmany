@@ -528,8 +528,8 @@ export function scenarioProperties(oracle) {
       const { events: pyEvents, ...pyRest } = py;
       expectSame(tsRest, pyRest, 'the runs differ');
       const difference = eventDifference(
-        comparableEvents(tsEvents, caseIds, '@trialkit/core', concurrency),
-        comparableEvents(pyEvents, caseIds, 'trialkit-core', concurrency),
+        comparableEvents(tsEvents, caseIds, '@evalmany/core', concurrency),
+        comparableEvents(pyEvents, caseIds, 'evalmany-core', concurrency),
       );
       if (difference !== undefined) throw new Error(`the events differ: ${difference}`);
       if (ts.invalid.length > 0) throw new Error(`invalid events: ${ts.invalid.join('; ')}`);

@@ -1,4 +1,4 @@
-import { defineEval, type EvalCase, isInfrastructureError, runEval } from '@trialkit/core';
+import { defineEval, type EvalCase, isInfrastructureError, runEval } from '@evalmany/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type AttackTechnique,

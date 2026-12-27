@@ -25,7 +25,7 @@
 //
 // Run: node examples/metric-recipes/real/summeval.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
 import type { Converter, FixtureSpec } from './shared/converter.ts';

@@ -1,12 +1,12 @@
-import type { EvalCase, Span } from '@trialkit/core';
+import type { EvalCase, Span } from '@evalmany/core';
 import {
   optionNames,
   parseJsonLine,
   RUN_ATTACHMENT,
   rejectUnknownKeys,
   snapshotPlainEvent,
-} from '@trialkit/core/internal';
-import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { canonicalJson, describeValue, isPlainObject } from '@evalmany/core/util';
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1_000;

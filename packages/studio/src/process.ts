@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { MAX_TIMER_MS } from '@trialkit/core/internal';
+import { MAX_TIMER_MS } from '@evalmany/core/internal';
 
 export const DEFAULT_RUN_TIMEOUT_MS = 600_000;
 

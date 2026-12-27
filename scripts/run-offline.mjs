@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const [pipeline, ...scriptArgs] = process.argv.slice(2);
 if (!pipeline) throw new Error('Usage: node scripts/run-offline.mjs "command" [args...]');
 
-const paidSetting = /^TRIALKIT_|(?:API_KEY|_TOKEN|_SECRET|AUTH_TOKEN)$/i;
+const paidSetting = /^EVALMANY_|(?:API_KEY|_TOKEN|_SECRET|AUTH_TOKEN)$/i;
 const env = {};
 for (const [name, value] of Object.entries(process.env)) {
   // Drop every spelling. A quoted --import can survive filtering, and pnpm can restore
@@ -12,17 +12,17 @@ for (const [name, value] of Object.entries(process.env)) {
   if (/^(?:node_options|(?:npm|pnpm)_config_node_options)$/i.test(name)) continue;
   if (!paidSetting.test(name)) env[name] = value;
   // A blank credential stays set, so a later dotenv load cannot fill it in.
-  else if (!name.toUpperCase().startsWith('TRIALKIT_')) env[name] = '';
+  else if (!name.toUpperCase().startsWith('EVALMANY_')) env[name] = '';
 }
 env.npm_config_node_options = '';
 // Pin the switches examples read. Deleting them lets loadEnvFile set them again.
-env.TRIALKIT_LIVE = '0';
-env.TRIALKIT_RECORD = '0';
-env.TRIALKIT_CASSETTES = 'replay';
-env.TRIALKIT_OFFLINE = '1';
+env.EVALMANY_LIVE = '0';
+env.EVALMANY_RECORD = '0';
+env.EVALMANY_CASSETTES = 'replay';
+env.EVALMANY_OFFLINE = '1';
 
 // GitHub's default labels describe the event, not necessarily this checkout.
-const { TRIALKIT_REPLAY_SHA: expected, TRIALKIT_REPLAY_REF: branch } = process.env;
+const { EVALMANY_REPLAY_SHA: expected, EVALMANY_REPLAY_REF: branch } = process.env;
 if (expected) {
   const actual = execFileSync('git', ['rev-parse', 'HEAD'], { env, encoding: 'utf8' }).trim();
   if (actual !== expected) {

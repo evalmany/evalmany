@@ -1,4 +1,4 @@
-## trialkit report
+## evalmany report
 
 3 evals, 5 runs, from 2026-11-01 02:00 to 2026-11-01 03:00 UTC. Series by model. Window: runs that started at or after 2026-11-01 01:00 UTC, the latest 2 runs per series.
 

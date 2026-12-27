@@ -10,6 +10,6 @@ describe('option errors on the shared rows', () => {
   it.each(rows)('$argv', async ({ argv, error }) => {
     const { code, stderr } = await cli(...argv);
     expect(code).toBe(2);
-    expect(stderr.split('\n')[0]).toBe(`trialkit: ${error}`);
+    expect(stderr.split('\n')[0]).toBe(`evalmany: ${error}`);
   });
 });

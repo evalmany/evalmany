@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._model.stats import paired_change
-from trialkit.core.stats import Rate, rate_difference
+from evalmany.cli._model.stats import paired_change
+from evalmany.core.stats import Rate, rate_difference
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROWS = json.loads((ROOT / "paired-change.json").read_text(encoding="utf-8"))

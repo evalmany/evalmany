@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import CompareOptions, Comparison
-from trialkit.cli._render.comparison import render_comparison
-from trialkit.cli._render.document import escape_markdown
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import CompareOptions, Comparison
+from evalmany.cli._render.comparison import render_comparison
+from evalmany.cli._render.document import escape_markdown
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ERROR_CASES = json.loads((ROOT / "error-reasons.json").read_text(encoding="utf-8"))
@@ -50,7 +50,7 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
                 "size": 1 if mode.startswith("all-error") else 2,
             },
             "policy": {"trials": 3, "verdict": "all", "earlyStop": False, "errorRetries": 0},
-            "library": {"name": "trialkit-core", "version": "0.1.0"},
+            "library": {"name": "evalmany-core", "version": "0.1.0"},
         }
     ]
     for case_id in ["problem"] if mode.startswith("all-error") else ["control", "problem"]:

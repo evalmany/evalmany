@@ -25,7 +25,7 @@ function runComparison({
   summaryError = false,
   partial = false,
 } = {}) {
-  const dir = scratch('trialkit-repo-summary-');
+  const dir = scratch('evalmany-repo-summary-');
   const summary = join(dir, 'summary.md');
   if (summaryError) mkdirSync(summary);
   const receipt = join(dir, 'step-output');

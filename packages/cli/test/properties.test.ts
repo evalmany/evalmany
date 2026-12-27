@@ -1,4 +1,4 @@
-import { rate } from '@trialkit/core';
+import { rate } from '@evalmany/core';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -183,7 +183,7 @@ describe('a history and independent runs with the same results', () => {
   }, async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(runSpec, { minLength: 1, maxLength: 5 }), (specs) =>
-        withTempDir('trialkit-self-compare-', async (dir) => {
+        withTempDir('evalmany-self-compare-', async (dir) => {
           await writeRuns(dir, specs);
           const { runs, warnings } = await readHistory([dir]);
           expect(warnings).toEqual([]);

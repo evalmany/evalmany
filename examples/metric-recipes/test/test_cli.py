@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from recipes import RECIPES, read_fixtures, recipe_of
 
-from trialkit.core import wilson
+from evalmany.core import wilson
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
@@ -59,7 +59,7 @@ def write_fake_model(directory: Path, mode: str = "normal") -> Path:
     module_path = directory / "model.py"
     module_path.write_text(
         f"""from pathlib import Path
-from trialkit.judge import ModelReply
+from evalmany.judge import ModelReply
 
 calls = Path(__file__).with_suffix(".calls")
 calls_count = 0

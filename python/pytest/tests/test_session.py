@@ -7,8 +7,8 @@ import sys
 
 import pytest
 
+from evalmany.core.adapter import Run
 from python.pytest.tests.support import joined, read_run, read_runs, run_module, write_module
-from trialkit.core.adapter import Run
 
 THREE = """
     definition = define(
@@ -149,7 +149,7 @@ def test_the_problems_of_a_session_show_in_red_on_a_terminal_with_colors(
 
     # A problem that fails the session must not hide in the output: the title is red and bold, and
     # each line is red.
-    title = next(line for line in result.outlines if "= trialkit =" in line)
+    title = next(line for line in result.outlines if "= evalmany =" in line)
     problem = next(line for line in result.outlines if "reporter error" in line)
     assert title.startswith("\x1b[31m\x1b[1m=")
     assert problem == "\x1b[31mdemo: reporter error: OSError: disk full\x1b[0m"
@@ -193,7 +193,7 @@ def test_a_budget_that_the_last_trial_used_up_does_not_fail_the_session(
 
     result.assert_outcomes(passed=2)
     assert result.ret == pytest.ExitCode.OK
-    result.stdout.no_fnmatch_line("*= trialkit =*")
+    result.stdout.no_fnmatch_line("*= evalmany =*")
 
 
 def test_a_run_that_cannot_close_fails_the_session_and_not_the_process(
@@ -273,11 +273,11 @@ def test_a_test_fails_with_a_clear_message_when_the_plugin_is_blocked(
 ) -> None:
     write_module(pytester, 'test_blocked = eval_suite(define(case("a")))')
 
-    result = pytester.runpytest("-p", "no:trialkit")
+    result = pytester.runpytest("-p", "no:evalmany")
 
     result.assert_outcomes(failed=1)
-    # The README describes how to load the trialkit plugin.
-    result.stdout.fnmatch_lines(["E*RuntimeError: the trialkit pytest plugin is not loaded*"])
+    # The README describes how to load the evalmany plugin.
+    result.stdout.fnmatch_lines(["E*RuntimeError: the evalmany pytest plugin is not loaded*"])
     # The message is all of it: the test function and the plugin show no frame.
     for frame_of in ("*runs.py*", "*__init__.py*"):
         result.stdout.no_fnmatch_line(frame_of)
@@ -290,13 +290,13 @@ def test_with_plugin_autoload_off_the_plugin_loads_by_name_and_does_not_load_wit
     write_module(pytester, 'test_loaded = eval_suite(define(case("a")), reporters=[RECORD])')
 
     without = pytester.runpytest()
-    loaded = pytester.runpytest("-p", "pytest_trialkit")
+    loaded = pytester.runpytest("-p", "pytest_evalmany")
 
     # The message names the variable and the option that fix it.
     without.assert_outcomes(failed=1)
     # The README names PYTEST_DISABLE_PLUGIN_AUTOLOAD and the explicit plugin option.
     without.stdout.fnmatch_lines(
-        ["E*RuntimeError: the trialkit pytest plugin is not loaded*PYTEST_DISABLE_PLUGIN_AUTOLOAD*"]
+        ["E*RuntimeError: the evalmany pytest plugin is not loaded*PYTEST_DISABLE_PLUGIN_AUTOLOAD*"]
     )
     loaded.assert_outcomes(passed=1)
     assert read_run(pytester).types[-1] == "RunCompleted"
@@ -306,7 +306,7 @@ def test_a_hook_of_the_user_at_the_end_of_the_session_finds_the_run_finished(
     pytester: pytest.Pytester,
 ) -> None:
     # The hook of a conftest reads the file of the run, for example to post it. It registers after
-    # the plugin of trialkit, so it would run first unless the plugin runs first on purpose.
+    # the plugin of evalmany, so it would run first unless the plugin runs first on purpose.
     result = run_module(
         pytester,
         'test_closing = eval_suite(define(case("a")), reporters=[RECORD])',

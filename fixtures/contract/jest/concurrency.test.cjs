@@ -1,6 +1,6 @@
 const { basename } = require('node:path');
 const { beforeAll } = require('@jest/globals');
-const { evalSuite } = require('@trialkit/jest');
+const { evalSuite } = require('@evalmany/jest');
 const { suites } = require('../definitions.ts');
 const { parallelWorker } = require('../parallel-workers.cjs');
 

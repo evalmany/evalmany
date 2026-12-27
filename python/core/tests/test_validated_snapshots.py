@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import ScoreValue, TrialContext, run_eval, scorer
 from python.core.tests.support import MemoryReporter, asynctest, scripted_eval
-from trialkit.core import ScoreValue, TrialContext, run_eval, scorer
 
 
 class ChangingDict(dict[str, Any]):

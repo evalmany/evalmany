@@ -29,7 +29,7 @@ const NOT_COPIED = [
   'node_modules',
   'eval-results',
   'history-sample',
-  'trialkit-report.html',
+  'evalmany-report.html',
   // The recordings are the bulk of the example (~900 KB of JSON) and no module imports one, so
   // `vitest list` never reads them. The change rows below still edit a cassette, so
   // `createRepository` writes an empty file where the copy skipped one.
@@ -118,7 +118,7 @@ const links = [];
 let childEnv;
 
 function main() {
-  workDir = mkdtempSync(join(realpathSync.native(tmpdir()), 'trialkit-changed-'));
+  workDir = mkdtempSync(join(realpathSync.native(tmpdir()), 'evalmany-changed-'));
   process.on('exit', cleanUp);
   process.on('SIGINT', () => process.exit(130));
   process.on('SIGTERM', () => process.exit(143));
@@ -135,10 +135,10 @@ function main() {
     ),
     GIT_CONFIG_GLOBAL: gitConfig,
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_AUTHOR_NAME: 'trialkit',
-    GIT_AUTHOR_EMAIL: 'trialkit@example.invalid',
-    GIT_COMMITTER_NAME: 'trialkit',
-    GIT_COMMITTER_EMAIL: 'trialkit@example.invalid',
+    GIT_AUTHOR_NAME: 'evalmany',
+    GIT_AUTHOR_EMAIL: 'evalmany@example.invalid',
+    GIT_COMMITTER_NAME: 'evalmany',
+    GIT_COMMITTER_EMAIL: 'evalmany@example.invalid',
   };
 
   const started = performance.now();

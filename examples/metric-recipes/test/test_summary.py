@@ -14,7 +14,7 @@ from calibrate import class_rates, classes_of, summary_lines
 from recipes import recipe_of
 from support import read_spec
 
-from trialkit.core import wilson
+from evalmany.core import wilson
 
 ROWS: list[dict[str, Any]] = read_spec("metric-recipes/class-rates.json")["rows"]
 NAMED = [pytest.param(row, id=row["name"]) for row in ROWS]

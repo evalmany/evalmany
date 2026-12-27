@@ -3,10 +3,10 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type DecisionAnswer, fromDecisionFunction } from '@trialkit/core';
-import { trialContext } from '@trialkit/core/testing';
-import { metricJudge } from '@trialkit/judge';
-import * as metrics from '@trialkit/judge/metrics';
+import { type DecisionAnswer, fromDecisionFunction } from '@evalmany/core';
+import { trialContext } from '@evalmany/core/testing';
+import { metricJudge } from '@evalmany/judge';
+import * as metrics from '@evalmany/judge/metrics';
 import { describe, expect, it } from 'vitest';
 import { GRID, pickThreshold, thresholdLines } from '../threshold.ts';
 import { readSpec } from './support.ts';
@@ -159,7 +159,7 @@ describe('the threshold pick', () => {
   });
 
   it('runs as a command that prints the pick and writes nothing', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-threshold-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-threshold-'));
     const printed = spec.cases.find(({ name }) => name === spec.printed.case);
     if (!printed) throw new Error('missing case');
     try {

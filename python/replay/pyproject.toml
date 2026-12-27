@@ -1,13 +1,13 @@
 [project]
-name = "trialkit-replay"
+name = "evalmany-replay"
 version = "0.1.0"
 description = "Record and replay HTTP replies through your app's transport."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["trialkit-core>=0.1.0,<0.2"]
-keywords = ["eval", "evals", "llm", "httpx", "httpx2", "replay", "trialkit"]
+dependencies = ["evalmany-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "httpx", "httpx2", "replay", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
@@ -20,18 +20,18 @@ classifiers = [
 [project.optional-dependencies]
 httpx = ["httpx>=0.28.1,<0.29"]
 httpx2 = ["httpx2>=2.12,<3"]
-judge = ["trialkit-judge>=0.1.0,<0.2"]
+judge = ["evalmany-judge>=0.1.0,<0.2"]
 [project.urls]
-Homepage = "https://github.com/lzehrung/trialkit"
-Repository = "https://github.com/lzehrung/trialkit"
-Issues = "https://github.com/lzehrung/trialkit/issues"
+Homepage = "https://github.com/evalmany/evalmany"
+Repository = "https://github.com/evalmany/evalmany"
+Issues = "https://github.com/evalmany/evalmany/issues"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "trialkit.replay"
+module-name = "evalmany.replay"
 
 [dependency-groups]
 replay-httpx = ["httpx==0.28.1", "openai==2.54.0", "anthropic==0.125.0"]

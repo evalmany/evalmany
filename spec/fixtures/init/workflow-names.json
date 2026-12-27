@@ -1,43 +1,43 @@
 [
-  { "folder": null, "file": "trialkit.yml" },
+  { "folder": null, "file": "evalmany.yml" },
   {
     "folder": "demo",
-    "file": "trialkit-demo-2a97516c354b68848cdbd8f54a226a0a55b21ed138e207ad6c5cbb9c00aa5aea.yml"
+    "file": "evalmany-demo-2a97516c354b68848cdbd8f54a226a0a55b21ed138e207ad6c5cbb9c00aa5aea.yml"
   },
   {
     "folder": "my_app-2",
-    "file": "trialkit-my_app-2-217794a18de56a4673fd29bd11815fa8a666955cd841404ed7658eabbc901c3c.yml"
+    "file": "evalmany-my_app-2-217794a18de56a4673fd29bd11815fa8a666955cd841404ed7658eabbc901c3c.yml"
   },
   {
     "folder": "UPPER",
-    "file": "trialkit-UPPER-9cba1c6593a62cf5e44b2d18a7331e5c20f715ca6f0fa66201ccb31392115e98.yml"
+    "file": "evalmany-UPPER-9cba1c6593a62cf5e44b2d18a7331e5c20f715ca6f0fa66201ccb31392115e98.yml"
   },
   {
     "folder": "my app.v2",
-    "file": "trialkit-my-app-v2-a143b6c5b98780c336c4d7c35e13ef58d274a4feeff309cbb0059ac654b60a3c.yml"
+    "file": "evalmany-my-app-v2-a143b6c5b98780c336c4d7c35e13ef58d274a4feeff309cbb0059ac654b60a3c.yml"
   },
   {
     "folder": "café",
-    "file": "trialkit-caf--850f7dc43910ff890f8879c0ed26fe697c93a067ad93a7d50f466a7028a9bf4e.yml"
+    "file": "evalmany-caf--850f7dc43910ff890f8879c0ed26fe697c93a067ad93a7d50f466a7028a9bf4e.yml"
   },
   {
     "folder": "a😀b",
-    "file": "trialkit-a--b-6fba5b2ea783ded096fc2444d540ffbdf49168df30993b155b7efb683313f110.yml"
+    "file": "evalmany-a--b-6fba5b2ea783ded096fc2444d540ffbdf49168df30993b155b7efb683313f110.yml"
   },
   {
     "folder": "applications/api",
-    "file": "trialkit-api-8afb6b93fe6b91c7835a4d385bbfb7c481c9039a190b80f7d55e0eceade5085c.yml"
+    "file": "evalmany-api-8afb6b93fe6b91c7835a4d385bbfb7c481c9039a190b80f7d55e0eceade5085c.yml"
   },
   {
     "folder": "services/api",
-    "file": "trialkit-api-fe3b7a5f1359cc0abcd2e8deaafdf45b7ea877d650f119657055770521092275.yml"
+    "file": "evalmany-api-fe3b7a5f1359cc0abcd2e8deaafdf45b7ea877d650f119657055770521092275.yml"
   },
   {
     "folder": "my app",
-    "file": "trialkit-my-app-cccdfa68ad0c1b6620aea80c58e1e382155c654b4c8acd87822d3cc59d6b135d.yml"
+    "file": "evalmany-my-app-cccdfa68ad0c1b6620aea80c58e1e382155c654b4c8acd87822d3cc59d6b135d.yml"
   },
   {
     "folder": "my.app",
-    "file": "trialkit-my-app-13d7e3377ba69d63ddccd5e00ac130e6f12b9845cc5ce924aacb3ce4477cd17e.yml"
+    "file": "evalmany-my-app-13d7e3377ba69d63ddccd5e00ac130e6f12b9845cc5ce924aacb3ce4477cd17e.yml"
   }
 ]

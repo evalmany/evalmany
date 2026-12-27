@@ -36,11 +36,11 @@ const requireHere = createRequire(import.meta.url);
 // verify-packages step takes about 200 s when the machine is idle.
 const CONSUMER_INSTALL_TIMEOUT_MS = 900_000;
 
-// The CLI is the one package without the scope: `npm install trialkit` puts `trialkit` in
-// node_modules, beside the folder @trialkit.
-const CLI = 'trialkit';
-const ESM_ONLY_IMPORTS = new Set([CLI, '@trialkit/vitest']);
-const PEER_FREE_ENTRIES = new Set(['@trialkit/judge/generate', '@trialkit/cases/write']);
+// The CLI is the one package without the scope: `npm install evalmany` puts `evalmany` in
+// node_modules, beside the folder @evalmany.
+const CLI = 'evalmany';
+const ESM_ONLY_IMPORTS = new Set([CLI, '@evalmany/vitest']);
+const PEER_FREE_ENTRIES = new Set(['@evalmany/judge/generate', '@evalmany/cases/write']);
 
 /**
  * The settings of an app: the `type` of its package.json, then `module` and `moduleResolution`.
@@ -87,7 +87,7 @@ const SETTINGS = [
   },
 ];
 
-// An app that does not list @trialkit/core cannot import it. It must still emit the declarations
+// An app that does not list @evalmany/core cannot import it. It must still emit the declarations
 // of what a scorer or a judge returns.
 const STRICT = {
   id: 'strict',
@@ -111,13 +111,13 @@ describeEval('typed', { task: (country: string) => country.length }, (it) => {
 
 /** What a scorer or a judge returns, exported: its declaration has to name the type Scorer. */
 const EMIT_SOURCE = `
-import { classifierJudge, decisionJudge, rubricJudge } from '@trialkit/judge';
-import { anthropicModel } from '@trialkit/judge/anthropic';
-import { openaiDecisions, openaiModel } from '@trialkit/judge/openai';
-import { typesafeDecisions } from '@trialkit/judge/typesafe';
-import { generateAttacks, generateCases } from '@trialkit/judge/generate';
-import { writeCases } from '@trialkit/cases/write';
-import { readTraces, casesFromTraces, writeTraceEvidence } from '@trialkit/cases/traces';
+import { classifierJudge, decisionJudge, rubricJudge } from '@evalmany/judge';
+import { anthropicModel } from '@evalmany/judge/anthropic';
+import { openaiDecisions, openaiModel } from '@evalmany/judge/openai';
+import { typesafeDecisions } from '@evalmany/judge/typesafe';
+import { generateAttacks, generateCases } from '@evalmany/judge/generate';
+import { writeCases } from '@evalmany/cases/write';
+import { readTraces, casesFromTraces, writeTraceEvidence } from '@evalmany/cases/traces';
 import {
   base64,
   canary,
@@ -127,7 +127,7 @@ import {
   plantCanary,
   redTeamCatalog,
   unsafeMarkup,
-} from '@trialkit/redteam';
+} from '@evalmany/redteam';
 import {
   editDistance,
   exact,
@@ -137,7 +137,7 @@ import {
   type StandardSchemaV1,
   schema,
   setMatch,
-} from '@trialkit/scorers';
+} from '@evalmany/scorers';
 
 // A hand-written double of the app's client: the file is compiled, never run.
 const model = openaiModel({
@@ -303,8 +303,8 @@ function checkModelPeers(root, judgeTarball, coreTarball) {
 export function checkModelPeer(root, judgeTarball, coreTarball, manager, version, accepted) {
   const dir = join(root, 'model-peers', `${manager}-${version ?? 'absent'}`);
   const dependencies = {
-    '@trialkit/core': `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`,
-    '@trialkit/judge': `file:${relative(dir, judgeTarball).replaceAll('\\', '/')}`,
+    '@evalmany/core': `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`,
+    '@evalmany/judge': `file:${relative(dir, judgeTarball).replaceAll('\\', '/')}`,
   };
   if (version !== undefined) {
     const sdk = join(dir, 'sdk');
@@ -362,7 +362,7 @@ export function anthropicPeerConflict(manager, error) {
     )?.[1];
     return (
       /^npm (?:error|ERR!) code ERESOLVE\r?$/m.test(text) &&
-      /^npm (?:error|ERR!) +peerOptional @anthropic-ai\/sdk@"[^"\r\n]+" from @trialkit\/judge@\S+/.test(
+      /^npm (?:error|ERR!) +peerOptional @anthropic-ai\/sdk@"[^"\r\n]+" from @evalmany\/judge@\S+/.test(
         unresolved ?? '',
       )
     );
@@ -372,7 +372,7 @@ export function anthropicPeerConflict(manager, error) {
   const block = /^✕ unmet peer @anthropic-ai\/sdk\r?\n((?:[ \t]+[^\r\n]*\r?\n)*)/m.exec(
     `${text}\n`,
   )?.[1];
-  return block !== undefined && /^[ \t]+@trialkit\/judge@\S+/m.test(block);
+  return block !== undefined && /^[ \t]+@evalmany\/judge@\S+/m.test(block);
 }
 
 function modelPeerLine(root, tarballs, manifests, problems) {
@@ -385,8 +385,8 @@ function modelPeerLine(root, tarballs, manifests, problems) {
     );
   };
   try {
-    const judge = packed('@trialkit/judge');
-    const core = packed('@trialkit/core');
+    const judge = packed('@evalmany/judge');
+    const core = packed('@evalmany/core');
     if (!(judge && core)) throw new Error('the packed judge or core is missing');
     checkModelPeers(root, judge, core);
     return 'Anthropic optional peer: strict npm and pnpm ranges ✓';
@@ -398,9 +398,9 @@ function modelPeerLine(root, tarballs, manifests, problems) {
 
 /** Scratch consumers use a native runner or a real, locked fixture peer. */
 const CONSUMERS = [
-  { manager: 'npm', runner: 'node-test', adapter: '@trialkit/node-test' },
-  { manager: 'pnpm', fixture: 'vitest-5', runner: 'vitest', adapter: '@trialkit/vitest' },
-  { manager: 'pnpm', fixture: 'jest-30', runner: 'jest', adapter: '@trialkit/jest' },
+  { manager: 'npm', runner: 'node-test', adapter: '@evalmany/node-test' },
+  { manager: 'pnpm', fixture: 'vitest-5', runner: 'vitest', adapter: '@evalmany/vitest' },
+  { manager: 'pnpm', fixture: 'jest-30', runner: 'jest', adapter: '@evalmany/jest' },
 ];
 
 function installConsumers(root, tarballs, manifests, problems) {
@@ -481,13 +481,13 @@ function runControl(dir, runner, verdict) {
   const vitest = runner === 'vitest';
   const native = runner === 'node-test';
   const jest = runner === 'jest';
-  let imports = "const { describeEval } = require('@trialkit/jest');";
+  let imports = "const { describeEval } = require('@evalmany/jest');";
   if (vitest) {
-    imports = "import { describeEval } from '@trialkit/vitest';\nimport { expect } from 'vitest';";
+    imports = "import { describeEval } from '@evalmany/vitest';\nimport { expect } from 'vitest';";
   }
   if (native) {
     imports =
-      "import { describeEval } from '@trialkit/node-test';\nimport assert from 'node:assert/strict';";
+      "import { describeEval } from '@evalmany/node-test';\nimport assert from 'node:assert/strict';";
   }
   const expected = verdict === 'pass' ? 'right' : 'wrong';
   const assertion = native
@@ -534,7 +534,7 @@ function runControl(dir, runner, verdict) {
       cwd: dir,
       stdio: 'pipe',
       encoding: 'utf8',
-      env: { ...process.env, TRIALKIT_CONTRACT_REPORT: report },
+      env: { ...process.env, EVALMANY_CONTRACT_REPORT: report },
     });
   } catch (error) {
     exit = error.status;
@@ -555,9 +555,9 @@ export function runNodeIdentityConsumer(dir) {
     task: (value) => value, labels: { revision: '1' },
   }, (it) => it('case', () => console.log(${marker})));`;
   writeFiles(scratch, {
-    'helper.cjs': `const { describeEval } = require('@trialkit/node-test');
+    'helper.cjs': `const { describeEval } = require('@evalmany/node-test');
       module.exports = (marker) => { ${declare('marker')} };`,
-    'duplicate/suite.mjs': `import { describeEval } from '@trialkit/node-test';
+    'duplicate/suite.mjs': `import { describeEval } from '@evalmany/node-test';
       import add from '../helper.cjs';
       ${declare("'FIRST_BODY'")}
       add('DUPLICATE_BODY');`,
@@ -654,10 +654,10 @@ function readVitestQuickstart() {
   if (!file) throw new Error('the README must open with a Vitest starter that names its test path');
 
   const commands = codeBlocks(readme, ['sh']).flatMap(({ code }) => code.split('\n'));
-  const install = commands.find((line) => /^npm install .*\bTRIALKIT_DIST\b/.test(line));
+  const install = commands.find((line) => /^npm install .*\bEVALMANY_DIST\b/.test(line));
   if (!install) throw new Error('the README must show how to install the packed Vitest packages');
   const { outputTitle: run } = readLanding(readme, (_file, url) => url);
-  const reportPattern = /^npx trialkit report eval-results --out (eval-results\/[\w.-]+\.html)$/;
+  const reportPattern = /^npx evalmany report eval-results --out (eval-results\/[\w.-]+\.html)$/;
   const report = commands.find((line) => reportPattern.test(line));
   if (!report) throw new Error('the README must show how to report eval-results as HTML');
   return { file, source, install, run, report, reportPath: reportPattern.exec(report)[1] };
@@ -685,7 +685,7 @@ function installVitestQuickstart(dir, install, packed) {
   const dist = join(dir, '.packed tarballs');
   mkdirSync(dist);
   const archives = new Map();
-  for (const name of ['@trialkit/core', '@trialkit/vitest', CLI]) {
+  for (const name of ['@evalmany/core', '@evalmany/vitest', CLI]) {
     const tarball = packed.get(name);
     if (!tarball) throw new Error(`the packed ${name} is missing`);
     const copied = join(dist, basename(tarball));
@@ -696,7 +696,7 @@ function installVitestQuickstart(dir, install, packed) {
     dir,
     install,
     {
-      TRIALKIT_DIST: dist.replaceAll('\\', '/'),
+      EVALMANY_DIST: dist.replaceAll('\\', '/'),
       npm_config_audit: 'false',
       npm_config_fund: 'false',
       npm_config_ignore_scripts: 'true',
@@ -820,7 +820,7 @@ function runInitConsumer(dir, manager, runner, runIds) {
 
 /** Use the packed CLI's generated Bash step and verify its receipt and native runner report. */
 export function runGeneratedReplay(dir, cli, runner) {
-  const path = join(dir, '.github/workflows/trialkit.yml');
+  const path = join(dir, '.github/workflows/evalmany.yml');
   const workflow = parse(readFileSync(path, 'utf8'));
   const step = workflow.jobs?.compare?.steps?.find((entry) => entry.id === 'head_replay');
   if (!step?.run) throw new Error(`${path} has no head_replay command`);
@@ -872,8 +872,8 @@ export function runGeneratedReplay(dir, cli, runner) {
 
 /** The optional cases peer must not be required by the rest of the packed CLI. */
 function checkMissingCasesPeer(dir, cli) {
-  if (existsSync(join(dir, 'node_modules', '@trialkit', 'cases'))) {
-    throw new Error('runner-only consumer unexpectedly installed @trialkit/cases');
+  if (existsSync(join(dir, 'node_modules', '@evalmany', 'cases'))) {
+    throw new Error('runner-only consumer unexpectedly installed @evalmany/cases');
   }
   try {
     execFile(
@@ -885,9 +885,9 @@ function checkMissingCasesPeer(dir, cli) {
         encoding: 'utf8',
       },
     );
-    throw new Error('cases from-traces accepted a missing @trialkit/cases peer');
+    throw new Error('cases from-traces accepted a missing @evalmany/cases peer');
   } catch (error) {
-    if (error.status !== 2 || !error.stderr?.includes('npm i @trialkit/cases')) throw error;
+    if (error.status !== 2 || !error.stderr?.includes('npm i @evalmany/cases')) throw error;
   }
 }
 
@@ -970,7 +970,7 @@ function consumerCommand(dir, runner, file, reporter) {
 }
 
 function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
-  const coreTarball = packed.get('@trialkit/core');
+  const coreTarball = packed.get('@evalmany/core');
   const adapterTarball = packed.get(adapter);
   const cliTarball = packed.get(CLI);
   if (!(coreTarball && adapterTarball && cliTarball))
@@ -983,12 +983,12 @@ function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
     writeFiles(dir, { 'package.json': { private: true, type: 'module', devDependencies: {} } });
   }
   // Remove the deployed workspace copies so only a successful tarball install can run the evals.
-  for (const name of ['@trialkit/core', adapter]) {
+  for (const name of ['@evalmany/core', adapter]) {
     rmSync(join(dir, 'node_modules', name), { recursive: true, force: true });
   }
   const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   manifest.name = `consumer-${manager}-${runner}`;
-  manifest.devDependencies['@trialkit/core'] =
+  manifest.devDependencies['@evalmany/core'] =
     `file:${relative(dir, coreTarball).replaceAll('\\', '/')}`;
   manifest.devDependencies[adapter] = `file:${relative(dir, adapterTarball).replaceAll('\\', '/')}`;
   manifest.devDependencies[CLI] = `file:${relative(dir, cliTarball).replaceAll('\\', '/')}`;
@@ -1004,7 +1004,7 @@ function prepareConsumer(dir, { manager, fixture, runner, adapter }, packed) {
     encoding: 'utf8',
     timeout: CONSUMER_INSTALL_TIMEOUT_MS,
   });
-  for (const name of ['@trialkit/core', adapter]) {
+  for (const name of ['@evalmany/core', adapter]) {
     if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
       throw new Error(`the packed ${name} was not installed`);
     }
@@ -1025,7 +1025,7 @@ function deployConsumer(dir, fixture, adapter, runner, cache) {
       timeout: CONSUMER_INSTALL_TIMEOUT_MS,
     },
   );
-  for (const name of ['@trialkit/core', adapter, runner]) {
+  for (const name of ['@evalmany/core', adapter, runner]) {
     if (!existsSync(join(dir, 'node_modules', name, 'package.json'))) {
       throw new Error(`the deployed project has no ${name}`);
     }
@@ -1141,7 +1141,7 @@ function installFlat(flat, tarballs) {
 function readInstalledManifests(flat) {
   const modules = join(flat, 'node_modules');
   const names = [
-    ...readdirSync(join(modules, '@trialkit')).map((name) => `@trialkit/${name}`),
+    ...readdirSync(join(modules, '@evalmany')).map((name) => `@evalmany/${name}`),
     CLI,
   ];
   return names
@@ -1151,15 +1151,15 @@ function readInstalledManifests(flat) {
 
 /** `pnpm pack` replaces `workspace:^` with a range: the caret range of core's version. */
 export function packedManifestProblems(manifests) {
-  const core = manifests.find((manifest) => manifest.name === '@trialkit/core');
+  const core = manifests.find((manifest) => manifest.name === '@evalmany/core');
   return manifests.flatMap((manifest) => {
-    const range = manifest.peerDependencies?.['@trialkit/core'];
+    const range = manifest.peerDependencies?.['@evalmany/core'];
     if (JSON.stringify(manifest).includes('workspace:')) {
       return [`${manifest.name}: the packed package.json has a workspace: range`];
     }
     if (manifest !== core && range !== `^${core.version}`) {
       return [
-        `${manifest.name}: the packed peer range of @trialkit/core is ${range}, expected ^${core.version}`,
+        `${manifest.name}: the packed peer range of @evalmany/core is ${range}, expected ^${core.version}`,
       ];
     }
     return [];
@@ -1186,8 +1186,8 @@ function writeApp(flat, setting, entries) {
     'package.json': { type: setting.type },
     'tsconfig.json': tsconfig(flat, setting, ['entries.ts', 'emit.ts']),
     'entries.ts': [
-      "import { describeEval } from '@trialkit/node-test';",
-      "import { describeEval as describeEvalVitest } from '@trialkit/vitest';",
+      "import { describeEval } from '@evalmany/node-test';",
+      "import { describeEval as describeEvalVitest } from '@evalmany/vitest';",
       ...entries.map(({ specifier }, index) => `import * as ${names[index]} from '${specifier}';`),
       `void [${names.join(', ')}];`,
       TYPED_SOURCE,
@@ -1240,7 +1240,7 @@ function linkStrict(strict, flat, manifests, links) {
   for (const { name } of manifests) {
     cpSync(join(flat, 'node_modules', name), join(store, name), { recursive: true });
   }
-  for (const { name } of manifests.filter((manifest) => manifest.name !== '@trialkit/core')) {
+  for (const { name } of manifests.filter((manifest) => manifest.name !== '@evalmany/core')) {
     const link = join(strict, 'node_modules', name);
     mkdirSync(dirname(link), { recursive: true });
     // A junction needs no privilege on Windows; the other systems make a symbolic link.
@@ -1404,19 +1404,19 @@ function missingEntryPeer(omitted, peers, missing) {
 /** The CLI starts from the installed package, and prints the version of its package.json. */
 function cliLine(flat, manifests, problems) {
   const cli = manifests.find((manifest) => manifest.name === CLI);
-  const bin = join(flat, 'node_modules', CLI, cli.bin.trialkit);
+  const bin = join(flat, 'node_modules', CLI, cli.bin.evalmany);
   try {
     const stdout = execFile(process.execPath, [bin, '--version'], {
       cwd: flat,
       encoding: 'utf8',
       stdio: 'pipe',
     });
-    if (stdout.trim() === cli.version) return `trialkit --version prints ${cli.version} ✓`;
-    problems.push(`trialkit --version printed ${stdout.trim()}, not ${cli.version}`);
+    if (stdout.trim() === cli.version) return `evalmany --version prints ${cli.version} ✓`;
+    problems.push(`evalmany --version printed ${stdout.trim()}, not ${cli.version}`);
   } catch (error) {
-    problems.push(`trialkit --version failed:\n${formatChildFailure(error)}`);
+    problems.push(`evalmany --version failed:\n${formatChildFailure(error)}`);
   }
-  return 'trialkit --version ✗';
+  return 'evalmany --version ✗';
 }
 
 /**
@@ -1435,10 +1435,10 @@ function casegenLine(flat, problems) {
     const source = `(async () => {
   const reply = { cases: [{ input: 'a', expected: null }, { input: 'b', expected: 'x' }] };
   const model = { id: 'fake:cases', generate: async () => ({ model: 'fake-1', text: JSON.stringify(reply) }) };
-  const { generateCases } = ${load('@trialkit/judge/generate')};
-  const { writeCases } = ${load('@trialkit/cases/write')};
-  const { readTraces, casesFromTraces, writeTraceEvidence } = ${load('@trialkit/cases/traces')};
-  const { readCases } = ${load('@trialkit/core/node')};
+  const { generateCases } = ${load('@evalmany/judge/generate')};
+  const { writeCases } = ${load('@evalmany/cases/write')};
+  const { readTraces, casesFromTraces, writeTraceEvidence } = ${load('@evalmany/cases/traces')};
+  const { readCases } = ${load('@evalmany/core/node')};
   const { rows, discarded } = await generateCases({ model, source: { description: 'Tickets.' }, count: 2 });
   await writeCases('draft-${kind}.jsonl', rows);
   const read = readCases('draft-${kind}.jsonl');
@@ -1488,7 +1488,7 @@ function copyCorpusFiles(flat, folder, names) {
 }
 
 /**
- * A packed reader of `@trialkit/judge/yaml` works through `import` and through `require`, with the
+ * A packed reader of `@evalmany/judge/yaml` works through `import` and through `require`, with the
  * YAML parser of the project. `body` runs in a script that has loaded the subpath as `judgeYaml`,
  * and the last line that it prints must be `wanted` as JSON. `reader` names the check.
  */
@@ -1497,8 +1497,8 @@ function yamlReaderLine(flat, problems, reader, body, wanted) {
   for (const kind of ['import', 'require']) {
     const load =
       kind === 'import'
-        ? "await import('@trialkit/judge/yaml')"
-        : "require('@trialkit/judge/yaml')";
+        ? "await import('@evalmany/judge/yaml')"
+        : "require('@evalmany/judge/yaml')";
     const source = `(async () => {\n  const judgeYaml = ${load};\n${body}\n})();\n`;
     const file = `${reader}.${kind === 'import' ? 'mjs' : 'cjs'}`;
     writeFiles(flat, { [file]: source });

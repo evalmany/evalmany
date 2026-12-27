@@ -1,4 +1,4 @@
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { HistorySummary } from '../model/types.js';
 import type { TrialRecordsByRun } from '../read/types.js';
 import { renderHtml } from './html.js';

@@ -32,7 +32,7 @@ it.each([true, false])(
       ...row.checks.map((item: object) => ({ ...common, type: 'CheckCompleted', ...item })),
       { ...common, type: 'RunCompleted', summary: { ok: true } },
     ];
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-duplicate-'));
+    const dir = await mkdtemp(join(tmpdir(), 'evalmany-duplicate-'));
     try {
       const file = join(dir, 'run.jsonl');
       await writeFile(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);

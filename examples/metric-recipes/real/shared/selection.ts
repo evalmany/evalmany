@@ -1,5 +1,5 @@
 // Ranking and selection: which items a converter keeps, and the split that each group goes to.
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { Split } from '../../recipes.ts';
 import { NAME } from './dataset.ts';
 import { sha256 } from './hash.ts';

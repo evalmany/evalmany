@@ -12,7 +12,7 @@
 //
 // Run: node examples/metric-recipes/real/harper-valley.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import type { Split } from '../recipes.ts';
 import type { AudioCase, Clip } from './shared/audio.ts';
 import { runConverter } from './shared/cli.ts';

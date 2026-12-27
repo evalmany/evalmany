@@ -6,8 +6,8 @@ import {
   type Span,
   type ToolCall,
   toolCallsOf,
-} from '@trialkit/core';
-import { type Html, html, plural } from '@trialkit/core/internal';
+} from '@evalmany/core';
+import { type Html, html, plural } from '@evalmany/core/internal';
 import { clip } from './html.js';
 
 /** Which run of the page a trial belongs to: the single run, or a side of a comparison (`draft` is your changes). */

@@ -1,6 +1,6 @@
-import type { EvalCase } from '@trialkit/core';
-import { MAX_CASE_FILE_DEPTH } from '@trialkit/core/internal';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import type { EvalCase } from '@evalmany/core';
+import { MAX_CASE_FILE_DEPTH } from '@evalmany/core/internal';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
 import type * as TOML from 'smol-toml';
 import {
   CASE_FILE_TOO_DEEP,

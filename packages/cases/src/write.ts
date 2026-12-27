@@ -1,7 +1,7 @@
 import { extname } from 'node:path';
-import { casesFromRows, type EvalCase } from '@trialkit/core';
-import { caseRowTooDeep } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, errorMessage } from '@trialkit/core/util';
+import { casesFromRows, type EvalCase } from '@evalmany/core';
+import { caseRowTooDeep } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, errorMessage } from '@evalmany/core/util';
 import type * as YAML from 'yaml';
 import { createWith } from './create.js';
 import { CASE_FILE_TOO_DEEP, optionalParser } from './shared.js';

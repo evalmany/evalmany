@@ -13,18 +13,18 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import CUSTOM_USAGE, TEXT_REPLY_ENVELOPES, draft_reply, token_usage
-from trialkit.core import (
+from evalmany.core import (
     EvalCase,
     InfrastructureError,
     TokenUsage,
     cases_from_rows,
     is_infrastructure_error,
 )
-from trialkit.core.internal import case_row
-from trialkit.core.util import canonical_json
-from trialkit.judge import ModelReply, ModelRequest, from_function
-from trialkit.judge.generate import GeneratedCases, generate_cases
+from evalmany.core.internal import case_row
+from evalmany.core.util import canonical_json
+from evalmany.judge import ModelReply, ModelRequest, from_function
+from evalmany.judge.generate import GeneratedCases, generate_cases
+from python.judge.tests.support import CUSTOM_USAGE, TEXT_REPLY_ENVELOPES, draft_reply, token_usage
 
 SOURCE = {"description": "Short support tickets."}
 

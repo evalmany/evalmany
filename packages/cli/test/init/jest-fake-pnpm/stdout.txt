@@ -1,6 +1,6 @@
 Detected: pnpm (--pm), jest, cjs (default)
 create    evals/example.eval.test.cjs
-create    .github/workflows/trialkit.yml
+create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   pnpm add --save-dev @trialkit/core@^0.1.0 @trialkit/jest@^0.1.0 trialkit@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0
+install   pnpm add --save-dev @evalmany/core@^0.1.0 @evalmany/jest@^0.1.0 evalmany@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0

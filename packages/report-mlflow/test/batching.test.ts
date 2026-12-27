@@ -1,4 +1,4 @@
-import { defineEval } from '@trialkit/core';
+import { defineEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { type Entry, LIMITS, type Metric } from '../src/client.js';
 import { mlflowReporter } from '../src/index.js';
@@ -111,7 +111,7 @@ describe('a run with more to log than one call takes', () => {
     const withMetrics = callsTo(server, 'POST', LOG).filter((call) => 'metrics' in bodyOf(call));
     expect(withMetrics.length).toBeGreaterThan(1);
     expect(run.status).toBe('FINISHED');
-    expect(run.tags.get('trialkit.ok')).toBe('true');
+    expect(run.tags.get('evalmany.ok')).toBe('true');
   });
 
   it('logs 120 judge params in more than one call', async () => {

@@ -9,10 +9,10 @@ from typing import Any, cast
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
+from evalmany.core._errors import is_misuse
+from evalmany.scorers import loop_check
 from python.scorers.tests.support import context, read_fixture
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
-from trialkit.core._errors import is_misuse
-from trialkit.scorers import loop_check
 
 FIXTURE = read_fixture("loop-check.json")
 OPTIONS = {"maxStagnant": "max_stagnant", "maxRecursion": "max_recursion"}
@@ -122,7 +122,7 @@ def test_run_classifies_malformed_output_as_error_and_stagnation_as_fail() -> No
 
 
 def test_ancestor_name_work_is_linear() -> None:
-    from trialkit.scorers._loop_check import _recursion
+    from evalmany.scorers._loop_check import _recursion
 
     reads = 0
 
@@ -164,7 +164,7 @@ def test_ancestor_name_work_is_linear() -> None:
 
 
 def test_forest_diagnostics_and_record_order() -> None:
-    from trialkit.scorers._loop_check import _recursion
+    from evalmany.scorers._loop_check import _recursion
 
     def span(span_id: str, parent: str | None = None) -> Span:
         result: Span = {"name": "agent", "spanId": span_id, "attributes": {}, "status": "ok"}

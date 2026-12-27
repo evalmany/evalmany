@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 it.each(rows)('checks $runner@$version $kind before accepting replay', async (row) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-replay-check-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-replay-check-'));
   folders.push(folder);
   const output = join(folder, 'comparison.md');
   writeFileSync(output, 'Comparison first.\n');
@@ -60,7 +60,7 @@ it.each([
   { history: 'duplicate-case.jsonl', warning: 'duplicate case result', code: 1 },
   { history: 'optional-spans.jsonl', warning: '; spans omitted', code: 0 },
 ])('checks the replay history for lost records: $history', async ({ history, warning, code }) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-replay-check-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-replay-check-'));
   folders.push(folder);
   const output = join(folder, 'comparison.md');
   writeFileSync(output, 'Comparison first.\n');
@@ -87,7 +87,7 @@ it.each([
 });
 
 it('requires a recorded case even on exit 0', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-replay-check-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-replay-check-'));
   folders.push(folder);
   const report = join(folder, 'replay.tap');
   writeFileSync(
@@ -108,7 +108,7 @@ it('requires a recorded case even on exit 0', async () => {
 it.each(['vitest', 'jest', 'node-test'])(
   'refuses a missing or truncated %s report',
   async (runner) => {
-    const folder = mkdtempSync(join(tmpdir(), 'trialkit-replay-check-'));
+    const folder = mkdtempSync(join(tmpdir(), 'evalmany-replay-check-'));
     folders.push(folder);
     const report = join(folder, 'report');
     const history = fileURLToPath(new URL('failed.jsonl', fixtures));
@@ -134,7 +134,7 @@ it.each(['vitest', 'jest', 'node-test'])(
 );
 
 it('directs pytest replays to the Python CLI instead of bypassing the report', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-replay-check-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-replay-check-'));
   folders.push(folder);
   const history = fileURLToPath(new URL('failed.jsonl', fixtures));
   let stderr = '';
@@ -155,7 +155,7 @@ it('requires recorded failure evidence to explain a nonzero script exit', async 
   const cases: { runner: string; exitCode: number; accepted: boolean }[] = JSON.parse(
     readFileSync(new URL('exit-evidence.json', fixtures), 'utf8'),
   );
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-exit-evidence-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-exit-evidence-'));
   folders.push(folder);
   for (const row of cases) {
     const report = join(folder, 'report');
@@ -198,7 +198,7 @@ it.each(['vitest', 'jest', 'node-test'])(
   async (runner) => {
     const cases: { history: string; tests: number; failed: number; accepted: boolean }[] =
       JSON.parse(readFileSync(new URL('quality-exits.json', fixtures), 'utf8'));
-    const folder = mkdtempSync(join(tmpdir(), 'trialkit-quality-exit-'));
+    const folder = mkdtempSync(join(tmpdir(), 'evalmany-quality-exit-'));
     folders.push(folder);
     for (const row of cases) {
       const history = await readHistory([fileURLToPath(new URL(row.history, fixtures))]);

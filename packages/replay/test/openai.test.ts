@@ -3,7 +3,7 @@
 // (400 to 599) as infrastructure, so a miss ends a case in `error`, never in `fail`: in a task, in a
 // scorer and in a judge alike. Only the HTTP call stays in the process: no network, no key, no fee.
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
+import { defineEval, isInfrastructureError, runEval } from '@evalmany/core';
 import OpenAI from 'openai';
 import { describe, expect, it, vi } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';

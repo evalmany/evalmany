@@ -1,14 +1,14 @@
 import {
   type EvalDefinition,
+  type EvalmanyEvent,
   type Reporter,
   type RunOptions,
   type RunResult,
   rate,
   runEval,
   type Scorer,
-  type TrialkitEvent,
   tag,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { batches, type Entry, EntryCursor, type Metric } from '../src/client.js';
 import {
   type Call,
@@ -23,8 +23,8 @@ export const host = 'http://mlflow.test';
 export const LOG = '/api/2.0/mlflow/runs/log-batch';
 
 /** A reporter that keeps the events, so that a test knows the ids and the times of a real run. */
-export function recorder(): Reporter & { events: TrialkitEvent[] } {
-  const events: TrialkitEvent[] = [];
+export function recorder(): Reporter & { events: EvalmanyEvent[] } {
+  const events: EvalmanyEvent[] = [];
   return {
     events,
     onEvent(event) {
@@ -33,13 +33,13 @@ export function recorder(): Reporter & { events: TrialkitEvent[] } {
   };
 }
 
-export function eventOf<T extends TrialkitEvent['type']>(
-  events: readonly TrialkitEvent[],
+export function eventOf<T extends EvalmanyEvent['type']>(
+  events: readonly EvalmanyEvent[],
   type: T,
-): Extract<TrialkitEvent, { type: T }> {
+): Extract<EvalmanyEvent, { type: T }> {
   const event = events.find((candidate) => candidate.type === type);
   if (!event) throw new Error(`the run has no ${type} event`);
-  return event as Extract<TrialkitEvent, { type: T }>;
+  return event as Extract<EvalmanyEvent, { type: T }>;
 }
 
 const CAPITALS: Record<string, string> = {
@@ -69,7 +69,7 @@ export const exact: Scorer<string, string, string> = {
       : { value: 0, pass: false, reason: `expected ${evalCase.expected}, got ${output}` },
 };
 
-/** A scorer that reports the way a judge of `@trialkit/judge` does: `data.judge`. */
+/** A scorer that reports the way a judge of `@evalmany/judge` does: `data.judge`. */
 export const politeness: Scorer<string, string, string> = {
   name: 'politeness',
   version: 'rubric@1',
@@ -145,7 +145,7 @@ export async function runWith(
   reporter: Reporter,
   definition: EvalDefinition<string, string, string> = capitals(),
   options: RunOptions = {},
-): Promise<{ events: TrialkitEvent[]; result: RunResult }> {
+): Promise<{ events: EvalmanyEvent[]; result: RunResult }> {
   const events = recorder();
   const result = await runEval(definition, {
     labels: LABELS,

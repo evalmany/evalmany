@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { wilson } from '@trialkit/core';
+import { wilson } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   type History,
@@ -19,7 +19,7 @@ let dir: string;
 let ids: RunIds;
 let history: History;
 
-useFixtures('trialkit-cli-', async (made) => {
+useFixtures('evalmany-cli-', async (made) => {
   dir = made;
   ids = await writeHistory(dir);
   history = await readHistory([dir]);

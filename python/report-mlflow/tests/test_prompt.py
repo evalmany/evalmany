@@ -23,10 +23,10 @@ from mlflow_fake import (
 )
 from mlflow_support import HOST, asynctest
 
-from trialkit.core import InfrastructureError, is_infrastructure_error
-from trialkit.core.util import canonical_json
-from trialkit.report_mlflow import HttpRequest, HttpResponse, Prompt, load_prompt
-from trialkit.report_mlflow import _api as api_module
+from evalmany.core import InfrastructureError, is_infrastructure_error
+from evalmany.core.util import canonical_json
+from evalmany.report_mlflow import HttpRequest, HttpResponse, Prompt, load_prompt
+from evalmany.report_mlflow import _api as api_module
 
 BY_VERSION = "/api/2.0/mlflow/model-versions/get"
 BY_ALIAS = "/api/2.0/mlflow/registered-models/alias"

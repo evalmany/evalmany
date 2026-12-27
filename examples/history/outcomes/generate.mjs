@@ -1,11 +1,11 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineEval, infrastructureError, runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { recordingFetch, replayFetch } from '@trialkit/replay';
-import { writeCassette } from '@trialkit/replay/node';
-import { exact } from '@trialkit/scorers';
+import { defineEval, infrastructureError, runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { recordingFetch, replayFetch } from '@evalmany/replay';
+import { writeCassette } from '@evalmany/replay/node';
+import { exact } from '@evalmany/scorers';
 
 export const outcomesDir = fileURLToPath(new URL('.', import.meta.url));
 export const histories = ['base', 'regression', 'provider-outage', 'replay-miss'];

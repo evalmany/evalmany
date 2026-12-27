@@ -1,5 +1,5 @@
-import type { EvalCase, ModelReply, ModelRequest, Scorer, TrialContext } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import type { EvalCase, ModelReply, ModelRequest, Scorer, TrialContext } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import {
   canonicalJson,
   describeValue,
@@ -7,7 +7,7 @@ import {
   misuseError,
   sha256Hex,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { askTextModel } from './model-reply.js';
 import { isModelClient } from './options.js';
 import { fieldsProblem, readObject, replyUnreadable } from './reply.js';
@@ -21,8 +21,8 @@ import {
 } from './vision-parts.js';
 import { visionRecipes } from './vision-recipes.js';
 
-export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from '@trialkit/core/internal';
+export type { Scorer } from '@evalmany/core';
+export { MeteredResponseError } from '@evalmany/core/internal';
 
 export type { ImagePart, TextPart, VisionPart } from './vision-parts.js';
 

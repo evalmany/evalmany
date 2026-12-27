@@ -9,8 +9,8 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import EvalCase, ReadEvent, ReadRun, ScoreValue, TrialContext, read_runs, scorer
-from trialkit.judge import LabelFile, calibrate, export_labels
+from evalmany.core import EvalCase, ReadEvent, ReadRun, ScoreValue, TrialContext, read_runs, scorer
+from evalmany.judge import LabelFile, calibrate, export_labels
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 _FIXTURE = json.loads((_FIXTURES / "calibration-label-file.json").read_text(encoding="utf-8"))

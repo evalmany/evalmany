@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { canonicalJson } from '@trialkit/core/util';
+import { canonicalJson } from '@evalmany/core/util';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -83,7 +83,7 @@ let headIds: Record<string, string>;
 let base: History;
 let head: History;
 
-useFixtures('trialkit-series-', async (made) => {
+useFixtures('evalmany-series-', async (made) => {
   dir = made;
   baseDir = join(dir, 'base');
   headDir = join(dir, 'head');
@@ -511,7 +511,7 @@ describe('compareRuns: a series is paired with the series of the same value only
   });
 });
 
-describe('trialkit report and compare: every format shows the names that tell series apart', () => {
+describe('evalmany report and compare: every format shows the names that tell series apart', () => {
   const ENTITIES: Record<string, string> = { quot: '"', amp: '&', lt: '<', gt: '>', '#39': "'" };
   const unescapeHtml = (text: string) =>
     text.replace(/&(quot|amp|lt|gt|#39);/g, (_match, entity: string) => ENTITIES[entity] ?? entity);
@@ -609,7 +609,7 @@ describe('trialkit report and compare: every format shows the names that tell se
     const args = ['compare', baseDir, headDir, '--eval', 'kinds', '--by', 'config.x'];
     const run = await cli(...args, '--fail-on-regression');
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain('trialkit: gate failed in 3 evals:');
+    expect(run.stderr).toContain('evalmany: gate failed in 3 evals:');
     for (const name of ['1', 'null', '-']) expect(run.stderr).toContain(`\n- kinds · ${name}: `);
     for (const name of ['"1"', '"null"', '"-"'])
       expect(run.stderr).not.toContain(`kinds · ${name}`);

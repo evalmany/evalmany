@@ -349,7 +349,7 @@ function locksHeld(dirs) {
 // for setup and cleanup. These are hang guards, not speed requirements.
 describe('contract driver interrupt', { timeout: 2 * (startupLimit + stopLimit) + 60_000 }, () => {
   it('releases every lock when a signal arrives with no runners', async () => {
-    const root = scratch('trialkit-contract-signal-');
+    const root = scratch('evalmany-contract-signal-');
     const dirs = ['first', 'second'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     const script = join(root, 'child.mjs');
@@ -384,7 +384,7 @@ process.send('ready');
   });
 
   it('stops a detached writer that dropped stdio while its runner keeps working, and does not start another runner', async () => {
-    const root = scratch('trialkit-contract-interrupt-');
+    const root = scratch('evalmany-contract-interrupt-');
     const dirs = ['first', 'second'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     install(root);
@@ -412,7 +412,7 @@ process.send('ready');
   });
 
   it('stops a detached writer that inherited stdout from an exited runner', async () => {
-    const root = scratch('trialkit-contract-pipe-');
+    const root = scratch('evalmany-contract-pipe-');
     const writer = join(root, 'writer.mjs');
     const runner = join(root, 'runner.mjs');
     const driver = join(root, 'driver.mjs');
@@ -444,7 +444,7 @@ process.send('ready');
   it.skipIf(process.platform === 'win32').each(['group leader dies', 'driver pipe closes'])(
     'stops the POSIX runner when its %s',
     async (cause) => {
-      const root = scratch('trialkit-contract-group-');
+      const root = scratch('evalmany-contract-group-');
       const config = join(root, 'config.json');
       const code = "console.log('ready');setInterval(() => {}, 1000)";
       writeFileSync(
@@ -512,7 +512,7 @@ process.send('ready');
   );
 
   it('releases locks after a runner has already exited, including a repeated signal', async () => {
-    const root = scratch('trialkit-contract-exited-');
+    const root = scratch('evalmany-contract-exited-');
     const dirs = ['first', 'second'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     install(root);
@@ -534,7 +534,7 @@ process.send('ready');
   });
 
   it('returns a spawn error and still releases locks when nothing is running', async () => {
-    const root = scratch('trialkit-contract-spawn-');
+    const root = scratch('evalmany-contract-spawn-');
     const dirs = ['first', 'second'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     install(root);
@@ -552,7 +552,7 @@ process.send('ready');
   });
 
   it('lets a finished run release locks without treating it as a signal', async () => {
-    const root = scratch('trialkit-contract-normal-');
+    const root = scratch('evalmany-contract-normal-');
     const dirs = ['first', 'second'].map((name) => join(root, name));
     for (const dir of dirs) mkdirSync(dir);
     install(root);
@@ -574,7 +574,7 @@ process.send('ready');
   });
 
   it('negative control: killing only the runner leaves its writer alive', async () => {
-    const root = scratch('trialkit-contract-control-');
+    const root = scratch('evalmany-contract-control-');
     const lock = join(root, 'lock');
     mkdirSync(lock);
     install(root);

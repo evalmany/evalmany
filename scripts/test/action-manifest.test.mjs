@@ -35,7 +35,7 @@ describe('the manifest of the action', () => {
   // The comment that an older workflow posted starts with this line, and the next run must find it.
   it('has the marker of the first workflow as its default marker, made from the name of the product', () => {
     expect(manifest.inputs.marker.default).toBe(`<!-- ${BRAND}-compare -->`);
-    expect(manifest.inputs.marker.default).toBe('<!-- trialkit-compare -->');
+    expect(manifest.inputs.marker.default).toBe('<!-- evalmany-compare -->');
   });
 
   it('has a description for the action and each input and output', () => {

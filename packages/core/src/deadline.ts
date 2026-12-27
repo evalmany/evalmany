@@ -1,7 +1,7 @@
 import type { TrialContext } from './types.js';
 
 /** Private entry gate, shared by the ESM and CommonJS builds. */
-export const CHECK_DISPATCH = Symbol.for('trialkit:check-dispatch');
+export const CHECK_DISPATCH = Symbol.for('evalmany:check-dispatch');
 
 /** Check the trial deadline as well as the signal before dispatching a callback. */
 export function checkTrialDispatch(ctx: TrialContext): void {

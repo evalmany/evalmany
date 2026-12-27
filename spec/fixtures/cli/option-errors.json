@@ -1,5 +1,5 @@
 {
-  "description": "Each row runs the command line `argv` and expects exit code 2 and the first line `trialkit: <error>` on the error stream. Both CLIs word these errors alike: the option as typed (never its value), and one sentence for a missing value.",
+  "description": "Each row runs the command line `argv` and expects exit code 2 and the first line `evalmany: <error>` on the error stream. Both CLIs word these errors alike: the option as typed (never its value), and one sentence for a missing value.",
   "rows": [
     { "argv": ["report", "results", "--bogus"], "error": "Unknown option '--bogus'" },
     { "argv": ["report", "results", "--bogus=secret"], "error": "Unknown option '--bogus'" },

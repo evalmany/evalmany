@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from trialkit.cases import MISSING, cases_from_traces, read_traces, write_cases
-from trialkit.cases._trace_read import Trace, TraceProblem
-from trialkit.core import EvalCase
-from trialkit.core.internal import case_row
+from evalmany.cases import MISSING, cases_from_traces, read_traces, write_cases
+from evalmany.cases._trace_read import Trace, TraceProblem
+from evalmany.core import EvalCase
+from evalmany.core.internal import case_row
 
 
 def trace_wire(trace: Trace) -> dict[str, Any]:

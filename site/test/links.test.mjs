@@ -265,7 +265,7 @@ test('a public address of the site becomes a link of the site when the page and 
   assert.equal(resolveWithRoutes(from, `${publicUrl}/`), siteUrl(''));
   assert.equal(resolveWithRoutes(from, `${publicUrl}/#why`), siteUrl('', 'why'));
   // An address of another origin stays as it is.
-  const other = 'https://example.com/trialkit/comparison/';
+  const other = 'https://example.com/evalmany/comparison/';
   assert.equal(resolveWithRoutes(from, other), other);
 });
 

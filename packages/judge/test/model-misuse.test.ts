@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { generateAttacks } from '../src/attacks.js';
 import * as embeddingApi from '../src/embedding.js';

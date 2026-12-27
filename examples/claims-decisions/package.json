@@ -9,13 +9,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
+    "@evalmany/core": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     }
   }

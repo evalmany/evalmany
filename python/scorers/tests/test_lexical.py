@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
-from trialkit.core.util import trim_text
-from trialkit.scorers import _lexical, bleu, membership, rouge
-from trialkit.scorers._common import ECMA_WHITESPACE
-from trialkit.scorers._lexical import bleu_tokens, normalize_membership, rouge_tokens
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
+from evalmany.core.util import trim_text
+from evalmany.scorers import _lexical, bleu, membership, rouge
+from evalmany.scorers._common import ECMA_WHITESPACE
+from evalmany.scorers._lexical import bleu_tokens, normalize_membership, rouge_tokens
 
 from .support import read_fixture, score
 

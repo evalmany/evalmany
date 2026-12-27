@@ -18,13 +18,13 @@ const root = join(import.meta.dirname, '..', '..');
 const scratch = scratchFolders();
 
 it.each([false, true])('keeps the runner failure even if the receipt is present: %s', (receipt) => {
-  const dir = scratch('trialkit-replay-failure-');
+  const dir = scratch('evalmany-replay-failure-');
   const cli = join(root, 'packages/cli/dist/esm/bin.js');
   const notes = receipt ? 'echo "exit_code=23" >> "$GITHUB_OUTPUT"\n' : '';
   const step = { id: 'head_replay', run: `cat runner.log >&2\n${notes}exit 23\n` };
   writeFiles(dir, {
     'runner.log': 'runner setup failed\n',
-    '.github/workflows/trialkit.yml': stringify({
+    '.github/workflows/evalmany.yml': stringify({
       jobs: { compare: { steps: [step] } },
     }),
   });
@@ -40,7 +40,7 @@ it.each([false, true])('keeps the runner failure even if the receipt is present:
 });
 
 it('keeps init in the scratch app and requires a fresh native pnpm report', () => {
-  const repo = realpathSync.native(scratch('trialkit-init-replay-'));
+  const repo = realpathSync.native(scratch('evalmany-init-replay-'));
   const dir = join(repo, 'app');
   const { git } = scratchGit(repo);
   git('init', '--quiet', '--template=');
@@ -57,13 +57,13 @@ it('keeps init in the scratch app and requires a fresh native pnpm report', () =
     'node_modules/.bin/vitest': `#!/bin/sh\nexec "${process.execPath.replaceAll('\\', '/')}" "${bin.replaceAll('\\', '/')}" "$@"\n`,
   });
   chmodSync(join(dir, 'node_modules/.bin/vitest'), 0o755);
-  mkdirSync(join(dir, 'node_modules/@trialkit'));
-  symlinkSync(adapter, join(dir, 'node_modules/@trialkit/vitest'), 'junction');
+  mkdirSync(join(dir, 'node_modules/@evalmany'));
+  symlinkSync(adapter, join(dir, 'node_modules/@evalmany/vitest'), 'junction');
   symlinkSync(vitest, join(dir, 'node_modules/vitest'), 'junction');
   initializeConsumer(dir, cli, 'vitest', 'pnpm');
   expect(status()).toBe(before);
 
-  const path = join(dir, '.github/workflows/trialkit.yml');
+  const path = join(dir, '.github/workflows/evalmany.yml');
   const workflow = readFileSync(path, 'utf8');
   const replay = () => runGeneratedReplay(dir, cli, 'vitest');
   const results = join(dir, 'eval-results');

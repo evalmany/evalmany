@@ -1,4 +1,4 @@
-// Runs the eval on the production config and on a candidate config, and asks `trialkit compare`
+// Runs the eval on the production config and on a candidate config, and asks `evalmany compare`
 // whether the candidate may replace production. The script (`scripts/promote.ts`) and the test use it.
 import { type SpawnSyncReturns, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -6,8 +6,8 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type Reporter, type RunResult, runEval, type TrialCompleted } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { type Reporter, type RunResult, runEval, type TrialCompleted } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { clientFor, type Mode } from './openrouter.ts';
 import { type Config, PRODUCTION, readConfig } from './src/db.ts';
 import { runOptions, ticketsDataset, triageEval } from './triage.eval.ts';
@@ -16,7 +16,7 @@ import { runOptions, ticketsDataset, triageEval } from './triage.eval.ts';
 const HISTORY = fileURLToPath(new URL('./history', import.meta.url));
 
 /**
- * The longest that `trialkit compare` may run. A safety net for a CLI that hangs, not a bound on
+ * The longest that `evalmany compare` may run. A safety net for a CLI that hangs, not a bound on
  * speed. It is shorter than the Vitest test limit (one 120 s child plus 60 s), so a hung CLI fails
  * with ETIMEDOUT.
  */
@@ -29,9 +29,9 @@ interface EvaluatedRun {
 }
 
 export interface Promotion {
-  /** The exit code of `trialkit compare`: 0 when the candidate may replace production. */
+  /** The exit code of `evalmany compare`: 0 when the candidate may replace production. */
   status: number;
-  /** What `trialkit compare` wrote to stdout and to stderr. */
+  /** What `evalmany compare` wrote to stdout and to stderr. */
   stdout: string;
   stderr: string;
   runs: [production: EvaluatedRun, candidate: EvaluatedRun];
@@ -39,7 +39,7 @@ export interface Promotion {
 
 /**
  * Runs the eval on the config of the row `production` and then on the config of the row
- * `candidate`, and asks `trialkit compare` whether the candidate regressed against production. Both
+ * `candidate`, and asks `evalmany compare` whether the candidate regressed against production. Both
  * runs go into one history. A recording keeps its history in `history/`, with no stack of an error
  * in it (`withoutStacks`); the runs of any other mode go to a folder that this function removes.
  * `reporters` also get the events of both runs.
@@ -88,7 +88,7 @@ export async function checkPromotion(
  */
 export function describeDecision(candidate: string, status: number, configHash: string): string {
   if (status !== 0) {
-    return `Do not promote "${candidate}": trialkit compare exited with code ${status}. "${PRODUCTION}" stays as it is.`;
+    return `Do not promote "${candidate}": evalmany compare exited with code ${status}. "${PRODUCTION}" stays as it is.`;
   }
   const hash = `${configHash.slice(0, 'sha256:'.length + 12)}…`;
   return [
@@ -125,19 +125,19 @@ export function withoutStacks(reporter: Reporter): Reporter {
 }
 
 /**
- * `trialkit compare` of the latest run of one config against the latest run of another, both in
+ * `evalmany compare` of the latest run of one config against the latest run of another, both in
  * one history: `--base-config` and `--head-config` pick each side by the hash of its config. `--by
  * config` pairs the two runs by eval name: the sides differ in config on purpose, and may differ in
  * `model` too.
  */
 function compareConfigs(history: string, baseHash: string, headHash: string) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-compare-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-compare-'));
   const report = join(dir, 'comparison.txt');
   try {
     const child = spawnSync(
       process.execPath,
       [
-        trialkitBin(),
+        evalmanyBin(),
         'compare',
         history,
         history,
@@ -171,12 +171,12 @@ export function cliOutput(
   report?: string,
 ) {
   if (error)
-    throw new Error(`trialkit compare did not run to the end: ${error.message}`, { cause: error });
-  if (status === null) throw new Error(`trialkit compare ended on the signal ${signal}`);
-  const written = report && `trialkit: wrote ${report}`;
+    throw new Error(`evalmany compare did not run to the end: ${error.message}`, { cause: error });
+  if (status === null) throw new Error(`evalmany compare ended on the signal ${signal}`);
+  const written = report && `evalmany: wrote ${report}`;
   const lines = stderr.split('\n');
   if (status !== 0 && !(status === 1 && written && lines.includes(written))) {
-    throw new Error(`trialkit compare failed (exit ${status}): ${stderr.trim()}`);
+    throw new Error(`evalmany compare failed (exit ${status}): ${stderr.trim()}`);
   }
   return {
     status,
@@ -202,11 +202,11 @@ function configHashes(): Reporter & { of(runId: string): string } {
 }
 
 /**
- * The `trialkit` command that this app installed: the file that its `bin` names, for Node.js to run.
+ * The `evalmany` command that this app installed: the file that its `bin` names, for Node.js to run.
  * The same function is in examples/history/src/history.ts: each example stays copyable on its own.
  */
-function trialkitBin(): string {
-  const manifest = createRequire(import.meta.url).resolve('trialkit/package.json');
-  const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { trialkit: string } };
-  return join(dirname(manifest), bin.trialkit);
+function evalmanyBin(): string {
+  const manifest = createRequire(import.meta.url).resolve('evalmany/package.json');
+  const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { evalmany: string } };
+  return join(dirname(manifest), bin.evalmany);
 }

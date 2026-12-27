@@ -15,25 +15,25 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
-    "@trialkit/replay": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
+    "@evalmany/replay": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "injected": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     }
   }

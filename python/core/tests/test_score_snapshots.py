@@ -9,8 +9,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -22,7 +21,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+from evalmany.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+from python.core.tests.support import SPEC, MemoryReporter, asynctest
 
 
 @asynctest

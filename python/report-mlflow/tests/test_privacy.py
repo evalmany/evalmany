@@ -19,14 +19,7 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from python.core.tests.redaction_support import (
-    MARKER,
-    RUN_OPTIONS,
-    SENTINEL,
-    fixture_eval,
-    redact_fixture,
-)
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     RedactionRecord,
@@ -35,8 +28,15 @@ from trialkit.core import (
     junit_file,
     run_eval,
 )
-from trialkit.report_mlflow import mlflow_reporter
-from trialkit.report_otel import otel_reporter
+from evalmany.report_mlflow import mlflow_reporter
+from evalmany.report_otel import otel_reporter
+from python.core.tests.redaction_support import (
+    MARKER,
+    RUN_OPTIONS,
+    SENTINEL,
+    fixture_eval,
+    redact_fixture,
+)
 
 
 def spans_text(spans: Sequence[ReadableSpan]) -> str:

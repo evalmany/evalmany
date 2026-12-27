@@ -1,6 +1,6 @@
-import type { Span } from '@trialkit/core';
-import { plainJsonContainerKind } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import type { Span } from '@evalmany/core';
+import { plainJsonContainerKind } from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 
 export const NO_SNAPSHOT = Symbol('no JSON snapshot');
 

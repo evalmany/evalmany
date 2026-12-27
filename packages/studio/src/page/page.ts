@@ -1,7 +1,7 @@
 // The page: the HTML of the whole document and of each fragment that htmx swaps in. The areas of
 // the page (docs/design.md, "The page") each have a module; this module puts them together.
 
-import { type Html, html } from '@trialkit/core/internal';
+import { type Html, html } from '@evalmany/core/internal';
 import { bar, canRun, controls, status, summary } from './bar.js';
 import { pageChanges, type SavedChanges } from './changes-view.js';
 import { compare } from './comparison-view.js';
@@ -40,11 +40,11 @@ export function page(token: string, state: PageState): string {
   return html`<!doctype html><html lang="en"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false}'>
-    <title>trialkit studio</title><link rel="stylesheet" href="/static/studio.css">
+    <title>evalmany studio</title><link rel="stylesheet" href="/static/studio.css">
     <script src="/static/htmx.min.js" defer></script>
     <script src="/static/studio.js" defer></script>
   </head><body hx-headers="${JSON.stringify({ 'X-Studio-Token': token })}">
-    <header class="top"><h1>trialkit studio</h1></header>
+    <header class="top"><h1>evalmany studio</h1></header>
     ${bar(state)}
     <main>${workspace(state, pageChanges(state))}</main>
   </body></html>`.text;

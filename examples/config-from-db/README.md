@@ -1,6 +1,6 @@
 # Example: config from a database
 
-Gate a model config that lives outside the repository: `trialkit compare` blocks a bad candidate before it goes live. The app owns its config and tickets, and trialkit stores neither. It records the config of each run, and [the studio](#the-studio) edits the candidate through the functions of this app.
+Gate a model config that lives outside the repository: `evalmany compare` blocks a bad candidate before it goes live. The app owns its config and tickets, and evalmany stores neither. It records the config of each run, and [the studio](#the-studio) edits the candidate through the functions of this app.
 
 `db.json` stands in for the product database. Its table `configs` has a row for each named config. The app reads `production`. `candidate` is the edit someone wants to ship. The two rows match in the model, the first prompt and the response schema, and differ here:
 
@@ -9,18 +9,18 @@ Gate a model config that lives outside the repository: `trialkit compare` blocks
 | `effort`       | `medium`                                                                            | `low`                                                                          |
 | `systemPrompt` | The four categories, and this rule: the first of billing, account, bug, other wins. | The four categories, and a shorter rule: the first problem in the ticket wins. |
 
-Its table `tickets` holds the 7 cases of the eval (`id`, `input`, `expected`, `tags`) and a `revision` that each save raises. The tag of a ticket is its kind. `trialkit compare` shows a pass rate for each tag, and its gate fails when a case tagged `regression` goes from pass to fail.
+Its table `tickets` holds the 7 cases of the eval (`id`, `input`, `expected`, `tags`) and a `revision` that each save raises. The tag of a ticket is its kind. `evalmany compare` shows a pass rate for each tag, and its gate fails when a case tagged `regression` goes from pass to fail.
 
 Run `pnpm install && pnpm build` once at the repository root. Then run these in `examples/config-from-db` (Node.js 22.23.4 or later). In PowerShell, set the key first: `$env:OPENROUTER_API_KEY = 'sk-or-...'`.
 
 | Command                                    | What it does                                                                                                                        | Cost                                     |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
 | `pnpm test`                                | Replay `cassette.json`. The gate on `production`, the unit tests, and the recorded promotion check. No network and no key.          | Nothing                                  |
-| `pnpm promote candidate`                   | Replay on `production` and on `candidate`, then `trialkit compare`. Exit code 0: promote (the script prints the update). 1: do not. | Nothing                                  |
+| `pnpm promote candidate`                   | Replay on `production` and on `candidate`, then `evalmany compare`. Exit code 0: promote (the script prints the update). 1: do not. | Nothing                                  |
 | `pnpm promote candidate --live`            | Sample both configs from the real model. A new sample can differ from the recording.                                                | About 0.07 cent                          |
 | `OPENROUTER_API_KEY=sk-or-... pnpm record` | Live run. Replaces `cassette.json` and adds one run of each config to `history/`.                                                   | About 0.07 cent                          |
 | `OPENROUTER_API_KEY=sk-or-... pnpm studio` | Serve the studio for the row `candidate` and the table `tickets`. See [The studio](#the-studio).                                    | About 0.04 cent per run (no SDK retries) |
-| `pnpm report`                              | `trialkit report history --by config,configName`. `--format markdown` prints a table.                                               | Nothing                                  |
+| `pnpm report`                              | `evalmany report history --by config,configName`. `--format markdown` prints a table.                                               | Nothing                                  |
 
 ## The promotion check
 
@@ -30,9 +30,9 @@ From the repository root, compare the two saved runs below. The gate exits 1 for
 
 <!-- Written by pnpm docs:reports from examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl and examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl. Do not edit it: change the history. -->
 
-The output of `trialkit compare examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --format markdown --fail-on-regression`:
+The output of `evalmany compare examples/config-from-db/history/ticket-category.e81bb33f-e10b-45ed-b49e-3da2bb2d39c5.jsonl examples/config-from-db/history/ticket-category.f6552169-59ac-4fa4-ba1b-5d2e6f4b6c04.jsonl --by config --base-config sha256:e45aace9b6d9 --head-config sha256:3224dc6fbb33 --format markdown --fail-on-regression`:
 
-### trialkit compare
+### evalmany compare
 
 Total coverage: 7 of 7 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
@@ -101,7 +101,7 @@ The studio makes live model calls. The offline launcher rejects those calls, but
 
 - Open the address that `pnpm studio` prints. A full run makes 21 SDK calls: 3 trials for each of 7 tickets. The SDK can send more than 21 provider requests if it retries. The page estimates saved trial attempts, not provider requests. Runs go to `eval-studio/`, which Git ignores.
 - A save writes `db.json` and never writes `production`. `writeCandidate` compares the store to the config Studio originally loaded and rejects stale edits. Use one transaction or a revision check in a real database. A config field used in the model request or new ticket text can miss the cassette. Changing only `expected` or tags can reuse the replies. See [Record again](#record-again).
-- The studio does not promote. After a save, `pnpm promote candidate --live` runs both configs, and `trialkit compare` decides.
+- The studio does not promote. After a save, `pnpm promote candidate --live` runs both configs, and `evalmany compare` decides.
 
 ## The result
 
@@ -111,9 +111,9 @@ Run this report command from the repository root.
 
 <!-- Written by pnpm docs:reports from examples/config-from-db/history. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/config-from-db/history --by config,configName --format markdown`, without its `Source JSONL` lines:
+The output of `evalmany report examples/config-from-db/history --by config,configName --format markdown`, without its `Source JSONL` lines:
 
-### trialkit report
+### evalmany report
 
 1 eval, 4 runs, from 2026-11-02 05:03 to 2026-11-02 05:03 UTC. Series by config · configName.
 
@@ -151,7 +151,7 @@ Follow the [replay repair rule](../../docs/guide.md#record-and-replay-model-repl
 | `triage.eval.ts`                   | `ticketsDataset()` reads the table, checks the rows with `casesFromRows`, and names the dataset `tickets-r<revision>`. `triageEval(client, config, dataset)`: 3 trials, `earlyStop: false`, `exact` on the category. |
 | `triage.eval.test.ts`              | The gate on `production`.                                                                                                                                                                                            |
 | `triage.studio.ts`                 | The studio file. `triage.studio.test.ts` tests its functions on a copy of `db.json`: a stale save is refused, and a save round-trips.                                                                                |
-| `promote.ts`, `scripts/promote.ts` | Both configs, then `trialkit compare`.                                                                                                                                                                               |
-| `promote.test.ts`                  | The recorded decision, the text of the decision, `withoutStacks`, and a `trialkit` process that does not run to the end.                                                                                             |
+| `promote.ts`, `scripts/promote.ts` | Both configs, then `evalmany compare`.                                                                                                                                                                               |
+| `promote.test.ts`                  | The recorded decision, the text of the decision, `withoutStacks`, and an `evalmany` process that does not run to the end.                                                                                            |
 | `openrouter.ts`                    | The OpenRouter client: replay, live, or record. One cassette for every config.                                                                                                                                       |
 | `cassette.json`, `history/`        | The latest recording, and each run with its `config`.                                                                                                                                                                |

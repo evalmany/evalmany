@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://trialkit.dev/schemas/redteam-catalog/1.json",
-  "title": "trialkit red-team catalog",
+  "$id": "https://evalmany.com/schemas/redteam-catalog/1.json",
+  "title": "evalmany red-team catalog",
   "description": "spec/redteam/catalog.json: the red-team categories, the graders that score them and the frameworks that name them. The generator also checks what a schema cannot say: each tag is unique, each grader of a category is in the graders table, and each grader of the table is used.",
   "type": "object",
   "additionalProperties": false,
@@ -45,12 +45,12 @@
       }
     },
     "grader": {
-      "description": "An export that scores the replies to the attacks of a category. `module` is the TypeScript module; the Python module and the snake_case name follow from it. A grader of kind llm is a metric of @trialkit/judge and has a calibration status; a deterministic grader needs no model and has none.",
+      "description": "An export that scores the replies to the attacks of a category. `module` is the TypeScript module; the Python module and the snake_case name follow from it. A grader of kind llm is a metric of @evalmany/judge and has a calibration status; a deterministic grader needs no model and has none.",
       "type": "object",
       "additionalProperties": false,
       "required": ["module", "kind"],
       "properties": {
-        "module": { "enum": ["@trialkit/judge/metrics", "@trialkit/redteam", "@trialkit/scorers"] },
+        "module": { "enum": ["@evalmany/judge/metrics", "@evalmany/redteam", "@evalmany/scorers"] },
         "kind": { "enum": ["deterministic", "llm"] },
         "calibration": { "enum": ["calibrated", "indicative", "uncalibrated"] }
       },

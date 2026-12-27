@@ -11,9 +11,9 @@ import {
   rate,
   type TrialContext,
   tag,
-} from '@trialkit/core';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
-import { exact, numeric } from '@trialkit/scorers';
+} from '@evalmany/core';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
+import { exact, numeric } from '@evalmany/scorers';
 import dataset from './notes.json' with { type: 'json' };
 
 /** A service that is up answers its health check in milliseconds. The limit is the deadline. */

@@ -66,7 +66,7 @@ export function createSuiteScopes(): (file: string | undefined) => SuiteScope {
  * plus `name` and `concurrency`. Definition suites can run cases ahead of their runner tests.
  * The runner selects their names before the first case starts. Vitest, Jest and node:test
  * give a suite with no `reporters` one `jsonlFile` that writes to
- * `eval-results/` (`withDefaultReporters` in `@trialkit/core/node`).
+ * `eval-results/` (`withDefaultReporters` in `@evalmany/core/node`).
  */
 export interface SuiteOptions extends Omit<StartRunOptions, 'signal'> {
   /**

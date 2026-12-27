@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterAll, onTestFinished } from 'vitest';
-import type { EvalCase, EvalDefinition, Reporter, Scorer, TrialkitEvent } from '../src/index.js';
+import type { EvalCase, EvalDefinition, EvalmanyEvent, Reporter, Scorer } from '../src/index.js';
 import { validateSpans } from '../src/spans.js';
 
 /** Reads a file from the repository's spec/ directory. */
@@ -92,12 +92,12 @@ export function assertValidEvent(event: unknown): void {
 }
 
 /** A reporter that keeps the events, after a JSON round trip, and checks them against the schema. */
-export function memoryReporter(): Reporter & { events: TrialkitEvent[] } {
-  const events: TrialkitEvent[] = [];
+export function memoryReporter(): Reporter & { events: EvalmanyEvent[] } {
+  const events: EvalmanyEvent[] = [];
   return {
     events,
     onEvent(event) {
-      const copy = JSON.parse(JSON.stringify(event)) as TrialkitEvent;
+      const copy = JSON.parse(JSON.stringify(event)) as EvalmanyEvent;
       assertValidEvent(copy);
       events.push(copy);
     },
@@ -176,7 +176,7 @@ const tempDirs: string[] = [];
 afterAll(() => Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true }))));
 
 /** A temporary directory, removed after the tests of this file. */
-export async function tempDir(prefix = 'trialkit-'): Promise<string> {
+export async function tempDir(prefix = 'evalmany-'): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;

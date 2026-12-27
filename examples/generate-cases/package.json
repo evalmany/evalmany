@@ -10,22 +10,22 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@trialkit/cases": "workspace:*",
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
+    "@evalmany/cases": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5",
     "yaml": "^2.9.1"
   },
   "dependenciesMeta": {
-    "@trialkit/cases": {
+    "@evalmany/cases": {
       "injected": true
     },
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "injected": true
     }
   }

@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from trialkit.judge import ModelClient
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http
+from evalmany.judge import ModelClient
+from evalmany.replay import Cassette, read_cassette, recording_http, replay_http
 
 from .attacks import ROOT, attack_cases
 from .bot import DEFENSES, support_bot

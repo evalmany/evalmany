@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.cases import (
+from evalmany.cases import (
     MISSING,
     Trace,
     TraceContent,
@@ -24,9 +24,9 @@ from trialkit.cases import (
     write_cases,
     write_trace_evidence,
 )
-from trialkit.core import EvalCase, cases_from_rows
-from trialkit.core.internal import case_row
-from trialkit.core.util import canonical_json, sha256_hex
+from evalmany.core import EvalCase, cases_from_rows
+from evalmany.core.internal import case_row
+from evalmany.core.util import canonical_json, sha256_hex
 
 FOLDER = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "traces"
 EXPECTED: dict[str, dict[str, Any]] = json.loads((FOLDER / "expected.json").read_text("utf-8"))
@@ -758,7 +758,7 @@ def test_rejected_redactor_values_are_not_copied_into_errors() -> None:
         assert ("redact" if field == "redact" else f"redact.{field}") in message
         assert marker not in message
         assert type(value).__name__ in message
-        assert getattr(caught.value, "trialkit", None) == "misuse"
+        assert getattr(caught.value, "evalmany", None) == "misuse"
 
 
 def test_errors_reading_returned_redaction_data_are_opaque() -> None:
@@ -854,7 +854,7 @@ def test_invalid_redactor_fields_are_misuse_and_local_paths_are_refused() -> Non
         with pytest.raises(TypeError) as caught:
             cases_from_traces(traces, redact=redact)
         assert f"redact.{name}" in str(caught.value)
-        assert getattr(caught.value, "trialkit", None) == "misuse"
+        assert getattr(caught.value, "evalmany", None) == "misuse"
 
 
 def test_missing_required_redactor_fields_are_misuse() -> None:
@@ -871,7 +871,7 @@ def test_missing_required_redactor_fields_are_misuse() -> None:
         with pytest.raises(TypeError) as caught:
             cases_from_traces(traces, redact=redact)
         assert f"redact.{name}" in str(caught.value)
-        assert getattr(caught.value, "trialkit", None) == "misuse"
+        assert getattr(caught.value, "evalmany", None) == "misuse"
 
 
 def test_groups_across_files_in_record_order(tmp_path: Path) -> None:
@@ -955,7 +955,7 @@ def test_async_redactors_are_rejected_before_selection(
     callback = AsyncRedactor() if callable_object else redact
     with pytest.raises(TypeError, match=r"redact.*plain function.*async function") as caught:
         cases_from_traces(traces, redact=cast(Any, callback))
-    assert getattr(caught.value, "trialkit", None) == "misuse"
+    assert getattr(caught.value, "evalmany", None) == "misuse"
 
 
 def test_returned_redactor_coroutine_is_closed_without_warning() -> None:
@@ -975,7 +975,7 @@ def test_returned_redactor_coroutine_is_closed_without_warning() -> None:
         warnings.simplefilter("always")
         with pytest.raises(TypeError, match=r"redact.*plain value.*awaitable") as caught:
             cases_from_traces(traces, redact=redact)
-        assert getattr(caught.value, "trialkit", None) == "misuse"
+        assert getattr(caught.value, "evalmany", None) == "misuse"
         assert inspect.getcoroutinestate(returned[0]) == inspect.CORO_CLOSED
         returned.clear()
         gc.collect()

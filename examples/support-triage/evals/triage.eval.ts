@@ -8,9 +8,9 @@ import {
   type SetCheck,
   type TrialPolicy,
   tag,
-} from '@trialkit/core';
-import { rubricJudge } from '@trialkit/judge';
-import { exact, numeric } from '@trialkit/scorers';
+} from '@evalmany/core';
+import { rubricJudge } from '@evalmany/judge';
+import { exact, numeric } from '@evalmany/scorers';
 import type { ModelTarget } from '../src/model.ts';
 import { type Category, TRIAGE_PROMPT, type Triage, triageTicket } from '../src/triage.ts';
 // An import, not a file read: Vitest's `--changed` then reruns this eval when the dataset changes.

@@ -1,24 +1,24 @@
-# trialkit
+# evalmany
 
 Turn recorded eval runs into reports, explain a case, or gate a pull request on changes between runs.
 
 ## Install
 
-Requires Node.js 22.23.4 or later. The CLI is ESM; you do not need TypeScript. Until the first release, [install the tarballs](https://github.com/lzehrung/trialkit/blob/main/README.md#before-the-first-release). After release:
+Requires Node.js 22.23.4 or later. The CLI is ESM; you do not need TypeScript. Until the first release, [install the tarballs](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release). After release:
 
 ```sh
-npm install --save-dev trialkit @trialkit/core
+npm install --save-dev evalmany @evalmany/core
 ```
 
-If the project has no `package.json`, run `npm init -y` in it first. Check that `npm prefix` prints the project folder, not a parent. For Python projects, use the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md) without Node.js.
+If the project has no `package.json`, run `npm init -y` in it first. Check that `npm prefix` prints the project folder, not a parent. For Python projects, use the [Python CLI](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md) without Node.js.
 
 ## Example
 
 Save this as `record.mjs`. It records one case in `eval-results/` without a model, key, or network call.
 
 ```ts
-import { runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 
 await runEval(
   {
@@ -42,10 +42,10 @@ await runEval(
 
 ```sh
 node record.mjs
-npx trialkit report eval-results
+npx evalmany report eval-results
 ```
 
-Open `trialkit-report.html` in a browser. Give each model its own `model` label so `compare` can pair the right runs. To record settings under test, add a [run config](https://github.com/lzehrung/trialkit/blob/main/packages/core/README.md#the-config-of-a-run).
+Open `evalmany-report.html` in a browser. Give each model its own `model` label so `compare` can pair the right runs. To record settings under test, add a [run config](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#the-config-of-a-run).
 
 ## Commands
 
@@ -59,7 +59,7 @@ Open `trialkit-report.html` in a browser. Give each model its own `model` label 
 | [`cases from-traces <paths...>`](#cases-from-trace-exports) | Draft cases from trace exports.            |
 | [`cases generate <paths...>`](#generate-case-drafts)        | Draft cases from source text with a model. |
 
-Run `npx trialkit --version` for the version. Use `-h` or `--help` for usage. For run histories, pass files or folders; the CLI finds `.jsonl` files recursively in folders. Names use [natural display order](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#display-order).
+Run `npx evalmany --version` for the version. Use `-h` or `--help` for usage. For run histories, pass files or folders; the CLI finds `.jsonl` files recursively in folders. Names use [natural display order](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#display-order).
 
 | Exit | Meaning                                                                                          |
 | ---- | ------------------------------------------------------------------------------------------------ |
@@ -80,21 +80,21 @@ Use `--open` to open the HTML report after writing it. Under **Needs attention**
 | `--last <n>`        | No limit                                          | Keep the latest `n` runs per series after `--since`. Use a positive safe integer.                                        |
 | `--k <list>`        | Off                                               | Comma-separated positive integers for pass@k and pass^k of the latest completed run.                                     |
 | `--format <format>` | `html`                                            | `html`, `markdown`, or `json`.                                                                                           |
-| `--out <file>`      | `trialkit-report.html` for HTML; stdout otherwise | Write to a separate file, or `-` for stdout.                                                                             |
+| `--out <file>`      | `evalmany-report.html` for HTML; stdout otherwise | Write to a separate file, or `-` for stdout.                                                                             |
 | `--open`            | Off                                               | Open the written HTML file. Requires HTML file output.                                                                   |
 | `--tags <prefix>`   | Off                                               | Use a tag table instead of a history.                                                                                    |
 
-- **Tags:** `--tags` groups cases of the latest completed run of each series by case-sensitive tag prefix. For `rt:` tags, the fail rate is the attack success rate. Format defaults to `text`; `markdown` and `json` also work. Output defaults to stdout. `--mark`, `--k`, `--open`, and HTML are incompatible. See the [tag report contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#tag-report).
-- **Evidence:** Incomplete runs appear outside trends. Unknown usage is not zero. Known input changes are not outcome flips. See [report rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#shared-rules) and [pass@k and pass^k](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#passk-and-passk), including when estimates are unavailable.
-- **Output:** The [path rules](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths) protect inputs, including links and paths on Windows. HTML is capped at 10 MiB (300-character previews, 4 KiB per value, 256 KiB of trace and log output per trial). Markdown is capped at 64 KiB. See [report limits](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#markdown-report-limits). Redact sensitive data before recording; collapsing an HTML value does not redact it.
+- **Tags:** `--tags` groups cases of the latest completed run of each series by case-sensitive tag prefix. For `rt:` tags, the fail rate is the attack success rate. Format defaults to `text`; `markdown` and `json` also work. Output defaults to stdout. `--mark`, `--k`, `--open`, and HTML are incompatible. See the [tag report contract](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#tag-report).
+- **Evidence:** Incomplete runs appear outside trends. Unknown usage is not zero. Known input changes are not outcome flips. See [report rules](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#shared-rules) and [pass@k and pass^k](https://github.com/evalmany/evalmany/blob/main/spec/usage-and-rates.md#passk-and-passk), including when estimates are unavailable.
+- **Output:** The [path rules](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#output-paths) protect inputs, including links and paths on Windows. HTML is capped at 10 MiB (300-character previews, 4 KiB per value, 256 KiB of trace and log output per trial). Markdown is capped at 64 KiB. See [report limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#markdown-report-limits). Redact sensitive data before recording; collapsing an HTML value does not redact it.
 
 ### Pairwise verdicts
 
-The report shows candidate, baseline, and tie counts and rates for `preference@` scorers in the latest completed run. Compare shows the order-flip rate change for shared cases (`change.orderFlipRate` in JSON). It does not gate. See the [pairwise rules and interval limits](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#pairwise-verdicts).
+The report shows candidate, baseline, and tie counts and rates for `preference@` scorers in the latest completed run. Compare shows the order-flip rate change for shared cases (`change.orderFlipRate` in JSON). It does not gate. See the [pairwise rules and interval limits](https://github.com/evalmany/evalmany/blob/main/spec/usage-and-rates.md#pairwise-verdicts).
 
 ## Why
 
-`npx trialkit why one` explains the example case. It shows the verdict rule, trials, score and judge reasons, errors, and attachment names, not attachment values.
+`npx evalmany why one` explains the example case. It shows the verdict rule, trials, score and judge reasons, errors, and attachment names, not attachment values.
 
 | Option              | Default                  | Meaning                 |
 | ------------------- | ------------------------ | ----------------------- |
@@ -103,14 +103,14 @@ The report shows candidate, baseline, and tie counts and rates for `preference@`
 | `--run <id>`        | Latest run with the case | Search one run.         |
 | `--format <format>` | `text`                   | `text` or `json`.       |
 
-An unknown id exits `1` with suggestions. Text prints a POSIX shell rerun command when the recorded selectors are sufficient. Run it from the original working directory. See the [rerun rules and Vitest limits](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#rerun-command).
+An unknown id exits `1` with suggestions. Text prints a POSIX shell rerun command when the recorded selectors are sufficient. Run it from the original working directory. See the [rerun rules and Vitest limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#rerun-command).
 
 ## Compare
 
-Base and head must select distinct run IDs. You can pass the same history twice and [select different runs by config](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#gate-a-config-change). The CLI pairs the latest completed base run with the newest head run per eval and series. It compares shared verdict cases with matching inputs (or no recorded input hash). An incomplete newest head does not fall back to an older run.
+Base and head must select distinct run IDs. You can pass the same history twice and [select different runs by config](https://github.com/evalmany/evalmany/blob/main/docs/guide.md#gate-a-config-change). The CLI pairs the latest completed base run with the newest head run per eval and series. It compares shared verdict cases with matching inputs (or no recorded input hash). An incomplete newest head does not fall back to an older run.
 
 ```sh
-npx trialkit compare base-results eval-results --fail-on-regression
+npx evalmany compare base-results eval-results --fail-on-regression
 ```
 
 To try this with the example, move its first `eval-results/` to `base-results/`, then rerun the recording script.
@@ -123,7 +123,7 @@ To try this with the example, move its first `eval-results/` to `base-results/`,
 | `--eval <name>`             | All          | Keep one eval.                                                                                                          |
 | `--k <list>`                | Off          | Compare pass@k and pass^k on eligible cases; does not gate.                                                             |
 | `--format <format>`         | `text`       | `text`, `markdown`, or `json`.                                                                                          |
-| `--out <file>`              | stdout       | Write to a [separate file](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#output-paths), or `-` for stdout. |
+| `--out <file>`              | stdout       | Write to a [separate file](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#output-paths), or `-` for stdout. |
 | `--fail-on-regression`      | Off          | Exit `1` on quality, errors, coverage, or cost failures.                                                                |
 | `--gate-flips <tags>`       | `regression` | Repeatable, comma-separated tags. A matching tag in either run covers the case. `all` and `none` stand alone.           |
 | `--no-gate-rate`            | Off          | Disable the paired rate condition, not coverage.                                                                        |
@@ -134,7 +134,7 @@ To try this with the example, move its first `eval-results/` to `base-results/`,
 | `--allow-removed <eval>`    | Off          | Repeatable; allow removal of an eval that has no head runs.                                                             |
 
 - **Selection:** When several completed runs have no value for any `--by` name, add labels or use `--by=`. Selectors parse values as JSON when possible. All must match on their side; when either selector is set, pairing omits whole `config`, not `config.<path>`.
-- **Evidence:** Changed inputs, uncounted cases, and unpaired series stay separate from comparable rates. See [tag rates](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#shared-rules), [judge differences](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#judge-differences), [sampled runs](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#compare-sampled-runs), and [count limits](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#count-safety).
+- **Evidence:** Changed inputs, uncounted cases, and unpaired series stay separate from comparable rates. See [tag rates](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#shared-rules), [judge differences](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#judge-differences), [sampled runs](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#compare-sampled-runs), and [count limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#count-safety).
 
 ### The regression rule
 
@@ -151,18 +151,18 @@ The gate separates four reasons for failure:
 | Coverage           | The series loses required verdicts, has insufficient coverage, uses a stopped baseline, or lacks complete head or fixed-trial evidence.           |
 | Cost               | The latest completed head run exceeds `--max-cost` or its cost is unknown. This applies even without `--fail-on-regression`.                      |
 
-- **Small suites:** The paired rate condition cannot fail with one or two compared cases. Tag a case with `regression` to gate a pass-to-fail flip, or use `--gate-flips all` for all comparable cases. A case that already failed in base is not a flip. To block a PR on failing head tests, make the runner's test job a separate required status check. [Early stop and short fixed-trial samples](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#paired-case-interval) affect intervals differently. Fisher p-values do not gate.
-- **Review exceptions:** Use [dataset changes](https://github.com/lzehrung/trialkit/blob/main/docs/guide.md#dataset-changes) for deliberate edits. Neither dataset-change nor missing-base flags waive a stopped baseline. The [comparison contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#comparison-gate) defines exceptions, including when no series compares.
-- **Exit behavior:** A failed gate writes the comparison before exiting `1`. So does a comparison with no comparable cases, even without `--fail-on-regression`, unless `--allow-missing-base` accepted a missing baseline or all selected series are removals allowed by `--allow-removed`. Unusable required files or a selected run with a run-level error fail before writing a comparison. `--fail-on-regression` checks files on both sides; `--max-cost` alone checks head files. See [input preparation](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#input-preparation) and [error evidence](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#failure-categories-and-error-evidence).
+- **Small suites:** The paired rate condition cannot fail with one or two compared cases. Tag a case with `regression` to gate a pass-to-fail flip, or use `--gate-flips all` for all comparable cases. A case that already failed in base is not a flip. To block a PR on failing head tests, make the runner's test job a separate required status check. [Early stop and short fixed-trial samples](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#paired-case-interval) affect intervals differently. Fisher p-values do not gate.
+- **Review exceptions:** Use [dataset changes](https://github.com/evalmany/evalmany/blob/main/docs/guide.md#dataset-changes) for deliberate edits. Neither dataset-change nor missing-base flags waive a stopped baseline. The [comparison contract](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#comparison-gate) defines exceptions, including when no series compares.
+- **Exit behavior:** A failed gate writes the comparison before exiting `1`. So does a comparison with no comparable cases, even without `--fail-on-regression`, unless `--allow-missing-base` accepted a missing baseline or all selected series are removals allowed by `--allow-removed`. Unusable required files or a selected run with a run-level error fail before writing a comparison. `--fail-on-regression` checks files on both sides; `--max-cost` alone checks head files. See [input preparation](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#input-preparation) and [error evidence](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#failure-categories-and-error-evidence).
 
 ## Init
 
-`npx trialkit init --yes --dry-run` previews an example eval, npm scripts, an `eval-results/` ignore rule, and a GitHub PR workflow. Omit `--dry-run` to write files. The default fake model runs offline after dependencies are installed.
+`npx evalmany init --yes --dry-run` previews an example eval, npm scripts, an `eval-results/` ignore rule, and a GitHub PR workflow. Omit `--dry-run` to write files. The default fake model runs offline after dependencies are installed.
 
 | Option                    | Default                 | Meaning                                                                                                                                                             |
 | ------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--dir <path>`            | Current folder          | Project to initialize.                                                                                                                                              |
-| `--runner <name>`         | Detected, else `vitest` | `vitest`, `jest`, or `node-test`. `pytest` directs you to the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md#init) and exits `2`. |
+| `--runner <name>`         | Detected, else `vitest` | `vitest`, `jest`, or `node-test`. `pytest` directs you to the [Python CLI](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md#init) and exits `2`. |
 | `--model <name>`          | `fake`                  | `fake`, `openai`, or `ai-sdk`.                                                                                                                                      |
 | `--replay`, `--no-replay` | Replay                  | Control replay for a real model.                                                                                                                                    |
 | `--pm <name>`             | Detected, else `npm`    | `npm`, `pnpm`, `yarn`, or `bun`.                                                                                                                                    |
@@ -172,29 +172,29 @@ The gate separates four reasons for failure:
 | `--force`                 | Off                     | Replace eligible conflicts.                                                                                                                                         |
 | `--yes`                   | Off                     | Skip interactive questions.                                                                                                                                         |
 
-- **Run:** With npm, run `npm run eval` and `npm run eval:report` after installing dependencies. Init refuses unsupported runner ranges before writing files, even if the runner is not installed. See the [init contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md) for runner selection and conflicts.
-- **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `AI_GATEWAY_API_KEY` for `ai-sdk`. Use `TRIALKIT_RECORD=auto` to add missing replies (only misses can cost money) or `TRIALKIT_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/lzehrung/trialkit/blob/main/packages/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
-- **PRs:** Use a published release to run the workflow unchanged. Keep saved histories outside `eval-results/` and ordinary tests outside the eval selection. The [workflow contract](https://github.com/lzehrung/trialkit/blob/main/spec/init.md#content) defines runner report requirements, including node:test TAP, and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
+- **Run:** With npm, run `npm run eval` and `npm run eval:report` after installing dependencies. Init refuses unsupported runner ranges before writing files, even if the runner is not installed. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md) for runner selection and conflicts.
+- **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `AI_GATEWAY_API_KEY` for `ai-sdk`. Use `EVALMANY_RECORD=auto` to add missing replies (only misses can cost money) or `EVALMANY_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/evalmany/evalmany/blob/main/packages/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
+- **PRs:** Use a published release to run the workflow unchanged. Keep saved histories outside `eval-results/` and ordinary tests outside the eval selection. The [workflow contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md#content) defines runner report requirements, including node:test TAP, and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
 
 ## Doctor
 
-`npx trialkit doctor` checks the runtime, dependencies, adapter, results, Git ignore rule, and generated workflow without writing files or using the network. It gives a fix for `warn` or `fail`; a `fail` exits `1`. See the [check conditions](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#doctor).
+`npx evalmany doctor` checks the runtime, dependencies, adapter, results, Git ignore rule, and generated workflow without writing files or using the network. It gives a fix for `warn` or `fail`; a `fail` exits `1`. See the [check conditions](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#doctor).
 
 | Option              | Default        | Meaning                                                                     |
 | ------------------- | -------------- | --------------------------------------------------------------------------- |
 | `--dir <path>`      | Current folder | Project to check.                                                           |
-| `--cassettes <dir>` | None           | Validate `.json` cassettes in the folder tree; requires `@trialkit/replay`. |
+| `--cassettes <dir>` | None           | Validate `.json` cassettes in the folder tree; requires `@evalmany/replay`. |
 | `--format <format>` | `text`         | `text` or `json` (`{status, checks}`).                                      |
 
 ## Cases from trace exports
 
-Install `@trialkit/cases` (and `yaml` for YAML). Supply OTLP/JSON, Phoenix, or Langfuse exports. For traces that are safe to keep unchanged:
+Install `@evalmany/cases` (and `yaml` for YAML). Supply OTLP/JSON, Phoenix, or Langfuse exports. For traces that are safe to keep unchanged:
 
 ```sh
-npx trialkit cases from-traces traces/ --out draft.jsonl --no-redact --error
+npx evalmany cases from-traces traces/ --out draft.jsonl --no-redact --error
 ```
 
-For production data, use `--redact` with a module whose default function redacts trace content, including skipped trace IDs and reasons. Review the new case file and `<name>.evidence.jsonl` before committing. Observed outputs are evidence, not expected answers. See the [trace contract](https://github.com/lzehrung/trialkit/blob/main/spec/traces.md) for the callback fields and limits.
+For production data, use `--redact` with a module whose default function redacts trace content, including skipped trace IDs and reasons. Review the new case file and `<name>.evidence.jsonl` before committing. Observed outputs are evidence, not expected answers. See the [trace contract](https://github.com/evalmany/evalmany/blob/main/spec/traces.md) for the callback fields and limits.
 
 | Option                              | Default              | Meaning                                                                  |
 | ----------------------------------- | -------------------- | ------------------------------------------------------------------------ |
@@ -208,11 +208,11 @@ For production data, use `--redact` with a module whose default function redacts
 | `--existing <file>`                 | None                 | Skip inputs already in this case file.                                   |
 | `--limit <n>`                       | `50`                 | Maximum new cases, newest first.                                         |
 
-All filters must match. See the [command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#cases-from-trace-exports) for exits and output rules.
+All filters must match. See the [command contract](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#cases-from-trace-exports) for exits and output rules.
 
 ## Generate case drafts
 
-Install `@trialkit/cases` and `@trialkit/judge` (and `yaml` for YAML). Give `cases generate` UTF-8 files, or folders whose direct `.md` and `.txt` files supply the text. The command sends the text to an OpenAI-compatible endpoint and can incur charges. Review generated references before use; they are not ground truth.
+Install `@evalmany/cases` and `@evalmany/judge` (and `yaml` for YAML). Give `cases generate` UTF-8 files, or folders whose direct `.md` and `.txt` files supply the text. The command sends the text to an OpenAI-compatible endpoint and can incur charges. Review generated references before use; they are not ground truth.
 
 | Option                              | Default              | Meaning                                                                                              |
 | ----------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -224,7 +224,7 @@ Install `@trialkit/cases` and `@trialkit/judge` (and `yaml` for YAML). Give `cas
 | `--count <n>`                       | `5`                  | Number of candidates, from `1` to `100`.                                                             |
 | `--existing <file>`                 | None                 | Skip inputs already in this case file.                                                               |
 
-For OpenRouter, use `https://openrouter.ai/api/v1` and `--api-key-env OPENROUTER_API_KEY`. See the [command contract](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#generate-case-drafts) for allowed URLs, key handling, and file rules.
+For OpenRouter, use `https://openrouter.ai/api/v1` and `--api-key-env OPENROUTER_API_KEY`. See the [command contract](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#generate-case-drafts) for allowed URLs, key handling, and file rules.
 
 ## Library API
 
@@ -238,6 +238,6 @@ For OpenRouter, use `https://openrouter.ai/api/v1` and `--api-key-env OPENROUTER
 | `compareRuns(base, head, options?)`       | Build a comparison from complete histories. `by` defaults to `['model']`, `gateFlips` to `['regression']`, and `gateRate` to `true`. See [Compare](#compare) for `minCoverage`, `allowDatasetChange`, `maxCost`, `k`, `allowRemoved`, `baseConfig`, and `headConfig`. |
 | `renderComparison(comparison, format?)`   | Render `text` (default) or `markdown`. Serialize the models as JSON yourself.                                                                                                                                                                                         |
 
-- For a gate, reject required `files` with status `unreadable` or `unusable`. Pass complete histories to `compareRuns` and filter with `baseConfig` and `headConfig`; otherwise `allowRemoved` cannot see runs that you filtered out. See [gate preparation](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#input-preparation).
-- Invalid option keys are rejected. [Count sums](https://github.com/lzehrung/trialkit/blob/main/spec/cli.md#count-safety) over `2^53 - 1` throw `UnsafeCount`. For histories you build yourself, align `metricCaseIds` with the metric samples or no delta is computed for those samples.
-- The [API declarations](https://github.com/lzehrung/trialkit/blob/main/api/npm/trialkit.txt) define the exported types: `CaseFlip`, `CompareOptions`, `Comparison`, `EvalComparison`, `GateRule`, `History`, `HistoryRun`, `HistorySummary`, `PassRateChanges`, `RateEstimate`, `SummaryOptions`, `TrialRecord`, and `TrialRecordsByRun`.
+- For a gate, reject required `files` with status `unreadable` or `unusable`. Pass complete histories to `compareRuns` and filter with `baseConfig` and `headConfig`; otherwise `allowRemoved` cannot see runs that you filtered out. See [gate preparation](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#input-preparation).
+- Invalid option keys are rejected. [Count sums](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#count-safety) over `2^53 - 1` throw `UnsafeCount`. For histories you build yourself, align `metricCaseIds` with the metric samples or no delta is computed for those samples.
+- The [API declarations](https://github.com/evalmany/evalmany/blob/main/api/npm/evalmany.txt) define the exported types: `CaseFlip`, `CompareOptions`, `Comparison`, `EvalComparison`, `GateRule`, `History`, `HistoryRun`, `HistorySummary`, `PassRateChanges`, `RateEstimate`, `SummaryOptions`, `TrialRecord`, and `TrialRecordsByRun`.

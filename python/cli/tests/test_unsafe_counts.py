@@ -9,12 +9,12 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.trials import read_trials
-from trialkit.cli._model._counts import UnsafeCountError
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import SummaryOptions
-from trialkit.cli._render.report import render_report
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.trials import read_trials
+from evalmany.cli._model._counts import UnsafeCountError
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import SummaryOptions
+from evalmany.cli._render.report import render_report
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "unsafe-counts.json").read_text(encoding="utf-8"))
@@ -34,7 +34,7 @@ def _events_of(spec: dict[str, Any]) -> list[dict[str, Any]]:
             "RunStarted",
             evalName="e",
             dataset={"id": "d", "hash": f"sha256:{'0' * 64}", "size": len(cases)},
-            library={"name": "@trialkit/core", "version": "0.1.0"},
+            library={"name": "@evalmany/core", "version": "0.1.0"},
             policy={"trials": 1, "verdict": "all", "earlyStop": False, "errorRetries": 0},
             labels={"model": "m"},
         )
@@ -155,7 +155,7 @@ def test_a_log_of_a_trial_number_above_the_limit_is_ignored_with_a_warning(
                 "type": "AttachmentAdded",
                 "caseId": "a",
                 "trial": number,
-                "name": "trialkit.log.v1",
+                "name": "evalmany.log.v1",
                 "value": {"sequence": 1, "offsetMs": 0, "message": "hello"},
             },
         ]
@@ -165,7 +165,7 @@ def test_a_log_of_a_trial_number_above_the_limit_is_ignored_with_a_warning(
         "type": "RunStarted",
         "evalName": "e",
         "dataset": {"id": "d", "hash": f"sha256:{'0' * 64}", "size": 1},
-        "library": {"name": "@trialkit/core", "version": "0.0.0"},
+        "library": {"name": "@evalmany/core", "version": "0.0.0"},
         "policy": {"trials": 1, "verdict": "all", "earlyStop": True, "errorRetries": 0},
         "labels": {},
     }
@@ -174,7 +174,7 @@ def test_a_log_of_a_trial_number_above_the_limit_is_ignored_with_a_warning(
     warnings: list[str] = []
     trials = read_trials(read_history([str(file)])["runs"], warnings.append)
     assert warnings == [
-        f"{file}: run r5: 1 malformed or over-limit trialkit.log.v1 attachment(s); skipped"
+        f"{file}: run r5: 1 malformed or over-limit evalmany.log.v1 attachment(s); skipped"
     ]
     records = trials["r5"]["a"]
     assert [(record["trial"], len(record.get("logs", []))) for record in records] == [

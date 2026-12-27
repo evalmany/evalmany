@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { type DecisionAnswer, fromDecisionFunction } from '@trialkit/core';
+import { type DecisionAnswer, fromDecisionFunction } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { metricDecisionSets } from '../src/metric-decisions.js';
 import {

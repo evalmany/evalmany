@@ -5,7 +5,7 @@ import {
   SCHEMA_VERSION,
   type Score,
   type TrialCompleted,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   assessmentsOf,
@@ -30,7 +30,7 @@ function started(overrides: Partial<RunStarted> = {}): RunStarted {
     type: 'RunStarted',
     evalName: 'demo',
     dataset: { id: 'd1', hash: `sha256:${'0'.repeat(64)}`, size: 2 },
-    library: { name: '@trialkit/core', version: '1.2.3' },
+    library: { name: '@evalmany/core', version: '1.2.3' },
     policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
     labels: {},
     ...overrides,
@@ -101,7 +101,7 @@ describe('runTags and runParams', () => {
     expect(
       await runTags(started({ config: { prompt: 'private' }, configHash: 'sha256:abc' })),
     ).toContainEqual({
-      key: 'trialkit.config_hash',
+      key: 'evalmany.config_hash',
       value: 'sha256:abc',
     });
   });
@@ -130,9 +130,9 @@ describe('runTags and runParams', () => {
     const tags = await runTags(started({ labels: { model: 'm', 'ci/job': '7' } }));
 
     expect(tags.slice(3)).toEqual([
-      { key: 'trialkit.label.model', value: 'm' },
+      { key: 'evalmany.label.model', value: 'm' },
       {
-        key: 'trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679',
+        key: 'evalmany.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679',
         value: '7',
       },
     ]);
@@ -144,10 +144,10 @@ describe('runTags and runParams', () => {
     const tags = (await runTags(started({ labels }))).slice(3);
 
     expect(tags[0]).toEqual({
-      key: 'trialkit.label.a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3',
+      key: 'evalmany.label.a_b_hf5effa31772a3689cb116700c569f4b72d765290968f099016a899ab6c1e4ee3',
       value: '1',
     });
-    expect(tags[1]?.key).toMatch(/^trialkit\.label\.a_b_h[0-9a-f]{64}$/);
+    expect(tags[1]?.key).toMatch(/^evalmany\.label\.a_b_h[0-9a-f]{64}$/);
     // The same labels give the same keys in every run.
     expect((await runTags(started({ labels }))).slice(3)).toEqual(tags);
   });
@@ -387,7 +387,7 @@ describe('runMetrics', () => {
 });
 
 describe('assessmentsOf', () => {
-  const run = { mlflowRunId: 'm1', source: '@trialkit/core@1.2.3' };
+  const run = { mlflowRunId: 'm1', source: '@evalmany/core@1.2.3' };
 
   it('cuts a stack trace at 1000 characters, as MLflow does', () => {
     const error = {
@@ -474,7 +474,7 @@ it('keeps each label and judge key stable when observations reverse or a sibling
     );
     const params = await judgeParams(new Map(observed.map(({ name }) => [name, { model: name }])));
     for (const row of observed) {
-      expect(tags.find(({ value }) => value === row.name)?.key).toBe(`trialkit.label.${row.label}`);
+      expect(tags.find(({ value }) => value === row.name)?.key).toBe(`evalmany.label.${row.label}`);
       expect(params.find(({ value }) => value === row.name)?.key).toBe(`judge.${row.judge}.model`);
     }
   }

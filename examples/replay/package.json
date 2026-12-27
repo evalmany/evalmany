@@ -14,17 +14,17 @@
     "openai": "^7.47.0"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/replay": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/replay": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "injected": true
     }
   }

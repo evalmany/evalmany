@@ -36,7 +36,7 @@ const definitions = { load: 'loadValue', run: 'runValue', save: 'savedValue' };
 const validators = Object.fromEntries(
   Object.entries(definitions).map(([action, name]) => [
     action,
-    ajv.compile({ $ref: `https://trialkit.dev/schemas/studio-protocol/1.json#/$defs/${name}` }),
+    ajv.compile({ $ref: `https://evalmany.com/schemas/studio-protocol/1.json#/$defs/${name}` }),
   ]),
 );
 

@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { casesFromRows } from '@trialkit/core';
+import { casesFromRows } from '@evalmany/core';
 import { expect, it, vi } from 'vitest';
 import { CANDIDATE, PRODUCTION, queryTickets, readConfig, writeCandidate } from './src/db.ts';
 
@@ -21,7 +21,7 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 it('preserves both tables when a write stops partway through', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-db-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-db-'));
   const path = join(folder, 'db.json');
   try {
     copyFileSync(new URL('./db.json', import.meta.url), path);
@@ -44,7 +44,7 @@ it('preserves both tables when a write stops partway through', () => {
 });
 
 it.skipIf(process.platform === 'win32')('keeps a private database private after a save', () => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-db-mode-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-db-mode-'));
   const path = join(folder, 'db.json');
   try {
     copyFileSync(new URL('./db.json', import.meta.url), path);

@@ -15,8 +15,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.judge.tests.support import score_judge as _score
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -25,9 +24,9 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.core._errors import error_class
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core._errors import error_class
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     ModelClient,
     ModelReply,
     ModelRequest,
@@ -42,9 +41,10 @@ from trialkit.judge import (
     rubric_v1,
     trajectory_judge,
 )
-from trialkit.judge._judge import _read
-from trialkit.judge._reply import read_object
-from trialkit.judge.metrics import faithfulness_v1
+from evalmany.judge._judge import _read
+from evalmany.judge._reply import read_object
+from evalmany.judge.metrics import faithfulness_v1
+from python.judge.tests.support import score_judge as _score
 
 ROOT = Path(__file__).resolve().parents[3]
 REPLIES = json.loads((ROOT / "spec/fixtures/judge-replies.json").read_text(encoding="utf-8"))
@@ -463,7 +463,7 @@ def test_non_json_default_text_is_misuse(value: Any) -> None:
     ],
 )
 def test_ip_literal_server_ids(url: str, id: str) -> None:
-    from trialkit.judge import openai_model
+    from evalmany.judge import openai_model
 
     assert openai_model(base_url=url, api_key="fake", model="m").id == id
 
@@ -471,7 +471,7 @@ def test_ip_literal_server_ids(url: str, id: str) -> None:
 @pytest.mark.parametrize("row", OPTIONS["creationOrder"], ids=lambda row: row["id"])
 def test_shared_creation_check_order(row: dict[str, Any]) -> None:
     model, requests = _model()
-    from trialkit.judge import metrics
+    from evalmany.judge import metrics
 
     templates = {
         "preferenceV1": _templates.preference_v1,

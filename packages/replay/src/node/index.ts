@@ -1,5 +1,5 @@
 // The part of the package that needs Node.js: cassette files. It is a separate entry
-// (`@trialkit/replay/node`) so that the root entry runs in every runtime.
+// (`@evalmany/replay/node`) so that the root entry runs in every runtime.
 import { randomUUID } from 'node:crypto';
 import {
   closeSync,
@@ -13,8 +13,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
-import { optionNames } from '@trialkit/core/internal';
-import { describeValue, errorMessage, isPlainObject, misuseError } from '@trialkit/core/util';
+import { optionNames } from '@evalmany/core/internal';
+import { describeValue, errorMessage, isPlainObject, misuseError } from '@evalmany/core/util';
 import {
   type Cassette,
   checkCassetteFields,

@@ -14,7 +14,7 @@ import {
   isInfrastructureError,
   jsonlSink,
   runEval,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   calibrate,
@@ -827,7 +827,7 @@ it('rejects a change of reply model in calibration', async () => {
   await expect(calibrate(judge, labeled, { concurrency: 1 })).rejects.toThrow('replyModel');
 });
 
-it('writes a decision score that trialkit report reads', async () => {
+it('writes a decision score that evalmany report reads', async () => {
   const lines: string[] = [];
   const judge = decisionJudge({ decisions: model([answer]), questions: one });
   const definition = defineEval({

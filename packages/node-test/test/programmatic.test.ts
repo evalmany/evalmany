@@ -13,7 +13,7 @@ it.each([
   { filter: 'testNamePatterns', pattern: 'keep-' },
   { filter: 'testSkipPatterns', pattern: '^programmatic drop$' },
 ])('does not run excluded cases with default process isolation and $filter', async (options) => {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-node-filter-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-node-filter-'));
   const calls = join(dir, 'calls.txt');
   const events = join(dir, 'events.jsonl');
   const file = join(dir, 'cases.mjs');

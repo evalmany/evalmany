@@ -4,13 +4,13 @@ import {
   type ModelReply,
   type ModelRequest,
   type TokenUsage,
-} from '@trialkit/core';
-import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, misuseError, trimText } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, misuseError, trimText } from '@evalmany/core/util';
 import { addJson, tokenCount, tokenUsage } from './model-reply.js';
 
 // A consumer can export an inferred model client without importing the core peer directly.
-export type { ModelClient } from '@trialkit/core';
+export type { ModelClient } from '@evalmany/core';
 
 interface AnthropicBody {
   model: string;

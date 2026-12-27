@@ -1,4 +1,4 @@
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 
 /** Index a decoded POST once. Only selection and version preserve repeated values. */
 export class FormIndex {

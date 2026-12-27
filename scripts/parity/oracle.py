@@ -41,12 +41,12 @@ from case_ops import op_trace_file, op_write_draft
 from otel_ops import exported_spans, exported_wire, wire_fields
 from scorer_ops import score_request
 
-from trialkit import redteam
-from trialkit.cases import read_toml_cases, read_yaml_cases
-from trialkit.cli import main as cli_main
-from trialkit.cli._init.workflow import _glob_selects
-from trialkit.cli._model.stats import fall_p_value
-from trialkit.core import (
+from evalmany import redteam
+from evalmany.cases import read_toml_cases, read_yaml_cases
+from evalmany.cli import main as cli_main
+from evalmany.cli._init.workflow import _glob_selects
+from evalmany.cli._model.stats import fall_p_value
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -65,11 +65,11 @@ from trialkit.core import (
     tag,
     wilson,
 )
-from trialkit.core._errors import error_class
-from trialkit.core._hashing import dataset_hash, hashed_cases
-from trialkit.core._jsontext import js_number, json_problem, json_text, nests_too_deep
-from trialkit.core.stats import Rate, rate_difference
-from trialkit.core.util import canonical_json, describe_value
+from evalmany.core._errors import error_class
+from evalmany.core._hashing import dataset_hash, hashed_cases
+from evalmany.core._jsontext import js_number, json_problem, json_text, nests_too_deep
+from evalmany.core.stats import Rate, rate_difference
+from evalmany.core.util import canonical_json, describe_value
 
 # One event loop for every scenario. A new loop makes a socket pair on Windows, and thousands of
 # them in a row can run out of ports.
@@ -162,7 +162,7 @@ def build_error(shape: dict[str, Any], *, floats: bool) -> BaseException:
     if "reason" in shape:
         error.reason = shape["reason"]  # type: ignore[attr-defined]
     if shape.get("infrastructure"):
-        error.trialkit = "infrastructure"  # type: ignore[attr-defined]
+        error.evalmany = "infrastructure"  # type: ignore[attr-defined]
     if "cause" in shape:
         error.__cause__ = build_error(shape["cause"], floats=floats)
     if "lastError" in shape:
@@ -548,7 +548,7 @@ def op_cli(request: dict[str, Any]) -> dict[str, Any]:
 
 def op_junit(request: dict[str, Any]) -> str:
     """The file that `junit_file` writes for the events of one run, as base64 text of its bytes."""
-    with tempfile.TemporaryDirectory(prefix="trialkit-parity-") as folder:
+    with tempfile.TemporaryDirectory(prefix="evalmany-parity-") as folder:
         path = Path(folder) / "run.xml"
         reporter = junit_file(path=path)
         for event in request["events"]:

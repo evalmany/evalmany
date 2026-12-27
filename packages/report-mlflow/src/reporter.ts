@@ -1,6 +1,6 @@
-import { infrastructureError, type Reporter, type TrialkitEvent } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys, requireTime } from '@trialkit/core/internal';
-import { errorMessage } from '@trialkit/core/util';
+import { type EvalmanyEvent, infrastructureError, type Reporter } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys, requireTime } from '@evalmany/core/internal';
+import { errorMessage } from '@evalmany/core/util';
 import { type Batch, batches, EntryCursor, MlflowApi } from './client.js';
 import {
   type Connection,
@@ -107,7 +107,7 @@ export function createReporter(
   options: MlflowReporterOptions,
   who: string,
   hooks?: UploadHooks,
-): { onEvent(event: HistoryEvent | TrialkitEvent, signal?: AbortSignal): Promise<void> } {
+): { onEvent(event: HistoryEvent | EvalmanyEvent, signal?: AbortSignal): Promise<void> } {
   const settings = checkOptions(options, who, hooks !== undefined);
   const api = new MlflowApi(settings.base, settings.token, settings.fetch, settings.timeoutMs);
   const runs = new Map<string, RunState>();

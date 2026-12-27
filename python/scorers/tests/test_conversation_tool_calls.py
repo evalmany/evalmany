@@ -10,8 +10,7 @@ from typing import Any, NoReturn
 
 import pytest
 
-from python.scorers.tests.support import read_fixture, score
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -21,7 +20,8 @@ from trialkit.core import (
     TrialResult,
     run_eval,
 )
-from trialkit.scorers import conversation_tool_calls
+from evalmany.scorers import conversation_tool_calls
+from python.scorers.tests.support import read_fixture, score
 
 FIXTURE = read_fixture("conversation-tool-calls.json")
 

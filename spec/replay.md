@@ -1,8 +1,8 @@
 # HTTP record and replay
 
-`@trialkit/replay` and `trialkit.replay` share cassette files. The app supplies a fetch function, an httpx2/httpx transport, or the stdlib model-client byte transport. Neither package patches globals, reads environment variables, or sends a replay to the network.
+`@evalmany/replay` and `evalmany.replay` share cassette files. The app supplies a fetch function, an httpx2/httpx transport, or the stdlib model-client byte transport. Neither package patches globals, reads environment variables, or sends a replay to the network.
 
-Python's `trialkit.replay.httpx2` and `trialkit.replay.httpx` submodules each export `recording_transport` and `replay_transport`, using one shared implementation with the named technology's native sync and async bases. The root imports neither HTTPX module. Each integration is an optional extra; neither SDK is a package requirement.
+Python's `evalmany.replay.httpx2` and `evalmany.replay.httpx` submodules each export `recording_transport` and `replay_transport`, using one shared implementation with the named technology's native sync and async bases. The root imports neither HTTPX module. Each integration is an optional extra; neither SDK is a package requirement.
 
 ## Files and validation
 
@@ -210,7 +210,7 @@ Fetch recording returns the upstream `Response` itself and captures a clone, cop
 - Native byte streams isolate the branches.
 - If the live branch transfers a shared buffer before capture reads it, capture fails rather than saving partial bytes.
 
-Python's stdlib `recording_http` and `replay_http` use the same validation, keys, counters, and modes but transfer complete responses: a non-empty stream becomes one text chunk. The optional `trialkit-replay[judge]` extra supplies that `HttpTransport` protocol. Model clients keep their status checks, retries, deadlines, and error-body parsing; see [model-clients.md](model-clients.md#app-owned-http-transports).
+Python's stdlib `recording_http` and `replay_http` use the same validation, keys, counters, and modes but transfer complete responses: a non-empty stream becomes one text chunk. The optional `evalmany-replay[judge]` extra supplies that `HttpTransport` protocol. Model clients keep their status checks, retries, deadlines, and error-body parsing; see [model-clients.md](model-clients.md#app-owned-http-transports).
 
 `recording_http` raises `InfrastructureError` on the call that detects a capture or save failure. Later calls raise the first failure before checking the cassette or calling upstream. Ineligible and empty JSON replies still pass through.
 
@@ -235,7 +235,7 @@ File-backed helpers require one of these modes. `recordingFetch`, `recording_tra
 
 ## File-backed setup
 
-Pass `mode` and `path` to `cassetteFetch` on `@trialkit/replay/node` or to Python's `cassette_transport`. Both optional HTTPX modules also provide `cassette_async_transport` for async clients; the stdlib byte transport is synchronous. No helper reads the environment.
+Pass `mode` and `path` to `cassetteFetch` on `@evalmany/replay/node` or to Python's `cassette_transport`. Both optional HTTPX modules also provide `cassette_async_transport` for async clients; the stdlib byte transport is synchronous. No helper reads the environment.
 
 - `replay` reads the file at creation. A missing file raises misuse with advice to use `auto` to add replies or `record` to refresh them.
 - `record` and `auto` load an existing file or start empty if absent. They write once on successful close with the atomic file writer and keep the native recorder's context and shutdown rules.

@@ -15,9 +15,7 @@ from typing import Any, assert_type, cast, get_type_hints
 
 import pytest
 
-from python.core.tests.support import read_spec, revive
-from python.judge.tests.support import score_judge
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionReply,
     DecisionRequest,
@@ -30,10 +28,10 @@ from trialkit.core import (
     from_decision_function,
     run_eval,
 )
-from trialkit.core._errors import error_class, is_misuse, to_error_info
-from trialkit.core.internal import validate_spans
-from trialkit.core.util import canonical_json
-from trialkit.judge import (
+from evalmany.core._errors import error_class, is_misuse, to_error_info
+from evalmany.core.internal import validate_spans
+from evalmany.core.util import canonical_json
+from evalmany.judge import (
     McpCall,
     McpEvidence,
     McpServer,
@@ -46,8 +44,8 @@ from trialkit.judge import (
     mcp_evidence_of,
     metric_judge,
 )
-from trialkit.judge._mcp import read_mcp
-from trialkit.judge.metrics import (
+from evalmany.judge._mcp import read_mcp
+from evalmany.judge.metrics import (
     _ConversationMcp,
     _ConversationTargetMcp,
     _RequestAnswerMcp,
@@ -55,6 +53,8 @@ from trialkit.judge.metrics import (
     mcp_turn_use_v1,
     mcp_use_v1,
 )
+from python.core.tests.support import read_spec, revive
+from python.judge.tests.support import score_judge
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE: dict[str, Any] = json.loads((ROOT / "spec/fixtures/mcp.json").read_text("utf-8"))

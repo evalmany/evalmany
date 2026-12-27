@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { exact, regex, type StandardSchemaV1, schema } from '../src/index.js';
 import { scoreOf } from './helpers.js';

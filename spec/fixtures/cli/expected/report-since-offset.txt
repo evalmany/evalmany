@@ -1,4 +1,4 @@
-## trialkit report
+## evalmany report
 
 1 eval, 1 run, from 2026-11-02 10:00 to 2026-11-02 10:00 UTC. Series by model. Window: runs that started at or after 2026-11-01 17:00 UTC.
 

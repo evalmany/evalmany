@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { TrialkitEvent } from '@trialkit/core';
+import type { EvalmanyEvent } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   compareRuns,
@@ -15,7 +15,7 @@ import { cli, useFixtures } from './helpers.js';
 import { COMPLETED_SUMMARY } from './history.js';
 
 let dir: string;
-useFixtures('trialkit-gate-honesty-', async (made) => {
+useFixtures('evalmany-gate-honesty-', async (made) => {
   dir = made;
 });
 
@@ -44,7 +44,7 @@ async function history(
       type: 'RunStarted',
       evalName: 'classify',
       dataset: { id: 'tickets', hash: `sha256:${'0'.repeat(64)}`, size },
-      library: { name: '@trialkit/core', version: '0.0.0' },
+      library: { name: '@evalmany/core', version: '0.0.0' },
       policy,
       labels: { model: 'm' },
     },
@@ -233,7 +233,7 @@ describe('gate honesty', () => {
   it('fails a deleted set check and a stopped head without a comparable verdict', async () => {
     const base = await history('checks-base', [passing('a')]);
     const head = await history('checks-head', [passing('a')]);
-    const rewrite = async (path: string, update: (events: TrialkitEvent[]) => void) => {
+    const rewrite = async (path: string, update: (events: EvalmanyEvent[]) => void) => {
       const events = (await readFile(path, 'utf8')).split('\n').map((line) => JSON.parse(line));
       update(events);
       await writeFile(path, events.map((event) => JSON.stringify(event)).join('\n'));

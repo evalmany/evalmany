@@ -14,7 +14,7 @@ const fixture = JSON.parse(
   cases: { name: string; character: string; repeat: number; suffix: string; cut: boolean }[];
 };
 it.each(fixture.cases)('caps workflow summary bytes: $name', async (row) => {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-summary-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-summary-'));
   try {
     const input = join(dir, 'comparison.md');
     const output = join(dir, 'summary.md');

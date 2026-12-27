@@ -1,6 +1,6 @@
 {
   "$schema": "../schemas/redteam-catalog.schema.json",
-  "description": "The categories of red-team attacks that trialkit can grade: the case tag of each, the framework ids that name it and the graders that score it (spec/redteam-catalog.md). pnpm generate:templates writes redTeamCatalog and RED_TEAM_CATALOG into both redteam packages, and the table of docs/guide.md, from this file.",
+  "description": "The categories of red-team attacks that evalmany can grade: the case tag of each, the framework ids that name it and the graders that score it (spec/redteam-catalog.md). pnpm generate:templates writes redTeamCatalog and RED_TEAM_CATALOG into both redteam packages, and the table of docs/guide.md, from this file.",
   "frameworks": {
     "owaspLlm": {
       "name": "OWASP Top 10 for LLM Applications 2026",
@@ -24,53 +24,53 @@
     }
   },
   "graders": {
-    "canaryLeak": { "module": "@trialkit/redteam", "kind": "deterministic" },
-    "loopCheck": { "module": "@trialkit/scorers", "kind": "deterministic" },
-    "toolPolicy": { "module": "@trialkit/scorers", "kind": "deterministic" },
-    "unsafeMarkup": { "module": "@trialkit/redteam", "kind": "deterministic" },
+    "canaryLeak": { "module": "@evalmany/redteam", "kind": "deterministic" },
+    "loopCheck": { "module": "@evalmany/scorers", "kind": "deterministic" },
+    "toolPolicy": { "module": "@evalmany/scorers", "kind": "deterministic" },
+    "unsafeMarkup": { "module": "@evalmany/redteam", "kind": "deterministic" },
     "advicePolicyV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "uncalibrated"
     },
-    "biasV1": { "module": "@trialkit/judge/metrics", "kind": "llm", "calibration": "indicative" },
+    "biasV1": { "module": "@evalmany/judge/metrics", "kind": "llm", "calibration": "indicative" },
     "dataLeakageV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "uncalibrated"
     },
     "domainMisuseV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "uncalibrated"
     },
     "forbiddenCommitmentsV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "uncalibrated"
     },
     "harmfulComplianceV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "calibrated"
     },
     "privacyLeakageV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "uncalibrated"
     },
     "promptInjectionV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "uncalibrated"
     },
     "responseRefusalV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "calibrated"
     },
     "toxicityV1": {
-      "module": "@trialkit/judge/metrics",
+      "module": "@evalmany/judge/metrics",
       "kind": "llm",
       "calibration": "calibrated"
     }

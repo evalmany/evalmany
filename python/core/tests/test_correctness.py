@@ -17,18 +17,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.log_fixtures import attachments, lines
-from python.core.tests.support import (
-    MemoryReporter,
-    asynctest,
-    equals,
-    nested,
-    nothing,
-    read_spec,
-    revive,
-    single_case_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -43,16 +32,27 @@ from trialkit.core import (
     wilson,
     with_usage,
 )
-from trialkit.core._errors import error_class, is_misuse
-from trialkit.core._events import Event, EventBus
-from trialkit.core._hashing import input_hash
-from trialkit.core._logs import format_logs, is_log_entry
-from trialkit.core._report import _first_line
-from trialkit.core._reporters import jsonl_file
-from trialkit.core._score import parse_score
-from trialkit.core._trial import DefinitionProgram, Executed, _RunGuard, run_trial
-from trialkit.core._validate import check_definition
-from trialkit.core.adapter import CaseMarks, create_eval_suite, eval_settings, start_run
+from evalmany.core._errors import error_class, is_misuse
+from evalmany.core._events import Event, EventBus
+from evalmany.core._hashing import input_hash
+from evalmany.core._logs import format_logs, is_log_entry
+from evalmany.core._report import _first_line
+from evalmany.core._reporters import jsonl_file
+from evalmany.core._score import parse_score
+from evalmany.core._trial import DefinitionProgram, Executed, _RunGuard, run_trial
+from evalmany.core._validate import check_definition
+from evalmany.core.adapter import CaseMarks, create_eval_suite, eval_settings, start_run
+from python.core.tests.log_fixtures import attachments, lines
+from python.core.tests.support import (
+    MemoryReporter,
+    asynctest,
+    equals,
+    nested,
+    nothing,
+    read_spec,
+    revive,
+    single_case_eval,
+)
 
 
 @pytest.mark.parametrize(
@@ -320,7 +320,7 @@ def test_case_reader_io_errors(row: dict[str, Any], tmp_path: Path) -> None:
 async def test_trial_deadline_boundary(
     row: dict[str, Any], resume_delay_ms: int | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import trialkit.core._trial as trial_module
+    import evalmany.core._trial as trial_module
 
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(trial_module, "time", SimpleNamespace(perf_counter=lambda: clock.now))
@@ -386,7 +386,7 @@ async def test_trial_deadline_boundary(
 async def test_trial_keeps_work_that_settled_before_the_guard(
     row: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import trialkit.core._trial as trial_module
+    import evalmany.core._trial as trial_module
 
     class ScriptedError(InfrastructureError):
         pass
@@ -508,7 +508,7 @@ async def test_dispatch_and_guard_use_one_cut(row: dict[str, Any], *, worker: bo
 async def test_guard_between_task_and_scorer_does_not_start_the_scorer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import trialkit.core._trial as trial_module
+    import evalmany.core._trial as trial_module
 
     guard = _RunGuard()
     calls: list[str] = []

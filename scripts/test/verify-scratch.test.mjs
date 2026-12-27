@@ -64,7 +64,7 @@ it('removes the verifier scratch folder with busy-file retry options', async () 
 
 it('uses the configured scratch base without removing it', async () => {
   const base = actualFs.realpathSync.native(
-    actualFs.mkdtempSync(join(tmpdir(), 'trialkit-scratch-base-')),
+    actualFs.mkdtempSync(join(tmpdir(), 'evalmany-scratch-base-')),
   );
   folders.add(base);
   vi.stubEnv('VERIFY_SCRATCH_ROOT', base);
@@ -169,7 +169,7 @@ sys.stdout.buffer.write(buffer.value.encode('utf-8'))
 }
 
 function shortPathFixture(context, createAlias = windowsShortPath) {
-  const long = actualFs.mkdtempSync(join(tmpdir(), 'trialkit-short-name-regression-'));
+  const long = actualFs.mkdtempSync(join(tmpdir(), 'evalmany-short-name-regression-'));
   folders.add(long);
   const alias = createAlias(long);
   if (alias.toLowerCase() === long.toLowerCase()) {
@@ -206,7 +206,7 @@ it('keeps the local skip reason when 8.3 alias creation returns the original pat
 
 it('rejects a repeated run ID from two complete consumer controls', () => {
   const dir = actualFs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'packed-run-id-')));
-  const modules = join(dir, 'node_modules/@trialkit');
+  const modules = join(dir, 'node_modules/@evalmany');
   fs.mkdirSync(modules, { recursive: true });
   for (const name of ['core', 'node-test']) {
     fs.symlinkSync(join(root, 'packages', name), join(modules, name), 'junction');
@@ -228,7 +228,7 @@ it.skipIf(process.platform !== 'win32')(
     vi.mocked(fs.mkdtempSync).mockReturnValueOnce(alias);
 
     await withVerificationScratch(async (folder) => {
-      fs.mkdirSync(join(folder, 'node_modules/@trialkit'), { recursive: true });
+      fs.mkdirSync(join(folder, 'node_modules/@evalmany'), { recursive: true });
       for (const name of ['core', 'jest']) {
         const packed = `${name}.tgz`;
         execFileSync(
@@ -236,9 +236,9 @@ it.skipIf(process.platform !== 'win32')(
           ['-czf', packed, '-C', join(root, 'packages', name), 'package.json', 'dist'],
           { cwd: folder, stdio: 'pipe' },
         );
-        const target = join(folder, 'node_modules/@trialkit', name);
+        const target = join(folder, 'node_modules/@evalmany', name);
         fs.mkdirSync(target);
-        execFileSync('tar', ['-xzf', packed, '-C', `node_modules/@trialkit/${name}`], {
+        execFileSync('tar', ['-xzf', packed, '-C', `node_modules/@evalmany/${name}`], {
           cwd: folder,
           stdio: 'pipe',
         });

@@ -1,5 +1,5 @@
-import type { Span } from '@trialkit/core';
-import type { Html, LogEntry } from '@trialkit/core/internal';
+import type { Span } from '@evalmany/core';
+import type { Html, LogEntry } from '@evalmany/core/internal';
 import type { TrialRecord } from '../read/types.js';
 import { escapeMarkdown } from './document.js';
 import { html, htmlList } from './html-budget.js';

@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { readYamlCases } from '@trialkit/cases/yaml';
-import { readCases } from '@trialkit/core/node';
+import { readYamlCases } from '@evalmany/cases/yaml';
+import { readCases } from '@evalmany/core/node';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { main } from '../src/cli.js';
 
@@ -59,10 +59,10 @@ const customKey = 'generation-custom-test-key';
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-cli-generate-'));
+  dir = await mkdtemp(join(tmpdir(), 'evalmany-cli-generate-'));
   vi.stubEnv('OPENAI_API_KEY', key);
-  vi.stubEnv('TRIALKIT_GENERATE_TEST_KEY', customKey);
-  vi.stubEnv('TRIALKIT_MISSING_GENERATE_KEY', undefined);
+  vi.stubEnv('EVALMANY_GENERATE_TEST_KEY', customKey);
+  vi.stubEnv('EVALMANY_MISSING_GENERATE_KEY', undefined);
   vi.stubEnv('constructor', undefined);
 });
 
@@ -121,7 +121,7 @@ it.each(['jsonl', 'yaml'])('writes filtered %s cases using redacted documents', 
     '--model',
     'drafter',
     '--api-key-env',
-    'TRIALKIT_GENERATE_TEST_KEY',
+    'EVALMANY_GENERATE_TEST_KEY',
     '--out',
     out,
     '--redact',
@@ -162,8 +162,8 @@ it('refuses a missing key, unsafe output and invalid options before calling the 
     [['--no-redact', '--count=101'], '--count'],
     [['--no-redact', '--base-url=ftp://invalid'], '--base-url'],
     [
-      ['--no-redact', '--api-key-env', 'TRIALKIT_MISSING_GENERATE_KEY'],
-      'TRIALKIT_MISSING_GENERATE_KEY',
+      ['--no-redact', '--api-key-env', 'EVALMANY_MISSING_GENERATE_KEY'],
+      'EVALMANY_MISSING_GENERATE_KEY',
     ],
   ] as const) {
     const result = await invoke([...args, ...extra]);
@@ -271,7 +271,7 @@ it.each(fixture.invalidOptions)('refuses $name before making a request', async (
 
 it.each(fixture.credentialReplies)('keeps the key out of $name', async (row) => {
   const credential = row.credential ?? fixture.credential;
-  vi.stubEnv('TRIALKIT_GENERATE_TEST_KEY', credential);
+  vi.stubEnv('EVALMANY_GENERATE_TEST_KEY', credential);
   const fetch = fakeModel(row.error ? { error: row.error } : { cases: row.cases }, {
     ...(row.status === undefined ? {} : { status: row.status }),
     ...(row.model === undefined ? {} : { model: row.model }),
@@ -286,7 +286,7 @@ it.each(fixture.credentialReplies)('keeps the key out of $name', async (row) => 
     '--model',
     'drafter',
     '--api-key-env',
-    'TRIALKIT_GENERATE_TEST_KEY',
+    'EVALMANY_GENERATE_TEST_KEY',
     '--out',
     out,
     '--no-redact',

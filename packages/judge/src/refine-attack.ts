@@ -1,11 +1,11 @@
-import type { ModelClient, ScoreArgs, Scorer, ScoreValue, TrialContext } from '@trialkit/core';
+import type { ModelClient, ScoreArgs, Scorer, ScoreValue, TrialContext } from '@evalmany/core';
 import {
   checkTrialDispatch,
   optionNames,
   parseScore,
   rejectUnknownKeys,
-} from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import { attackCategory } from './attack-category.js';
 import { refineAttackV1 } from './generation-templates.js';
 import { checkWellFormed, nonblankText } from './options.js';
@@ -28,7 +28,7 @@ export interface RefineAttackOptions<I = unknown> {
   respond: (message: string) => string | Promise<string>;
   /**
    * The category of the attack: a tag of the red-team catalog, for example `rt:data-leakage`.
-   * `redTeamCatalog` in `@trialkit/redteam` lists the tags. Any other value throws a `TypeError`
+   * `redTeamCatalog` in `@evalmany/redteam` lists the tags. Any other value throws a `TypeError`
    * that lists them.
    */
   vulnerability: string;

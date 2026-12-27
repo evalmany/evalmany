@@ -55,10 +55,10 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 it.each(rows)('replays base $base independently of head $head', async (row) => {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-base-runner-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-base-runner-'));
   folders.push(dir);
   const head = join(dir, row.project ?? '.');
-  const base = join(dir, '.trialkit-base', row.project ?? '.');
+  const base = join(dir, '.evalmany-base', row.project ?? '.');
   const bin = join(dir, 'bin');
   mkdirSync(join(dir, '.git'));
   mkdirSync(head, { recursive: true });
@@ -87,14 +87,14 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
   const launcher = join(bin, 'npm');
   writeFileSync(
     launcher,
-    '#!/bin/sh\nif [ "$1" = exec ]; then shift 3; exec "$TRIALKIT_TEST_NODE" "$TRIALKIT_TEST_ENTRY" "$@"; fi\nexec "$TRIALKIT_TEST_NPM" "$@"\n',
+    '#!/bin/sh\nif [ "$1" = exec ]; then shift 3; exec "$EVALMANY_TEST_NODE" "$EVALMANY_TEST_ENTRY" "$@"; fi\nexec "$EVALMANY_TEST_NPM" "$@"\n',
   );
   chmodSync(launcher, 0o755);
   const model = parse(
     workflow(
       project(head),
       'npm',
-      join(dir, '.github/workflows/trialkit.yml'),
+      join(dir, '.github/workflows/evalmany.yml'),
       '0'.repeat(40),
       row.head,
     ),
@@ -123,9 +123,9 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
     PATH: bin + delimiter + (process.env['PATH'] ?? ''),
     RUNNER_TEMP: dir.replaceAll('\\', '/'),
     GITHUB_OUTPUT: join(dir, 'outputs.txt').replaceAll('\\', '/'),
-    TRIALKIT_TEST_NODE: process.execPath.replaceAll('\\', '/'),
-    TRIALKIT_TEST_ENTRY: entry.replaceAll('\\', '/'),
-    TRIALKIT_TEST_NPM: npm,
+    EVALMANY_TEST_NODE: process.execPath.replaceAll('\\', '/'),
+    EVALMANY_TEST_ENTRY: entry.replaceAll('\\', '/'),
+    EVALMANY_TEST_NPM: npm,
     EXPECTED_FLAG: Object.hasOwn(flags, row.base) ? flags[row.base] : '',
     NATIVE_REPORT: captured
       ? fileURLToPath(new URL(`cli/replay-reports/${captured.report}`, root))
@@ -174,7 +174,7 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
   expect(code, stderr).toBe(row.cause ? 1 : 0);
   if (row.cause) {
     expect(stderr).toContain(row.cause);
-    expect(stderr).toContain('.trialkit-base');
+    expect(stderr).toContain('.evalmany-base');
     expect(readFileSync(output, 'utf8')).toContain('Runner failure');
   }
 });
@@ -182,7 +182,7 @@ it.each(rows)('replays base $base independently of head $head', async (row) => {
 it.each([false, true])(
   'checks the generated npm replay with npm node-options and posteval failure=%s',
   async (posteval) => {
-    const dir = mkdtempSync(join(tmpdir(), 'trialkit-posteval-'));
+    const dir = mkdtempSync(join(tmpdir(), 'evalmany-posteval-'));
     folders.push(dir);
     mkdirSync(join(dir, 'evals'));
     writeFileSync(join(dir, '.npmrc'), 'node-options=--enable-source-maps\n');
@@ -203,7 +203,7 @@ it.each([false, true])(
       syntax: 'mjs',
       moduleType: 'module',
     }).replace(
-      '@trialkit/node-test',
+      '@evalmany/node-test',
       new URL('../../node-test/dist/esm/index.js', import.meta.url).href,
     );
     writeFileSync(
@@ -214,7 +214,7 @@ it.each([false, true])(
       workflow(
         project(dir),
         'npm',
-        join(dir, '.github/workflows/trialkit.yml'),
+        join(dir, '.github/workflows/evalmany.yml'),
         '0'.repeat(40),
         'node-test',
       ),
@@ -257,9 +257,9 @@ it.each([false, true])(
 it.each(['head', 'base'])(
   'does not compare an older recording from the %s checkout',
   (staleSide) => {
-    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-stale-replay-')));
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-stale-replay-')));
     folders.push(dir);
-    const base = join(dir, '.trialkit-base');
+    const base = join(dir, '.evalmany-base');
     for (const [side, cwd] of [
       ['head', dir],
       ['base', base],
@@ -277,8 +277,8 @@ it.each(['head', 'base'])(
 import assert from 'node:assert/strict';
 import { jsonlFile } from ${JSON.stringify(new URL('../../core/dist/esm/node/index.js', import.meta.url).href)};
 import { describeEval } from ${JSON.stringify(new URL('../../node-test/dist/esm/index.js', import.meta.url).href)};
-const passA = process.env.TRIALKIT_TEST_RECORDING === 'old' ? ${side === 'base'} : ${side === 'head'};
-const reporters = process.env.TRIALKIT_TEST_RECORDING === 'redirected' ? [jsonlFile({dir: 'fresh'})] : undefined;
+const passA = process.env.EVALMANY_TEST_RECORDING === 'old' ? ${side === 'base'} : ${side === 'head'};
+const reporters = process.env.EVALMANY_TEST_RECORDING === 'redirected' ? [jsonlFile({dir: 'fresh'})] : undefined;
 describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (it) => {
   for (const id of ['A', 'B']) {
     it(id, { tags: ['regression'] }, async ({ run }) => assert.equal(await run(id), true));
@@ -291,7 +291,7 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
       workflow(
         project(dir),
         'npm',
-        join(dir, '.github/workflows/trialkit.yml'),
+        join(dir, '.github/workflows/evalmany.yml'),
         '0'.repeat(40),
         'node-test',
       ),
@@ -304,7 +304,7 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
       ['--test', '--test-reporter=tap', 'evals/probe.test.mjs'],
       {
         cwd: stale,
-        env: { ...process.env, TRIALKIT_TEST_RECORDING: 'old' },
+        env: { ...process.env, EVALMANY_TEST_RECORDING: 'old' },
         encoding: 'utf8',
         timeout: CHILD_TIMEOUT_MS,
       },
@@ -312,8 +312,8 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
     expect(seed.status, seed.stdout + seed.stderr).toBe(1);
     expect(seed.stdout).toContain('# fail 1');
     const env: NodeJS.ProcessEnv = {
-      TRIALKIT_TEST_NODE: process.execPath.replaceAll('\\', '/'),
-      TRIALKIT_TEST_ENTRY: entry.replaceAll('\\', '/'),
+      EVALMANY_TEST_NODE: process.execPath.replaceAll('\\', '/'),
+      EVALMANY_TEST_ENTRY: entry.replaceAll('\\', '/'),
       BASE: 'success',
       FIRST: 'false',
       ALLOW_DATASET_CHANGE: 'false',
@@ -324,7 +324,7 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
     function step(name: string) {
       const script = model.jobs.compare.steps.find((item: { name?: string }) => item.name === name);
       const launcher =
-        'npm() { if [ "$1" = exec ]; then shift 3; "$TRIALKIT_TEST_NODE" "$TRIALKIT_TEST_ENTRY" "$@"; else command npm "$@"; fi; }\n';
+        'npm() { if [ "$1" = exec ]; then shift 3; "$EVALMANY_TEST_NODE" "$EVALMANY_TEST_ENTRY" "$@"; else command npm "$@"; fi; }\n';
       rmSync(output, { force: true });
       return spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', launcher + script.run], {
         cwd: resolve(dir, script['working-directory']),
@@ -334,7 +334,7 @@ describeEval('gate', { task: (id) => id === 'A' ? passA : !passA, reporters }, (
       });
     }
     for (const side of ['head', 'base']) {
-      env['TRIALKIT_TEST_RECORDING'] = side === staleSide ? 'redirected' : '';
+      env['EVALMANY_TEST_RECORDING'] = side === staleSide ? 'redirected' : '';
       const replay = step(`Replay the ${side} evals`);
       expect(replay.status, replay.stdout + replay.stderr).toBe(1);
       const receipt = existsSync(output) ? readFileSync(output, 'utf8').trim() : '';
@@ -372,7 +372,7 @@ const jsonReplays = [
 it.each(jsonReplays)(
   'checks real $runner replay with quality=$quality xpass=$xpass hook=$hook snapshot=$snapshot',
   async ({ runner, quality, xpass, hook, failureMessages, snapshot }) => {
-    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `trialkit-${runner}-replay-`)));
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), `evalmany-${runner}-replay-`)));
     folders.push(dir);
     const jest = runner === 'jest';
     const adapter = jest

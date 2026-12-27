@@ -66,7 +66,7 @@ const basisOf = ({ ecosystem, preinstalled }) => {
 const measuredEcosystems = (facts) =>
   Object.keys(ecosystems).filter((ecosystem) => facts[ecosystems[ecosystem].install] !== undefined);
 
-/** How a feature row compares trialkit with another tool. */
+/** How a feature row compares evalmany with another tool. */
 export const featureStatuses = ['ahead', 'parity', 'gap', 'out of scope'];
 
 // The anchor that GitHub and the site give to a heading.
@@ -116,12 +116,12 @@ function groupRows(rows) {
 /** The status comes second, so a reader sees the verdict before the long claims. */
 const matrixTable = (name, rows) =>
   table(
-    ['Feature', 'Status', cell(name), 'trialkit'],
+    ['Feature', 'Status', cell(name), 'evalmany'],
     rows.map((row) => [
       cell(row.feature),
       statusCell(row),
       factCell(row.tool),
-      factCell(row.trialkit),
+      factCell(row.evalmany),
     ]),
   );
 
@@ -138,7 +138,7 @@ const evidenceTable = (name, rows) =>
     ['Feature', 'Side', 'Source', 'Retrieved', 'Measurement'],
     rows.flatMap((row) => [
       evidenceRow(row.feature, name, row.tool),
-      evidenceRow(row.feature, 'trialkit', row.trialkit),
+      evidenceRow(row.feature, 'evalmany', row.evalmany),
     ]),
   );
 
@@ -171,7 +171,7 @@ function behindSentence(gaps, { detailed, rows }) {
 
 /** The count of each status of a matrix. `detailed` also says where the gaps are. */
 const statusSentences = (rows, { detailed = false } = {}) => [
-  `trialkit is ahead on ${count(rows, 'ahead')} and at parity on ${count(rows, 'parity')}${bundled(rows) ? ' rows' : ''}.`,
+  `evalmany is ahead on ${count(rows, 'ahead')} and at parity on ${count(rows, 'parity')}${bundled(rows) ? ' rows' : ''}.`,
   ...behindSentence(
     rows.filter(({ status }) => status === 'gap'),
     { detailed, rows },
@@ -181,14 +181,14 @@ const statusSentences = (rows, { detailed = false } = {}) => [
 
 /** What a status says, and what unverified means. */
 const legend = (name) => [
-  `Status shows how trialkit compares with ${name}:`,
+  `Status shows how evalmany compares with ${name}:`,
   '',
-  `- **ahead**: trialkit does it in its open-source packages. The cited ${name} sources show nothing equal, or show it only with an account.`,
+  `- **ahead**: evalmany does it in its open-source packages. The cited ${name} sources show nothing equal, or show it only with an account.`,
   '- **parity**: both do it at a similar level.',
-  `- **gap**: ${name} does it and trialkit does not yet. The status links the plan, or says planned.`,
-  `- **out of scope**: ${name} does it. trialkit leaves it to other tools by design ([non-goals](design.md#3-goals-and-non-goals)).`,
+  `- **gap**: ${name} does it and evalmany does not yet. The status links the plan, or says planned.`,
+  `- **out of scope**: ${name} does it. evalmany leaves it to other tools by design ([non-goals](design.md#3-goals-and-non-goals)).`,
   '',
-  '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent. It also marks a trialkit claim about work that is not merged: only the pull request states it, so the claim stays unverified until the pull request merges.',
+  '(unverified) marks a claim that the cited source did not establish, such as a feature that was not found. It does not prove that the feature is absent. It also marks an evalmany claim about work that is not merged: only the pull request states it, so the claim stays unverified until the pull request merges.',
   '',
 ];
 
@@ -245,15 +245,15 @@ const updatingTheEvidence = [
   '',
   'The generator and `pnpm check:docs` use local JSON only. They do not refresh facts or make network requests. A person must retrieve the package metadata and feature documentation, record each source URL, retrieval date and measurement method, and set `verified` to false for anything not established. Then run `pnpm docs:comparison`.',
   '',
-  'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts trialkit first in bold.',
+  'An optional `short` label keeps a README cell concise; `value` keeps the full claim and its evidence here. The README shows `?` for an unverified fact and puts evalmany first in bold.',
   '',
   'A verified `deprecation` fact marks its tool in the README table with its `short` label, which holds the date, and links its source.',
   '',
   'For npm metadata, read `https://registry.npmjs.org/<package>/latest` (encode a scoped slash as `%2f`), then record the version-specific URL. Keep prerelease and website release claims separate from `latest`. Count only `dependencies` keys and read the exact `peerDependencies.vitest` field; a Vitest dependency is not a peer.',
   '',
-  'An install count has one basis: the packages that the tool adds to a project that already has its runner, Vitest for npm and pytest for PyPI. Set `ecosystem` on the `installPackages` fact (`npm`) or the `pypiInstallPackages` fact (`pypi`); each comes with the `dependencies` or `pypiDependencies` fact. Show npm for every tool that has an npm package, even if it also ships a Python package (DeepEval); show PyPI for a Python-only tool (pydantic-evals, Inspect AI); show both, npm first, for trialkit. Set `preinstalled` to the runner that you installed first (`vitest@5.1.2`, `pytest@9.2.0`), or to `null` for an empty project. The generator rejects a count with no `ecosystem` or `method`, or with a `preinstalled` of the other ecosystem. This page prints the basis from `ecosystem` and `preinstalled`, so `method` does not restate it: it holds the versions, the flags and the extra counts. Choose the basis by what the tool installs:',
+  'An install count has one basis: the packages that the tool adds to a project that already has its runner, Vitest for npm and pytest for PyPI. Set `ecosystem` on the `installPackages` fact (`npm`) or the `pypiInstallPackages` fact (`pypi`); each comes with the `dependencies` or `pypiDependencies` fact. Show npm for every tool that has an npm package, even if it also ships a Python package (DeepEval); show PyPI for a Python-only tool (pydantic-evals, Inspect AI); show both, npm first, for evalmany. Set `preinstalled` to the runner that you installed first (`vitest@5.1.2`, `pytest@9.2.0`), or to `null` for an empty project. The generator rejects a count with no `ecosystem` or `method`, or with a `preinstalled` of the other ecosystem. This page prints the basis from `ecosystem` and `preinstalled`, so `method` does not restate it: it holds the versions, the flags and the extra counts. Choose the basis by what the tool installs:',
   '',
-  '- The tool needs the project to have the runner (a peer, an optional peer or no declaration at all, as with LangSmith, Phoenix, DeepEval, Mastra, evalite and trialkit): `preinstalled` is the runner. If the peer range excludes the runner (vitest-evals needs Vitest 4.x), install the newest release in range and say why in `method`.',
+  '- The tool needs the project to have the runner (a peer, an optional peer or no declaration at all, as with LangSmith, Phoenix, DeepEval, Mastra, evalite and evalmany): `preinstalled` is the runner. If the peer range excludes the runner (vitest-evals needs Vitest 4.x), install the newest release in range and say why in `method`.',
   '- The tool has its own runner, an `Eval()` SDK or a CLI that runs the evals (promptfoo, braintrust, pydantic-evals, Inspect AI): `preinstalled` is `null`. Give the count with the runner installed first in `method` as extra evidence.',
   '- The tool bundles Vitest as a dependency (viteval): `preinstalled` is `null`, because the install adds its own Vitest copy even when the project has one. Give the count with Vitest installed first in `method` as extra evidence.',
   '',
@@ -277,7 +277,7 @@ const updatingTheEvidence = [
   '',
   'Unverified values remain visible. A missing repeat/error fact is not proof that a tool lacks it. Hosted history and local execution are separate facts. These are documentation checks, not live model or service tests.',
   '',
-  'Each section of `features` compares trialkit with one tool from `tools`. The page shows it under the heading "Detailed comparison", as the sections "<tool>: features" (the matrix) and "<tool>: evidence". Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, a `trialkit` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link a trialkit fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `covers` is how many metrics of the other tool the row covers (default 1); give it to a row for a family of metrics, and the page and the README count rows and metrics apart. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
+  'Each section of `features` compares evalmany with one tool from `tools`. The page shows it under the heading "Detailed comparison", as the sections "<tool>: features" (the matrix) and "<tool>: evidence". Each section of `checklists` has rows of the same shape and is the metric checklist page of that tool; `checklistNotes` holds the notes of that page. A row has a `feature` label, a `tool` fact, an `evalmany` fact and a `status`: `ahead`, `parity`, `gap` or `out of scope`. Both facts have the fields of any fact, and an optional `also` list adds source URLs for the same claim. Link an evalmany fact to the file of this repository that states it; its `source` is always such a file. For work that is not merged, also link its pull request in `also`, as extra evidence only, and set `verified` to false until it merges. Set `verified` to false for a feature that you did not find. A `gap` also needs a `plan`: the word `planned`, or an https link to its issue or design section. An optional `covers` is how many metrics of the other tool the row covers (default 1); give it to a row for a family of metrics, and the page and the README count rows and metrics apart. An optional `group` names the sub-heading above the row. Keep the rows of one group next to each other, because each change of `group` starts a new table. When every gap has a group, a checklist page lists the gaps by group, not by name. To compare another tool, add a section with its name.',
   '',
 ];
 
@@ -290,7 +290,7 @@ export function renderComparisonPage(data) {
   return [
     '# Tool comparison',
     '',
-    `Versions, dependency counts and features of trialkit and other eval tools, each with its source, retrieval date and measurement. Snapshot: ${data.snapshot}.`,
+    `Versions, dependency counts and features of evalmany and other eval tools, each with its source, retrieval date and measurement. Snapshot: ${data.snapshot}.`,
     '',
     [
       'The data is in [comparison.json](comparison.json), and the site renders it when it builds.',
@@ -313,7 +313,7 @@ export function renderChecklistPage(data, name) {
   return [
     `# ${title}`,
     '',
-    `One row for each ${name} metric, classifier and helper, or for a family of them that the row says it covers, with how trialkit compares. Snapshot: ${data.snapshot}.`,
+    `One row for each ${name} metric, classifier and helper, or for a family of them that the row says it covers, with how evalmany compares. Snapshot: ${data.snapshot}.`,
     '',
     `${sizeOf(rows, 'metrics')} with sources. ${statusSentences(rows, { detailed: true }).join(' ')}`,
     '',
@@ -351,8 +351,8 @@ const readmeBullet = (title, url, rows, noun) =>
 /** The compact README block: the footprint table and a link to each page. The pages keep the evidence. */
 export function renderComparison(data) {
   const tools = [
-    ...data.tools.filter(({ name }) => name === 'trialkit'),
-    ...data.tools.filter(({ name }) => name !== 'trialkit'),
+    ...data.tools.filter(({ name }) => name === 'evalmany'),
+    ...data.tools.filter(({ name }) => name !== 'evalmany'),
   ];
   const rows = tools.map((tool) => {
     const { name, facts } = tool;
@@ -369,12 +369,12 @@ export function renderComparison(data) {
         })
         .join(' · '),
     ];
-    return name === 'trialkit' ? row.map((value) => `**${value}**`) : row;
+    return name === 'evalmany' ? row.map((value) => `**${value}**`) : row;
   });
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted'];
   return formatWithBiome(
     [
-      `Documented features and package footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. trialkit shows npm, then PyPI; a Python-only tool shows PyPI. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
+      `Documented features and package footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. evalmany shows npm, then PyPI; a Python-only tool shows PyPI. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',
       table(
         ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'deps / installed'],
@@ -421,12 +421,12 @@ function installBasisProblem(name, ecosystem, fact) {
   return undefined;
 }
 
-/** An ecosystem has its install and dependencies facts together; trialkit has every ecosystem. */
+/** An ecosystem has its install and dependencies facts together; evalmany has every ecosystem. */
 function ecosystemProblem(name, ecosystem, facts) {
   const { install, dependencies } = ecosystems[ecosystem];
   const missing = [install, dependencies].filter((key) => facts[key] === undefined);
   if (missing.length === 0) return installBasisProblem(name, ecosystem, facts[install]);
-  if (missing.length === 1 || name === 'trialkit') {
+  if (missing.length === 1 || name === 'evalmany') {
     return `${name}: needs ${install} and ${dependencies}; missing ${missing.join(' and ')}`;
   }
   return undefined;

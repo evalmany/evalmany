@@ -2,8 +2,8 @@
 // that a voice scorer reads and never holds them: the bytes stay in the cache of the converter, and
 // the case has the path and the SHA-256 of each recording. `checkAudioFixture` is the check that
 // these fixtures pass before a converter writes them, as `checkFixture` is for a text recipe.
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
-import type { LabeledOutput } from '@trialkit/judge';
+import { describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
+import type { LabeledOutput } from '@evalmany/judge';
 import {
   checkGroups,
   checkProvenance,
@@ -28,7 +28,7 @@ export interface AudioRecipe {
   readonly reference: boolean;
 }
 
-/** The audio recipes by the name of their scorer in `@trialkit/scorers`. */
+/** The audio recipes by the name of their scorer in `@evalmany/scorers`. */
 export const AUDIO_RECIPES: Readonly<Record<string, AudioRecipe>> = {
   'speech-intelligibility': { version: '1', clips: ['agent'], reference: true },
   'turn-taking-naturalness': { version: '1', clips: ['assistant', 'caller'], reference: false },

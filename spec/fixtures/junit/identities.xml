@@ -3,8 +3,8 @@
   <testsuite name="triage" tests="2" failures="1" errors="0" skipped="0" time="0.020" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-identities"/>
-      <property name="trialkit.ok" value="false"/>
+      <property name="evalmany.run_id" value="run-identities"/>
+      <property name="evalmany.ok" value="false"/>
     </properties>
     <testcase classname="triage" name="set checks &gt; quality" time="0.000"/>
     <testcase classname="triage [set checks]" name="set checks &gt; quality">

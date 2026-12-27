@@ -1,4 +1,4 @@
-import { canonicalJson } from '@trialkit/core/util';
+import { canonicalJson } from '@evalmany/core/util';
 import type { RunPolicy } from '../read/types.js';
 import { label } from '../util.js';
 import type { LabelChange, PolicyChange } from './types.js';

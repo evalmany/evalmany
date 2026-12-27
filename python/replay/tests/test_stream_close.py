@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from evalmany.replay import Cassette
 from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.replay import Cassette
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/stream-close.json").read_text(

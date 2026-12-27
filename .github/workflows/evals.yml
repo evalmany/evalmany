@@ -147,10 +147,10 @@ jobs:
       - name: Build the report
         working-directory: examples/support-triage
         run: |
-          pnpm exec trialkit report ../../history/support-triage --by model --last 50 --out ../../trialkit-report.html
-          pnpm exec trialkit report ../../history/support-triage --by model --last 10 --format markdown >> "$GITHUB_STEP_SUMMARY"
+          pnpm exec evalmany report ../../history/support-triage --by model --last 50 --out ../../evalmany-report.html
+          pnpm exec evalmany report ../../history/support-triage --by model --last 10 --format markdown >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trialkit-report
-          path: trialkit-report.html
+          name: evalmany-report
+          path: evalmany-report.html

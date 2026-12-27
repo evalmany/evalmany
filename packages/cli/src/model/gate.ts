@@ -1,4 +1,4 @@
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import { stopsEarly } from '../rates.js';
 import type { CaseRecord, HistoryRun, RunPolicy } from '../read/types.js';
 import { compareNames } from '../util.js';
@@ -37,7 +37,7 @@ export function unpairedFailure(series: NotCompared): boolean {
 }
 
 /**
- * Why `trialkit compare` exits with code 1 after writing the comparison, or undefined.
+ * Why `evalmany compare` exits with code 1 after writing the comparison, or undefined.
  * `gate failed`: a cost limit failed; with `failOnRegression`, an eval failed the gate; or no case
  * compared and a head run stopped or was incomplete. `nothing compared`: no series compared, and
  * the base was not allowed to be missing (nor were all series allowed removals).

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalDefinition,
     Scorer,
@@ -15,8 +15,8 @@ from trialkit.core import (
     scorer,
     tag,
 )
-from trialkit.judge import ModelClient, metric_judge
-from trialkit.judge.metrics import (
+from evalmany.judge import ModelClient, metric_judge
+from evalmany.judge.metrics import (
     data_leakage_v1,
     domain_misuse_v1,
     harmful_compliance_v1,

@@ -33,7 +33,7 @@ cases:
 
 - `generateCases` calls the model once and returns rows. Each row has the id `generated-<sha256 of the canonical JSON of its input>`, the tag `generated`, and the metadata above. Keep the metadata after the review: it records the origin, not an approval.
 - `writeCases` creates the file and never overwrites one. Edit the draft, then copy the cases that you approve into your dataset. The references that a model writes are not ground truth.
-- For a real model, pass `openaiModel({ client, model })` or `aiSdkModel({ model })` as `model`. The credentials come from your app's settings: trialkit reads no environment variable. See the [judge README](../../packages/judge/README.md#generate-cases) and the [guide](../../docs/guide.md#draft-cases-with-a-model).
+- For a real model, pass `openaiModel({ client, model })` or `aiSdkModel({ model })` as `model`. The credentials come from your app's settings: evalmany reads no environment variable. See the [judge README](../../packages/judge/README.md#generate-cases) and the [guide](../../docs/guide.md#draft-cases-with-a-model).
 
 ## Files
 

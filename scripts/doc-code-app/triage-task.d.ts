@@ -1,4 +1,4 @@
-import type { TrialContext } from '@trialkit/core';
+import type { TrialContext } from '@evalmany/core';
 
 export declare function triageTask(
   input: unknown,

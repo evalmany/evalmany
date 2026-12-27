@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createTestSuite } from '../src/adapter.js';
-import type { Attachment, CaseResult, Score, TrialkitEvent } from '../src/index.js';
+import type { Attachment, CaseResult, EvalmanyEvent, Score } from '../src/index.js';
 import { runEval, startRun } from '../src/run.js';
 import { isolatedTests } from './adapter-support.js';
 import { memoryReporter, readSpec } from './helpers.js';
@@ -50,8 +50,8 @@ function overwrite(row: CaseResult): void {
 }
 
 it('keeps completed evidence immutable for later checks and queued reporters', async () => {
-  const events: TrialkitEvent[] = [];
-  const queued: TrialkitEvent[] = [];
+  const events: EvalmanyEvent[] = [];
+  const queued: EvalmanyEvent[] = [];
   const gate = Promise.withResolvers<void>();
   const evalCase = { id: 'a', input: 'input' };
   const run = await startRun(

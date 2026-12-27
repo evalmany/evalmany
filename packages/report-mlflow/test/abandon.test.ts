@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { isInfrastructureError, type Reporter, type TrialkitEvent } from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
+import { type EvalmanyEvent, isInfrastructureError, type Reporter } from '@evalmany/core';
+import { isPlainObject } from '@evalmany/core/util';
 import { afterEach, expect, it, vi } from 'vitest';
 import { EventBus, type EventInput } from '../../core/src/events.js';
 import { createReporter } from '../src/reporter.js';
@@ -13,7 +13,7 @@ const CREATE = '/api/2.0/mlflow/runs/create';
 const UPDATE = '/api/2.0/mlflow/runs/update';
 const LOOKUP = '/api/2.0/mlflow/experiments/get-by-name';
 const fixture = new URL('../../../spec/fixtures/mlflow/traced-trials.json', import.meta.url);
-const { events } = JSON.parse(readFileSync(fixture, 'utf8')) as { events: TrialkitEvent[] };
+const { events } = JSON.parse(readFileSync(fixture, 'utf8')) as { events: EvalmanyEvent[] };
 const start = eventOf(events, 'RunStarted');
 const end = eventOf(events, 'RunCompleted');
 

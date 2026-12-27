@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError, is_infrastructure_error
-from trialkit.core._errors import SkipSignal, to_error_info
+from evalmany.core import InfrastructureError, is_infrastructure_error
+from evalmany.core._errors import SkipSignal, to_error_info
 
 
 class TestInfrastructureError:
@@ -15,7 +15,7 @@ class TestInfrastructureError:
         error = InfrastructureError("judge returned 503")
         assert isinstance(error, Exception)
         assert is_infrastructure_error(error)
-        assert error.trialkit == "infrastructure"
+        assert error.evalmany == "infrastructure"
         assert str(error) == "judge returned 503"
 
     def test_keeps_the_cause(self) -> None:
@@ -32,17 +32,17 @@ class TestInfrastructureError:
 
     def test_checks_the_brand_not_the_class(self) -> None:
         class Foreign(Exception):
-            trialkit = "infrastructure"
+            evalmany = "infrastructure"
 
         class Branded(Exception):
-            trialkit = "skip"
+            evalmany = "skip"
 
         assert is_infrastructure_error(Foreign("from another package"))
         assert not is_infrastructure_error(Branded("not infrastructure"))
         assert not is_infrastructure_error(ValueError("plain"))
 
     @pytest.mark.parametrize(
-        "value", [None, "infrastructure", 3, {"trialkit": "infrastructure"}, object()]
+        "value", [None, "infrastructure", 3, {"evalmany": "infrastructure"}, object()]
     )
     def test_is_false_for_a_value_that_has_no_brand(self, value: object) -> None:
         assert is_infrastructure_error(value) is False

@@ -19,7 +19,7 @@ afterEach(() => {
   for (const path of folders.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 function replay(row: (typeof rows)[number]) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-replay-flags-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-replay-flags-'));
   folders.push(dir);
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { eval: 'node probe.cjs' } }));
   writeFileSync(
@@ -30,7 +30,7 @@ function replay(row: (typeof rows)[number]) {
     workflow(
       project(dir),
       row.pm,
-      join(dir, '.github/workflows/trialkit.yml'),
+      join(dir, '.github/workflows/evalmany.yml'),
       '0'.repeat(40),
       row.runner,
     ),

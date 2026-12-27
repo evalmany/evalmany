@@ -2,14 +2,14 @@
 // score keeps of the judge. Each kind of judge (rubric, classifier, trajectory, metric) checks its
 // options, and gives the engine a `render` function that makes the two prompts of a case. The
 // pairwise judge, which asks twice, uses the call and the record without `runJudge`.
-import type { EvalCase, ModelClient, ModelReply, Scorer, Span, TrialContext } from '@trialkit/core';
+import type { EvalCase, ModelClient, ModelReply, Scorer, Span, TrialContext } from '@evalmany/core';
 import {
   canonicalJson,
   describeValue,
   misuseError,
   sha256Hex,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { askTextModel } from './model-reply.js';
 import { checkWellFormed, isModelClient } from './options.js';
 import {

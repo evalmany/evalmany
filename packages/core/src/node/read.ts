@@ -1,6 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { misuse } from '../brands.js';
-import { SCHEMA_VERSION, type TrialkitEvent } from '../events.js';
+import { type EvalmanyEvent, SCHEMA_VERSION } from '../events.js';
 import { INVALID_JSON, isPlainObject, parseJsonLine } from '../json.js';
 import { describeValue, errorMessage } from '../text.js';
 import { optionNames, plainResult, rejectUnknownKeys, requirePlainFunction } from '../validate.js';
@@ -14,7 +14,7 @@ export interface ReadEvent extends Record<string, unknown> {
 }
 
 type ReadAttachment = ReadEvent & { type: 'AttachmentAdded'; name: string };
-type KnownType = Exclude<TrialkitEvent['type'], 'AttachmentAdded'>;
+type KnownType = Exclude<EvalmanyEvent['type'], 'AttachmentAdded'>;
 
 /** One run, as one file holds it. */
 export interface ReadRun {
@@ -80,7 +80,7 @@ const READ_RUNS_OPTIONS = optionNames<ReadRunsOptions>({
 });
 
 const CUT_OFF = `${INVALID_JSON} (the line is cut off, or the file is not JSON Lines)`;
-const NOT_AN_EVENT = 'not a trialkit event';
+const NOT_AN_EVENT = 'not an evalmany event';
 
 /**
  * The fields that the schema requires in each event besides `type`, `schemaVersion` and `runId`,

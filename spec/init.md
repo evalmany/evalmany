@@ -1,11 +1,11 @@
-# `trialkit init`
+# `evalmany init`
 
-`trialkit init` sets up evals in a project. It writes an example eval, a rule that keeps the results out of Git, the manifest entries that run the eval, and a GitHub workflow that replays the evals of a pull request and of its base commit, compares them and posts the comparison.
+`evalmany init` sets up evals in a project. It writes an example eval, a rule that keeps the results out of Git, the manifest entries that run the eval, and a GitHub workflow that replays the evals of a pull request and of its base commit, compares them and posts the comparison.
 
 Two CLIs implement this contract:
 
-- The TypeScript CLI (`npx trialkit init`, [packages/cli](../packages/cli/README.md#init)) sets up Vitest, Jest and `node:test`.
-- The Python CLI (`uvx trialkit init`, [python/cli](../python/cli/README.md)) sets up pytest.
+- The TypeScript CLI (`npx evalmany init`, [packages/cli](../packages/cli/README.md#init)) sets up Vitest, Jest and `node:test`.
+- The Python CLI (`uvx evalmany init`, [python/cli](../python/cli/README.md)) sets up pytest.
 
 This file fixes what both do the same way. [Per ecosystem](#per-ecosystem) lists what differs. A change to a shared rule starts here and in the [fixtures](#fixtures); both CLIs change in the same commit.
 
@@ -26,7 +26,7 @@ A value follows its option after a space or `=`. A later repetition of an option
 | `--yes`                   | Ask no question                                                                                           |
 | `-h`, `--help`            | Print the usage on stdout and exit 0                                                                      |
 
-The TypeScript CLI also takes `--runner <name>`: `vitest`, `jest`, `node-test` or `pytest`. `--runner pytest` exits 2 and says `pytest uses the Python CLI: run uvx trialkit init`. The Python CLI has no `--runner`.
+The TypeScript CLI also takes `--runner <name>`: `vitest`, `jest`, `node-test` or `pytest`. `--runner pytest` exits 2 and says `pytest uses the Python CLI: run uvx evalmany init`. The Python CLI has no `--runner`.
 
 These are usage errors, with exit code 2. Each message names the option and, when there is one, its value (`--ci must be github, none, got "x"`):
 
@@ -99,7 +99,7 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 6. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
 7. After the files are written: `removed   <path>` for each removed file.
 
-When a row conflicts, init writes `trialkit: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
+When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
 A **diff** replaces the whole file; it has no context lines. It has these lines:
 
@@ -119,7 +119,7 @@ Init changes nothing until it has the new text of every file. It writes in this 
 
 1. Init stages each new text in its target folder, creating missing folders as needed. It creates the temporary file `.<name>.<random>.tmp` exclusively, then writes and closes it.
 2. Before changing destinations, init checks that each file still has the planned UTF-8 bytes, or that its path has no entry if the file was absent. A directory or dangling link is an entry. A conflict stops all destination changes, even with `--force`.
-   Both CLIs report a changed file as `<path> changed since planning; rerun trialkit init`. The path identifies the workflow or the obsolete example, not a separate class of stale-plan error.
+   Both CLIs report a changed file as `<path> changed since planning; rerun evalmany init`. The path identifies the workflow or the obsolete example, not a separate class of stale-plan error.
 3. Init rechecks each removal and update just before unlinking or replacing it. It processes removals before writes. For a create, init hard-links the closed draft to the destination without replacing any entry that appeared. If the filesystem does not support the hard link, init fails instead of falling back to a replacing or partial write.
 
 Init cleans up only drafts it created that a rename did not consume.
@@ -145,9 +145,9 @@ After the writes, `--install` (or the answer `yes`) runs the command of the `ins
 
 Init writes the workflow for `--ci github` and for the model `fake` or a real model with replay. For a real model without replay it writes none: a pull-request job must not hold a key.
 
-The file is `.github/workflows/trialkit.yml` at the Git root: the nearest folder at or above the project folder that contains `.git`. Without one, init uses the project folder as the root. The project folder itself stays `--dir`.
+The file is `.github/workflows/evalmany.yml` at the Git root: the nearest folder at or above the project folder that contains `.git`. Without one, init uses the project folder as the root. The project folder itself stays `--dir`.
 
-- A project below it gets `.github/workflows/trialkit-<slug>-<hash>.yml`.
+- A project below it gets `.github/workflows/evalmany-<slug>-<hash>.yml`.
 - The slug is the project basename with each UTF-16 code unit outside `A-Z`, `a-z`, `0-9`, `_` and `-` replaced by `-`, limited to 48 characters.
 - The hash is the full lowercase SHA-256 of the UTF-8 repo-relative project path with `/` separators.
 - Thus identical basenames and names that sanitize alike have separate workflows.
@@ -156,11 +156,11 @@ The file is `.github/workflows/trialkit.yml` at the Git root: the nearest folder
 
 ### Marker and hash
 
-The first line of the workflow is `# Generated by trialkit init. SHA-256: ` and the SHA-256 of all text after that line, as 64 lowercase hexadecimal digits. The hash covers the UTF-8 bytes of everything after the first `\n`. Its status is:
+The first line of the workflow is `# Generated by evalmany init. SHA-256: ` and the SHA-256 of all text after that line, as 64 lowercase hexadecimal digits. The hash covers the UTF-8 bytes of everything after the first `\n`. Its status is:
 
 | Status         | When                                                                                                                    |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `unrecognized` | The text does not start with the marker `# Generated by trialkit init. SHA-256: `                                       |
+| `unrecognized` | The text does not start with the marker `# Generated by evalmany init. SHA-256: `                                       |
 | `edited`       | The text starts with the marker, and has no `\n`, or the rest of the line is no hash, or it is not the hash of the rest |
 | `intact`       | The text starts with the marker, and the hash is that of the rest                                                       |
 
@@ -195,7 +195,7 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 #### Triggers, pins and checkouts
 
 - The workflow runs on `pull_request` with `types: [opened, synchronize, reopened, labeled, unlabeled]`, never on `pull_request_target`. Its top-level permissions are `contents: read`.
-- Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `lzehrung/trialkit/action` is pinned to the commit of the release that wrote the workflow (the `# v<version>` comment is the version of the CLI). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
+- Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `evalmany/evalmany/action` is pinned to the commit of the release that wrote the workflow (the `# v<version>` comment is the version of the CLI). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
 - In Python, an editable source checkout resolves the action commit from its Git checkout when a
   workflow is needed. If that is impossible, init refuses to write the workflow and says how to
   obtain a valid pin. A Python wheel or source distribution requires a verified commit containing
@@ -205,11 +205,11 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 
 #### Replay of head and base
 
-- The job `compare` checks out the head without credentials, installs it and replays its evals, then does the same for the base in `.trialkit-base`. A base without this workflow is the first run; only that case allows a missing baseline.
+- The job `compare` checks out the head without credentials, installs it and replays its evals, then does the same for the base in `.evalmany-base`. A base without this workflow is the first run; only that case allows a missing baseline.
 - After installation and before each replay, `eval-results` must be absent or an empty real directory. The workflow refuses a nonempty directory, a link or another entry without deleting its contents. Compare never reads a side that did not complete this preparation and report its runner exit. A first run does not read the base checkout's results.
 - Each replay keeps its native report and eval history. Native replay verification requires a recorded case for exit 0, and a recorded case or set check with outcome `fail` plus native failure evidence for exit 1. A terminal `error` in a case or set check fails verification on either side, even beside a quality failure. A recovered trial error does not. Missing, truncated or incomplete reports, interrupted runs and incomplete histories fail verification. Unreadable history files, invalid records and duplicate case or set-check results fail it even if the run recorded `RunCompleted`. Missing or invalid optional trace spans do not.
 - Generated pytest replays use `--maxfail=0` on both checkouts. A quality failure must not stop the runner before it records the remaining selected evals.
-- Pytest requires parseable JUnit XML with `testsuite` totals and zero errors. Exit 0 requires a positive test count and zero failures. Exit 1 requires a positive failure count; the test count is not used for this exit. Setup, teardown and collection errors fail verification even beside recorded quality failures. A replay notice for a terminal eval error says whether a case or set check ended in error. Trialkit uses the suite totals without counting testcase elements. A failing ordinary test in `evals/` can go undetected when an eval also records a quality failure because the check does not match individual testcases to evals.
+- Pytest requires parseable JUnit XML with `testsuite` totals and zero errors. Exit 0 requires a positive test count and zero failures. Exit 1 requires a positive failure count; the test count is not used for this exit. Setup, teardown and collection errors fail verification even beside recorded quality failures. A replay notice for a terminal eval error says whether a case or set check ended in error. Evalmany uses the suite totals without counting testcase elements. A failing ordinary test in `evals/` can go undetected when an eval also records a quality failure because the check does not match individual testcases to evals.
 - Vitest and Jest write JSON; node:test writes TAP. Their replay checks reconcile native totals with recording totals, not individual tests. Run ordinary tests outside the generated eval selection: an ordinary pass can conceal an unrecorded eval. The checker cannot see files the runner never loaded. A recorded `xpass` is a native pass with a warning, not a native failure.
 - Vitest and Jest must report exactly one failure message for each failed test; more than one means a second native failure, such as a teardown hook, that the recorded verdict cannot explain. The node:test check rejects a TAP `hookFailed` diagnostic, even beside a recorded quality failure.
 - Jest must report no obsolete snapshot keys or files. A snapshot mismatch alone is not a separate runner failure; the same assertion and history rules apply.
@@ -221,10 +221,10 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 #### Compare and comment
 
 - If replay preparation stops the step before compare, publish `Not compared: <reason>.` and exit 1. This can happen when an expected runner exit is missing, a results directory is a link, or the base did not install.
-- Otherwise `_compare-workflow` runs the same comparison as `trialkit compare --fail-on-regression --format markdown --out <file>`. Its completion receipt confirms the comparison was written; a partial file is not a comparison. Exit 0 without a receipt for the written file is an error: publish nothing, even if replay verification also failed.
+- Otherwise `_compare-workflow` runs the same comparison as `evalmany compare --fail-on-regression --format markdown --out <file>`. Its completion receipt confirms the comparison was written; a partial file is not a comparison. Exit 0 without a receipt for the written file is an error: publish nothing, even if replay verification also failed.
 - `_check-replay` verifies the native reports against the histories. If verification fails, publish **Replay failed — comparison is diagnostic.**, the available runner notices and the comparison body if it has a receipt. This exits 1 even when the body says the gate passed. If verification succeeds, keep the receipt-backed comparison and its exit status, including a failed gate.
 - Publish the final result to a new location. Upload only that result as `<identity>-comparison`. `_write-summary` caps the job summary at 1 MiB of UTF-8 including its final newline. A truncated summary directs the reader to the artifact. If no final result can be published and uploaded, the comment posts `Not compared`, not a verdict from an earlier attempt.
-- Inspect `trialkit init --dry-run` and review the workflow diff before updating an existing file. [Native report fixtures](fixtures/cli/replay-reports/cases.json) capture the JavaScript runner versions with normalized paths and stacks.
+- Inspect `evalmany init --dry-run` and review the workflow diff before updating an existing file. [Native report fixtures](fixtures/cli/replay-reports/cases.json) capture the JavaScript runner versions with normalized paths and stacks.
 - [exit-evidence.json](fixtures/cli/replay-reports/exit-evidence.json) pins that a completed all-passed JavaScript report permits exit 0, not exit 1.
 - [quality-exits.json](fixtures/cli/replay-reports/quality-exits.json) distinguishes terminal errors, a quality failure and recovered trial errors.
 - A fatal baseline replay fails even when a completed baseline eval compares and another head eval has no baseline. [fatal-base-replay.json](fixtures/init/fatal-base-replay.json) checks final publication in both generated comparison steps.
@@ -266,18 +266,18 @@ Else init appends `eval-results/`:
 The eval file is a plain test of the runner, one case with the tag `regression`, with the same policy in both languages: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
 
 - The model `fake` cycles through canned replies. It needs no key, no network and no recording, and its label is `fake:example`.
-- A real model with replay runs offline unless the user sets `TRIALKIT_RECORD=auto` (add missing replies; only misses can cost money) or `TRIALKIT_RECORD=1` (refresh the requests of this run; every call can cost money on every run). Both need the provider key. A key alone never records. A replay miss is an error, not a failed case. Prefix the model label with `replay:` for replay and `auto:` for a run that can mix saved and live replies. Only fresh calls use the unprefixed label.
+- A real model with replay runs offline unless the user sets `EVALMANY_RECORD=auto` (add missing replies; only misses can cost money) or `EVALMANY_RECORD=1` (refresh the requests of this run; every call can cost money on every run). Both need the provider key. A key alone never records. A replay miss is an error, not a failed case. Prefix the model label with `replay:` for replay and `auto:` for a run that can mix saved and live replies. Only fresh calls use the unprefixed label.
 - A real model without replay calls the model on every run. The eval fails to load without its key.
 
 Both templates load the cassette if present and save after each capture. They use the [recording modes](replay.md#recording-modes) of the low-level recorders. A refresh keeps replies for other requests.
 
-Python's replay template keeps its `trialkit.judge` client.
+Python's replay template keeps its `evalmany.judge` client.
 
 - It passes `recording_http(urllib_transport, ...)` or `replay_http(...)` as `transport`; it never patches urllib or another global.
-- Init adds the bounded `trialkit-replay` requirement alongside `trialkit-judge`.
+- Init adds the bounded `evalmany-replay` requirement alongside `evalmany-judge`.
 - A missing replay file means an empty cassette, so the first model call ends in infrastructure `error`.
 - `--no-replay` keeps the client's default urllib transport and adds no replay requirement.
-- The TypeScript CLI's `--runner pytest` directs the user to `uvx trialkit init`; only the Python initializer writes the pytest template.
+- The TypeScript CLI's `--runner pytest` directs the user to `uvx evalmany init`; only the Python initializer writes the pytest template.
 
 ## Per ecosystem
 
@@ -290,15 +290,15 @@ Python's replay template keeps its `trialkit.judge` client.
 | Eval file       | `evals/example.eval.test.<ext>`                                                          | `evals/test_example_eval.py`                                      |
 | Manifest        | `package.json`: `scripts.eval` and `scripts.eval:report`                                 | `pyproject.toml`: the requirements in `[dependency-groups]` `dev` |
 | Install row     | See [Install commands](#install-commands).                                               | `uv sync`, or `pip install --group dev`                           |
-| Replay          | `@trialkit/replay`, the cassette `evals/cassette.json`                                   | `trialkit-replay`, the same file format at `evals/cassette.json`  |
+| Replay          | `@evalmany/replay`, the cassette `evals/cassette.json`                                   | `evalmany-replay`, the same file format at `evals/cassette.json`  |
 | Workflow tools  | `<pm>` and Node.js, with the versions of the adapter                                     | `uv`                                                              |
-| Compare command | The installed CLI (`<pm> exec trialkit compare`)                                         | `uvx trialkit@<version> compare`                                  |
+| Compare command | The installed CLI (`<pm> exec evalmany compare`)                                         | `uvx evalmany@<version> compare`                                  |
 
 The manifest rows differ in what an addition is and in what init cannot edit:
 
 - TypeScript adds two scripts. A script that exists with another text is a conflict that `--force` replaces, and so is a `scripts` value that is not an object. A duplicate key in `package.json` is an error (exit 1): init cannot tell which value counts.
 - An alpha CLI keeps the alpha in the dependency floor (`^0.1.0-alpha.1` or `>=0.1.0a1,<0.2`). A stable floor would exclude the CLI's own release.
-- Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the [release range](../docs/design.md#versions-and-metadata) of `trialkit`. A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
+- Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the [release range](../docs/design.md#versions-and-metadata) of `evalmany`. A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
 - A manifest that is not valid JSON or TOML is an error (exit 1), not a conflict. The message names the file by its path (the TypeScript CLI uses an absolute path in every read error). A `package.json` may start with a byte order mark, as npm allows; `init` keeps it.
 
 ### Install commands

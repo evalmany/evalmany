@@ -1,4 +1,4 @@
-import { defineEval, infrastructureError, runEval, type Scorer } from '@trialkit/core';
+import { defineEval, infrastructureError, runEval, type Scorer } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import {
   type ConversationToolCallSpec,

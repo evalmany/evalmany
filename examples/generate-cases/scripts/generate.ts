@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { draftCases } from '../src/draft.ts';
 
-const folder = mkdtempSync(join(tmpdir(), 'trialkit-draft-'));
+const folder = mkdtempSync(join(tmpdir(), 'evalmany-draft-'));
 const { path, result } = await draftCases(folder);
 
 console.log(`${result.rows.length} new cases, ${result.discarded} repeated an existing case`);

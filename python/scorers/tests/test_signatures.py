@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.scorers import (
+from evalmany.scorers import (
     conversation_tool_calls,
     edit_distance,
     exact,

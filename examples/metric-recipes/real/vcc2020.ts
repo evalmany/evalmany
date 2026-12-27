@@ -9,7 +9,7 @@
 // ever committed. The `license` of the dataset says so, and `allowsSample` refuses a sample.
 //
 // Run: node examples/metric-recipes/real/vcc2020.ts [--cache DIR] [--check] [--rewrite-manifest]
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { Split } from '../recipes.ts';
 import type { AudioCase, Clip } from './shared/audio.ts';
 import { runConverter } from './shared/cli.ts';

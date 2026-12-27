@@ -282,7 +282,7 @@ describe('the converter', () => {
   });
 
   it('writes the fixture to the folder that Git ignores, and --check finds it again', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'trialkit-ab-'));
+    const root = await mkdtemp(join(tmpdir(), 'evalmany-ab-'));
     try {
       const options = {
         cache: join(root, 'cache'),

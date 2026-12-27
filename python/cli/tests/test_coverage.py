@@ -8,13 +8,13 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._args import UsageError, parse
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import HistoryRun
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import CompareOptions
-from trialkit.cli._render.comparison import render_comparison
+from evalmany.cli import main
+from evalmany.cli._args import UsageError, parse
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import HistoryRun
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import CompareOptions
+from evalmany.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROWS = json.loads((ROOT / "coverage.json").read_text(encoding="utf-8"))
@@ -30,7 +30,7 @@ def history(path: Path, records: list[dict[str, Any]]) -> str:
             "labels": {"model": "m"},
             "dataset": {"id": "cases", "hash": "sha256:" + "a" * 64, "size": len(records)},
             "policy": {"trials": 3, "verdict": "all", "earlyStop": False, "errorRetries": 0},
-            "library": {"name": "trialkit-core", "version": "0.1.0"},
+            "library": {"name": "evalmany-core", "version": "0.1.0"},
         }
     ]
     for record in records:

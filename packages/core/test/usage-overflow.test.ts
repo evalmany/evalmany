@@ -117,7 +117,7 @@ it.each(fixture.fields.flatMap((field) => fixture.modes.map((mode) => ({ field, 
     const events = lines.map((line) => JSON.parse(line) as { type: string });
     expect(events.at(-1)?.type).toBe('RunCompleted');
     expect(lines.join('')).not.toMatch(/:null/);
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-usage-'));
+    const dir = await mkdtemp(join(tmpdir(), 'evalmany-usage-'));
     try {
       const file = join(dir, 'run.jsonl');
       await writeFile(file, lines.join(''));
@@ -215,10 +215,10 @@ it.each(fixture.runStop)('usage overflow $name', async (row) => {
   if (row.diagnostics !== undefined) {
     const { attachments, log, metrics, traceId, spans } = row.diagnostics;
     expect(
-      refused?.attachments.filter((attachment) => attachment.name !== 'trialkit.log.v1'),
+      refused?.attachments.filter((attachment) => attachment.name !== 'evalmany.log.v1'),
     ).toEqual(attachments);
     expect(
-      refused?.attachments.find((attachment) => attachment.name === 'trialkit.log.v1')?.value,
+      refused?.attachments.find((attachment) => attachment.name === 'evalmany.log.v1')?.value,
     ).toMatchObject(log);
     expect(refused).toMatchObject({ metrics, traceId, spans });
     expect(
@@ -226,7 +226,7 @@ it.each(fixture.runStop)('usage overflow $name', async (row) => {
     ).toMatchObject({ metrics, traceId, spans });
   }
   if (clock !== undefined) expect(refused?.durationMs).toBe(clock.durationMs);
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-usage-stop-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-usage-stop-'));
   try {
     const file = join(dir, 'run.jsonl');
     await writeFile(file, lines.join(''));

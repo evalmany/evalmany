@@ -6,7 +6,7 @@ import {
   type DecisionQuestion,
   infrastructureError,
   type ModelClient,
-} from '@trialkit/core';
+} from '@evalmany/core';
 
 /** The prompt that extracts the claims. Your own wording is fine: nothing else reads it. */
 export const EXTRACT_PROMPT =

@@ -54,7 +54,7 @@ const VALUES: Record<string, unknown> = {
   empty: '',
 };
 
-useFixtures('trialkit-config-cli-', async (made) => {
+useFixtures('evalmany-config-cli-', async (made) => {
   dir = made;
   historyDir = join(dir, 'history');
   ({ ids } = await writeConfigHistory(historyDir));
@@ -104,7 +104,7 @@ const CANDIDATE_HASH = configHashOf(CANDIDATE);
 const promote = (...flags: string[]) =>
   cli('compare', historyDir, historyDir, ...flags, '--format=json');
 
-describe('trialkit report: config', () => {
+describe('evalmany report: config', () => {
   it('groups by the hash of the config, by fields of the config, and by labels and fields together', async () => {
     const byConfig = await cli('report', historyDir, '--by', 'config', '--format', 'json');
     expect(byConfig.code).toBe(0);
@@ -168,7 +168,7 @@ describe('trialkit report: config', () => {
       expect(stderr).toContain(
         `--by "${name}" needs a field name after "config.", for example config.model`,
       );
-      expect(stderr).toContain('trialkit --help');
+      expect(stderr).toContain('evalmany --help');
     },
   );
 
@@ -182,7 +182,7 @@ describe('trialkit report: config', () => {
   );
 });
 
-describe('trialkit compare: the config of two runs', () => {
+describe('evalmany compare: the config of two runs', () => {
   const compare = (...flags: string[]) => cli('compare', sides.base, sides.head, ...flags);
 
   it('shows the config that differs, in text, Markdown and JSON, and it is not a regression', async () => {
@@ -227,7 +227,7 @@ describe('trialkit compare: the config of two runs', () => {
   });
 });
 
-describe('trialkit compare: candidate against production in one history', () => {
+describe('evalmany compare: candidate against production in one history', () => {
   it('compares the runs of two configs that a hash names, and ignores `config` in --by', async () => {
     const run = await promote(
       '--by',
@@ -377,7 +377,7 @@ describe('trialkit compare: candidate against production in one history', () => 
     const flags = ['--base-config', PRODUCTION_HASH, '--head-config', CANDIDATE_HASH];
     const run = await cli('compare', historyDir, historyDir, ...flags);
     expect(run.code).toBe(1);
-    expect(run.stderr).toContain('trialkit: cannot choose a run:');
+    expect(run.stderr).toContain('evalmany: cannot choose a run:');
     expect(run.stderr).toContain('for example config.model');
   });
 
@@ -486,7 +486,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       expect(run.code).toBe(1);
       expect(run.stdout).toBe('');
       expect(run.stderr).toBe(
-        `trialkit: no run in ${historyDir} matches --base-config model=gpt-9; the config hashes are: ${hashes().join(', ')}\n`,
+        `evalmany: no run in ${historyDir} matches --base-config model=gpt-9; the config hashes are: ${hashes().join(', ')}\n`,
       );
     });
 
@@ -502,7 +502,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       );
       expect(base.code).toBe(1);
       expect(base.stderr).toBe(
-        `trialkit: no run of eval "triage" in ${historyDir} matches --base-config model=gpt-9; the config hashes are: ${hashes().join(', ')}\n`,
+        `evalmany: no run of eval "triage" in ${historyDir} matches --base-config model=gpt-9; the config hashes are: ${hashes().join(', ')}\n`,
       );
       const head = await cli(
         'compare',
@@ -530,7 +530,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       );
       expect(run.code).toBe(1);
       expect(run.stderr).toBe(
-        `trialkit: no run of eval "adopted" in ${sides.base} matches --base-config model=gpt-5.2 --base-config effort=low; no run has a config\n`,
+        `evalmany: no run of eval "adopted" in ${sides.base} matches --base-config model=gpt-5.2 --base-config effort=low; no run has a config\n`,
       );
     });
 
@@ -583,7 +583,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       expect(run.stderr).toContain(
         `--base-config sha256:ab matches 2 configs in ${ambiguous}: ${shown(one)}, ${shown(two)}. Give more digits.`,
       );
-      expect(run.stderr).toContain('trialkit --help');
+      expect(run.stderr).toContain('evalmany --help');
       const headRun = await cli('compare', ambiguous, ambiguous, '--head-config', 'sha256:ab');
       expect(headRun.stderr).toContain('--head-config sha256:ab matches 2 configs');
       // One config remains, and the runs have no case to compare: that is the next problem.
@@ -635,7 +635,7 @@ describe('trialkit compare: candidate against production in one history', () => 
       expect(run.stderr).toContain(
         `${flag} must be a config hash (sha256: and its first digits) or <field>=<value>, got "${value}"`,
       );
-      expect(run.stderr).toContain('trialkit --help');
+      expect(run.stderr).toContain('evalmany --help');
       expect(run.stderr).toContain(
         'A <value> that is JSON means that JSON value (x=1 is the number 1, x="1" the string 1); any other <value> is a string (x=low).',
       );
@@ -686,7 +686,7 @@ describe('trialkit compare: candidate against production in one history', () => 
   });
 });
 
-describe('trialkit compare: the value of --base-config <field>=<value>', () => {
+describe('evalmany compare: the value of --base-config <field>=<value>', () => {
   /** The runs that the option keeps on its side: how many, and the latest one. */
   async function chosen(flag: '--base-config' | '--head-config', selector: string) {
     const valuesDir = join(dir, 'values');
@@ -736,9 +736,9 @@ describe('trialkit compare: the value of --base-config <field>=<value>', () => {
   );
 });
 
-// `loadPrompt` of @trialkit/report-mlflow gives `{ template, version, uri }`, and the app puts it in
+// `loadPrompt` of @evalmany/report-mlflow gives `{ template, version, uri }`, and the app puts it in
 // `config.prompt`. The reports then name and choose runs by the prompt version, a number.
-describe('trialkit: the config that loadPrompt gives', () => {
+describe('evalmany: the config that loadPrompt gives', () => {
   const promptDir = () => join(dir, 'prompts');
   const config = (version: number) => ({
     prompt: {

@@ -36,7 +36,7 @@ for (const row of rows.cases) {
   }
 }
 let dir: string;
-useFixtures('trialkit-error-reasons-', async (made) => {
+useFixtures('evalmany-error-reasons-', async (made) => {
   dir = made;
 });
 
@@ -158,7 +158,7 @@ async function history(
         size: mode.startsWith('all-error') ? 1 : 2,
       },
       policy: { trials: 3, verdict: 'all', earlyStop: false, errorRetries: 0 },
-      library: { name: '@trialkit/core', version: '0.1.0' },
+      library: { name: '@evalmany/core', version: '0.1.0' },
     },
   ];
   for (const caseId of ids) records.push(...caseEvents(common, row, caseId, side, kind, mode));

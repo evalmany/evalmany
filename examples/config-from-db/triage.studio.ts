@@ -1,7 +1,7 @@
 // The studio file: `pnpm studio` serves a page to edit the row `candidate` and the table `tickets`,
 // run the eval on your changes, and compare them with the saved row. A save writes `db.json`, and never
 // the row `production`: a promotion stays with `pnpm promote candidate`.
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 import type OpenAI from 'openai';
 import { clientFor } from './openrouter.ts';
 import {

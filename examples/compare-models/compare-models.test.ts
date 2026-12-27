@@ -7,14 +7,14 @@ import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import {
   defineEval,
+  type EvalmanyEvent,
   infrastructureError,
   runEval,
   type TrialCompleted,
-  type TrialkitEvent,
-} from '@trialkit/core';
-import { readRuns } from '@trialkit/core/node';
-import { replayFetch } from '@trialkit/replay';
-import { exact } from '@trialkit/scorers';
+} from '@evalmany/core';
+import { readRuns } from '@evalmany/core/node';
+import { replayFetch } from '@evalmany/replay';
+import { exact } from '@evalmany/scorers';
 import OpenAI from 'openai';
 import { expect, it, vi } from 'vitest';
 import {
@@ -29,11 +29,11 @@ import { clientFor } from './openrouter.ts';
 import { routingEval } from './routing.eval.ts';
 
 it.each(['', 'test-key'])('refuses a live or record client offline with key %j', (apiKey) => {
-  vi.stubEnv('TRIALKIT_OFFLINE', '1');
+  vi.stubEnv('EVALMANY_OFFLINE', '1');
   vi.stubEnv('OPENROUTER_API_KEY', apiKey);
   try {
-    expect(() => clientFor('live', 'unused.json', 'classify')).toThrow('TRIALKIT_OFFLINE');
-    expect(() => clientFor('record', 'unused.json', 'classify')).toThrow('TRIALKIT_OFFLINE');
+    expect(() => clientFor('live', 'unused.json', 'classify')).toThrow('EVALMANY_OFFLINE');
+    expect(() => clientFor('record', 'unused.json', 'classify')).toThrow('EVALMANY_OFFLINE');
   } finally {
     vi.unstubAllEnvs();
   }
@@ -212,7 +212,7 @@ const erroredTrial: TrialCompleted = {
 };
 
 it('writes no stack to a history, not even the stack of a cause', async () => {
-  const written: TrialkitEvent[] = [];
+  const written: EvalmanyEvent[] = [];
   const { signal } = new AbortController();
   await withoutStacks({
     onEvent: (event, given) => {
@@ -237,13 +237,13 @@ it('writes no stack to a history, not even the stack of a cause', async () => {
 });
 
 it('passes an event without an error on as it is, and closes the reporter that it wraps', async () => {
-  const written: TrialkitEvent[] = [];
+  const written: EvalmanyEvent[] = [];
   let closed = 0;
   const reporter = withoutStacks({
     onEvent: (event) => void written.push(event),
     close: () => void closed++,
   });
-  const started: TrialkitEvent = {
+  const started: EvalmanyEvent = {
     schemaVersion: 1,
     runId: 'run',
     time: '2026-01-01T00:00:00.000Z',

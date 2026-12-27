@@ -1,5 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
-import { defineEval, type EvalCase, infrastructureError } from '@trialkit/core';
+import { defineEval, type EvalCase, infrastructureError } from '@evalmany/core';
 import { type StudioRunOptions, studio } from '../../src/index.js';
 
 export interface Config {
@@ -24,8 +24,8 @@ interface Store {
 }
 
 function storePath(): string {
-  const { TRIALKIT_STUDIO_TEST_STORE: path } = process.env;
-  if (!path) throw new Error('TRIALKIT_STUDIO_TEST_STORE is required');
+  const { EVALMANY_STUDIO_TEST_STORE: path } = process.env;
+  if (!path) throw new Error('EVALMANY_STUDIO_TEST_STORE is required');
   return path;
 }
 

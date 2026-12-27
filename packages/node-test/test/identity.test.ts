@@ -24,7 +24,7 @@ async function runFiles(
   sources: Record<string, string>,
   { flags = [], isolation = 'process' }: { flags?: string[]; isolation?: 'process' | 'none' } = {},
 ) {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-node-identity-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-node-identity-'));
   try {
     const files = [];
     for (const [name, source] of Object.entries(sources)) {

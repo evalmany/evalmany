@@ -1,7 +1,7 @@
 """Tests of the times. They mirror `spanTime` and the nanosecond tests of `otel.test.ts`.
 
 OpenTelemetry for Python takes whole nanoseconds, and the nanosecond of a span is the one that
-`@trialkit/report-otel` exports for the same offset: `spec/fixtures/otel-export/nanoseconds` pins
+`@evalmany/report-otel` exports for the same offset: `spec/fixtures/otel-export/nanoseconds` pins
 rows of both, and these tests pin the rule.
 """
 
@@ -11,7 +11,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from trialkit.report_otel._time import event_ns, js_round, offset_ns
+from evalmany.report_otel._time import event_ns, js_round, offset_ns
 
 # 2026-10-31T12:00:00.020Z, the start of a trial 20 ms into its run.
 ORIGIN_MS = 1_793_448_000_020

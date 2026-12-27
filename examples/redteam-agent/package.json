@@ -9,26 +9,26 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases py"
   },
   "devDependencies": {
-    "@trialkit/cases": "workspace:*",
-    "@trialkit/core": "workspace:*",
-    "@trialkit/redteam": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
+    "@evalmany/cases": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/redteam": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
     "@types/node": "^22.19.0",
     "vite": "^8.0.0",
     "vitest": "^5.0.5",
     "yaml": "^2.9.1"
   },
   "dependenciesMeta": {
-    "@trialkit/cases": {
+    "@evalmany/cases": {
       "injected": true
     },
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/redteam": {
+    "@evalmany/redteam": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     }
   }

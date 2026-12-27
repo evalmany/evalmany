@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._model._counts import UnsafeCountError, add_counts, safe_count
+from evalmany.cli._model._counts import UnsafeCountError, add_counts, safe_count
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/cli/safe-counts.json").read_text(encoding="utf-8"))

@@ -10,9 +10,9 @@ from typing import Any, NoReturn
 
 import pytest
 
-from trialkit.core.util import describe_value
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
+from evalmany.core.util import describe_value
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, read_cassette, recording_http, replay_http, write_cassette
 
 URLS = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/replay/urls.json").read_text("utf-8")
@@ -23,7 +23,7 @@ CASES = URLS["cases"]
 @pytest.mark.parametrize("backend", ["httpx", "httpx2"])
 def test_invalid_query_octets_do_not_consume_a_genuine_reply(backend: str, tmp_path: Path) -> None:
     http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    adapter = importlib.import_module(f"evalmany.replay.{backend}")
     row = URLS["queryUtf8"]
     rows: Cassette = []
     path = tmp_path / "query.json"
@@ -97,7 +97,7 @@ def test_scoped_ipv6_does_not_consume_an_unscoped_reply(backend: str) -> None:
         check(lambda url: replay(HttpRequest("GET", url, {}, b"")).body)
     else:
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
         with http.Client(
             transport=adapter.recording_transport(http.MockTransport(upstream), rows, mode="auto"),
             trust_env=False,
@@ -118,7 +118,7 @@ def test_shared_url_normalization_and_selection(backend: str, row: dict[str, Any
         record(HttpRequest("GET", row["url"], {}, b""))
     else:
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
         with http.Client(
             transport=adapter.recording_transport(
                 http.MockTransport(lambda _: http.Response(200, json="reply")), cassette
@@ -176,7 +176,7 @@ def test_literal_and_escaped_native_paths_replay_in_reverse_order(
     backend: str, tmp_path: Path
 ) -> None:
     http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    adapter = importlib.import_module(f"evalmany.replay.{backend}")
     row = next(row for row in CASES if row["url"].endswith("/a^b"))
     urls = [row["url"], *row["different"]]
     paths = ["/a^b", "/a%5Eb"]
@@ -254,7 +254,7 @@ def test_non_ascii_transport_hosts_require_punycode(
             transport(HttpRequest("GET", row["url"], {}, b""))
     else:
         http = importlib.import_module(backend)
-        adapter = importlib.import_module(f"trialkit.replay.{backend}")
+        adapter = importlib.import_module(f"evalmany.replay.{backend}")
 
         def upstream(request: Any) -> Any:
             nonlocal calls

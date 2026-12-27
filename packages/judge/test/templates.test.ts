@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';

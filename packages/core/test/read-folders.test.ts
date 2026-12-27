@@ -38,7 +38,7 @@ const CLEAN_RUN_ID = '00000000-0000-4000-8000-000000000001';
 const NO_LINK = ['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP'];
 
 async function linksWork(kind: 'symbolic' | 'hard'): Promise<boolean> {
-  const dir = await tempDir('trialkit-link-');
+  const dir = await tempDir('evalmany-link-');
   const target = join(dir, 'link');
   try {
     if (kind === 'symbolic') {
@@ -64,7 +64,7 @@ const canHardLink = await linksWork('hard');
 
 /** Makes the folder of the row, reads it with its paths, and gives what the reader found. */
 async function readFolder(row: Row) {
-  const folder = await tempDir('trialkit-folder-');
+  const folder = await tempDir('evalmany-folder-');
   for (const [path, runId] of Object.entries(row.files)) {
     await mkdir(dirname(join(folder, path)), { recursive: true });
     await writeFile(join(folder, path), cleanRun.replaceAll(CLEAN_RUN_ID, runId));
@@ -141,7 +141,7 @@ describe('read-folders.json', () => {
 it.skipIf(process.platform !== 'win32')(
   'reads a file once through mixed-case Windows aliases',
   async (context) => {
-    const folder = await tempDir('trialkit-case-alias-');
+    const folder = await tempDir('evalmany-case-alias-');
     const file = join(folder, 'MiXeD.jsonl');
     const alias = join(folder, 'mixed.JSONL');
     await writeFile(file, cleanRun);

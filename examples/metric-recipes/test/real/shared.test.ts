@@ -50,7 +50,7 @@ async function inFolders(count: number, body: (folders: string[]) => Promise<voi
   const folders: string[] = [];
   try {
     for (let index = 0; index < count; index += 1) {
-      folders.push(await mkdtemp(join(tmpdir(), 'trialkit-common-')));
+      folders.push(await mkdtemp(join(tmpdir(), 'evalmany-common-')));
     }
     await body(folders);
   } finally {
@@ -245,9 +245,9 @@ process.stdout.write(JSON.stringify({ list: [1.5, null, 'x'] }) + '\\n');
     );
     await withScript('', async (_command, file) => {
       await expect(
-        readParquet(file, { command: ['no-such-program-for-trialkit'] }),
+        readParquet(file, { command: ['no-such-program-for-evalmany'] }),
       ).rejects.toThrow(
-        'readParquet: cannot run no-such-program-for-trialkit: no-such-program-for-trialkit is not on the PATH',
+        'readParquet: cannot run no-such-program-for-evalmany: no-such-program-for-evalmany is not on the PATH',
       );
       await expect(readParquet(file, { command: [] })).rejects.toThrow(
         'readParquet: command is empty',

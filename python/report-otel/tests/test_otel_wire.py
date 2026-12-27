@@ -19,8 +19,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import StatusCode, Tracer
 
-from python.core.tests.support import assert_valid_event, single_case_eval
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Reporter,
     ScoreValue,
@@ -29,13 +28,14 @@ from trialkit.core import (
     read_runs,
     run_eval,
 )
-from trialkit.report_otel import otel_reporter
+from evalmany.report_otel import otel_reporter
+from python.core.tests.support import assert_valid_event, single_case_eval
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / "spec/fixtures/otel-wire.json"
 WIRE = json.loads(FIXTURE.read_text("utf-8"))
-TRIAL = "trialkit.trial case � 😀 #1"
-OWNERS = {"labels": "trialkit.run wire � 😀", "scores": TRIAL, "recorded": "recorded � 😀"}
+TRIAL = "evalmany.trial case � 😀 #1"
+OWNERS = {"labels": "evalmany.run wire � 😀", "scores": TRIAL, "recorded": "recorded � 😀"}
 PAIR = chr(0xD83D) + chr(0xDE00)
 SCALAR = "😀"
 _SPAN_LIMITS = SpanLimits(
@@ -92,7 +92,7 @@ def test_maps_wire_fields_before_serialization(
     events = copy.deepcopy(WIRE["events"])
     if "usage" in row:
         next(event for event in events if event["type"] == "TrialCompleted")["usage"] = row["usage"]
-    tokens = {f"trialkit.tokens.{key}": value for key, value in row["tokens"].items()}
+    tokens = {f"evalmany.tokens.{key}": value for key, value in row["tokens"].items()}
     if gen_ai:
         tokens.update({f"gen_ai.usage.{key}_tokens": value for key, value in row["tokens"].items()})
     token_writes: dict[str, Any] = {}
@@ -103,7 +103,7 @@ def test_maps_wire_fields_before_serialization(
             token_writes.update(
                 (key, value)
                 for key, value in attributes.items()
-                if key.startswith(("trialkit.tokens.", "gen_ai.usage."))
+                if key.startswith(("evalmany.tokens.", "gen_ai.usage."))
             )
         set_attributes(span, attributes)
 
@@ -201,7 +201,7 @@ def test_keeps_the_otlp_batch_encodable(
             deliver(reporter, events)
     spans = wire_spans(exporter.get_finished_spans())
     if "terminalTime" in row:
-        assert list(spans) == [TRIAL, "trialkit.case case � 😀", OWNERS["labels"]]
+        assert list(spans) == [TRIAL, "evalmany.case case � 😀", OWNERS["labels"]]
         for span in spans.values():
             assert span.status.code == 2  # OTLP STATUS_CODE_ERROR
             assert span.end_time_unix_nano == span.start_time_unix_nano
@@ -239,9 +239,9 @@ def events_with_keys(target: str, keys: Sequence[str]) -> list[dict[str, Any]]:
 
 def attribute_name(target: str, key: str) -> str:
     if target == "labels":
-        return f"trialkit.label.{key}"
+        return f"evalmany.label.{key}"
     if target == "scores":
-        return f"trialkit.score.{key}.value"
+        return f"evalmany.score.{key}.value"
     return key
 
 
@@ -271,8 +271,8 @@ def test_preserves_attribute_key_identity(
             assert trial.status.status_code == StatusCode.ERROR
             assert trial.status.description == f"reporter stopped: {row['error']}"
             assert dict(trial.attributes or {}) == {
-                "trialkit.case_id": "case � 😀",
-                "trialkit.trial": 1,
+                "evalmany.case_id": "case � 😀",
+                "evalmany.trial": 1,
                 **({"gen_ai.operation.name": "invoke_agent"} if gen_ai else {}),
             }
             assert sdk_events(trial.events) == WIRE["spans"][TRIAL]["events"]
@@ -389,27 +389,27 @@ def test_exports_wide_numeric_evidence_live_and_from_jsonl(
 
     for sdk_spans in (live, exporter.get_finished_spans()):
         spans = wire_spans(sdk_spans)
-        trial = next(span for name, span in spans.items() if name.startswith("trialkit.trial "))
+        trial = next(span for name, span in spans.items() if name.startswith("evalmany.trial "))
         tokens = {
             item.key: (kind, getattr(item.value, kind))
             for item in trial.attributes
-            if item.key.startswith(("trialkit.tokens.", "gen_ai.usage."))
+            if item.key.startswith(("evalmany.tokens.", "gen_ai.usage."))
             and (kind := item.value.WhichOneof("value")) is not None
         }
         expected = {
-            "trialkit.tokens.input": ("double_value", float(2**65)),
-            "trialkit.tokens.output": ("int_value", 1),
+            "evalmany.tokens.input": ("double_value", float(2**65)),
+            "evalmany.tokens.output": ("int_value", 1),
         }
         if gen_ai:
-            expected["gen_ai.usage.input_tokens"] = expected["trialkit.tokens.input"]
-            expected["gen_ai.usage.output_tokens"] = expected["trialkit.tokens.output"]
+            expected["gen_ai.usage.input_tokens"] = expected["evalmany.tokens.input"]
+            expected["gen_ai.usage.output_tokens"] = expected["evalmany.tokens.output"]
         assert tokens == expected
-        run = next(span for name, span in spans.items() if name.startswith("trialkit.run "))
+        run = next(span for name, span in spans.items() if name.startswith("evalmany.run "))
         for event in run.events:
-            assert event.name == "trialkit.check"
+            assert event.name == "evalmany.check"
             fields = {item.key: item.value for item in event.attributes}
-            name = fields["trialkit.check.name"].string_value
-            value = fields["trialkit.check.value"]
+            name = fields["evalmany.check.name"].string_value
+            value = fields["evalmany.check.value"]
             kind = "int_value" if name == "ordinary" else "double_value"
             assert value.WhichOneof("value") == kind
             assert getattr(value, kind) == checks[name]

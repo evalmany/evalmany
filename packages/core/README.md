@@ -1,13 +1,13 @@
-# @trialkit/core
+# @evalmany/core
 
 Run eval cases, repeat trials, and record their verdicts. Core has no dependencies and separates wrong answers from outages and invalid evals.
 
 ## Example
 
-Install with `npm install --save-dev @trialkit/core`.
+Install with `npm install --save-dev @evalmany/core`.
 
 ```ts
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 
 const capitals = defineEval({
   name: 'capitals',
@@ -28,7 +28,7 @@ const capitals = defineEval({
 console.log((await runEval(capitals)).summary.ok); // true
 ```
 
-- Writing tests? Use the [Vitest](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md), [Jest](https://github.com/lzehrung/trialkit/blob/main/packages/jest/README.md), or [`node:test`](https://github.com/lzehrung/trialkit/blob/main/packages/node-test/README.md) adapter.
+- Writing tests? Use the [Vitest](https://github.com/evalmany/evalmany/blob/main/packages/vitest/README.md), [Jest](https://github.com/evalmany/evalmany/blob/main/packages/jest/README.md), or [`node:test`](https://github.com/evalmany/evalmany/blob/main/packages/node-test/README.md) adapter.
 - To save a history, pass `reporters: [jsonlFile({ dir: 'eval-results' })]` ([file reporters](#node-files)).
 - In a script that gates changes, check both `summary.ok` and `reporterErrors`.
 
@@ -38,13 +38,13 @@ Requires Node.js 22.23.4+ and TypeScript 5.4+. The root and the subpaths below u
 
 | Import                   | Use                                                                         |
 | ------------------------ | --------------------------------------------------------------------------- |
-| `@trialkit/core`         | Definitions, `runEval`, checks, model ports, and console or sink reporters. |
-| `@trialkit/core/node`    | [File reporters and readers](#node-files) and `createEvalMatchers`.         |
-| `@trialkit/core/otel`    | [Import OpenTelemetry spans](#opentelemetry-import).                        |
-| `@trialkit/core/ai-sdk`  | [Import AI SDK results as spans](#agent-spans).                             |
-| `@trialkit/core/testing` | [Unit-test context](#unit-tests-of-a-scorer).                               |
-| `@trialkit/core/util`    | [JSON, error, and statistics helpers](#utilities).                          |
-| `@trialkit/core/adapter` | [Runner adapter API](#runner-adapters).                                     |
+| `@evalmany/core`         | Definitions, `runEval`, checks, model ports, and console or sink reporters. |
+| `@evalmany/core/node`    | [File reporters and readers](#node-files) and `createEvalMatchers`.         |
+| `@evalmany/core/otel`    | [Import OpenTelemetry spans](#opentelemetry-import).                        |
+| `@evalmany/core/ai-sdk`  | [Import AI SDK results as spans](#agent-spans).                             |
+| `@evalmany/core/testing` | [Unit-test context](#unit-tests-of-a-scorer).                               |
+| `@evalmany/core/util`    | [JSON, error, and statistics helpers](#utilities).                          |
+| `@evalmany/core/adapter` | [Runner adapter API](#runner-adapters).                                     |
 
 ## API reference
 
@@ -70,7 +70,7 @@ Requires Node.js 22.23.4+ and TypeScript 5.4+. The root and the subpaths below u
 | `skip`                 | Absent   | Nonempty reason. Do not start the case.                                          |
 | `xfail`                | Absent   | Nonempty reason. A decided fail becomes `xfail`; a decided pass becomes `xpass`. |
 
-Core captures case IDs, marks, task, and scorer and check lists at registration (suite declaration for adapters). It copies plain objects and ordinary arrays in case input for each definition-form trial. Instances and array subclasses stay shared. Check the [registration and evidence rules](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#case-registration) before using mutable inputs.
+Core captures case IDs, marks, task, and scorer and check lists at registration (suite declaration for adapters). It copies plain objects and ordinary arrays in case input for each definition-form trial. Instances and array subclasses stay shared. Check the [registration and evidence rules](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#case-registration) before using mutable inputs.
 
 #### `TrialPolicy`
 
@@ -89,7 +89,7 @@ Wrap an app's function with `fromTranscriptionFunction(id, transcribe)` or `from
 
 - `TranscriptionClient` takes one `Pcm16` clip. `TranscriptionReply` has `text`, optional `SpeechSegment` intervals relative to the clip, and optional `usage`.
 - `AudioEmbeddingClient` takes a list of `Pcm16` clips. `AudioEmbeddingReply` has one vector per clip in input order and optional `usage`.
-- `Pcm16` holds `pcm`, `sampleRateHz`, and `channels`. Use single-speaker clips. See the [audio port contract](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md#audio-model-ports) for formats and timing rules.
+- `Pcm16` holds `pcm`, `sampleRateHz`, and `channels`. Use single-speaker clips. See the [audio port contract](https://github.com/evalmany/evalmany/blob/main/spec/model-clients.md#audio-model-ports) for formats and timing rules.
 
 ### Running and options
 
@@ -111,27 +111,27 @@ Wrap an app's function with `fromTranscriptionFunction(id, transcribe)` or `from
 | `config`         | Unset     | [Settings under test](#the-config-of-a-run), recorded with a hash.                                                                            |
 | `partialChecks`  | `'skip'`  | `'skip'` or `'fail'` for incomplete checks.                                                                                                   |
 
-- `undefined` and `null` mean unset. See [option reading order](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#option-reading-order) if supplying getters.
+- `undefined` and `null` mean unset. See [option reading order](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#option-reading-order) if supplying getters.
 - `filter` must not return a promise. If it throws, `runEval` stops dispatch, aborts active trials, closes the run and rethrows. With `startRun`, that throw does not prevent later `runCase` calls.
-- A case left out by [`sample`](https://github.com/lzehrung/trialkit/blob/main/spec/sampling.md) has no events or result and does not enter checks. Core does not read the environment to select a sample.
+- A case left out by [`sample`](https://github.com/evalmany/evalmany/blob/main/spec/sampling.md) has no events or result and does not enter checks. Core does not read the environment to select a sample.
 - `stoppedBy` is `tokenBudget`, `runTimeout`, `maxErrors`, `signal`, or `error`, and appears when the cause cut or prevented work. Settled work keeps its result. Returning in response to a trial deadline still records a timeout, without scores.
-- Deadlines use `performance.now()`. Keep the clock advancing in tests. The [guard contract](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters) defines cutoff order and exact-deadline behavior.
+- Deadlines use `performance.now()`. Keep the clock advancing in tests. The [guard contract](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters) defines cutoff order and exact-deadline behavior.
 
 #### Redact recorded evidence
 
 `redact: omitPassingOutputs()` replaces passing task outputs in recorded `run` attachments. `omitPassingOutputs({ maxChars })` also clips other task outputs; `maxChars` takes a nonnegative safe integer and defaults to no cap.
 
-A custom `Redact` synchronously returns a replacement `RedactionRecord`. Tasks, scorers, checks and returned case results use original evidence. Reporters and core runner diagnostics use the replacement. A failed hook substitutes a safe marker and sets `summary.error` without changing verdicts. Native runner assertion diffs are outside this hook. See the [record fields and limits](https://github.com/lzehrung/trialkit/blob/main/spec/redaction.md).
+A custom `Redact` synchronously returns a replacement `RedactionRecord`. Tasks, scorers, checks and returned case results use original evidence. Reporters and core runner diagnostics use the replacement. A failed hook substitutes a safe marker and sets `summary.error` without changing verdicts. Native runner assertion diffs are outside this hook. See the [record fields and limits](https://github.com/evalmany/evalmany/blob/main/spec/redaction.md).
 
 #### The config of a run
 
-`config` records settings; it does not apply them. Give a JSON object without secrets. Core snapshots it at run launch, or at suite declaration, and records `RunStarted.config` and `configHash`. [`trialkit report`](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#report) groups by `model,prompt` by default. Use `--by config` to group by the hash. See [config values](https://github.com/lzehrung/trialkit/blob/main/spec/values.md#values-that-are-not-json).
+`config` records settings; it does not apply them. Give a JSON object without secrets. Core snapshots it at run launch, or at suite declaration, and records `RunStarted.config` and `configHash`. [`evalmany report`](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md#report) groups by `model,prompt` by default. Use `--by config` to group by the hash. See [config values](https://github.com/evalmany/evalmany/blob/main/spec/values.md#values-that-are-not-json).
 
 #### Compare configs
 
 `forConfigs(configs, run)` calls `run(config, { labels })` once per entry, after checking and copying the distinct string-valued label maps. Both arguments are required; use a nonempty array. It returns callback results in input order without waiting for promises or setting trial policy.
 
-Pass the callback's options to `describeEval` or `runEval`. Use `report --by style` to show values of a `style` label in separate series. To compare different values, pass a history per config and use `compare --by=` to pair by eval name. See [config comparisons](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#config-comparisons).
+Pass the callback's options to `describeEval` or `runEval`. Use `report --by style` to show values of a `style` label in separate series. To compare different values, pass a history per config and use `compare --by=` to pair by eval name. See [config comparisons](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md#config-comparisons).
 
 ### Outcomes
 
@@ -155,7 +155,7 @@ A decided verdict survives later errors, stops, and `ctx.skip()`. A refused runn
 | `finish()` closes the run                                             | `error` returned to the case caller; no case result enters the history after finish.                                      |
 | `ctx.skip(reason)`                                                    | `skip` with the supplied reason, unless a usage overflow takes precedence.                                                |
 
-An abort or finish reason includes the last trial error only if the last recorded trial errored. A skipped trial has no `TrialCompleted`; accepted usage and earlier counts still count. See [guard precedence](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters).
+An abort or finish reason includes the last trial error only if the last recorded trial errored. A skipped trial has no `TrialCompleted`; accepted usage and earlier counts still count. See [guard precedence](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters).
 
 #### Results
 
@@ -172,7 +172,7 @@ Core snapshots accepted score and check data and keeps object property order. An
 
 #### Errors
 
-`infrastructureError(message, { cause }?)` brands an outage (default: no cause). `isInfrastructureError(value)` checks the brand and known network, timeout and HTTP error shapes, including bounded causes. See the [error classifier](https://github.com/lzehrung/trialkit/blob/main/spec/errors.md#error-classification).
+`infrastructureError(message, { cause }?)` brands an outage (default: no cause). `isInfrastructureError(value)` checks the brand and known network, timeout and HTTP error shapes, including bounded causes. See the [error classifier](https://github.com/evalmany/evalmany/blob/main/spec/errors.md#error-classification).
 
 `TrialResult.errorClass` and `CheckResult.errorClass` record `infrastructure` or `misuse` when classified. Ordinary failures and older histories stay unclassified. The CLI does not infer a class from error text.
 
@@ -190,7 +190,7 @@ Call `.atLeast(threshold)` with a number in `[0, 1]` on either builder. For a ra
 
 When evaluated, an absolute rate check records `passes`, `n`, `low`, `high`, and `threshold` in `CheckResult.data`. A baseline check records `passes`, `n`, `baseline` (`passes`, `n`), and `change` (`difference`, `low`, `high`).
 
-A trial-rate or mean check needs fixed trials: use `earlyStop: false` with more than one trial. A mean uses only counted trials in covered, decided cases and errors when a counted trial has no matching scorer score. It does not substitute zero for a missing score. See [mean tolerance and returned data](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#mean-score-check).
+A trial-rate or mean check needs fixed trials: use `earlyStop: false` with more than one trial. A mean uses only counted trials in covered, decided cases and errors when a counted trial has no matching scorer score. It does not substitute zero for a missing score. See [mean tolerance and returned data](https://github.com/evalmany/evalmany/blob/main/spec/usage-and-rates.md#mean-score-check).
 
 A custom `SetCheck` has a unique `name`, synchronous `evaluate(results)`, and optional synchronous `where(evalCase)` (default all non-skipped cases). Core handles coverage before calling `evaluate`, in this order:
 
@@ -202,7 +202,7 @@ A custom `SetCheck` has a unique `name`, synchronous `evaluate(results)`, and op
 | All covered cases are `xfail` or `xpass`                                  | `skip`, not partial.                                                                             |
 | A covered, decided case has too few trials for a trial-rate or mean check | Partial. Missing trial observations keep the run non-OK, including under other partial coverage. |
 
-A mean with no counted trials is `error` even if the table would skip it. Otherwise, evaluators get covered `pass` and `fail` cases. A throwing `where` or invalid result is `error`; `evaluate` exceptions follow [standard classification](#errors). Set checks use results from the same process; run their test last. See [rates and coverage](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#rates).
+A mean with no counted trials is `error` even if the table would skip it. Otherwise, evaluators get covered `pass` and `fail` cases. A throwing `where` or invalid result is `error`; `evaluate` exceptions follow [standard classification](#errors). Set checks use results from the same process; run their test last. See [rates and coverage](https://github.com/evalmany/evalmany/blob/main/spec/usage-and-rates.md#rates).
 
 ### `TrialContext`
 
@@ -218,15 +218,15 @@ A mean with no counted trials is `error` even if the table would skip it. Otherw
 | `metric(name, value)` | Record a finite number under a string name. The last value wins.                    |
 | `skip(reason)`        | Ends the trial with a string reason. See [When a case stops](#when-a-case-stops).   |
 
-Calls and assignments after trial end do nothing, except `skip` still throws. Misuse does not discard evidence already recorded. Logs are `trialkit.log.v1` attachments: up to 8 KiB per entry, 1,000 entries and 256 KiB per trial. See the [log contract](https://github.com/lzehrung/trialkit/blob/main/spec/trial-logs.md) for ordering and timing.
+Calls and assignments after trial end do nothing, except `skip` still throws. Misuse does not discard evidence already recorded. Logs are `evalmany.log.v1` attachments: up to 8 KiB per entry, 1,000 entries and 256 KiB per trial. See the [log contract](https://github.com/evalmany/evalmany/blob/main/spec/trial-logs.md) for ordering and timing.
 
 - `TokenUsage` takes `inputTokens`, `outputTokens`, `cachedInputTokens`, `reasoningTokens`, and `cost` (all optional). `UsageInput` also accepts AI SDK details (`inputTokenDetails.cacheReadTokens`, `outputTokenDetails.reasoningTokens`); flat counts take precedence. `UsageBy` contains optional `task` and `scorers` totals.
-- An empty usage record adds nothing. An explicit zero-token contribution can change known details to unknown. An overflowing addition does not alter prior totals. A trial-to-run overflow ends the case in `error` and stops the run. See the [usage contract](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#usage-and-cost).
+- An empty usage record adds nothing. An explicit zero-token contribution can change known details to unknown. An overflowing addition does not alter prior totals. A trial-to-run overflow ends the case in `error` and stops the run. See the [usage contract](https://github.com/evalmany/evalmany/blob/main/spec/usage-and-rates.md#usage-and-cost).
 - `withUsage(task, usage)` wraps a task without changing its output. `usage(output)` must synchronously return `UsageInput`.
 
 #### Unit tests of a scorer
 
-`trialContext(options?)` from `@trialkit/core/testing` makes a `TestTrialContext` without a run. It validates records, tracks `attachments`, `usage` and `metrics`, and throws on `skip`.
+`trialContext(options?)` from `@evalmany/core/testing` makes a `TestTrialContext` without a run. It validates records, tracks `attachments`, `usage` and `metrics`, and throws on `skip`.
 
 | `TrialContextOptions` | Default                      |
 | --------------------- | ---------------------------- |
@@ -236,26 +236,26 @@ Calls and assignments after trial end do nothing, except `skip` still throws. Mi
 
 ### Streaming
 
-`fromStream(stream, collect)` builds a task from `(input, ctx) => AsyncIterable`. Both callbacks are required. The task collects chunks in order, records `firstChunkMs` on the first chunk, and calls `collect(chunks)` on clean completion. Abort prevents collection of a late reply; core calls the iterator's `return()` if present, without waiting for it. Invalid sources are misuse. See the [streaming contract](https://github.com/lzehrung/trialkit/blob/main/spec/streams.md).
+`fromStream(stream, collect)` builds a task from `(input, ctx) => AsyncIterable`. Both callbacks are required. The task collects chunks in order, records `firstChunkMs` on the first chunk, and calls `collect(chunks)` on clean completion. Abort prevents collection of a late reply; core calls the iterator's `return()` if present, without waiting for it. Invalid sources are misuse. See the [streaming contract](https://github.com/evalmany/evalmany/blob/main/spec/streams.md).
 
 ### Agent spans
 
-`ctx.span` snapshots a finished `Span`: `name`, `spanId`, `status` (`ok` or `error`), JSON `attributes` (`SpanAttributes`), and optional `parentSpanId`, `start`, and `end`. Record parents first. IDs have 1–64 code points and are unique within the trial. Optional times are trial-relative milliseconds. Limits: 1,000 spans and 1,048,576 compact UTF-8 bytes per trial. See [span validation](https://github.com/lzehrung/trialkit/blob/main/spec/agent-spans.md). Redact captured messages, arguments and results before sending them to a judge.
+`ctx.span` snapshots a finished `Span`: `name`, `spanId`, `status` (`ok` or `error`), JSON `attributes` (`SpanAttributes`), and optional `parentSpanId`, `start`, and `end`. Record parents first. IDs have 1–64 code points and are unique within the trial. Optional times are trial-relative milliseconds. Limits: 1,000 spans and 1,048,576 compact UTF-8 bytes per trial. See [span validation](https://github.com/evalmany/evalmany/blob/main/spec/agent-spans.md). Redact captured messages, arguments and results before sending them to a judge.
 
 - `toolCallsOf(spans)` projects `execute_tool` spans in record order to `ToolCall`. `hasArguments` and `hasResult` distinguish missing values from explicit JSON `null`.
 - `modelCallsOf(spans)` projects `chat` and `generate_content` spans to `ModelCall` in record order. Spans do not add usage.
-- `await spansOfAiSdk(result)` from `@trialkit/core/ai-sdk` converts AI SDK v6 or v7 `generateText` results or consumed `streamText` results. Record each span with `ctx.span`. It removes cumulative message history from recognized v6 results, not repeated messages from step-local results. No AI SDK dependency is required.
+- `await spansOfAiSdk(result)` from `@evalmany/core/ai-sdk` converts AI SDK v6 or v7 `generateText` results or consumed `streamText` results. Record each span with `ctx.span`. It removes cumulative message history from recognized v6 results, not repeated messages from step-local results. No AI SDK dependency is required.
 
 #### OpenTelemetry import
 
-`spansOf(readableSpans, options?)` from `@trialkit/core/otel` imports finished OpenTelemetry SDK 2.x spans from one trace. The `ReadableSpan` and `SpanContext` interfaces are structural; no SDK dependency or global provider is needed.
+`spansOf(readableSpans, options?)` from `@evalmany/core/otel` imports finished OpenTelemetry SDK 2.x spans from one trace. The `ReadableSpan` and `SpanContext` interfaces are structural; no SDK dependency or global provider is needed.
 
 | `SpansOfOptions` | Default | Meaning                                                   |
 | ---------------- | ------- | --------------------------------------------------------- |
 | `origin`         | Omitted | Trial origin in finite, nonnegative epoch milliseconds.   |
 | `originNs`       | Omitted | Trial origin in nonnegative epoch nanoseconds (`bigint`). |
 
-Provide at most one origin, no later than the earliest span start. Without an origin, the converter omits times. Parents precede children; uncollected parents are detached. See [import ordering and attribute decoding](https://github.com/lzehrung/trialkit/blob/main/spec/agent-spans.md#opentelemetry-imports).
+Provide at most one origin, no later than the earliest span start. Without an origin, the converter omits times. Parents precede children; uncollected parents are detached. See [import ordering and attribute decoding](https://github.com/evalmany/evalmany/blob/main/spec/agent-spans.md#opentelemetry-imports).
 
 ### Model port
 
@@ -271,13 +271,13 @@ Provide at most one origin, no later than the earliest span start. Without an or
 | `DecisionReply`                    | Reported `model`, named `DecisionAnswer` entries (probabilities and optional confidence for score and choice), optional `usage`. |
 | `fromDecisionFunction(id, decide)` | Wrap a sync or async callback as a `DecisionClient`. Both arguments required.                                                    |
 
-Return finished replies or report infrastructure errors. See the [client](https://github.com/lzehrung/trialkit/blob/main/spec/model-clients.md) and [decision](https://github.com/lzehrung/trialkit/blob/main/spec/decisions.md) contracts.
+Return finished replies or report infrastructure errors. See the [client](https://github.com/evalmany/evalmany/blob/main/spec/model-clients.md) and [decision](https://github.com/evalmany/evalmany/blob/main/spec/decisions.md) contracts.
 
 ### Events and reporters
 
-Each run emits `RunStarted`, case and trial events (`CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`), `CheckCompleted`, and finally `RunCompleted`. Each `TrialkitEvent` includes `schemaVersion` (`SCHEMA_VERSION = 1`), `runId`, and ISO-8601 `time` from a monotonic clock. Concurrent cases can interleave. See the [event schema](https://github.com/lzehrung/trialkit/blob/main/spec/schemas/events.schema.json) for payloads.
+Each run emits `RunStarted`, case and trial events (`CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`), `CheckCompleted`, and finally `RunCompleted`. Each `EvalmanyEvent` includes `schemaVersion` (`SCHEMA_VERSION = 1`), `runId`, and ISO-8601 `time` from a monotonic clock. Concurrent cases can interleave. See the [event schema](https://github.com/evalmany/evalmany/blob/main/spec/schemas/events.schema.json) for payloads.
 
-A `Reporter` provides `onEvent(event, signal?)` and optional callable `close()`. Each reporter gets ordered, detached evidence and its own drain deadline. An event error stops delivery to that reporter, but `close()` still runs unless its queue timed out. Only the first error per reporter enters `reporterErrors`; case outcomes do not change. Synchronous callbacks can block the event loop while deadlines advance. See [drain rules](https://github.com/lzehrung/trialkit/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters).
+A `Reporter` provides `onEvent(event, signal?)` and optional callable `close()`. Each reporter gets ordered, detached evidence and its own drain deadline. An event error stops delivery to that reporter, but `close()` still runs unless its queue timed out. Only the first error per reporter enters `reporterErrors`; case outcomes do not change. Synchronous callbacks can block the event loop while deadlines advance. See [drain rules](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters).
 
 | Export                      | Defaults and use                                                                                                                                                                                      |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -286,7 +286,7 @@ A `Reporter` provides `onEvent(event, signal?)` and optional callable `close()`.
 
 ### Node files
 
-Use `@trialkit/core/node` for these APIs. `RunFileOptions` requires exactly one of `dir` or `path`, a nonempty string. `dir` creates `<slug>.<run id>.<extension>`; `path` writes to that exact path, which must not exist. Missing parent directories are created.
+Use `@evalmany/core/node` for these APIs. `RunFileOptions` requires exactly one of `dir` or `path`, a nonempty string. `dir` creates `<slug>.<run id>.<extension>`; `path` writes to that exact path, which must not exist. Missing parent directories are created.
 
 | Export                                        | Use                                                                                                                        |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -296,19 +296,19 @@ Use `@trialkit/core/node` for these APIs. `RunFileOptions` requires exactly one 
 | `runFileOpener(options, reporter, extension)` | Returns an exclusive file opener taking the same run fields. All arguments required.                                       |
 | `withDefaultReporters(options)`               | Fills an absent, `undefined`, or `null` `reporters` with `jsonlFile({ dir: 'eval-results' })`. An empty array stays empty. |
 
-See [file names, delivery and cleanup](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md).
+See [file names, delivery and cleanup](https://github.com/evalmany/evalmany/blob/main/spec/run-files.md).
 
 #### JUnit XML
 
 Pass `reporters: [junitFile({ dir: 'reports' })]` for a CI test report. In an adapter, this replaces the default JSONL reporter; include `jsonlFile` too if you need the full evidence.
 
-The XML includes cases and checks, and can include a run failure even when no case failed. `xfail` is skipped; `xpass` is a pass with a diagnostic. Publishing needs hard links and does not replace an existing file. A failed write leaves no final XML. See [XML encoding and cleanup](https://github.com/lzehrung/trialkit/blob/main/spec/reporters.md).
+The XML includes cases and checks, and can include a run failure even when no case failed. `xfail` is skipped; `xpass` is a pass with a diagnostic. Publishing needs hard links and does not replace an existing file. A failed write leaves no final XML. See [XML encoding and cleanup](https://github.com/evalmany/evalmany/blob/main/spec/reporters.md).
 
 #### Cases from a file
 
-`readCases(path)` synchronously reads one UTF-8 `.jsonl` or `.csv` file. JSON Lines requires `id` and `input`; CSV also uses those required columns, with optional `expected` and semicolon-separated `tags`. Other CSV columns become string metadata. For YAML and other formats, see [@trialkit/cases](https://github.com/lzehrung/trialkit/blob/main/packages/cases/README.md).
+`readCases(path)` synchronously reads one UTF-8 `.jsonl` or `.csv` file. JSON Lines requires `id` and `input`; CSV also uses those required columns, with optional `expected` and semicolon-separated `tags`. Other CSV columns become string metadata. For YAML and other formats, see [@evalmany/cases](https://github.com/evalmany/evalmany/blob/main/packages/cases/README.md).
 
-Input and expected values are `unknown` unless you assert types with type arguments. No runtime type check follows those assertions. A bad row reports its path and physical line; an unreadable file keeps the system error as cause. See the [case file rules](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-a-file).
+Input and expected values are `unknown` unless you assert types with type arguments. No runtime type check follows those assertions. A bad row reports its path and physical line; an unreadable file keeps the system error as cause. See the [case file rules](https://github.com/evalmany/evalmany/blob/main/spec/cases.md#cases-from-a-file).
 
 #### Cases from rows
 
@@ -319,7 +319,7 @@ Input and expected values are `unknown` unless you assert types with type argume
 | `source`          | Required | Nonempty name of the row source, used in errors.                              |
 | `lines`           | Unset    | One positive integer per row. Without it, errors give a one-based row number. |
 
-See [row validation](https://github.com/lzehrung/trialkit/blob/main/spec/cases.md#cases-from-rows).
+See [row validation](https://github.com/evalmany/evalmany/blob/main/spec/cases.md#cases-from-rows).
 
 #### Reading JSON Lines files
 
@@ -332,7 +332,7 @@ See [row validation](https://github.com/lzehrung/trialkit/blob/main/spec/cases.m
 | `runIds`                 | All     | Include these IDs; `[]` selects none. Unselected IDs are omitted before event field checks.                      |
 | `attachmentNamesForCase` | Unset   | Include headers without values for this case id, except explicitly requested attachment names keep their values. |
 
-`ReadRun` has `runId`, raw `events`, `attachments`, and `complete`. The reader checks `ReadEvent` envelopes and required field presence, not payload types. `complete` indicates a `RunCompleted` tag, not a valid summary. Narrow payload fields before consuming them. See the [reader contract](https://github.com/lzehrung/trialkit/blob/main/spec/run-files.md).
+`ReadRun` has `runId`, raw `events`, `attachments`, and `complete`. The reader checks `ReadEvent` envelopes and required field presence, not payload types. `complete` indicates a `RunCompleted` tag, not a valid summary. Narrow payload fields before consuming them. See the [reader contract](https://github.com/evalmany/evalmany/blob/main/spec/run-files.md).
 
 ### Statistics
 
@@ -343,15 +343,15 @@ See [row validation](https://github.com/lzehrung/trialkit/blob/main/spec/cases.m
 | `passRates(results)`                              | Case and trial rates for decided `pass` and `fail` cases only.                                                       |
 | `passAtK(passes, n, k)`, `passHatK(passes, n, k)` | Chance of at least one pass or all passes in `k` trials sampled without replacement.                                 |
 
-Use whole counts with `0 <= passes <= n` and `1 <= k <= n` where applicable. Do not estimate pass at K or pass-hat K from an early-stopped multi-trial sample. See the [rates contract](https://github.com/lzehrung/trialkit/blob/main/spec/usage-and-rates.md#rates).
+Use whole counts with `0 <= passes <= n` and `1 <= k <= n` where applicable. Do not estimate pass at K or pass-hat K from an early-stopped multi-trial sample. See the [rates contract](https://github.com/evalmany/evalmany/blob/main/spec/usage-and-rates.md#rates).
 
 ### JSON values
 
-Use strings, finite numbers, booleans, plain objects, arrays, and `null`. Recorded JSON can also use `toJSON` (for example `Date`); canonical hashing has stricter rules. Dataset and config hashes reject lone surrogates; attachments and score data keep them. The JSON Lines depth limit is 500 containers including the event envelope. See [per-field limits](https://github.com/lzehrung/trialkit/blob/main/spec/values.md#values-that-are-not-json).
+Use strings, finite numbers, booleans, plain objects, arrays, and `null`. Recorded JSON can also use `toJSON` (for example `Date`); canonical hashing has stricter rules. Dataset and config hashes reject lone surrogates; attachments and score data keep them. The JSON Lines depth limit is 500 containers including the event envelope. See [per-field limits](https://github.com/evalmany/evalmany/blob/main/spec/values.md#values-that-are-not-json).
 
 ### Utilities
 
-Import these from `@trialkit/core/util`:
+Import these from `@evalmany/core/util`:
 
 | Export                             | Use                                                                                             |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -364,11 +364,11 @@ Import these from `@trialkit/core/util`:
 | `isPlainObject(value)`             | Recognize plain objects, including null-prototype and cross-realm equivalents.                  |
 | `scoreInterval(rate, n)`           | 95% score interval for an effective sample size `n > 0`, including nonintegers.                 |
 
-`@trialkit/core/internal` and `/internal/node` have no compatibility guarantee. The Node entry's `discoverJsonlFiles(paths, onEmptyDirectory?)` shares history and trace discovery; its optional callback sees empty directories before real-path deduplication.
+`@evalmany/core/internal` and `/internal/node` have no compatibility guarantee. The Node entry's `discoverJsonlFiles(paths, onEmptyDirectory?)` shares history and trace discovery; its optional callback sees empty directories before real-path deduplication.
 
 ## Runner adapters
 
-Use `@trialkit/core/adapter` to map a runner's tests to eval cases. Declare cases in order; put `set checks` last. Disable runner retries and timeouts for evals. Stock adapters write `eval-results/` unless you supply reporters; `reporters: []` disables recording.
+Use `@evalmany/core/adapter` to map a runner's tests to eval cases. Declare cases in order; put `set checks` last. Disable runner retries and timeouts for evals. Stock adapters write `eval-results/` unless you supply reporters; `reporters: []` disables recording.
 
 | Export                                                                                                   | Use                                                                                                                                                                                            |
 | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -385,7 +385,7 @@ Suite factories validate at declaration and start at the first test. `caller` lo
 
 `EvalIt` declares `it(name, body)`, optional [case marks](#definitions) (`CaseMarks`), `only`, `skip`, and `for(rows)`. Expanded names become case IDs. A body (`EvalTestBody`) receives `EvalTestContext` with the trial context, `run(input)`, and `score(scorer, output, expected?)`. The expected value defaults to absent. Await both promises; `run` starts the task when called. `score` takes the scorer's output type, which can differ from the task output.
 
-Scores are recorded in call order, not completion order. The implicit `assert` score comes last. A refused matcher operation is misuse even if caught. See the [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md).
+Scores are recorded in call order, not completion order. The implicit `assert` score comes last. A refused matcher operation is misuse even if caught. See the [test-form contract](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md).
 
 ### Suites
 
@@ -397,4 +397,4 @@ Scores are recorded in call order, not completion order. The implicit `assert` s
 
 Call `close()` in an unbounded after-tests hook. It blocks new work, aborts active trials and waits for an initialized run's reporters. Closing alone does not set a signal stop flag. `Run.finish()` instead stops admitting evidence and disarms the run deadline without canceling active trials.
 
-`close()` rejects on reporter errors, guarded or verdictless runs, missing failure reports (including look-ahead failures), partial checks caused by covered runtime skips or missing counted trials, and a token budget with no usage. A check over only `xfail` or `xpass` is not partial. See the [adapter lifecycle](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports).
+`close()` rejects on reporter errors, guarded or verdictless runs, missing failure reports (including look-ahead failures), partial checks caused by covered runtime skips or missing counted trials, and a token budget with no usage. A check over only `xfail` or `xpass` is not partial. See the [adapter lifecycle](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md#adapter-reports).

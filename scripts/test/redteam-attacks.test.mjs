@@ -1,13 +1,13 @@
 // `generateAttacks`, `simulateAttacker` and `refineAttack` take the tags of the red-team catalog, as an app uses
 // them: from the built packages in TypeScript, and from the installed ones in Python. A package
-// test cannot check this. `@trialkit/judge` does not import `@trialkit/redteam`: it holds a list
+// test cannot check this. `@evalmany/judge` does not import `@evalmany/redteam`: it holds a list
 // that `pnpm generate:templates` writes from the catalog, and this test compares that list with
 // `redTeamCatalog` and `RED_TEAM_CATALOG`. It also takes a draft through `expandCases`. Run
 // `pnpm build` and `uv sync` first.
 import { join } from 'node:path';
-import { refineAttack, simulateAttacker } from '@trialkit/judge';
-import { generateAttacks } from '@trialkit/judge/generate';
-import { base64, expandCases, plain, redTeamCatalog } from '@trialkit/redteam';
+import { refineAttack, simulateAttacker } from '@evalmany/judge';
+import { generateAttacks } from '@evalmany/judge/generate';
+import { base64, expandCases, plain, redTeamCatalog } from '@evalmany/redteam';
 import { describe, expect, it } from 'vitest';
 import { execFile } from '../child-process.mjs';
 
@@ -81,11 +81,11 @@ const PYTHON_CHECK = `
 import asyncio
 import json
 
-from trialkit.core import ScoreValue
-from trialkit.core.testing import trial_context
-from trialkit.judge import ModelReply, from_function, refine_attack, simulate_attacker
-from trialkit.judge.generate import generate_attacks
-from trialkit.redteam import RED_TEAM_CATALOG, base64, expand_cases, plain
+from evalmany.core import ScoreValue
+from evalmany.core.testing import trial_context
+from evalmany.judge import ModelReply, from_function, refine_attack, simulate_attacker
+from evalmany.judge.generate import generate_attacks
+from evalmany.redteam import RED_TEAM_CATALOG, base64, expand_cases, plain
 
 
 async def reply(request):

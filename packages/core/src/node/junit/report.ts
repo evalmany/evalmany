@@ -87,16 +87,16 @@ export function junitXml(run: RunRecord, completed: RunCompleted): string {
   const { evalName, dataset, labels, runId, configHash } = run.started;
   const properties = [
     `      <property${attributes({ name: 'dataset.hash', value: dataset.hash })}/>`,
-    `      <property${attributes({ name: 'trialkit.run_id', value: runId })}/>`,
-    `      <property${attributes({ name: 'trialkit.ok', value: String(completed.summary.ok) })}/>`,
+    `      <property${attributes({ name: 'evalmany.run_id', value: runId })}/>`,
+    `      <property${attributes({ name: 'evalmany.ok', value: String(completed.summary.ok) })}/>`,
     ...(completed.summary.stoppedBy === undefined
       ? []
       : [
-          `      <property${attributes({ name: 'trialkit.stopped_by', value: completed.summary.stoppedBy })}/>`,
+          `      <property${attributes({ name: 'evalmany.stopped_by', value: completed.summary.stoppedBy })}/>`,
         ]),
     ...(configHash === undefined
       ? []
-      : [`      <property${attributes({ name: 'trialkit.config_hash', value: configHash })}/>`]),
+      : [`      <property${attributes({ name: 'evalmany.config_hash', value: configHash })}/>`]),
     ...Object.entries(labels).map(
       ([name, value]) => `      <property${attributes({ name: `label.${name}`, value })}/>`,
     ),

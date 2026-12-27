@@ -5,18 +5,18 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type CheckCompleted,
   defineEval,
+  type EvalmanyEvent,
   rate,
   runEval,
   SCHEMA_VERSION,
   type Scorer,
-  type TrialkitEvent,
   tag,
 } from '../src/index.js';
 import { junitFile } from '../src/node/index.js';
 
 const tempDirs: string[] = [];
 async function tempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-junit-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-junit-'));
   tempDirs.push(dir);
   return dir;
 }
@@ -247,13 +247,13 @@ describe('junitFile', () => {
 });
 
 /** An event of the run `r1`. The reporter reads the fields that its output uses. */
-function event(fields: Record<string, unknown>, runId = 'r1'): TrialkitEvent {
+function event(fields: Record<string, unknown>, runId = 'r1'): EvalmanyEvent {
   return {
     schemaVersion: SCHEMA_VERSION,
     runId,
     time: '2026-10-31T12:00:00.000Z',
     ...fields,
-  } as TrialkitEvent;
+  } as EvalmanyEvent;
 }
 
 const runStarted = (runId = 'r1') =>
@@ -262,7 +262,7 @@ const runStarted = (runId = 'r1') =>
       type: 'RunStarted',
       evalName: 'times',
       dataset: { id: 'd', hash: 'sha256:0', size: 2 },
-      library: { name: '@trialkit/core', version: '0.0.0' },
+      library: { name: '@evalmany/core', version: '0.0.0' },
       policy: { trials: 2, verdict: 'all', earlyStop: false, errorRetries: 0 },
       labels: {},
     },
@@ -303,7 +303,7 @@ describe('junitFile: the events of a run', () => {
     const path = join(dir, 'report.xml');
     const reporter = junitFile({ path });
     // Core never sends such an event: with no labels object, the XML cannot be built.
-    const broken = { ...runStarted('broken'), labels: undefined } as unknown as TrialkitEvent;
+    const broken = { ...runStarted('broken'), labels: undefined } as unknown as EvalmanyEvent;
     await reporter.onEvent(broken);
 
     await expect(reporter.onEvent(runCompleted(5, 'broken'))).rejects.toThrow(TypeError);
@@ -400,7 +400,7 @@ it('releases raw case and check payloads before run completion', async () => {
   )
     .trim()
     .split('\n')
-    .map((line) => JSON.parse(line) as TrialkitEvent);
+    .map((line) => JSON.parse(line) as EvalmanyEvent);
   const dir = await tempDir();
   const reporter = junitFile({ dir });
   const started = events[0];

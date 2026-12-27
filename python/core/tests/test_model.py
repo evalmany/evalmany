@@ -1,4 +1,4 @@
-"""Tests of the model port in `trialkit.core`: `from_function` and the reply types."""
+"""Tests of the model port in `evalmany.core`: `from_function` and the reply types."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     JsonSchema,
     ModelMessage,
     ModelReply,

@@ -1,7 +1,7 @@
 import type { BigIntStats } from 'node:fs';
 import { lstat, mkdir, readlink, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, parse, resolve } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 import { UsageError } from './args.js';
 
 /** Where `main` writes. */
@@ -20,7 +20,7 @@ export interface Io {
 
 /** Writes a warning about the input, such as an invalid line, to stderr. */
 export function warn(io: Io, warning: string): void {
-  io.stderr(`trialkit: warning: ${warning}\n`);
+  io.stderr(`evalmany: warning: ${warning}\n`);
 }
 
 /** The JSON output of a command: indented, with a newline at the end. */
@@ -198,5 +198,5 @@ export async function writeOutput(
     );
   await mkdir(parent, { recursive: true });
   await writeFile(out, text);
-  io.stderr(`trialkit: wrote ${out}\n`);
+  io.stderr(`evalmany: wrote ${out}\n`);
 }

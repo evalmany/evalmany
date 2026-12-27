@@ -12,8 +12,7 @@ from typing import TYPE_CHECKING, Any, assert_type, cast
 
 import pytest
 
-from python.core.tests.support import asynctest, equals, read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -22,8 +21,9 @@ from trialkit.core import (
     from_stream,
     run_eval,
 )
-from trialkit.core._errors import is_misuse
-from trialkit.core.testing import TestTrialContext, trial_context
+from evalmany.core._errors import is_misuse
+from evalmany.core.testing import TestTrialContext, trial_context
+from python.core.tests.support import asynctest, equals, read_spec
 
 CASES: list[dict[str, Any]] = read_spec("fixtures/streams.json")["cases"]
 ASYNC_IDS = [case["name"] for case in CASES]
@@ -455,8 +455,8 @@ def test_an_async_source_that_raises_the_end_before_it_returns_an_awaitable_does
     # process of its own: a crash is then a failed assertion, not the end of the test run.
     code = """
 import asyncio
-from trialkit.core import from_async_stream
-from trialkit.core.testing import trial_context
+from evalmany.core import from_async_stream
+from evalmany.core.testing import trial_context
 
 class Source:
     def __aiter__(self):

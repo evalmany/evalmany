@@ -11,10 +11,10 @@ from typing import Any, Literal
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
+from evalmany.core._errors import is_misuse
+from evalmany.scorers import tool_calls
 from python.scorers.tests.support import context, read_fixture
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Span, TrialContext, run_eval
-from trialkit.core._errors import is_misuse
-from trialkit.scorers import tool_calls
 
 FIXTURE = read_fixture("tool-results.json")
 LOOKUP = {"name": "lookup", "result": 42}

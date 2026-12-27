@@ -15,9 +15,9 @@ from typing import Any, cast
 
 import pytest
 
-import trialkit.judge as trialkit_judge
-import trialkit.judge.metrics as trialkit_metrics
-from trialkit.core import (
+import evalmany.judge as evalmany_judge
+import evalmany.judge.metrics as evalmany_metrics
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -28,9 +28,9 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.core._errors import error_class
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core._errors import error_class
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     LabeledOutput,
     Metric,
     ModelClient,
@@ -360,10 +360,10 @@ def test_the_judge_keeps_its_template_and_reply_reader_versions_separate() -> No
 
 
 def test_the_template_is_a_constant_of_the_package_and_no_metric() -> None:
-    assert trialkit_judge.preference_v1 is preference_v1
-    assert not hasattr(trialkit_metrics, "preference_v1")
+    assert evalmany_judge.preference_v1 is preference_v1
+    assert not hasattr(evalmany_metrics, "preference_v1")
     exported = {"pairwise_judge", "preference_v1", "PairwiseEvidence", "PairwiseLabel"}
-    assert exported <= set(trialkit_judge.__all__)
+    assert exported <= set(evalmany_judge.__all__)
 
 
 def test_the_two_calls_of_a_trial_are_never_in_flight_together() -> None:

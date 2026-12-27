@@ -10,8 +10,8 @@ import json
 import re
 from typing import Any
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
-from trialkit.scorers import exact, regex, schema
+from evalmany.core import Dataset, EvalCase, EvalDefinition, Scorer, run_eval
+from evalmany.scorers import exact, regex, schema
 
 
 def passes(scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None) -> bool:

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { isInfrastructureError } from '@trialkit/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { type LoadPromptOptions, loadPrompt, type Prompt } from '../src/index.js';
 import { type FakeOptions, fakeMlflow } from './fake-mlflow.js';

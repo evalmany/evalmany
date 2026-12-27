@@ -23,7 +23,7 @@
         "size": 3
       },
       "library": {
-        "name": "@trialkit/core",
+        "name": "@evalmany/core",
         "version": "0.0.0"
       },
       "policy": {
@@ -231,39 +231,39 @@
         "start_time": 1768469405123,
         "tags": [
           {
-            "key": "trialkit.eval",
+            "key": "evalmany.eval",
             "value": "triage"
           },
           {
-            "key": "trialkit.run_id",
+            "key": "evalmany.run_id",
             "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b01"
           },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:4f150957f310a4e807e2fa68c4d5f68bc2eb7bc221b661cce2f3a6ca27b5fd47"
           },
           {
-            "key": "trialkit.config_hash",
+            "key": "evalmany.config_hash",
             "value": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
           },
           {
-            "key": "trialkit.label.1",
+            "key": "evalmany.label.1",
             "value": "one"
           },
           {
-            "key": "trialkit.label.2",
+            "key": "evalmany.label.2",
             "value": "two"
           },
           {
-            "key": "trialkit.label.tail",
+            "key": "evalmany.label.tail",
             "value": "ordinary"
           },
           {
-            "key": "trialkit.label.01",
+            "key": "evalmany.label.01",
             "value": "leading zero"
           },
           {
-            "key": "trialkit.label.4294967295",
+            "key": "evalmany.label.4294967295",
             "value": "not an array index"
           }
         ]
@@ -297,7 +297,7 @@
           },
           {
             "key": "library.name",
-            "value": "@trialkit/core"
+            "value": "@evalmany/core"
           },
           {
             "key": "library.version",
@@ -585,7 +585,7 @@
         ],
         "tags": [
           {
-            "key": "trialkit.ok",
+            "key": "evalmany.ok",
             "value": "true"
           }
         ]

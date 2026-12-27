@@ -14,7 +14,7 @@ import type {
   ModelRequest,
   ScoreArgs,
   ScoreValue,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import {
   canonicalJson,
   describeValue,
@@ -22,7 +22,7 @@ import {
   isPlainObject,
   misuseError,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import {
   type CalibrationReport,
   type Conversation,
@@ -45,7 +45,7 @@ import {
   type Tool,
   type ToolDecision,
   toolDecisions,
-} from '@trialkit/judge';
+} from '@evalmany/judge';
 import {
   abstentionV1,
   advicePolicyV1,
@@ -92,7 +92,7 @@ import {
   toxicityV1,
   transcriptFidelityV1,
   turnRelevanceV1,
-} from '@trialkit/judge/metrics';
+} from '@evalmany/judge/metrics';
 
 /** The most UTF-8 bytes of one request, as `canonicalJson` writes it. */
 export const MAX_REQUEST_BYTES = 64 * 1024;

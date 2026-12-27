@@ -54,7 +54,7 @@ const checked = defineEval({
   ],
 });
 
-describe('@trialkit/core/adapter', () => {
+describe('@evalmany/core/adapter', () => {
   it('exports the runner-neutral suite and hook helpers', () => {
     expect(Object.keys(adapter).sort()).toEqual([
       'SelectorNames',
@@ -943,7 +943,7 @@ describe('createSuite: starting and closing the run', () => {
   );
 });
 
-describe('createSuite: mistakes in the use of trialkit', () => {
+describe('createSuite: mistakes in the use of evalmany', () => {
   it('fails the test of a case whose scorer returned a bad result with a TypeError, not an InfrastructureError', async () => {
     const bad: Scorer<string, string> = {
       name: 'bad',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLanding, taglineOf } from '../scripts/landing.mjs';
 
-const readme = `# trialkit
+const readme = `# evalmany
 
 **The tagline.**
 
@@ -11,7 +11,7 @@ The first paragraph, with \`code\`, **bold** text, and [a link](docs/guide.md).
 > Pre-release: nothing is public yet.
 
 \`\`\`sh
-npm install trialkit
+npm install evalmany
 \`\`\`
 
 \`\`\`ts
@@ -29,7 +29,7 @@ npx vitest run evals --reporter=verbose
  ✓ passed
 \`\`\`
 
-## Why trialkit
+## Why evalmany
 
 - **First reason.** The \`first\` text.
 - **Second reason.** The second text, with 1 < 2 and "quotes" in \`code <b>\`.
@@ -54,7 +54,7 @@ test('the landing page reads each part of the README by its shape', () => {
     'The first paragraph, with <code>code</code>, <strong>bold</strong> text, and <a href="RESOLVED(README.md,docs/guide.md)">a link</a>.',
   );
   assert.equal(page.prerelease, 'Pre-release: nothing is public yet.');
-  assert.equal(page.install, 'npm install trialkit');
+  assert.equal(page.install, 'npm install evalmany');
   assert.deepEqual(page.example, { title: 'example.test.ts', code: 'const x = 1 < 2;' });
   assert.equal(
     page.caption,
@@ -87,14 +87,14 @@ test('a README that lacks a part fails with a message that names it', () => {
       readLanding(readme.replace(from, to), resolve);
   assert.throws(change('**The tagline.**\n\n'), /needs a bold tagline after the title/);
   assert.throws(change('> Pre-release: nothing is public yet.\n\n'), /needs a pre-release note/);
-  assert.throws(change('```sh\nnpm install trialkit\n```\n\n'), /needs a ```sh block/);
+  assert.throws(change('```sh\nnpm install evalmany\n```\n\n'), /needs a ```sh block/);
   assert.throws(
     change('```sh\nnpx vitest run evals --reporter=verbose\n```\n\n'),
     /needs a ```sh block with the example command/,
   );
-  assert.throws(change('## Why trialkit', '## Elsewhere'), /needs a "## Why trialkit" section/);
+  assert.throws(change('## Why evalmany', '## Elsewhere'), /needs a "## Why evalmany" section/);
   assert.throws(change('## Start here', '## Elsewhere'), /needs a "## Start here" section/);
-  assert.throws(change('**First reason.** '), /needs a bold lead-in in each "Why trialkit" item/);
+  assert.throws(change('**First reason.** '), /needs a bold lead-in in each "Why evalmany" item/);
 });
 
 test('the landing page refuses markup that it cannot show', () => {

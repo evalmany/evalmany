@@ -13,8 +13,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from python.core.tests.support import equals
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -26,6 +25,7 @@ from trialkit.core import (
     run_eval,
     tag,
 )
+from python.core.tests.support import equals
 
 SAMPLE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "python-run.jsonl"
 LABELS = {"model": "fake:model", "commit": "abc123"}

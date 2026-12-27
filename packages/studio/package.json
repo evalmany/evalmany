@@ -1,29 +1,29 @@
 {
-  "name": "@trialkit/studio",
+  "name": "@evalmany/studio",
   "version": "0.1.0",
   "private": true,
   "description": "Alpha: a local page to edit an eval's config and cases, run trials and compare with the saved config.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "llm",
     "studio",
     "playground"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/studio#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/studio#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/studio"
   },
   "type": "module",
   "sideEffects": false,
   "bin": {
-    "trialkit-studio": "./dist/esm/bin.js"
+    "evalmany-studio": "./dist/esm/bin.js"
   },
   "types": "./dist/esm/index.d.ts",
   "exports": {
@@ -65,13 +65,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^",
-    "trialkit": "workspace:^"
+    "@evalmany/core": "workspace:^",
+    "evalmany": "workspace:^"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
+    "@evalmany/core": "workspace:*",
     "@types/jsdom": "^30.0.0",
     "jsdom": "^31.0.1",
-    "trialkit": "workspace:*"
+    "evalmany": "workspace:*"
   }
 }

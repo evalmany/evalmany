@@ -14,9 +14,9 @@ import httpx
 import pytest
 from mlflow_support import asynctest
 
-from trialkit.core import InfrastructureError
-from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
-from trialkit.report_mlflow._api import EntryCursor, MlflowApi
+from evalmany.core import InfrastructureError
+from evalmany.report_mlflow import HttpRequest, HttpResponse, load_prompt
+from evalmany.report_mlflow._api import EntryCursor, MlflowApi
 
 FIXTURES = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-redaction.json").read_text(encoding="utf-8")

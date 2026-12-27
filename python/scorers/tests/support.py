@@ -9,7 +9,7 @@ from collections.abc import Awaitable
 from pathlib import Path
 from typing import Any
 
-from trialkit.core import EvalCase, Scorer, ScoreValue, TrialContext
+from evalmany.core import EvalCase, Scorer, ScoreValue, TrialContext
 
 FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures"
 

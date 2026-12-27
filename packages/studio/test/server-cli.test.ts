@@ -21,7 +21,7 @@ it('prints help and refuses invalid invocations with exit code 2', {
     timeout: CLI_LIMIT_MS,
   });
   expect(help.status).toBe(0);
-  expect(help.stdout).toContain('trialkit-studio <file> [--port <n>]');
+  expect(help.stdout).toContain('evalmany-studio <file> [--port <n>]');
   for (const args of [
     [],
     ['one', 'two'],
@@ -76,7 +76,7 @@ it('exits with code 1 when the loopback port is occupied', async () => {
 });
 
 it('reports a failed temporary-folder cleanup on CLI shutdown', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-cli-cleanup-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-cli-cleanup-'));
   const store = join(folder, 'store.json');
   await writeFile(
     store,
@@ -89,7 +89,7 @@ it('reports a failed temporary-folder cleanup on CLI shutdown', async () => {
   const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
   const result = spawnSync(process.execPath, ['--import', loader, bootstrap, fixture], {
     cwd: folder,
-    env: { ...process.env, TRIALKIT_STUDIO_TEST_STORE: store },
+    env: { ...process.env, EVALMANY_STUDIO_TEST_STORE: store },
     encoding: 'utf8',
     timeout: CLI_LIMIT_MS,
   });
@@ -131,7 +131,7 @@ it('prints the first load error to stderr', async () => {
 it.skipIf(process.platform === 'win32')(
   'Ctrl+C closes the server and its active child',
   async () => {
-    const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-interrupt-'));
+    const folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-interrupt-'));
     const store = join(folder, 'store.json');
     await writeFile(
       store,
@@ -143,7 +143,7 @@ it.skipIf(process.platform === 'win32')(
     const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
     const child = spawn(process.execPath, ['--import', loader, bin, fixture], {
       cwd: folder,
-      env: { ...process.env, TRIALKIT_STUDIO_TEST_STORE: store },
+      env: { ...process.env, EVALMANY_STUDIO_TEST_STORE: store },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     const closed = once(child, 'close');
@@ -182,7 +182,7 @@ it.skipIf(process.platform === 'win32')(
 );
 
 it('starts on an ephemeral loopback port and prints a token-bearing address', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-cli-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-cli-'));
   const store = join(folder, 'store.json');
   const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
   await writeFile(
@@ -191,7 +191,7 @@ it('starts on an ephemeral loopback port and prints a token-bearing address', as
   );
   const child = spawn(process.execPath, ['--import', loader, bin, fixture, '--port', '0'], {
     cwd: folder,
-    env: { ...process.env, TRIALKIT_STUDIO_TEST_STORE: store },
+    env: { ...process.env, EVALMANY_STUDIO_TEST_STORE: store },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const closed = once(child, 'close');

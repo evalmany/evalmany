@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._rerun import rerun_hint
+from evalmany.cli import main
+from evalmany.cli._rerun import rerun_hint
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/triage.json").read_text("utf-8")
@@ -36,7 +36,7 @@ def _record(
                     "earlyStop": False,
                     "errorRetries": 0,
                 },
-                "library": {"name": "trialkit", "version": "0.1.0"},
+                "library": {"name": "evalmany", "version": "0.1.0"},
             }
         )
         names = iter(
@@ -223,7 +223,7 @@ def test_python_does_not_open_the_browser(
         (
             "report",
             "<paths...>",
-            ("model,prompt", "trialkit-report.html", "npm CLI", "date-time with Z or an offset"),
+            ("model,prompt", "evalmany-report.html", "npm CLI", "date-time with Z or an offset"),
             "--gate-flips",
         ),
         (
@@ -244,7 +244,7 @@ def test_command_help(
 ) -> None:
     assert main([command, "--help"]) == 0
     output = capsys.readouterr()
-    assert output.out.splitlines()[0] == f"Usage: trialkit {command} {title} [options]"
+    assert output.out.splitlines()[0] == f"Usage: evalmany {command} {title} [options]"
     assert all(fact in output.out for fact in defaults)
     assert unrelated not in output.out
     assert output.err == ""

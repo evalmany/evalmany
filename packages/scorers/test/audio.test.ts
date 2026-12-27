@@ -1,5 +1,5 @@
-import { defineEval, fromTranscriptionFunction, runEval, type SpeechSegment } from '@trialkit/core';
-import { MeteredResponseError } from '@trialkit/core/internal';
+import { defineEval, fromTranscriptionFunction, runEval, type SpeechSegment } from '@evalmany/core';
+import { MeteredResponseError } from '@evalmany/core/internal';
 import { expect, it, vi } from 'vitest';
 import {
   type AudioClippingOptions,

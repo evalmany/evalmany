@@ -16,7 +16,7 @@ execFileSync(process.execPath, [join(dir, '../../scripts/build-package.mjs')], {
 });
 const file = join(dir, 'dist/esm/commands/init/action-commit.js');
 const source = readFileSync(file, 'utf8');
-const placeholder = '__TRIALKIT_ACTION_COMMIT__';
+const placeholder = '__EVALMANY_ACTION_COMMIT__';
 if (source.split(placeholder).length !== 2)
   throw new Error('CLI action pin placeholder is missing or repeated');
 writeFileSync(file, source.replace(placeholder, sha));

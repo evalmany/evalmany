@@ -8,17 +8,17 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import CaseRecord, HistoryRun
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.gate import gate_failure
-from trialkit.cli._model.pairwise import case_interval
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import CompareOptions, SummaryOptions
-from trialkit.cli._render.comparison import render_comparison
-from trialkit.cli._render.report import render_report
-from trialkit.core import wilson
-from trialkit.core.util import score_interval
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import CaseRecord, HistoryRun
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.gate import gate_failure
+from evalmany.cli._model.pairwise import case_interval
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import CompareOptions, SummaryOptions
+from evalmany.cli._render.comparison import render_comparison
+from evalmany.cli._render.report import render_report
+from evalmany.core import wilson
+from evalmany.core.util import score_interval
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures"
 TINY_RATE_GATE = json.loads((ROOT / "cli/tiny-rate-gate.json").read_text(encoding="utf-8"))
@@ -225,7 +225,7 @@ def _history(
             "labels": {"model": "m"},
             "dataset": {"id": "cases", "hash": "sha256:" + "a" * 64, "size": len(labels)},
             "policy": {"trials": 1, "verdict": "all", "earlyStop": False, "errorRetries": 0},
-            "library": {"name": "trialkit-core", "version": "1"},
+            "library": {"name": "evalmany-core", "version": "1"},
         }
     ]
     for case_id, (label, agreement) in labels.items():

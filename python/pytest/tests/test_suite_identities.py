@@ -46,7 +46,7 @@ def test_suite_identities_fixture(
 ) -> None:
     result = run_module(
         pytester,
-        "from trialkit.pytest import describe_eval\n"
+        "from evalmany.pytest import describe_eval\n"
         + source(forms[0], "First", row["base"])
         + source(forms[1], "Second", row["head"]),
         "--collect-only",
@@ -75,7 +75,7 @@ def test_reused_labels_record_the_revision_at_declaration(
 import json
 from collections import UserDict
 from pathlib import Path
-from trialkit.pytest import describe_eval
+from evalmany.pytest import describe_eval
 
 class RecordLabels:
     def on_event(self, event):
@@ -131,8 +131,8 @@ def test_display_names_and_configs_do_not_hide_duplicates(pytester: pytest.Pytes
 def test_separate_test_files_may_reuse_an_eval_identity(pytester: pytest.Pytester) -> None:
     pytester.makepyfile(
         test_other="""
-        from trialkit.core import Dataset, EvalCase, EvalDefinition, scorer, ScoreValue
-        from trialkit.pytest import eval_suite
+        from evalmany.core import Dataset, EvalCase, EvalDefinition, scorer, ScoreValue
+        from evalmany.pytest import eval_suite
         @scorer(name="exact", version="1")
         def exact(case, output, ctx):
             return ScoreValue(1, True)
@@ -189,7 +189,7 @@ class Floor:
         "test_eval = eval_suite(define(case('case_a'), checks=[Floor()]), reporters=[])\n"
         if form == "definition"
         else """
-from trialkit.pytest import describe_eval
+from evalmany.pytest import describe_eval
 @describe_eval("floor", task=task, checks=[Floor()], reporters=[])
 class TestFloor:
     def test_case_a(self, run):

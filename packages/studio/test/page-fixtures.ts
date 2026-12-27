@@ -1,8 +1,8 @@
 // Fixtures for the page tests: a page state, run events, spans and a comparison.
 
-import type { Span, TrialCompleted, TrialkitEvent } from '@trialkit/core';
+import type { EvalmanyEvent, Span, TrialCompleted } from '@evalmany/core';
+import type { Comparison, EvalComparison } from 'evalmany';
 import { JSDOM } from 'jsdom';
-import type { Comparison, EvalComparison } from 'trialkit';
 import type { StudioComparison } from '../src/comparison-result.js';
 import type { PageState, RunView } from '../src/page/state.js';
 import type { JsonObject } from '../src/protocol.js';
@@ -67,12 +67,12 @@ export function discoveryState(overrides: Partial<PageState> = {}): PageState {
 
 const envelope = { schemaVersion: 1, time: '2026-01-01T00:00:00.000Z' } as const;
 
-export function started(runId: string, caseId: string, trial: number): TrialkitEvent {
+export function started(runId: string, caseId: string, trial: number): EvalmanyEvent {
   return { ...envelope, type: 'TrialStarted', runId, caseId, trial };
 }
 
 /** The `run` attachment that a task's output arrives in. */
-function ran(runId: string, caseId: string, trial: number, output: unknown): TrialkitEvent {
+function ran(runId: string, caseId: string, trial: number, output: unknown): EvalmanyEvent {
   const value = { input: caseId, output };
   return { ...envelope, type: 'AttachmentAdded', runId, caseId, trial, name: 'run', value };
 }
@@ -107,7 +107,7 @@ export function finished(
   trial: number,
   outcome: TrialCompleted['outcome'],
   extra: Partial<TrialCompleted> & { output?: unknown } = {},
-): TrialkitEvent[] {
+): EvalmanyEvent[] {
   const { output = `${caseId} output`, ...rest } = extra;
   return [
     started(runId, caseId, trial),
@@ -119,8 +119,8 @@ export function finished(
 export function view(
   runId: string | undefined,
   cases: JsonObject[],
-  events: TrialkitEvent[],
-): RunView<TrialkitEvent> {
+  events: EvalmanyEvent[],
+): RunView<EvalmanyEvent> {
   return { cases, events, runId };
 }
 

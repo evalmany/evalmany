@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import InfrastructureError, TokenUsage
+from evalmany.core._errors import error_class
+from evalmany.judge import ModelClient, ModelMessage, ModelRequest, anthropic_model, openai_model
+from evalmany.judge.embedding import MeteredResponseError
 from python.judge.tests.support import answering, server
-from trialkit.core import InfrastructureError, TokenUsage
-from trialkit.core._errors import error_class
-from trialkit.judge import ModelClient, ModelMessage, ModelRequest, anthropic_model, openai_model
-from trialkit.judge.embedding import MeteredResponseError
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -96,7 +96,7 @@ def test_a_shared_row_is_replayed_through_the_transport(
     async def sleep(delay: float) -> None:
         delays.append(delay)
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     handler, seen = answering(
         row["status"], row.get("body"), row["headers"], body_text=row.get("bodyText")
     )

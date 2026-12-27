@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 from mlflow_support import HOST, asynctest, hits_json_decoder_limit, run_with
 
-from trialkit.core import InfrastructureError, jsonl_file, read_runs
-from trialkit.core.util import canonical_json
-from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
+from evalmany.core import InfrastructureError, jsonl_file, read_runs
+from evalmany.core.util import canonical_json
+from evalmany.report_mlflow import HttpRequest, HttpResponse, load_prompt
 
 FIXTURE = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-prompt-json.json").read_text(

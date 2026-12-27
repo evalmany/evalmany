@@ -1,22 +1,22 @@
 {
-  "name": "@trialkit/report-otel",
+  "name": "@evalmany/report-otel",
   "version": "0.1.0",
-  "description": "Send trialkit eval runs as OpenTelemetry spans through your app's own tracer provider.",
+  "description": "Send evalmany eval runs as OpenTelemetry spans through your app's own tracer provider.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "opentelemetry",
     "tracing",
     "reporter"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/report-otel#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/report-otel#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/report-otel"
   },
   "type": "module",
@@ -50,11 +50,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^",
+    "@evalmany/core": "workspace:^",
     "@opentelemetry/api": "^1.0.0"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
+    "@evalmany/core": "workspace:*",
     "@opentelemetry/api": "1.9.0",
     "otel-api-min": "npm:@opentelemetry/api@1.0.0",
     "@opentelemetry/sdk-trace-base": "2.12.0",

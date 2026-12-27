@@ -42,7 +42,7 @@ const RUN_ID = String(events[0]?.runId);
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-skip-'));
+  dir = await mkdtemp(join(tmpdir(), 'evalmany-skip-'));
 });
 
 afterEach(async () => {
@@ -162,7 +162,7 @@ describe('uploadJsonl with skipExisting', () => {
 
   it('uploads the other runs of the same call, and each run gets its own search', async () => {
     const server = seeded(
-      [{ id: 'existing-1', experimentId: '7', startTime: 1, tags: { 'trialkit.run_id': RUN_ID } }],
+      [{ id: 'existing-1', experimentId: '7', startTime: 1, tags: { 'evalmany.run_id': RUN_ID } }],
       undefined,
     );
     const first = await write('a.jsonl', RUN_ID);
@@ -211,7 +211,7 @@ describe('uploadJsonl with skipExisting', () => {
 
   it('does not search by default', async () => {
     const server = seeded(
-      [{ id: 'existing-1', experimentId: '7', startTime: 1, tags: { 'trialkit.run_id': RUN_ID } }],
+      [{ id: 'existing-1', experimentId: '7', startTime: 1, tags: { 'evalmany.run_id': RUN_ID } }],
       undefined,
     );
     const file = await write('a.jsonl', RUN_ID);

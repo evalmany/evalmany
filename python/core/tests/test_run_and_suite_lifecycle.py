@@ -13,8 +13,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -26,10 +25,11 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core import _context as context_module
-from trialkit.core import _run as run_module
-from trialkit.core import _trial as trial_module
-from trialkit.core.adapter import CaseMarks, create_eval_suite, create_suite, eval_settings
+from evalmany.core import _context as context_module
+from evalmany.core import _run as run_module
+from evalmany.core import _trial as trial_module
+from evalmany.core.adapter import CaseMarks, create_eval_suite, create_suite, eval_settings
+from python.core.tests.support import SPEC, MemoryReporter, asynctest
 
 DEADLINE = json.loads((SPEC / "fixtures/run-deadline.json").read_text("utf-8"))
 
@@ -517,7 +517,7 @@ async def test_suite_close_cancels_serial_work(form: str) -> None:
 @pytest.mark.parametrize("kind", ["async", "awaitable", "rejected"])
 @asynctest
 async def test_predicates_must_be_synchronous(kind: str) -> None:
-    from trialkit.core import rate
+    from evalmany.core import rate
 
     contract = json.loads((SPEC / "fixtures/sync-predicates.json").read_text("utf-8"))
     assert kind in contract["kinds"]

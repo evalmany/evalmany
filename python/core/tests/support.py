@@ -1,4 +1,4 @@
-"""Helpers that the tests of trialkit.core share.
+"""Helpers that the tests of evalmany.core share.
 
 Another test module imports this one by its dotted path (`python.core.tests.support`): pytest
 runs in `importlib` mode (see the root `pyproject.toml`), which puts no folder on `sys.path`.
@@ -29,8 +29,8 @@ from typing import Any, Literal, ParamSpec, cast
 
 from packaging.requirements import Requirement
 
-import trialkit.core
-from trialkit.core import (
+import evalmany.core
+from evalmany.core import (
     Attachment,
     Dataset,
     EvalCase,
@@ -77,7 +77,7 @@ def built_wheel(distribution: str, destination: Path) -> Iterator[tuple[zipfile.
 
 
 def wheel_files(src: Path, package: str) -> set[str]:
-    """The files that a wheel holds for `package` (`trialkit/cases`), read from the source tree.
+    """The files that a wheel holds for `package` (`evalmany/cases`), read from the source tree.
 
     A module, data file or `py.typed` that is in `src/` and not in the wheel fails the test; a new
     module needs no edit here.
@@ -207,13 +207,13 @@ def _revived_tag(value: dict[Any, Any]) -> object:
 
 
 def assert_frames_of_core_are_hidden(error: BaseException) -> None:
-    """Checks that each frame of `trialkit.core` in the traceback sets `__tracebackhide__`.
+    """Checks that each frame of `evalmany.core` in the traceback sets `__tracebackhide__`.
 
     pytest and IPython drop such a frame, so that an error in your definition points at your line
     and not at the library.
     """
     frames = [frame for frame, _ in traceback.walk_tb(error.__traceback__)]
-    core = Path(trialkit.core.__file__).parent
+    core = Path(evalmany.core.__file__).parent
     in_core = [frame for frame in frames if Path(frame.f_code.co_filename).parent == core]
     assert in_core, "the error did not pass through core"
     shown = [

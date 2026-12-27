@@ -5,8 +5,8 @@ import type { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { casesFromRows } from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { casesFromRows } from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   casesFromTraces,
@@ -102,7 +102,7 @@ const scoreBelow = JSON.parse(await readFile(join(folder, 'score-below.json'), '
 }[];
 const temporary: string[] = [];
 async function scratch(): Promise<string> {
-  const path = await mkdtemp(join(tmpdir(), 'trialkit-traces-'));
+  const path = await mkdtemp(join(tmpdir(), 'evalmany-traces-'));
   temporary.push(path);
   return path;
 }
@@ -858,7 +858,7 @@ describe('trace fixtures', () => {
       expect(message).toContain(field === 'redact' ? 'redact' : `redact.${field}`);
       expect(message).not.toContain(marker);
       expect(message).toContain(typeof value);
-      expect(Reflect.get(error as TypeError, Symbol.for('trialkit'))).toBe('misuse');
+      expect(Reflect.get(error as TypeError, Symbol.for('evalmany'))).toBe('misuse');
     }
   });
 
@@ -932,7 +932,7 @@ describe('trace fixtures', () => {
       if (!(error instanceof TypeError))
         throw new Error(`expected ${field} misuse`, { cause: error });
       expect(error.message).toContain(`redact.${field}`);
-      expect(Reflect.get(error, Symbol.for('trialkit'))).toBe('misuse');
+      expect(Reflect.get(error, Symbol.for('evalmany'))).toBe('misuse');
     }
   });
 
@@ -960,7 +960,7 @@ describe('trace fixtures', () => {
       if (!(error instanceof TypeError))
         throw new Error(`expected missing ${field} misuse`, { cause: error });
       expect(error.message).toContain(`redact.${field}`);
-      expect(Reflect.get(error, Symbol.for('trialkit'))).toBe('misuse');
+      expect(Reflect.get(error, Symbol.for('evalmany'))).toBe('misuse');
     }
   });
 

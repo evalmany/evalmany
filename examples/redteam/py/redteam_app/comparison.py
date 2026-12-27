@@ -1,4 +1,4 @@
-"""Runs versions of Pip on the same attacks and shows them with the `trialkit` CLI."""
+"""Runs versions of Pip on the same attacks and shows them with the `evalmany` CLI."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from trialkit.cli import main as trialkit
-from trialkit.core import RunResult, jsonl_file, run_eval
+from evalmany.cli import main as evalmany
+from evalmany.core import RunResult, jsonl_file, run_eval
 
 from .bot import Defense
 from .cassette import replay_model
@@ -39,7 +39,7 @@ class Comparison:
 def _run(
     defenses: dict[str, Defense], arguments: Callable[[Path], list[str]]
 ) -> tuple[int, str, str]:
-    """Runs each of `defenses` into its own folder of a new one, then `trialkit` on the folder.
+    """Runs each of `defenses` into its own folder of a new one, then `evalmany` on the folder.
 
     Returns the exit status, stdout and stderr. The caller decides what the status means. The folder
     with the histories is deleted after.
@@ -49,12 +49,12 @@ def _run(
         for name, defense in defenses.items():
             await run_defense(defense, root / name)
 
-    with tempfile.TemporaryDirectory(prefix="trialkit-redteam-") as folder:
+    with tempfile.TemporaryDirectory(prefix="evalmany-redteam-") as folder:
         root = Path(folder)
         asyncio.run(run_all(root))
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            status = trialkit(arguments(root))
+            status = evalmany(arguments(root))
     return status, out.getvalue(), err.getvalue()
 
 
@@ -73,7 +73,7 @@ def compare_defenses(base: Defense, head: Defense) -> Comparison:
     )
     # Exit 1 is a failed gate. Any other status is no verdict.
     if status > 1:
-        raise RuntimeError(f"trialkit failed (exit {status}): {stderr.strip()}")
+        raise RuntimeError(f"evalmany failed (exit {status}): {stderr.strip()}")
     return Comparison(status, stdout)
 
 
@@ -94,5 +94,5 @@ def report_tags(defense: Defense, prefix: str = "rt:") -> str:
         ],
     )
     if status != 0:
-        raise RuntimeError(f"trialkit failed (exit {status}): {stderr.strip()}")
+        raise RuntimeError(f"evalmany failed (exit {status}): {stderr.strip()}")
     return stdout

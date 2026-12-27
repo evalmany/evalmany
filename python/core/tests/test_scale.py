@@ -13,8 +13,7 @@ from typing import Literal
 
 import pytest
 
-from python.core.tests.growth import LIMIT, growth
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -24,7 +23,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.adapter import create_suite
+from evalmany.core.adapter import create_suite
+from python.core.tests.growth import LIMIT, growth
 
 
 @pytest.fixture(autouse=True)

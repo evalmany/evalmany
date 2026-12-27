@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+from evalmany.core.util import canonical_json, sha256_hex
 from python.pytest.tests.support import read_run, read_runs, run_module
-from trialkit.core.util import canonical_json, sha256_hex
 
 CONFIG = {"model": "openai:gpt-5", "effort": "low", "tools": [{"name": "search"}]}
 CONFIG_HASH = "sha256:" + sha256_hex(canonical_json(CONFIG))
@@ -20,7 +20,7 @@ DEFINITION_FORM = """
     test_demo = eval_suite(definition, reporters=[RECORD]{options})
 """
 TEST_FORM = """
-    from trialkit.pytest import describe_eval
+    from evalmany.pytest import describe_eval
 
     pytestmark = describe_eval("demo", task=task, reporters=[RECORD]{options})
 
@@ -111,7 +111,7 @@ def test_classes_of_the_test_form_with_other_configs_record_other_hashes(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval("first", task=task, reporters=[RECORD], config={"model": "m1"})
         class TestFirst:

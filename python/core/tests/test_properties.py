@@ -16,8 +16,8 @@ import pytest
 from hypothesis import HealthCheck, given, seed, settings
 from hypothesis import strategies as st
 
+from evalmany.core import AtLeast, CaseResult, Verdict, run_eval
 from python.core.tests.support import Step, scripted_eval
-from trialkit.core import AtLeast, CaseResult, Verdict, run_eval
 
 SEED = 20261102
 # The autouse fixture of `conftest.py` checks the events of every example against the schema, and it

@@ -3,10 +3,10 @@
 
 // Brands are plain enumerable properties, not symbols or classes: they survive a second copy of
 // this package (ESM and CommonJS builds), JSON, and the error serialization of test-runner workers.
-export const BRAND = 'trialkit';
+export const BRAND = 'evalmany';
 /**
  * The brand of the errors that no runner may print: the test error of an `error` case, and an error
- * that core throws about a mistake in the use of trialkit. A runner prints the own properties of an
+ * that core throws about a mistake in the use of evalmany. A runner prints the own properties of an
  * error, also the ones that are not enumerable (Vitest copies them into its `Serialized Error`
  * block). A symbol from the global registry survives a second copy of the package, and no runner
  * prints it. Nothing on the other side of a runner worker reads it.
@@ -32,7 +32,7 @@ export function read(value: unknown, key: PropertyKey): unknown {
 }
 
 /**
- * Marks an error that core throws about a mistake in the use of trialkit inside a trial, for example
+ * Marks an error that core throws about a mistake in the use of evalmany inside a trial, for example
  * a `run` call that the body did not await, an input that is not JSON, a scorer result that is not
  * valid, or a runner feature that does not combine with trials. The trial ends in `error`, as for
  * any error, but the test of the case fails with an error of this error's class, not with an

@@ -1,20 +1,20 @@
-# trialkit comparison comment
+# evalmany comparison comment
 
-A GitHub Action that posts the Markdown of `trialkit compare` to a pull request as one comment. It updates the comment only for runs of the current PR head. The action is one JavaScript file with no dependencies, [`comment.mjs`](comment.mjs): read it before you give it a token that can write pull requests.
+A GitHub Action that posts the Markdown of `evalmany compare` to a pull request as one comment. It updates the comment only for runs of the current PR head. The action is one JavaScript file with no dependencies, [`comment.mjs`](comment.mjs): read it before you give it a token that can write pull requests.
 
 ## Use
 
-`trialkit init` writes both jobs in the [PR workflow](../spec/init.md#content). In a custom `pull_request` workflow, replay the PR base and head into `base-results` and `head-results` in the `compare` job. Set that job's `outputs.comparison_artifact` to `${{ steps.upload_comparison.outputs.artifact-id }}` and add these steps after replay:
+`evalmany init` writes both jobs in the [PR workflow](../spec/init.md#content). In a custom `pull_request` workflow, replay the PR base and head into `base-results` and `head-results` in the `compare` job. Set that job's `outputs.comparison_artifact` to `${{ steps.upload_comparison.outputs.artifact-id }}` and add these steps after replay:
 
 ```yaml
 - name: Compare with the base
   id: verdict
   shell: bash
   run: |
-    folder=$(mktemp -d "$RUNNER_TEMP/trialkit-compare.XXXXXX") || exit 1
+    folder=$(mktemp -d "$RUNNER_TEMP/evalmany-compare.XXXXXX") || exit 1
     out="$folder/comparison.md"
     status=0
-    trialkit compare base-results head-results --fail-on-regression --format markdown --out "$out" || status=$?
+    evalmany compare base-results head-results --fail-on-regression --format markdown --out "$out" || status=$?
     if [ -s "$out" ]; then
       printf 'comparison=%s\n' "$out" >> "$GITHUB_OUTPUT"
     fi
@@ -23,7 +23,7 @@ A GitHub Action that posts the Markdown of `trialkit compare` to a pull request 
   id: upload_comparison
   if: ${{ !cancelled() && steps.verdict.outputs.comparison != '' }}
   with:
-    name: trialkit-comparison
+    name: evalmany-comparison
     path: ${{ steps.verdict.outputs.comparison }}
     if-no-files-found: error
 ```
@@ -47,7 +47,7 @@ comment:
       with:
         artifact-ids: ${{ needs.compare.outputs.comparison_artifact }}
         path: ${{ runner.temp }}/comparison
-    - uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # <release tag>
+    - uses: evalmany/evalmany/action@<40-hex SHA of the release commit> # <release tag>
       continue-on-error: true # a comment that fails to post must not fail the job
       with:
         file: ${{ steps.download_comparison.outcome == 'success' && format('{0}/comparison/comparison.md', runner.temp) || '' }}
@@ -57,8 +57,8 @@ Replay the same commits that the comment footer names: `github.event.pull_reques
 
 | Input    | Default                     | Meaning                                                                                                                                                                                          |
 | -------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `file`   | Omitted                     | The `--out` file of `trialkit compare --format markdown`. A relative path starts in the workspace.                                                                                               |
-| `marker` | `<!-- trialkit-compare -->` | The first line of the comment, which the next run looks for. Hidden when it is an HTML comment. One line of at most 64,512 UTF-16 code units. Use another marker for each package of a monorepo. |
+| `file`   | Omitted                     | The `--out` file of `evalmany compare --format markdown`. A relative path starts in the workspace.                                                                                               |
+| `marker` | `<!-- evalmany-compare -->` | The first line of the comment, which the next run looks for. Hidden when it is an HTML comment. One line of at most 64,512 UTF-16 code units. Use another marker for each package of a monorepo. |
 | `token`  | `${{ github.token }}`       | A token that can write pull requests.                                                                                                                                                            |
 | `author` | `github-actions[bot]`       | The login that wrote the comments, for a token of an app. `github.token` is one. For the token of another app, give its bot, such as `my-app[bot]`.                                              |
 
@@ -87,11 +87,11 @@ The output `url` is the address of the comment.
 A tag can move, and a commit SHA cannot. Pin `uses:` to the full SHA of a release commit, and write the version after it in a comment:
 
 ```yaml
-- uses: lzehrung/trialkit/action@<40-hex SHA of the release commit> # <release tag>
+- uses: evalmany/evalmany/action@<40-hex SHA of the release commit> # <release tag>
 ```
 
-1. Set `TAG` to the release tag. For an annotated tag, `git ls-remote https://github.com/lzehrung/trialkit "refs/tags/$TAG^{}"` prints its commit. `gh api "repos/lzehrung/trialkit/commits/$TAG" --jq .sha` prints it for any tag.
+1. Set `TAG` to the release tag. For an annotated tag, `git ls-remote https://github.com/evalmany/evalmany "refs/tags/$TAG^{}"` prints its commit. `gh api "repos/evalmany/evalmany/commits/$TAG" --jq .sha` prints it for any tag.
 2. Write all 40 characters. A policy that requires pinned actions accepts nothing shorter.
 3. Keep the comment with the version. Dependabot (`package-ecosystem: github-actions`, see [dependabot.yml](../.github/dependabot.yml)) opens a pull request for each new release and changes the SHA and the comment together.
 
-There is no floating tag such as `v0`. Each release has one `v<version>` tag, which is also the version of the `trialkit` CLI, and `trialkit init` pins the action to the commit of its own release. Update the action pin and the `file` input together when adopting the download check above.
+There is no floating tag such as `v0`. Each release has one `v<version>` tag, which is also the version of the `evalmany` CLI, and `evalmany init` pins the action to the commit of its own release. Update the action pin and the `file` input together when adopting the download check above.

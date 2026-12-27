@@ -1,4 +1,4 @@
-import { defineEval, type EvalDefinition, runEval } from '@trialkit/core';
+import { defineEval, type EvalDefinition, runEval } from '@evalmany/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   editDistance,
@@ -13,7 +13,7 @@ import {
 } from '../src/index.js';
 import { ctx } from './helpers.js';
 
-// These tests are checked by tsc (`pnpm --filter @trialkit/scorers typecheck`): a type error fails
+// These tests are checked by tsc (`pnpm --filter @evalmany/scorers typecheck`): a type error fails
 // them. No test writes a generic argument, and no picker has more than one annotated parameter.
 
 interface Triage {

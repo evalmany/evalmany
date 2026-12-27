@@ -1,5 +1,5 @@
-import { configText, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { configText, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { MlflowApi, type ModelVersion } from './client.js';
 import { type Connection, checkConnection, checkText } from './connection.js';
 

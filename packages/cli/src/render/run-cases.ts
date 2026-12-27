@@ -1,4 +1,4 @@
-import { type Html, percent, plural } from '@trialkit/core/internal';
+import { type Html, percent, plural } from '@evalmany/core/internal';
 import { caseText, judgeTemplateText, shortHashes } from '../format.js';
 import type { PassKCase, PassKSummary } from '../model/types.js';
 import {

@@ -15,8 +15,8 @@ from typing import Any, cast
 
 import pytest
 
-import trialkit.judge.metrics as metrics
-from trialkit.core import (
+import evalmany.judge.metrics as metrics
+from evalmany.core import (
     Dataset,
     DecisionReply,
     DecisionRequest,
@@ -30,9 +30,9 @@ from trialkit.core import (
     from_decision_function,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     LabeledOutput,
     Metric,
     ModelReply,
@@ -41,9 +41,9 @@ from trialkit.judge import (
     from_function,
     metric_judge,
 )
-from trialkit.judge._metric_decisions import SETS
-from trialkit.judge._templates import _as_data
-from trialkit.judge.metrics import abstention_v1, faithfulness_v1
+from evalmany.judge._metric_decisions import SETS
+from evalmany.judge._templates import _as_data
+from evalmany.judge.metrics import abstention_v1, faithfulness_v1
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads(

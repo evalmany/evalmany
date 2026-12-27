@@ -1,4 +1,4 @@
-import type { TrialContext } from '@trialkit/core';
+import type { TrialContext } from '@evalmany/core';
 
 export type Tool = (args: Record<string, string>) => { content: { type: 'text'; text: string }[] };
 export type Tools = Record<string, Tool>;

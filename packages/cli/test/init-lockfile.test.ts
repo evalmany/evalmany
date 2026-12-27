@@ -30,7 +30,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 function scratch(): string {
-  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-lockfile-')));
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-lockfile-')));
   folders.push(folder);
   mkdirSync(join(folder, '.git'));
   return folder;
@@ -93,7 +93,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
         root,
         pm,
         'apps/demo',
-        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
       ),
     ).toEqual({
       head: frozen,
@@ -117,7 +117,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
         root,
         pm,
         'apps/demo',
-        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
       ),
     ).toEqual({
       head: plain,
@@ -136,7 +136,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
           root,
           pm,
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(plain);
@@ -153,7 +153,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
           root,
           pm,
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(plain);
@@ -169,7 +169,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
         root,
         pm,
         'apps/demo',
-        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
       ),
     ).toEqual({
       head: frozen,
@@ -181,7 +181,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     const root = scratch();
     put(root, lock, '');
 
-    expect(await install(root, pm, '.', 'trialkit.yml')).toEqual({ head: frozen, base: plain });
+    expect(await install(root, pm, '.', 'evalmany.yml')).toEqual({ head: frozen, base: plain });
   });
 
   it('not of a workspace in a file that is not valid', async () => {
@@ -196,7 +196,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
           root,
           pm,
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(plain);
@@ -216,7 +216,7 @@ describe('the forms of a workspace', () => {
           root,
           pm,
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(MANAGERS[pm].frozen);
@@ -234,7 +234,7 @@ describe('the forms of a workspace', () => {
           root,
           'bun',
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(MANAGERS.bun.frozen);
@@ -252,7 +252,7 @@ describe('the forms of a workspace', () => {
           root,
           'yarn',
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(MANAGERS.yarn.plain);
@@ -268,7 +268,7 @@ describe('the forms of a workspace', () => {
           other,
           'pnpm',
           'apps/demo',
-          'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+          'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
     ).toBe(MANAGERS.pnpm.plain);
@@ -285,7 +285,7 @@ describe('the forms of a workspace', () => {
         root,
         'npm',
         'apps/demo',
-        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
       ),
     ).toEqual({
       head: 'npm install',
@@ -301,7 +301,7 @@ describe('the forms of a workspace', () => {
         own,
         'npm',
         'apps/demo',
-        'trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
+        'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
       ),
     ).toEqual({
       head: 'npm ci',
@@ -321,8 +321,8 @@ describe('the base install', () => {
       const bare = scratch();
       put(bare, 'package.json', '{"name":"demo"}');
 
-      const withLock = await install(locked, pm, '.', 'trialkit.yml');
-      const without = await install(bare, pm, '.', 'trialkit.yml');
+      const withLock = await install(locked, pm, '.', 'evalmany.yml');
+      const without = await install(bare, pm, '.', 'evalmany.yml');
 
       expect(withLock.head).toMatch(/--frozen-lockfile$|^npm ci$/);
       expect(without.head).not.toMatch(/--frozen-lockfile|npm ci/);

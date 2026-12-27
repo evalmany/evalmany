@@ -1,13 +1,13 @@
 import { join } from 'node:path';
-import { runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { expect, it } from 'vitest';
 import { compareRuns, readHistory } from '../src/index.js';
 import { withTempDir } from './helpers.js';
 
 /**
- * A run of one case whose judge records `settings` as `@trialkit/judge` does: the hash of their
+ * A run of one case whose judge records `settings` as `@evalmany/judge` does: the hash of their
  * canonical JSON in `data.judge.settingsHash`. A judge of an earlier version recorded none.
  */
 async function judgedRun(dir: string, name: string, settings?: Record<string, unknown>) {
@@ -37,7 +37,7 @@ async function judgedRun(dir: string, name: string, settings?: Record<string, un
 }
 
 it('compares settings hashes from recorded judge scores, not only prompt hashes', () =>
-  withTempDir('trialkit-judge-settings-', async (dir) => {
+  withTempDir('evalmany-judge-settings-', async (dir) => {
     const evidence = 'canonical-json';
     const settings = [
       { temperature: null, evidence, choices: { ok: 0.4 }, passByLabel: { ok: false } },
@@ -71,7 +71,7 @@ it('compares settings hashes from recorded judge scores, not only prompt hashes'
   }));
 
 it('reports a run without a settings hash as different from a run that has one', () =>
-  withTempDir('trialkit-judge-settings-', async (dir) => {
+  withTempDir('evalmany-judge-settings-', async (dir) => {
     const earlier = await judgedRun(dir, 'earlier');
     const later = await judgedRun(dir, 'later', { temperature: null, evidence: 'canonical-json' });
     const [difference] = compareRuns(earlier, later).evals[0]?.differences ?? [];

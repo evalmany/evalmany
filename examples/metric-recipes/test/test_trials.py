@@ -21,7 +21,7 @@ from calibrate import (
 from recipes import Run, calibrate_recipe, read_fixtures, recipe_of, report_json, request_json
 from support import FakeModel, fake_model, read_spec, replies_for, reply_for
 
-from trialkit.core import (
+from evalmany.core import (
     DecisionReply,
     DecisionRequest,
     EvalCase,
@@ -29,8 +29,8 @@ from trialkit.core import (
     from_decision_function,
     wilson,
 )
-from trialkit.core.util import canonical_json
-from trialkit.judge import (
+from evalmany.core.util import canonical_json
+from evalmany.judge import (
     LabeledOutput,
     ModelReply,
     ModelRequest,

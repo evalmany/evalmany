@@ -10,16 +10,16 @@ import type {
   TraceContent,
   TraceProblem,
   TraceWhere,
-} from '@trialkit/cases/traces';
-import type { ModelClient } from '@trialkit/core';
-import { redactDiagnostic } from '@trialkit/core/internal';
-import { readCases } from '@trialkit/core/node';
-import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
-import type { SourceDocument } from '@trialkit/judge/generate';
+} from '@evalmany/cases/traces';
+import type { ModelClient } from '@evalmany/core';
+import { redactDiagnostic } from '@evalmany/core/internal';
+import { readCases } from '@evalmany/core/node';
+import { describeValue, errorMessage, isPlainObject, trimText } from '@evalmany/core/util';
+import type { SourceDocument } from '@evalmany/judge/generate';
 import { UsageError } from './args.js';
 import type { Io } from './output.js';
 
-const TRACE_USAGE = `trialkit cases from-traces <paths...> --out <file.yaml|file.yml|file.jsonl> (--redact <module> | --no-redact)
+const TRACE_USAGE = `evalmany cases from-traces <paths...> --out <file.yaml|file.yml|file.jsonl> (--redact <module> | --no-redact)
 
   --redact <module>          Module with a default redaction function.
   --no-redact                Explicitly keep production data unchanged.
@@ -33,7 +33,7 @@ const TRACE_USAGE = `trialkit cases from-traces <paths...> --out <file.yaml|file
   --out <file>               New YAML or JSON Lines case file.
 `;
 
-const GENERATE_USAGE = `trialkit cases generate <paths...> --base-url <url> --model <id> --out <file> (--redact <module> | --no-redact)
+const GENERATE_USAGE = `evalmany cases generate <paths...> --base-url <url> --model <id> --out <file> (--redact <module> | --no-redact)
 
   --base-url <url>            Complete API base URL (required), e.g. https://api.openai.com/v1.
   --model <id>                Model ID at that URL (required).
@@ -68,7 +68,7 @@ export async function casesCommand(argv: readonly string[], io: Io): Promise<num
     return 0;
   }
   const { values, positionals, out, limit, where } = parsed;
-  const api = await optionalPeer('from-traces', 'cases', () => import('@trialkit/cases/traces'));
+  const api = await optionalPeer('from-traces', 'cases', () => import('@evalmany/cases/traces'));
   const redact =
     values.redact === undefined ? null : await loadRedactor<TraceContent>(values.redact);
   const found = await api.readTraces(positionals);
@@ -85,13 +85,13 @@ export async function casesCommand(argv: readonly string[], io: Io): Promise<num
   const result = await projectTraceDraft(api.casesFromTraces, found.traces, options);
   if (result.cases.length === 0) {
     io.stderr(
-      `trialkit: no new cases; ${result.matched} matched, ${result.discarded} discarded, ${result.skipped.length} skipped\n`,
+      `evalmany: no new cases; ${result.matched} matched, ${result.discarded} discarded, ${result.skipped.length} skipped\n`,
     );
     return 1;
   }
   const evidencePath = `${out.slice(0, -extname(out).length)}.evidence.jsonl`;
   // The cases package is an optional peer; other commands must not load it.
-  const { writeCases } = await import('@trialkit/cases/write');
+  const { writeCases } = await import('@evalmany/cases/write');
   await writeCases(out, result.cases);
   try {
     await api.writeTraceEvidence(evidencePath, result.evidence);
@@ -198,12 +198,12 @@ async function generateDraft(argv: readonly string[], io: Io): Promise<number> {
     const { requireCaseWriter, writeCases } = await optionalPeer(
       'generate',
       'cases',
-      () => import('@trialkit/cases/write'),
+      () => import('@evalmany/cases/write'),
     );
     const { generateCases } = await optionalPeer(
       'generate',
       'judge',
-      () => import('@trialkit/judge/generate'),
+      () => import('@evalmany/judge/generate'),
     );
     await checkNewDraft(out);
     try {
@@ -297,7 +297,7 @@ async function draftModel(
   const { openaiCompatible } = await optionalPeer(
     'generate',
     'judge',
-    () => import('@trialkit/judge/openai'),
+    () => import('@evalmany/judge/openai'),
   );
   try {
     return openaiCompatible({ baseURL, apiKey, models: { text: model } }).model;
@@ -378,7 +378,7 @@ async function documentText(
 function warnTraceProblems(problems: readonly TraceProblem[], redact: boolean, io: Io): void {
   for (const { file, line, reason } of problems) {
     const location = line === undefined ? file : `${file}:${line}`;
-    io.stderr(`trialkit: warning: ${location}: ${redact ? safeTraceReason(reason) : reason}\n`);
+    io.stderr(`evalmany: warning: ${location}: ${redact ? safeTraceReason(reason) : reason}\n`);
   }
 }
 
@@ -464,14 +464,14 @@ async function optionalPeer<T>(
     return await load();
   } catch (error) {
     const missing = new RegExp(
-      `Cannot find (?:package|module) ['"]@trialkit/${peer}(?:/[^'"]+)?['"]`,
+      `Cannot find (?:package|module) ['"]@evalmany/${peer}(?:/[^'"]+)?['"]`,
     );
     if (
       (error as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND' &&
       missing.test(errorMessage(error))
     ) {
       throw new UsageError(
-        `cases ${command} needs @trialkit/${peer}; install it with npm i @trialkit/${peer}`,
+        `cases ${command} needs @evalmany/${peer}; install it with npm i @evalmany/${peer}`,
       );
     }
     throw error;
@@ -515,11 +515,11 @@ function pairs(values: readonly string[], numeric: boolean): Record<string, unkn
 async function readExisting(path: string) {
   const extension = extname(path);
   if (extension === '.yaml' || extension === '.yml') {
-    const { readYamlCases } = await import('@trialkit/cases/yaml');
+    const { readYamlCases } = await import('@evalmany/cases/yaml');
     return readYamlCases(path);
   }
   if (extension === '.toml') {
-    const { readTomlCases } = await import('@trialkit/cases/toml');
+    const { readTomlCases } = await import('@evalmany/cases/toml');
     return readTomlCases(path);
   }
   return readCases(path);

@@ -85,7 +85,7 @@ function originOf(options: SpansOfOptions): bigint | undefined {
   try {
     rejectUnknownKeys('spansOf', options, SPANS_OF_OPTIONS);
   } catch (error) {
-    // A task calls spansOf: a wrong option is a misuse of trialkit, so the trial ends in error.
+    // A task calls spansOf: a wrong option is a misuse of evalmany, so the trial ends in error.
     throw misuse(error as TypeError);
   }
   const { origin, originNs } = options;

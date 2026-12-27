@@ -19,17 +19,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    asynctest,
-    events_of_the_task,
-    made_by_the_task,
-    named_scorer,
-    nested,
-    scripted_eval,
-    single_case_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     Attachment,
     CaseResult,
     Dataset,
@@ -40,6 +30,16 @@ from trialkit.core import (
     jsonl_file,
     read_runs,
     run_eval,
+)
+from python.core.tests.support import (
+    MemoryReporter,
+    asynctest,
+    events_of_the_task,
+    made_by_the_task,
+    named_scorer,
+    nested,
+    scripted_eval,
+    single_case_eval,
 )
 
 RIGHT = "right"

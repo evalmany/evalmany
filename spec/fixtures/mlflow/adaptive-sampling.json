@@ -22,7 +22,7 @@
         "size": 2
       },
       "library": {
-        "name": "@trialkit/core",
+        "name": "@evalmany/core",
         "version": "1"
       },
       "policy": {
@@ -183,23 +183,23 @@
         "start_time": 1767225600000,
         "tags": [
           {
-            "key": "trialkit.eval",
+            "key": "evalmany.eval",
             "value": "sampling"
           },
           {
-            "key": "trialkit.run_id",
+            "key": "evalmany.run_id",
             "value": "run-sampling"
           },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
           },
           {
-            "key": "trialkit.trials.sampling",
+            "key": "evalmany.trials.sampling",
             "value": "adaptive"
           },
           {
-            "key": "trialkit.trials.interval",
+            "key": "evalmany.trials.interval",
             "value": "inappropriate for adaptive sampling; descriptive observed-trial fraction only"
           }
         ]
@@ -233,7 +233,7 @@
           },
           {
             "key": "library.name",
-            "value": "@trialkit/core"
+            "value": "@evalmany/core"
           },
           {
             "key": "library.version",
@@ -383,7 +383,7 @@
         ],
         "tags": [
           {
-            "key": "trialkit.ok",
+            "key": "evalmany.ok",
             "value": "false"
           }
         ]

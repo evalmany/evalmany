@@ -31,7 +31,7 @@ const CHILD_GUARD_MS = 240_000;
 // Every test has its own app and output folder.
 const test = it.extend<{ dir: string }>({
   dir: async ({ onTestFinished }, use) => {
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-test-form-'));
+    const dir = await mkdtemp(join(tmpdir(), 'evalmany-studio-test-form-'));
     onTestFinished(async () => {
       await Promise.all([...active].map((stop) => stop()));
       await removeFolder(dir);
@@ -557,7 +557,7 @@ describe('test-file Studio runs', { timeout: 3 * CHILD_GUARD_MS + 120_000 }, () 
         'node',
         workspace('node-test'),
         request(dir, { prompt: 'draft', mode: 'block-runner' }),
-        { TRIALKIT_STUDIO_PIDFILE: pidFile },
+        { EVALMANY_STUDIO_PIDFILE: pidFile },
       );
       let guard: NodeJS.Timeout | undefined;
       try {
@@ -771,7 +771,7 @@ describe('test-file Studio runs', { timeout: 3 * CHILD_GUARD_MS + 120_000 }, () 
     'an ordinary $name test records in eval-results without Studio',
     async ({ name, cwd }, { dir }) => {
       const env = { ...globalThis.process.env };
-      delete env['TRIALKIT_STUDIO_DRAFT'];
+      delete env['EVALMANY_STUDIO_DRAFT'];
       let args: string[];
       if (name === 'vitest') {
         args = [

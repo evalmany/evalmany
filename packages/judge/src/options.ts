@@ -1,5 +1,5 @@
-import type { ModelClient } from '@trialkit/core';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import type { ModelClient } from '@evalmany/core';
+import { describeValue, misuseError } from '@evalmany/core/util';
 
 /** True for an object with a string `id` and a `generate` function: what a caller of the model needs. */
 export function isModelClient(value: unknown): value is ModelClient {

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { defineEval, type EvalCase, runEval } from '@trialkit/core';
+import { defineEval, type EvalCase, runEval } from '@evalmany/core';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { calibrate, classifierJudge, metricJudge } from '../src/index.js';
 import {

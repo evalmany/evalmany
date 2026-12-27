@@ -7,7 +7,7 @@ import {
   type ModelReply,
   type ModelRequest,
   type TokenUsage,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import {
   caseRowTooDeep,
   MAX_CASE_FILE_DEPTH,
@@ -15,14 +15,14 @@ import {
   readPortUsage,
   rejectUnknownKeys,
   validateSignal,
-} from '@trialkit/core/internal';
+} from '@evalmany/core/internal';
 import {
   canonicalJson,
   describeValue,
   errorMessage,
   isPlainObject,
   sha256Hex,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { checkModel } from './engine.js';
 import { temperatureOption } from './options.js';
 import {

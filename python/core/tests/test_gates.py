@@ -18,8 +18,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, asynctest, read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -29,9 +28,10 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._errors import to_error_info
-from trialkit.core._events import EventBus
-from trialkit.core.adapter import start_run
+from evalmany.core._errors import to_error_info
+from evalmany.core._events import EventBus
+from evalmany.core.adapter import start_run
+from python.core.tests.support import MemoryReporter, asynctest, read_spec
 
 
 @scorer(name="exact", version="1")
@@ -221,7 +221,7 @@ _BLOCKING_REPORTER = textwrap.dedent(
     import sys
     import threading
 
-    from trialkit.core._events import EventBus
+    from evalmany.core._events import EventBus
 
     where = sys.argv[1]
     release = threading.Event()
@@ -277,7 +277,7 @@ _BLOCKED_TRIAL = textwrap.dedent(
     import asyncio
     import threading
 
-    from trialkit.core import (
+    from evalmany.core import (
         Dataset,
         EvalCase,
         EvalDefinition,
@@ -444,7 +444,7 @@ class TestReporterIsolation:
     async def test_timeout_does_not_wait_for_blocked_error_formatting(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import trialkit.core._events as events_module
+        import evalmany.core._events as events_module
 
         started, release = threading.Event(), threading.Event()
         original = to_error_info

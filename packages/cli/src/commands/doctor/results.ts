@@ -43,7 +43,7 @@ export async function checkResults(p: Project): Promise<Check> {
       'fail',
       'results',
       listed(broken),
-      'repair or delete the files above; trialkit report cannot use them',
+      'repair or delete the files above; evalmany report cannot use them',
     );
   if (files === 0)
     return problem(
@@ -57,7 +57,7 @@ export async function checkResults(p: Project): Promise<Check> {
       'warn',
       'results',
       listed(skipped),
-      'repair or delete the lines above; trialkit report skips them',
+      'repair or delete the lines above; evalmany report skips them',
     );
   return passed('results', `${count(runs, 'run')} in ${count(files, 'file')}`);
 }

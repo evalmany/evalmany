@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -23,10 +23,10 @@ from trialkit.core import (
     TranscriptionClient,
     run_eval,
 )
-from trialkit.judge import openai_compatible
-from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
-from trialkit.replay import Cassette, recording_http, replay_http
-from trialkit.scorers.audio import TimedAudioReply, VoiceExchange, response_latency
+from evalmany.judge import openai_compatible
+from evalmany.judge.http import HttpRequest, HttpResponse, HttpTransport
+from evalmany.replay import Cassette, recording_http, replay_http
+from evalmany.scorers.audio import TimedAudioReply, VoiceExchange, response_latency
 
 FIXTURE = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/transcription.json").read_text("utf-8")

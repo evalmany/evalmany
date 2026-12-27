@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { inspect } from 'node:util';
-import { isInfrastructureError } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import { isInfrastructureError } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fetch } from '../src/client.js';
 import { type LoadPromptOptions, loadPrompt, type Prompt } from '../src/index.js';

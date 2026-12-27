@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        A new package, a change to a public API, or a change to the event schema or the spec starts as a design issue: use this form and describe the problem first. See [Governance](https://github.com/lzehrung/trialkit/blob/main/GOVERNANCE.md).
+        A new package, a change to a public API, or a change to the event schema or the spec starts as a design issue: use this form and describe the problem first. See [Governance](https://github.com/evalmany/evalmany/blob/main/GOVERNANCE.md).
   - type: textarea
     id: problem
     attributes:
@@ -19,20 +19,20 @@ body:
       label: Package
       description: The package that this change touches most.
       options:
-        - "@trialkit/core"
-        - "@trialkit/vitest"
-        - "@trialkit/jest"
-        - "@trialkit/node-test"
-        - "@trialkit/scorers"
-        - "@trialkit/judge"
-        - "@trialkit/replay"
-        - "@trialkit/cases"
-        - "@trialkit/redteam"
-        - "@trialkit/report-otel"
-        - "@trialkit/report-mlflow"
-        - "@trialkit/studio"
-        - "trialkit (CLI)"
-        - "pytest-trialkit"
+        - "@evalmany/core"
+        - "@evalmany/vitest"
+        - "@evalmany/jest"
+        - "@evalmany/node-test"
+        - "@evalmany/scorers"
+        - "@evalmany/judge"
+        - "@evalmany/replay"
+        - "@evalmany/cases"
+        - "@evalmany/redteam"
+        - "@evalmany/report-otel"
+        - "@evalmany/report-mlflow"
+        - "@evalmany/studio"
+        - "evalmany (CLI)"
+        - "pytest-evalmany"
         - "Python packages"
         - "Pull-request comment action"
         - "Docs or site"

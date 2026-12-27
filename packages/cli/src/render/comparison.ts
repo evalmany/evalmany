@@ -1,5 +1,5 @@
-import { percent, plural } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { percent, plural } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import { caseText, evalText, shortCommit, shortHashes, signedPoints, timeText } from '../format.js';
 import { byText } from '../model/config.js';
 import { totalCategories } from '../model/failures.js';
@@ -55,7 +55,7 @@ function comparisonBlocks(
   pooled: boolean,
 ): Block[] {
   return [
-    { type: 'heading', level: 1, text: 'trialkit compare' },
+    { type: 'heading', level: 1, text: 'evalmany compare' },
     { type: 'paragraph', text: `Total coverage: ${coverageText(coverage)}.` },
     {
       type: 'list',

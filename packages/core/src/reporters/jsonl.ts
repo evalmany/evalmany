@@ -11,7 +11,7 @@ export interface LineSink {
 
 /**
  * Writes each event as one line of JSON: the canonical record of a run. It keeps no state: give each
- * run its own `jsonlSink(sink)`, or use `jsonlFile` from `@trialkit/core/node`, which keeps one file per run.
+ * run its own `jsonlSink(sink)`, or use `jsonlFile` from `@evalmany/core/node`, which keeps one file per run.
  */
 export function jsonlSink(sink: LineSink): Reporter {
   return {

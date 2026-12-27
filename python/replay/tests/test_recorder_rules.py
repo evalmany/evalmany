@@ -13,10 +13,9 @@ from typing import Any
 
 import pytest
 
-from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.core import InfrastructureError
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import (
+from evalmany.core import InfrastructureError
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import (
     Cassette,
     _state,
     cassette_transport,
@@ -24,6 +23,7 @@ from trialkit.replay import (
     replay_http,
     write_cassette,
 )
+from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
 
 URL = "https://model.test/v1"
 KINDS = ("stdlib", *FAMILIES)

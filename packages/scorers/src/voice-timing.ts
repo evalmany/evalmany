@@ -3,9 +3,9 @@ import {
   type TranscriptionClient,
   type TranscriptionReply,
   type TrialContext,
-} from '@trialkit/core';
-import { speechSegmentsOf } from '@trialkit/core/internal';
-import { errorMessage } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { speechSegmentsOf } from '@evalmany/core/internal';
+import { errorMessage } from '@evalmany/core/util';
 import { callAudioModel, transcriptionText } from './audio-common.js';
 import type { PlacedAudio, PlacedTurn } from './voice-evidence.js';
 

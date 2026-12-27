@@ -2,21 +2,21 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { infrastructureError } from '@trialkit/core';
-import { studioDraft } from '@trialkit/studio/draft';
+import { infrastructureError } from '@evalmany/core';
+import { studioDraft } from '@evalmany/studio/draft';
 import { describeEval } from '../../../../node-test/dist/esm/index.js';
 
-const draft = studioDraft(process.env.TRIALKIT_STUDIO_DRAFT);
+const draft = studioDraft(process.env.EVALMANY_STUDIO_DRAFT);
 const config = draft?.config ?? { prompt: 'saved' };
 if (config.mode === 'capture-draft' || config.mode === 'capture-crash') {
-  console.error(`DRAFT_PATH ${process.env.TRIALKIT_STUDIO_DRAFT}`);
+  console.error(`DRAFT_PATH ${process.env.EVALMANY_STUDIO_DRAFT}`);
   if (config.mode === 'capture-crash') throw new Error('fixture crash');
 }
 async function waitForChildKill() {
   await writeFile(
-    process.env.TRIALKIT_STUDIO_PIDFILE,
+    process.env.EVALMANY_STUDIO_PIDFILE,
     JSON.stringify({
-      draft: process.env.TRIALKIT_STUDIO_DRAFT,
+      draft: process.env.EVALMANY_STUDIO_DRAFT,
       runner: process.ppid,
       worker: process.pid,
     }),
@@ -27,8 +27,8 @@ async function waitForChildKill() {
 if (config.mode === 'crash') throw new Error('fixture crash');
 if (config.mode === 'setup-hang') {
   // A setup that never reaches RunStarted must still be bounded by the supervisor.
-  if (process.env.TRIALKIT_STUDIO_PIDFILE) {
-    await writeFile(process.env.TRIALKIT_STUDIO_PIDFILE, String(process.pid));
+  if (process.env.EVALMANY_STUDIO_PIDFILE) {
+    await writeFile(process.env.EVALMANY_STUDIO_PIDFILE, String(process.pid));
   }
   await new Promise(() => setInterval(() => {}, 1000));
 }
@@ -78,7 +78,7 @@ describeEval(
       if (config.mode === 'block-runner') {
         // Wait until the reporter has written RunStarted to the file, then block the event loop of
         // the runner for good: the run limit of core cannot fire here, so only the child can end it.
-        const { file } = JSON.parse(readFileSync(process.env.TRIALKIT_STUDIO_DRAFT, 'utf8'));
+        const { file } = JSON.parse(readFileSync(process.env.EVALMANY_STUDIO_DRAFT, 'utf8'));
         const recorded = () => {
           try {
             return readFileSync(file, 'utf8').includes('"type":"RunStarted"');
@@ -87,7 +87,7 @@ describeEval(
           }
         };
         while (!recorded()) await new Promise((resolve) => setTimeout(resolve, 10));
-        await writeFile(process.env.TRIALKIT_STUDIO_PIDFILE, String(process.pid));
+        await writeFile(process.env.EVALMANY_STUDIO_PIDFILE, String(process.pid));
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
       }
       if (config.mode === 'hang') {
@@ -96,8 +96,8 @@ describeEval(
           stdio: 'ignore',
         });
         console.error(`RUNNER_TASK_READY ${descendant.pid}`);
-        if (process.env.TRIALKIT_STUDIO_PIDFILE) {
-          await writeFile(process.env.TRIALKIT_STUDIO_PIDFILE, `${process.pid}\n${descendant.pid}`);
+        if (process.env.EVALMANY_STUDIO_PIDFILE) {
+          await writeFile(process.env.EVALMANY_STUDIO_PIDFILE, `${process.pid}\n${descendant.pid}`);
         }
         await new Promise(() => setInterval(() => {}, 1000));
       }

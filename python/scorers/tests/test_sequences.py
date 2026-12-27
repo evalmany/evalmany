@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.scorers import exact
 from python.scorers.tests.support import read_fixture, score
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.scorers import exact
 
 
 def _tupleize(value: Any) -> Any:

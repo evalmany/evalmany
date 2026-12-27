@@ -1,4 +1,4 @@
-"""Tests of `trialkit.core.testing`: the context that a test makes to call a scorer by hand."""
+"""Tests of `evalmany.core.testing`: the context that a test makes to call a scorer by hand."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import Attachment, EvalCase, ScoreValue, Span, TokenUsage, TrialContext, scorer
-from trialkit.core.testing import trial_context
+from evalmany.core import Attachment, EvalCase, ScoreValue, Span, TokenUsage, TrialContext, scorer
+from evalmany.core.testing import trial_context
 
 
 def test_makes_a_context_with_a_case_id_and_a_trial() -> None:

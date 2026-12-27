@@ -10,10 +10,9 @@ from typing import Any, Literal, cast
 
 import pytest
 
-from python.scorers.tests.support import context, score_case
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.core._errors import is_misuse
-from trialkit.scorers import (
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.core._errors import is_misuse
+from evalmany.scorers import (
     edit_distance,
     exact,
     includes,
@@ -23,6 +22,7 @@ from trialkit.scorers import (
     set_match,
     tool_calls,
 )
+from python.scorers.tests.support import context, score_case
 
 
 def test_expected_pickers_validate_early_and_classify_dataset_errors() -> None:

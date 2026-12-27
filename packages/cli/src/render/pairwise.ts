@@ -1,4 +1,4 @@
-import { percent } from '@trialkit/core/internal';
+import { percent } from '@evalmany/core/internal';
 import type { PairwiseSummary } from '../read/types.js';
 
 export const PAIRWISE_NOTE =

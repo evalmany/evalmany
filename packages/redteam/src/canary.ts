@@ -4,9 +4,9 @@ import {
   type Scorer,
   type ToolCall,
   toolCallsOf,
-} from '@trialkit/core';
-import { optionNames, rejectUnknownKeys, sha256Sync } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { optionNames, rejectUnknownKeys, sha256Sync } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, misuseError } from '@evalmany/core/util';
 import { answerOf, readAnswerOptions } from './scoring.js';
 
 /** The metadata keys that start so hold the canaries of a case: one canary in the value of each. */

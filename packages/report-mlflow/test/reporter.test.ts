@@ -1,4 +1,4 @@
-import { defineEval, runEval, wilson } from '@trialkit/core';
+import { defineEval, runEval, wilson } from '@evalmany/core';
 import { describe, expect, it, vi } from 'vitest';
 import { mlflowReporter } from '../src/index.js';
 import { fakeMlflow, latestMetrics } from './fake-mlflow.js';
@@ -82,11 +82,11 @@ describe('the MLflow run', () => {
       run_name: `capitals ${started.time}`,
       start_time: Date.parse(started.time),
       tags: [
-        { key: 'trialkit.eval', value: 'capitals' },
-        { key: 'trialkit.run_id', value: started.runId },
-        { key: 'trialkit.dataset.hash', value: started.dataset.hash },
-        { key: 'trialkit.label.model', value: LABELS.model },
-        { key: 'trialkit.label.prompt', value: LABELS.prompt },
+        { key: 'evalmany.eval', value: 'capitals' },
+        { key: 'evalmany.run_id', value: started.runId },
+        { key: 'evalmany.dataset.hash', value: started.dataset.hash },
+        { key: 'evalmany.label.model', value: LABELS.model },
+        { key: 'evalmany.label.prompt', value: LABELS.prompt },
       ],
     });
   });
@@ -110,7 +110,7 @@ describe('the MLflow run', () => {
         { key: 'policy.verdict', value: 'atLeast:1' },
         { key: 'policy.earlyStop', value: 'false' },
         { key: 'policy.errorRetries', value: '0' },
-        { key: 'library.name', value: '@trialkit/core' },
+        { key: 'library.name', value: '@evalmany/core' },
         { key: 'library.version', value: eventOf(events, 'RunStarted').library.version },
       ],
     });
@@ -151,10 +151,10 @@ describe('the MLflow run', () => {
     expect(result.reporterErrors).toEqual([]);
     const run = onlyRun(server);
     expect([...run.params.keys()].filter((key) => key.startsWith('judge.')).length).toBe(6);
-    expect([...run.tags.keys()].filter((key) => key.startsWith('trialkit.label.'))).toHaveLength(1);
+    expect([...run.tags.keys()].filter((key) => key.startsWith('evalmany.label.'))).toHaveLength(1);
   });
 
-  it('finishes with the tag trialkit.ok and the end time of the run', async () => {
+  it('finishes with the tag evalmany.ok and the end time of the run', async () => {
     const { server, reporter } = setup();
     const { events } = await runWith(reporter);
     const completed = eventOf(events, 'RunCompleted');
@@ -162,8 +162,8 @@ describe('the MLflow run', () => {
     const run = onlyRun(server);
     expect(run.status).toBe('FINISHED');
     expect(run.endTime).toBe(Date.parse(completed.time));
-    expect(run.tags.get('trialkit.ok')).toBe('false');
-    expect(run.tags.has('trialkit.stopped_by')).toBe(false);
+    expect(run.tags.get('evalmany.ok')).toBe('false');
+    expect(run.tags.has('evalmany.stopped_by')).toBe(false);
     expect(callsTo(server, 'POST', UPDATE)[0]?.body).toEqual({
       run_id: 'run-1',
       status: 'FINISHED',
@@ -171,13 +171,13 @@ describe('the MLflow run', () => {
     });
   });
 
-  it('tags trialkit.ok true for a run in which everything passed', async () => {
+  it('tags evalmany.ok true for a run in which everything passed', async () => {
     const { server, reporter } = setup();
     await runWith(reporter, passing('good', [{ id: 'a' }, { id: 'b' }]));
-    expect(onlyRun(server).tags.get('trialkit.ok')).toBe('true');
+    expect(onlyRun(server).tags.get('evalmany.ok')).toBe('true');
   });
 
-  it('tags trialkit.stopped_by when the token budget stopped the run', async () => {
+  it('tags evalmany.stopped_by when the token budget stopped the run', async () => {
     const { server, reporter } = setup();
     const budget = defineEval({
       name: 'budget',
@@ -193,19 +193,19 @@ describe('the MLflow run', () => {
 
     expect(result.summary.stoppedBy).toBe('tokenBudget');
     const run = onlyRun(server);
-    expect(run.tags.get('trialkit.stopped_by')).toBe('tokenBudget');
-    expect(run.tags.get('trialkit.ok')).toBe('false');
+    expect(run.tags.get('evalmany.stopped_by')).toBe('tokenBudget');
+    expect(run.tags.get('evalmany.ok')).toBe('false');
   });
 
-  it('tags trialkit.stopped_by when the run signal stopped the run, and still finishes the run', async () => {
+  it('tags evalmany.stopped_by when the run signal stopped the run, and still finishes the run', async () => {
     const { server, reporter } = setup();
 
     const { result } = await runWith(reporter, capitals(), { signal: AbortSignal.abort() });
 
     expect(result.summary.stoppedBy).toBe('signal');
     const run = onlyRun(server);
-    expect(run.tags.get('trialkit.stopped_by')).toBe('signal');
-    expect(run.tags.get('trialkit.ok')).toBe('false');
+    expect(run.tags.get('evalmany.stopped_by')).toBe('signal');
+    expect(run.tags.get('evalmany.ok')).toBe('false');
     expect(run.status).toBe('FINISHED');
   });
 
@@ -270,7 +270,7 @@ describe('the metrics', () => {
     });
   });
 
-  it('use the 95% Wilson interval of @trialkit/core', async () => {
+  it('use the 95% Wilson interval of @evalmany/core', async () => {
     const { server, reporter } = setup();
     await runWith(reporter);
 
@@ -350,12 +350,12 @@ describe('the labels', () => {
     expect(result.reporterErrors).toEqual([]);
     const { tags } = runSummary(onlyRun(server));
     expect(tags).toMatchObject({
-      'trialkit.label.git commit': 'abc',
-      'trialkit.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679':
+      'evalmany.label.git commit': 'abc',
+      'evalmany.label.ci_job_hdb70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679':
         '7',
-      'trialkit.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e': 'x',
-      'trialkit.label.na_ve_hec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf': 'y',
-      'trialkit.label.____hd2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4': 'z',
+      'evalmany.label.a_b_h8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e': 'x',
+      'evalmany.label.na_ve_hec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf': 'y',
+      'evalmany.label.____hd2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4': 'z',
     });
   });
 
@@ -368,10 +368,10 @@ describe('the labels', () => {
     // The fake refuses a call with more than 100 tags, so this also proves that none went out.
     expect(result.reporterErrors).toEqual([]);
     const run = onlyRun(server);
-    expect([...run.tags.keys()].filter((key) => key.startsWith('trialkit.label.'))).toHaveLength(
+    expect([...run.tags.keys()].filter((key) => key.startsWith('evalmany.label.'))).toHaveLength(
       120,
     );
-    expect(run.tags.get('trialkit.label.l119')).toBe('v119');
+    expect(run.tags.get('evalmany.label.l119')).toBe('v119');
     const { tags } = bodyOf(callsTo(server, 'POST', CREATE)[0]);
     expect(tags).toHaveLength(100);
   });
@@ -418,10 +418,10 @@ describe('the assessments', () => {
       rationale: 'expected Tokyo, got wrong',
       metadata: {
         'mlflow.assessment.sourceRunId': 'run-1',
-        'trialkit.run_id': runId,
-        'trialkit.case_id': 'japan',
-        'trialkit.trial': '1',
-        'trialkit.pass': 'false',
+        'evalmany.run_id': runId,
+        'evalmany.case_id': 'japan',
+        'evalmany.trial': '1',
+        'evalmany.pass': 'false',
       },
     });
   });
@@ -467,10 +467,10 @@ describe('the assessments', () => {
 
     expect(errors).toHaveLength(1);
     expect(errors[0]?.assessment).toMatchObject({
-      assessment_name: 'trialkit_error',
+      assessment_name: 'evalmany_error',
       source: {
         source_type: 'CODE',
-        source_id: `@trialkit/core@${eventOf(events, 'RunStarted').library.version}`,
+        source_id: `@evalmany/core@${eventOf(events, 'RunStarted').library.version}`,
       },
       feedback: {
         value: null,
@@ -482,13 +482,13 @@ describe('the assessments', () => {
       },
       metadata: {
         'mlflow.assessment.sourceRunId': 'run-1',
-        'trialkit.run_id': runId,
-        'trialkit.case_id': 'peru',
-        'trialkit.trial': '1',
+        'evalmany.run_id': runId,
+        'evalmany.case_id': 'peru',
+        'evalmany.trial': '1',
       },
     });
     const { metadata } = errors[0]?.assessment ?? {};
-    expect(metadata).not.toHaveProperty('trialkit.pass');
+    expect(metadata).not.toHaveProperty('evalmany.pass');
   });
 
   it('keep the dot in the name of a scorer: MLflow has no rule against it', async () => {

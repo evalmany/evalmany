@@ -17,7 +17,7 @@ const ref = 'refs/heads/eval-history';
 const git = (cwd, ...args) => scratchGit(cwd).git(...args);
 
 function remote() {
-  const dir = scratch('trialkit-history-remote-');
+  const dir = scratch('evalmany-history-remote-');
   git(dir, 'init', '--bare', '--quiet');
   git(dir, 'config', 'core.hooksPath', join(dir, 'hooks'));
   return dir;
@@ -28,7 +28,7 @@ function publication(
   record,
   { fault = 'none', inheritedEnv = process.env, artifactId = 'attempt-2', decoy } = {},
 ) {
-  const dir = scratch('trialkit-history-checkout-');
+  const dir = scratch('evalmany-history-checkout-');
   const work = join(dir, 'work');
   mkdirSync(work);
   const { env, git: setup } = scratchGit(work, inheritedEnv);
@@ -87,7 +87,7 @@ it('publishes a previously absent history and skips commit and push on a byte-id
 });
 
 it('never changes the caller repository even with a Git hook environment', () => {
-  const caller = scratch('trialkit-history-caller-');
+  const caller = scratch('evalmany-history-caller-');
   const fixture = scratchGit(caller);
   fixture.git('init', '--quiet');
   fixture.git('config', 'user.name', 'Do not replace');

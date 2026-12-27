@@ -1,5 +1,5 @@
 {
-  "description": "The token budget stopped the run. The first case used all 15 tokens of the budget, so the other three cases were skipped. The end of the run sets trialkit.stopped_by to tokenBudget and trialkit.ok to false, and the run is still FINISHED. The times have the UTC offset +02:00. The start time and the end time of the MLflow run are the same instants as in UTC.",
+  "description": "The token budget stopped the run. The first case used all 15 tokens of the budget, so the other three cases were skipped. The end of the run sets evalmany.stopped_by to tokenBudget and evalmany.ok to false, and the run is still FINISHED. The times have the UTC offset +02:00. The start time and the end time of the MLflow run are the same instants as in UTC.",
   "options": { "experimentId": "7" },
   "experiments": [{ "id": "7", "name": "evals" }],
   "events": [
@@ -14,7 +14,7 @@
         "hash": "sha256:1c1e359966a86e6939bbb121b19ac1f7e5cee3a66cc1a19710e7879133aebc0f",
         "size": 4
       },
-      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "library": { "name": "@evalmany/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
       "labels": { "model": "openrouter:z-ai/glm-5.3-flash" }
     },
@@ -117,13 +117,13 @@
         "run_name": "budgeted 2026-01-15T11:30:05.123+02:00",
         "start_time": 1768469405123,
         "tags": [
-          { "key": "trialkit.eval", "value": "budgeted" },
-          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04" },
+          { "key": "evalmany.eval", "value": "budgeted" },
+          { "key": "evalmany.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b04" },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:1c1e359966a86e6939bbb121b19ac1f7e5cee3a66cc1a19710e7879133aebc0f"
           },
-          { "key": "trialkit.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
+          { "key": "evalmany.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
         ]
       }
     },
@@ -138,7 +138,7 @@
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "0" },
-          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.name", "value": "@evalmany/core" },
           { "key": "library.version", "value": "0.0.0" }
         ]
       }
@@ -205,8 +205,8 @@
           }
         ],
         "tags": [
-          { "key": "trialkit.ok", "value": "false" },
-          { "key": "trialkit.stopped_by", "value": "tokenBudget" }
+          { "key": "evalmany.ok", "value": "false" },
+          { "key": "evalmany.stopped_by", "value": "tokenBudget" }
         ]
       }
     },

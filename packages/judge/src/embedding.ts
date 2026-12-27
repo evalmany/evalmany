@@ -1,4 +1,4 @@
-import type { Scorer, TokenUsage } from '@trialkit/core';
+import type { Scorer, TokenUsage } from '@evalmany/core';
 import {
   isMeteredResponseError,
   MeteredResponseError,
@@ -6,15 +6,15 @@ import {
   readPortUsage,
   recordReplyUsage,
   rejectUnknownKeys,
-} from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { describeValue, isPlainObject, misuseError, trimText } from '@evalmany/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenUsage } from './model-reply.js';
 import { checkOpenaiKey, describeRedacted } from './openai-connection.js';
 import { modelCallFailed, replyUnreadable } from './reply.js';
 
-export type { Scorer } from '@trialkit/core';
-export { MeteredResponseError } from '@trialkit/core/internal';
+export type { Scorer } from '@evalmany/core';
+export { MeteredResponseError } from '@evalmany/core/internal';
 
 export interface EmbeddingReply {
   readonly vectors: readonly (readonly number[])[];

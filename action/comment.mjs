@@ -1,4 +1,4 @@
-// The pull-request comment action (action.yml). It posts the Markdown that `trialkit compare` wrote
+// The pull-request comment action (action.yml). It posts the Markdown that `evalmany compare` wrote
 // as one comment of the pull request, and edits that comment on each later run.
 //
 // The whole action is this file. It has no dependency: `fetch` and `node:` modules only, so a user
@@ -8,7 +8,7 @@
 import { appendFile, readFile } from 'node:fs/promises';
 
 /** The name in the text of the action. A test keeps it in step with the default marker of action.yml. */
-export const BRAND = 'trialkit';
+export const BRAND = 'evalmany';
 
 /** GitHub refuses a comment of more characters than this (HTTP 422, "Body is too long"). */
 export const MAX_COMMENT_CHARS = 65_536;

@@ -1,4 +1,4 @@
-import { describeEval, evalMatchers } from '@trialkit/vitest';
+import { describeEval, evalMatchers } from '@evalmany/vitest';
 import { afterEach, expect, test, vi } from 'vitest';
 import { matchers, suites } from '../definitions.js';
 

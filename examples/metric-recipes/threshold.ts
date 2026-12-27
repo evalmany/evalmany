@@ -4,7 +4,7 @@
 // Run: node examples/metric-recipes/threshold.ts DEVELOPMENT_REPORT_JSON [--recipe ID]
 // It prints the sweep and the pick and writes nothing. Never run it on a holdout report.
 import { readFile } from 'node:fs/promises';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import { fixed } from './calibrate.ts';
 
 /** The thresholds that the sweep tries: 0.05 to 1.00 in steps of 0.05. */
@@ -89,7 +89,7 @@ function recipeOf(report: Report, recipe: string | undefined): RecipeReport {
 /**
  * The value that the decision judge gives a case, from the question rows that it recorded: the
  * weight-normalized mean of the values of the applicable rows, 1 when none applies. It repeats
- * `gradeDecisionRows` of `@trialkit/judge`, in the same order of operations. The test of this
+ * `gradeDecisionRows` of `@evalmany/judge`, in the same order of operations. The test of this
  * file runs the real judge against it.
  */
 export function judgeValue(id: string, caseId: string, questions: readonly Question[]): number {

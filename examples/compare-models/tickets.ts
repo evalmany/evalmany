@@ -1,4 +1,4 @@
-import type { EvalCase } from '@trialkit/core';
+import type { EvalCase } from '@evalmany/core';
 import type { Category } from './src/classify.ts';
 
 /**
@@ -10,7 +10,7 @@ export interface Expected {
   category: Category;
 }
 
-/** The tag is the kind of the ticket: `trialkit compare` shows a pass rate for each tag. */
+/** The tag is the kind of the ticket: `evalmany compare` shows a pass rate for each tag. */
 export const tickets: EvalCase<string, Expected>[] = [
   // Plain: one clear problem.
   {

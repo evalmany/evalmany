@@ -1,6 +1,6 @@
 // The tests of the adapter, shared by all AI SDK majors. A test file gives the suite a mock language
 // model from `ai/test`, and the adapter calls the `generateText` of the `ai` that the file loads.
-import { isInfrastructureError, type ModelMessage } from '@trialkit/core';
+import { isInfrastructureError, type ModelMessage } from '@evalmany/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type AiSdkLanguageModel, aiSdkModel } from '../src/ai-sdk.js';
 

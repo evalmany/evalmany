@@ -26,8 +26,8 @@ from mlflow_support import (
     only_run,
 )
 
-import trialkit.report_mlflow as package
-from trialkit.core import (
+import evalmany.report_mlflow as package
+from evalmany.core import (
     EvalDefinition,
     Event,
     InfrastructureError,
@@ -35,8 +35,8 @@ from trialkit.core import (
     jsonl_file,
     run_eval,
 )
-from trialkit.core.adapter import start_run
-from trialkit.report_mlflow import (
+from evalmany.core.adapter import start_run
+from evalmany.report_mlflow import (
     HttpResponse,
     Skipped,
     UploadedRun,
@@ -205,7 +205,7 @@ class TestUploadJsonl:
             UploadedRun(event_of(first, "RunStarted")["runId"], "run-1"),
             UploadedRun(event_of(second, "RunStarted")["runId"], "run-2"),
         )
-        assert [run.tags["trialkit.eval"] for run in fake.runs] == ["animals", "capitals"]
+        assert [run.tags["evalmany.eval"] for run in fake.runs] == ["animals", "capitals"]
 
     @asynctest
     async def test_takes_the_files_that_it_is_given_and_the_jsonl_files_under_a_directory(
@@ -220,7 +220,7 @@ class TestUploadJsonl:
         result = await upload_jsonl([direct, tmp_path / "nested"], **options(fake))
 
         assert result.skipped == ()
-        assert sorted(run.tags["trialkit.eval"] for run in fake.runs) == ["animals", "capitals"]
+        assert sorted(run.tags["evalmany.eval"] for run in fake.runs) == ["animals", "capitals"]
 
     @asynctest
     async def test_takes_paths_as_text_or_as_path_objects_in_a_list_or_a_tuple(
@@ -311,7 +311,7 @@ class TestUploadJsonl:
         fake = server()
 
         await upload_jsonl([tmp_path], **options(fake))
-        assert only_run(fake).tags["trialkit.label.model"] == "日本語 🎉"
+        assert only_run(fake).tags["evalmany.label.model"] == "日本語 🎉"
 
     @pytest.mark.parametrize(
         "mutation",
@@ -537,7 +537,7 @@ class TestUploadJsonlSkips:
                 str(not_json),
                 "line 1: invalid JSON (the line is cut off, or the file is not JSON Lines)",
             ),
-            Skipped(str(not_event), "line 1: not a trialkit event"),
+            Skipped(str(not_event), "line 1: not an evalmany event"),
             Skipped(str(no_run), "line 1: no run id"),
         )
 

@@ -11,7 +11,7 @@ import { compareRuns, readHistory } from '../../packages/cli/src/index.js';
 import { scratchFolders } from './helpers.mjs';
 
 const signals = vi.hoisted(() => new Map());
-vi.mock('@trialkit/core/node', async (original) => {
+vi.mock('@evalmany/core/node', async (original) => {
   const real = await original();
   return {
     ...real,
@@ -33,7 +33,7 @@ const scratch = scratchFolders();
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 it('rebuilds the committed cassette and histories offline, with distinct fail and error outcomes', async () => {
-  const root = scratch('trialkit-pr-outcomes-');
+  const root = scratch('evalmany-pr-outcomes-');
   const results = await generateOutcomes(root);
   expect([...signals.keys()]).toEqual(histories.map((outcome) => `pr-outcomes-${outcome}`));
   expect([...signals.values()].every((signal) => signal instanceof AbortSignal)).toBe(true);

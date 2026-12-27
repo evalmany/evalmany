@@ -9,10 +9,10 @@ from typing import Any, cast
 
 import pytest
 
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, read_cassette, recording_http, replay_http
+from evalmany.replay._types import _StreamResponse
 from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, read_cassette, recording_http, replay_http
-from trialkit.replay._types import _StreamResponse
 
 
 @pytest.mark.parametrize("family", FAMILIES)
@@ -262,7 +262,7 @@ def test_stdlib_requires_one_precombined_selected_value(
     )
     with pytest.raises(TypeError, match=rf"{name}.*precombine") as caught:
         transport(HttpRequest("GET", url, ambiguous, b""))
-    assert getattr(caught.value, "trialkit", None) == "misuse"
+    assert getattr(caught.value, "evalmany", None) == "misuse"
     assert not calls
     assert not saves
     assert [len(row["responses"]) for row in rows] == [1, 1]

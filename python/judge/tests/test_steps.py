@@ -10,8 +10,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.judge.tests.support import TEXT_REPLY_ENVELOPES, draft_reply
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -21,9 +20,9 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.core._errors import to_error_info
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core._errors import to_error_info
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     Conversation,
     LabeledOutput,
     Metric,
@@ -41,7 +40,8 @@ from trialkit.judge import (
     steps_judge,
     steps_v1,
 )
-from trialkit.judge._templates import evaluation_steps_v1
+from evalmany.judge._templates import evaluation_steps_v1
+from python.judge.tests.support import TEXT_REPLY_ENVELOPES, draft_reply
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE: dict[str, Any] = json.loads((ROOT / "spec/fixtures/steps-judge.json").read_text("utf-8"))
@@ -345,7 +345,7 @@ def test_one_call_step_generation(row: dict[str, Any]) -> None:
     }
     assert requests[0].temperature == 0
     assert (ROOT / "spec/generation-templates/evaluation-steps.v1.json").read_bytes() == (
-        ROOT / "python/judge/src/trialkit/judge/evaluation-steps.v1.json"
+        ROOT / "python/judge/src/evalmany/judge/evaluation-steps.v1.json"
     ).read_bytes()
 
 

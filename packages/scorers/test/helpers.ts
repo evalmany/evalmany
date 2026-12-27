@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { EvalCase, Scorer, ScoreValue, TrialContext } from '@trialkit/core';
+import type { EvalCase, Scorer, ScoreValue, TrialContext } from '@evalmany/core';
 
 /** The shared fixture `spec/fixtures/<name>`, parsed. The caller states its shape. */
 export function readFixture<T>(name: string): T {

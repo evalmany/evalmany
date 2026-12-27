@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { realpath } from 'node:fs/promises';
 import { win32 } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 
 export async function openReport(file: string): Promise<void> {
   try {

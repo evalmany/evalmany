@@ -37,7 +37,7 @@ function lintWith(env, results) {
 describe('lintWorkflows', () => {
   it('lints the files from the root of the repository, wherever the call starts', () => {
     const start = process.cwd();
-    process.chdir(scratch('trialkit-actionlint-cwd-'));
+    process.chdir(scratch('evalmany-actionlint-cwd-'));
     let result;
     try {
       result = lintWith({});
@@ -129,7 +129,7 @@ const BAD = CLEAN.replace('echo ok', `echo "\${{ github.nope }}"`);
 describe('the real actionlint', () => {
   it('passes a clean workflow and fails one with a problem', () => {
     if (!actionlintIsInstalled()) return;
-    const folder = join(scratch('trialkit-actionlint-'), '.github', 'workflows');
+    const folder = join(scratch('evalmany-actionlint-'), '.github', 'workflows');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'clean.yml'), CLEAN);
     writeFileSync(join(folder, 'bad.yml'), BAD);

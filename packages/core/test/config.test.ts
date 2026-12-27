@@ -9,12 +9,12 @@ import {
   startRun,
 } from '../src/adapter.js';
 import {
+  type EvalmanyEvent,
   type Reporter,
   type RunOptions,
   type RunStarted,
   runEval,
   type StartRunOptions,
-  type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';
 import { isolatedTests } from './adapter-support.js';
@@ -35,18 +35,18 @@ const hashOf = (config: unknown) =>
   `sha256:${createHash('sha256').update(canonicalJson(config)).digest('hex')}`;
 
 /** A reporter that keeps each event as the run made it: no JSON round trip hides a key. */
-function rawReporter(): Reporter & { events: TrialkitEvent[] } {
-  const events: TrialkitEvent[] = [];
+function rawReporter(): Reporter & { events: EvalmanyEvent[] } {
+  const events: EvalmanyEvent[] = [];
   return { events, onEvent: (event) => void events.push(event) };
 }
 
 /** The `RunStarted` events of a list of events. */
-function startedIn(events: readonly TrialkitEvent[]): RunStarted[] {
+function startedIn(events: readonly EvalmanyEvent[]): RunStarted[] {
   return events.flatMap((event) => (event.type === 'RunStarted' ? [event] : []));
 }
 
 /** The only `RunStarted` event of a list: a call starts one run. */
-function onlyStartedIn(events: readonly TrialkitEvent[]): RunStarted {
+function onlyStartedIn(events: readonly EvalmanyEvent[]): RunStarted {
   const started = startedIn(events);
   expect(started).toHaveLength(1);
   return started[0] as RunStarted;

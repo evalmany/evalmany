@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { percent, plural, requireTime } from '@trialkit/core/internal';
+import { percent, plural, requireTime } from '@evalmany/core/internal';
 import type { CaseRecord, JudgeFields, RateEstimate, RunPolicy } from './read/types.js';
 import { label, SEPARATOR } from './util.js';
 

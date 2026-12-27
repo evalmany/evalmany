@@ -7,8 +7,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import asynctest, equals, read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -19,6 +18,7 @@ from trialkit.core import (
     run_eval,
     with_usage,
 )
+from python.core.tests.support import asynctest, equals, read_spec
 
 
 @asynctest

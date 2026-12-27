@@ -12,11 +12,11 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import EvalCase, ScoreValue, TrialContext, _context, _run, _trial, _util, scorer
+from evalmany.core._events import EventBus
+from evalmany.core._testform import BodyProgram, EvalTestContext
+from evalmany.core.adapter import start_run
 from python.core.tests.support import SPEC, asynctest, scripted_eval
-from trialkit.core import EvalCase, ScoreValue, TrialContext, _context, _run, _trial, _util, scorer
-from trialkit.core._events import EventBus
-from trialkit.core._testform import BodyProgram, EvalTestContext
-from trialkit.core.adapter import start_run
 
 CONTRACT = json.loads((SPEC / "fixtures/test-form-dispatch.json").read_text("utf-8"))
 

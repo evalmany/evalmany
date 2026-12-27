@@ -8,12 +8,12 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.config import config_selectors, matches_config
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import CompareOptions, SummaryOptions
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.config import config_selectors, matches_config
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import CompareOptions, SummaryOptions
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIELD_SELECTORS = json.loads((ROOT / "config-field-selectors.json").read_bytes())

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
 from python.core.tests.support import asynctest
-from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, run_eval, scorer
 
 
 @scorer(name="pass", version="1")

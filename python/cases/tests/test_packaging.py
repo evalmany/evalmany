@@ -18,16 +18,16 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_cases_wheel_contents_and_requirements(tmp_path: Path) -> None:
-    expected = wheel_files(ROOT / "python/cases/src", "trialkit/cases")
-    with built_wheel("trialkit-cases", tmp_path) as (archive, metadata):
+    expected = wheel_files(ROOT / "python/cases/src", "evalmany/cases")
+    with built_wheel("evalmany-cases", tmp_path) as (archive, metadata):
         names = archive.namelist()
         assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name
         } == expected
-        assert "trialkit/__init__.py" not in names
+        assert "evalmany/__init__.py" not in names
         assert_wheel_requirements(
             metadata,
-            "trialkit-core>=0.1.0,<0.2",
+            "evalmany-core>=0.1.0,<0.2",
             'ruamel-yaml>=0.17.11,<0.20; extra == "yaml"',
         )
         assert metadata["Requires-Python"] == ">=3.11"
@@ -35,10 +35,10 @@ def test_cases_wheel_contents_and_requirements(tmp_path: Path) -> None:
 
 
 def test_wheel_requirements_ignore_order_but_keep_markers_and_multiplicity() -> None:
-    core = "trialkit-core>=0.1.0,<0.2"
-    cases = 'trialkit-cases[yaml]>=0.1.0,<0.2; extra == "yaml"'
+    core = "evalmany-core>=0.1.0,<0.2"
+    cases = 'evalmany-cases[yaml]>=0.1.0,<0.2; extra == "yaml"'
     metadata = Message()
-    metadata["Requires-Dist"] = "trialkit_cases[yaml]<0.2,>=0.1.0; extra == 'yaml'"
+    metadata["Requires-Dist"] = "evalmany_cases[yaml]<0.2,>=0.1.0; extra == 'yaml'"
     metadata["Requires-Dist"] = core
     assert_wheel_requirements(metadata, core, cases)
     for expected in [

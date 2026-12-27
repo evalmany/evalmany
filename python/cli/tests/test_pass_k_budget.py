@@ -8,13 +8,13 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.cli import _rates, main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import CaseRecord, HistoryRun, RunPolicy
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import CompareOptions, SummaryOptions
-from trialkit.cli._rates import PassKBudget, PassKLimitError, compare_pass_k, summarize_pass_k
+from evalmany.cli import _rates, main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import CaseRecord, HistoryRun, RunPolicy
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import CompareOptions, SummaryOptions
+from evalmany.cli._rates import PassKBudget, PassKLimitError, compare_pass_k, summarize_pass_k
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "pass-k-budget.json").read_text(encoding="utf-8"))

@@ -6,12 +6,12 @@ import {
   type CheckOutcome,
   type EvalCase,
   type EvalDefinition,
+  type EvalmanyEvent,
   type RunStarted,
   type RunSummary,
   rate,
   runEval,
   type TokenUsage,
-  type TrialkitEvent,
   type TrialPolicy,
   tag,
 } from '../src/index.js';
@@ -148,7 +148,7 @@ const scenarios = readdirSync(SCENARIO_DIR)
  */
 class ScriptedError extends Error {
   override name = 'ScriptedError';
-  readonly trialkit = 'infrastructure';
+  readonly evalmany = 'infrastructure';
 }
 
 /**
@@ -156,8 +156,8 @@ class ScriptedError extends Error {
  * dataset, then the rest in order (`CheckCompleted`, `RunCompleted`). The order of events of cases
  * that run at the same time depends on the scheduler, so a scenario pins the events of each case.
  */
-function groupedByCase(events: TrialkitEvent[], caseIds: string[]): TrialkitEvent[] {
-  const place = (event: TrialkitEvent) => {
+function groupedByCase(events: EvalmanyEvent[], caseIds: string[]): EvalmanyEvent[] {
+  const place = (event: EvalmanyEvent) => {
     if (event.type === 'RunStarted') return -1;
     return 'caseId' in event ? caseIds.indexOf(event.caseId) : caseIds.length;
   };

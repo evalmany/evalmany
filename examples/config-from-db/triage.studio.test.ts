@@ -5,7 +5,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { casesFromRows, runEval } from '@trialkit/core';
+import { casesFromRows, runEval } from '@evalmany/core';
 import OpenAI from 'openai';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clientFor } from './openrouter.ts';
@@ -19,7 +19,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'studio-db-'));
   copyFileSync(COMMITTED, join(folder, 'db.json'));
   vi.stubEnv('DB_FILE', join(folder, 'db.json'));
-  vi.stubEnv('TRIALKIT_OFFLINE', '1');
+  vi.stubEnv('EVALMANY_OFFLINE', '1');
   vi.stubEnv('OPENROUTER_API_KEY', '');
 });
 
@@ -45,7 +45,7 @@ it('loads the row candidate, and the rows of the table tickets', async () => {
 
 it('refuses a real Studio run offline', async () => {
   const candidate = await config.load();
-  expect(() => definition.eval(candidate)).toThrow('TRIALKIT_OFFLINE');
+  expect(() => definition.eval(candidate)).toThrow('EVALMANY_OFFLINE');
 });
 
 it('builds the eval from the config that the page sends, and from the table', async () => {

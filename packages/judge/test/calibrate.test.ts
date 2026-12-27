@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { runEval, type Scorer, type Span, wilson } from '@trialkit/core';
+import { runEval, type Scorer, type Span, wilson } from '@evalmany/core';
 import { describe, expect, it, vi } from 'vitest';
 import { calibrate, classifierJudge, type LabeledOutput, rubricJudge } from '../src/index.js';
 import {

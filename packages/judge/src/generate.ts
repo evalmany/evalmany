@@ -1,6 +1,6 @@
-import type { EvalCase } from '@trialkit/core';
-import { optionNames, requireText } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import type { EvalCase } from '@evalmany/core';
+import { optionNames, requireText } from '@evalmany/core/internal';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 import {
   type DraftKind,
   type DraftOptions,
@@ -15,7 +15,7 @@ import { fieldsProblem } from './reply.js';
 // The generators take and return these types of core, which is a peer. The re-export lets an app
 // that does not list core name them, for example in the declaration of a function that returns the
 // rows (otherwise TS2883).
-export type { EvalCase, Metadata, TokenUsage } from '@trialkit/core';
+export type { EvalCase, Metadata, TokenUsage } from '@evalmany/core';
 export { type AttackTechnique, type GenerateAttacksOptions, generateAttacks } from './attacks.js';
 export type { GeneratedCases } from './draft.js';
 export {
@@ -80,7 +80,7 @@ const KIND: DraftKind = {
 
 /**
  * Asks a model once for `count` new cases, and returns them as rows to review. A person reads and
- * edits the draft (`writeCases` in `@trialkit/cases/write` makes the file), then copies the cases
+ * edits the draft (`writeCases` in `@evalmany/cases/write` makes the file), then copies the cases
  * that they approve into the dataset. The references that the model writes are not ground truth.
  *
  * It calls `model.generate` once: no retries, no cache, no refill of dropped candidates. Options

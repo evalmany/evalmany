@@ -7,6 +7,7 @@ import { createTestSuite } from '../src/adapter.js';
 import { isMisuse } from '../src/errors.js';
 import {
   defineEval,
+  type EvalmanyEvent,
   infrastructureError,
   jsonlSink,
   modelCallsOf,
@@ -17,7 +18,6 @@ import {
   type SpanAttributes,
   type Task,
   type TrialContext,
-  type TrialkitEvent,
   toolCallsOf,
 } from '../src/index.js';
 import { readRuns } from '../src/node/index.js';
@@ -741,7 +741,7 @@ describe.each(forms)('%s span recording', (form) => {
         kind === 'depth'
           ? [span({ attributes: { nested: nested(496, 'arrays') } as SpanAttributes })]
           : valid;
-      const dir = await mkdtemp(join(tmpdir(), 'trialkit-spans-'));
+      const dir = await mkdtemp(join(tmpdir(), 'evalmany-spans-'));
       onTestFinished(() => rm(dir, { recursive: true, force: true }));
       const file = join(dir, 'spans.jsonl');
       const lines: string[] = [];
@@ -760,7 +760,7 @@ describe.each(forms)('%s span recording', (form) => {
           }),
         ],
       );
-      const events = lines.map((line) => JSON.parse(line) as TrialkitEvent);
+      const events = lines.map((line) => JSON.parse(line) as EvalmanyEvent);
       for (const event of events) assertValidEvent(event);
       expect(events.find((event) => event.type === 'TrialCompleted')?.spans).toEqual(spans);
       expect(events.find((event) => event.type === 'TrialCompleted')?.outcome).toBe(

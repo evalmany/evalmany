@@ -47,7 +47,7 @@ def test_duplicate_labels_display_only_redacted_values(
     pytester: pytest.Pytester, *, test_form: bool
 ) -> None:
     source = """
-from trialkit.pytest import describe_eval
+from evalmany.pytest import describe_eval
 
 labels = {"model": "private-" + "label-sentinel"}
 

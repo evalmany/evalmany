@@ -1,9 +1,9 @@
 import { isAbsolute, relative, sep } from 'node:path';
-import type { CaseOutcome, Span } from '@trialkit/core';
-import { validateSpans } from '@trialkit/core/internal';
-import { type ReadEvent, type ReadRun, readRuns } from '@trialkit/core/node';
-import { isPlainObject } from '@trialkit/core/util';
-import { type HistoryRun, readHistory } from 'trialkit';
+import type { CaseOutcome, Span } from '@evalmany/core';
+import { validateSpans } from '@evalmany/core/internal';
+import { type ReadEvent, type ReadRun, readRuns } from '@evalmany/core/node';
+import { isPlainObject } from '@evalmany/core/util';
+import { type HistoryRun, readHistory } from 'evalmany';
 import type { TrialView, ViewEvent } from '../page/state.js';
 import type { JsonObject, LoadValue, RunValue } from '../protocol.js';
 import { findReusableSavedRun } from './saved-run.js';

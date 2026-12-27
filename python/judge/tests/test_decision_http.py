@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import DecisionRequest, InfrastructureError
-from trialkit.judge import openai_decisions, typesafe_decisions
-from trialkit.judge.http import HttpRequest, HttpResponse
+from evalmany.core import DecisionRequest, InfrastructureError
+from evalmany.judge import openai_decisions, typesafe_decisions
+from evalmany.judge.http import HttpRequest, HttpResponse
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/decisions/http.json").read_text(encoding="utf-8"))
@@ -90,10 +90,10 @@ def test_shared_http_policy(
     async def sleep(delay: float) -> None:
         delays.append(delay * 1000)
 
-    monkeypatch.setattr("trialkit.judge._http.random.random", lambda: 0)
-    monkeypatch.setattr("trialkit.judge._http.time.time", lambda: FIXTURE["nowMs"] / 1000)
+    monkeypatch.setattr("evalmany.judge._http.random.random", lambda: 0)
+    monkeypatch.setattr("evalmany.judge._http.time.time", lambda: FIXTURE["nowMs"] / 1000)
     if "timeoutMs" not in row:
-        monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+        monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     make = openai_decisions if provider == "openai" else typesafe_decisions
     options = {"request_timeout_ms": row["timeoutMs"]} if "timeoutMs" in row else {}
     model = make(api_key="fake", model="m", transport=send, **options)
@@ -145,7 +145,7 @@ def test_retries_only_nonpermanent_local_errors(
     async def sleep(_: float) -> None:
         pass
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", sleep)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     model = openai_decisions(api_key="fake", model="m", transport=send)
     with pytest.raises(InfrastructureError, match="cannot open connection") as caught:
         asyncio.run(model.decide(REQUEST))

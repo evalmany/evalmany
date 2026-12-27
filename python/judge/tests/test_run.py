@@ -10,8 +10,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.judge.tests.support import CUSTOM_USAGE, score_judge, token_usage
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -22,7 +21,7 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     LabeledOutput,
     ModelReply,
     ModelRequest,
@@ -33,6 +32,7 @@ from trialkit.judge import (
     rubric_judge,
     rubric_v1,
 )
+from python.judge.tests.support import CUSTOM_USAGE, score_judge, token_usage
 
 REJECTED_ENVELOPES = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/text-envelope-usage.json").read_text(

@@ -34,9 +34,9 @@ pnpm generate:init      # regenerate init goldens after a template change (build
 Each area has an `AGENTS.md` with the pitfalls of its code and a `CLAUDE.md` that holds `@AGENTS.md`. Read the file of an area before you change its code: a tool that starts at the repository root may not load it. This file holds the rules for the whole repository and the pitfalls that span areas. Codex reads the `AGENTS.md` files from the root down to its working folder, 32 KiB together at most, so keep each file short (`pnpm check:docs` checks every folder).
 
 - [`packages/AGENTS.md`](packages/AGENTS.md): the TypeScript packages: types, reporters, runner adapters, package metadata, tests.
-- [`packages/core/AGENTS.md`](packages/core/AGENTS.md): `@trialkit/core`: timers, aborts, errors, `describeValue`, the run reader.
-- [`packages/cli/AGENTS.md`](packages/cli/AGENTS.md): the `trialkit` CLI: `compare` and its gate.
-- [`packages/studio/AGENTS.md`](packages/studio/AGENTS.md): `@trialkit/studio`: the page, the child protocol, deadlines, saved cases.
+- [`packages/core/AGENTS.md`](packages/core/AGENTS.md): `@evalmany/core`: timers, aborts, errors, `describeValue`, the run reader.
+- [`packages/cli/AGENTS.md`](packages/cli/AGENTS.md): the `evalmany` CLI: `compare` and its gate.
+- [`packages/studio/AGENTS.md`](packages/studio/AGENTS.md): `@evalmany/studio`: the page, the child protocol, deadlines, saved cases.
 - [`python/AGENTS.md`](python/AGENTS.md): the Python packages: event loop, threads, the pytest plugin, secrets.
 - [`spec/AGENTS.md`](spec/AGENTS.md): the shared fixtures, schemas and templates: readers, case files, numbers, `null`, scenarios, judge options, MLflow, case reasons.
 - [`examples/AGENTS.md`](examples/AGENTS.md): the example apps and their recordings.
@@ -45,8 +45,8 @@ Each area has an `AGENTS.md` with the pitfalls of its code and a `CLAUDE.md` tha
 
 ## Rules
 
-- **No paid calls in tests or CI.** Never call a model or another paid API from a test, a script that `pnpm check` runs, or a CI job that no person started. Give the app's real SDK client a fake `fetch` (`examples/support-triage/test/fake-openai.ts`). To run a whole eval in CI, record the HTTP replies once and replay them with `@trialkit/replay` (`examples/minimal/openrouter.ts`). Real-model work is an on-demand `pnpm record` command or the manual `evals.yml` workflow.
-- **No runtime dependencies.** A package declares `@trialkit/core` and the technology it integrates as peers. `scripts/verify-packages.mjs` enforces the package policy (no exact pins, no open-ended peer ranges, no install scripts, no peer types in declarations, no Node.js types in the declarations of a runtime-neutral package, a peer for each module that `dist` imports, one version, absolute README links). `scripts/install-test.mjs` compiles an app against the packed tarballs under each `moduleResolution`.
+- **No paid calls in tests or CI.** Never call a model or another paid API from a test, a script that `pnpm check` runs, or a CI job that no person started. Give the app's real SDK client a fake `fetch` (`examples/support-triage/test/fake-openai.ts`). To run a whole eval in CI, record the HTTP replies once and replay them with `@evalmany/replay` (`examples/minimal/openrouter.ts`). Real-model work is an on-demand `pnpm record` command or the manual `evals.yml` workflow.
+- **No runtime dependencies.** A package declares `@evalmany/core` and the technology it integrates as peers. `scripts/verify-packages.mjs` enforces the package policy (no exact pins, no open-ended peer ranges, no install scripts, no peer types in declarations, no Node.js types in the declarations of a runtime-neutral package, a peer for each module that `dist` imports, one version, absolute README links). `scripts/install-test.mjs` compiles an app against the packed tarballs under each `moduleResolution`.
 - **Consumer compatibility.** An integration range starts at the lowest release of its major that has the APIs we use and no known security advisory, also for pinned companions; drop a major when no release clears them all. Packed-package checks use strict peer resolution and run the real runners with saved JSONL verdicts: a typecheck after `--legacy-peer-deps` proves declarations, not installation. Tests cover the minimum version of each declared major and its current release.
 - **Runtime-neutral packages.** `core`, `scorers`, `judge` (with its model clients), `replay`, `report-mlflow`, `report-otel` and `redteam` use only ECMAScript and web APIs; Node.js code goes in a `src/node/` subpath. Biome enforces it (`biome.json`).
 - **No global state in libraries.** The app passes settings in options. Libraries do not read environment variables, patch globals or register providers. CLI launchers can inspect `npm_config_user_agent` and `UV` to identify the package manager.
@@ -68,7 +68,7 @@ Each area has an `AGENTS.md` with the pitfalls of its code and a `CLAUDE.md` tha
 Every change is judged on these, in this order:
 
 - **Minimal.** The smallest code that does the job. No speculative options, layers or abstractions; delete dead code and code that a change made obsolete.
-- **Low coupling.** A module depends on as little as it can, through public names only. No cycles. Packages share code through `@trialkit/core` subpaths, not copies.
+- **Low coupling.** A module depends on as little as it can, through public names only. No cycles. Packages share code through `@evalmany/core` subpaths, not copies.
 - **Idiomatic.** Write the language and runner as their users expect: TypeScript with inferred types, Python with keyword arguments and `snake_case`, each test runner through its public API.
 - **Clean and clear.** Names say what a thing is. One responsibility per function; split a function when it needs a comment to explain its parts. Biome's complexity limit is a ceiling, not a target.
 - **Decomposed for reuse.** Shared rules live in one place (one validator, one reader, one classifier) and every caller uses it.
@@ -109,7 +109,7 @@ Mistakes made in this repository that span areas; check new code for them. Write
 - **Pitfall:** No time limit after removing the runner's own (`timeout: 0`, no `trialTimeoutMs`). **Do this:** A finite default wherever a runner limit is removed (`trialTimeoutMs` 120 s).
 - **Pitfall:** One word with several meanings (`expected` as a value, a picker, a literal and a human label). **Do this:** One meaning per word; rename the odd one (`label`).
 - **Pitfall:** Names that merge silently (two scorers named `exact` become one series). **Do this:** Validate uniqueness when the run starts.
-- **Pitfall:** An adapter that imports `_`-prefixed names from core. **Do this:** Export what adapters need from a public module (`@trialkit/core/adapter`, `trialkit.core.adapter`).
+- **Pitfall:** An adapter that imports `_`-prefixed names from core. **Do this:** Export what adapters need from a public module (`@evalmany/core/adapter`, `evalmany.core.adapter`).
 - **Pitfall:** A behavior added to one language's core only (Python rejected duplicate case ids at declaration, TypeScript did not). **Do this:** Pin it in a shared `spec/fixtures/scenarios` file, or in a test in both languages.
 - **Pitfall:** A depth limit counted on the value, not on the line that holds it: the reader refused a line that the writer wrote. **Do this:** Count levels as the reader does (the whole event line); round-trip the deepest accepted value in each language.
 - **Pitfall:** A recursive walk over user data (`RangeError`, `RecursionError` on deep values). **Do this:** Iterate with an explicit stack, or reject at a fixed depth first; test under a lowered recursion limit.

@@ -1,4 +1,4 @@
-"""The test form in `trialkit.core.adapter`: the options, the cases, and the body as trials.
+"""The test form in `evalmany.core.adapter`: the options, the cases, and the body as trials.
 
 The shared fixtures (`test_spec_test_form.py`) pin the outcomes that both languages must agree on.
 These tests check what is Python's own: the declaration, the threads, the end of a trial, and the
@@ -24,15 +24,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    assert_frames_of_core_are_hidden,
-    asynctest,
-    loop_problems,
-    nested,
-)
-from python.core.tests.test_lifecycle_regressions import start_trial_timeout_after, until_set
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     CaseResult,
     EvalCase,
@@ -42,11 +34,11 @@ from trialkit.core import (
     rate,
     scorer,
 )
-from trialkit.core._errors import SkipSignal, is_misuse
-from trialkit.core._hashing import config_hash
-from trialkit.core._policy import TrialPolicy, resolve_policy
-from trialkit.core._testform import BodyProgram, _is_hidden
-from trialkit.core.adapter import (
+from evalmany.core._errors import SkipSignal, is_misuse
+from evalmany.core._hashing import config_hash
+from evalmany.core._policy import TrialPolicy, resolve_policy
+from evalmany.core._testform import BodyProgram, _is_hidden
+from evalmany.core.adapter import (
     Body,
     CaseMarks,
     EvalSettings,
@@ -58,6 +50,14 @@ from trialkit.core.adapter import (
     create_suite,
     eval_settings,
 )
+from python.core.tests.support import (
+    MemoryReporter,
+    assert_frames_of_core_are_hidden,
+    asynctest,
+    loop_problems,
+    nested,
+)
+from python.core.tests.test_lifecycle_regressions import start_trial_timeout_after, until_set
 
 # Scheduling allowance for an event that must happen. Not a bound on speed.
 LOOP_LIMIT_S = 120
@@ -67,8 +67,8 @@ def expire_first_trial_after(
     monkeypatch: pytest.MonkeyPatch, entered: asyncio.Event, expire: asyncio.Event
 ) -> None:
     """Fire the first trial deadline when `expire` is set, and only after `entered`."""
-    from trialkit.core import _run as run_module
-    from trialkit.core import _trial as trial_module
+    from evalmany.core import _run as run_module
+    from evalmany.core import _trial as trial_module
 
     armed = False
     offset = 0.0
@@ -1296,7 +1296,7 @@ class TestWhatFailsAndWhatErrors:
         assert "body" in [frame.f_code.co_name for frame in frames]
         # The frames of core are hidden from a runner that reads `__tracebackhide__`.
         core = [
-            f for f in frames if "/src/trialkit/core/" in f.f_code.co_filename.replace("\\", "/")
+            f for f in frames if "/src/evalmany/core/" in f.f_code.co_filename.replace("\\", "/")
         ]
         assert core
         assert all(frame.f_locals.get("__tracebackhide__") is True for frame in core)

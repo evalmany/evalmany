@@ -12,10 +12,10 @@ from typing import Any
 import httpx
 import pytest
 
+from evalmany.core import InfrastructureError
+from evalmany.replay import Cassette
+from evalmany.replay.httpx import recording_transport, replay_transport
 from python.replay.tests.support import ByteChunks
-from trialkit.core import InfrastructureError
-from trialkit.replay import Cassette
-from trialkit.replay.httpx import recording_transport, replay_transport
 
 URL = "https://model.test/v1/stream"
 STREAMS = {

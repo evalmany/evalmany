@@ -8,8 +8,8 @@ import {
   infrastructureError,
   type ModelClient,
   type TrialContext,
-} from '@trialkit/core';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
 import type { Triage } from '../src/triage.ts';
 import { checks, tickets, triageScorers, trialPolicy } from './triage.eval.ts';
 

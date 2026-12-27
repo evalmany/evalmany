@@ -13,7 +13,7 @@ const root = new URL('../../../spec/fixtures/cli/', import.meta.url);
 
 describe('report --tags', () => {
   it('writes to --out and nothing to stdout', async () => {
-    await withTempDir('trialkit-tags-', async (dir) => {
+    await withTempDir('evalmany-tags-', async (dir) => {
       const out = join(dir, 'tags.md');
       const history = fileURLToPath(new URL('histories/head/head.jsonl', root));
       const { code, stdout } = await cli(

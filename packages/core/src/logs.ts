@@ -2,7 +2,7 @@ import { misuse } from './brands.js';
 import { eventProblem, isPlainObject } from './json.js';
 import { describeValue } from './text.js';
 
-export const LOG_ATTACHMENT = 'trialkit.log.v1';
+export const LOG_ATTACHMENT = 'evalmany.log.v1';
 const MAX_ENTRY_BYTES = 8192;
 /** Maximum total bytes of log payloads in one trial. */
 export const MAX_LOG_BYTES = 262_144;

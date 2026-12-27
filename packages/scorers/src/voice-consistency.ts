@@ -4,9 +4,9 @@ import {
   infrastructureError,
   type Pcm16,
   type Scorer,
-} from '@trialkit/core';
-import { optionNames, readEmbeddingVectors, rejectUnknownKeys } from '@trialkit/core/internal';
-import { misuseError } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { optionNames, readEmbeddingVectors, rejectUnknownKeys } from '@evalmany/core/internal';
+import { misuseError } from '@evalmany/core/util';
 import {
   callAudioModel,
   checkAudioModel,

@@ -1,5 +1,5 @@
 import { sep } from 'node:path';
-import { percent, plural, requireTime } from '@trialkit/core/internal';
+import { percent, plural, requireTime } from '@evalmany/core/internal';
 import { caseText, commitText, evalText, policyValueText, rateText, timeText } from '../format.js';
 import type {
   EvalSummary,

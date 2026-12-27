@@ -3,9 +3,9 @@ import {
   type Pcm16,
   type Scorer,
   type TranscriptionClient,
-} from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import {
   callAudioModel,
   checkAudioModel,

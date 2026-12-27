@@ -19,8 +19,8 @@ function enable() {
 async function parallelWorker(file, peer) {
   if (!enabled) return;
   if (!isMainThread) throw new Error('parallel files must use worker processes, not threads');
-  const report = process.env.TRIALKIT_CONTRACT_REPORT;
-  if (!report) throw new Error('parallel files need TRIALKIT_CONTRACT_REPORT');
+  const report = process.env.EVALMANY_CONTRACT_REPORT;
+  if (!report) throw new Error('parallel files need EVALMANY_CONTRACT_REPORT');
   const dir = join(dirname(report), 'parallel-workers');
   mkdirSync(dir, { recursive: true });
   const own = { file, pid: process.pid };
@@ -66,7 +66,7 @@ async function parallelWorker(file, peer) {
     }
   });
   console.info(
-    `trialkit-contract: parallel worker ${JSON.stringify({ ...own, peer, peerPid: other.pid })}`,
+    `evalmany-contract: parallel worker ${JSON.stringify({ ...own, peer, peerPid: other.pid })}`,
   );
 }
 

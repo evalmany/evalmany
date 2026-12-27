@@ -10,8 +10,8 @@ import {
   type Scorer,
   type ScoreValue,
   type TokenUsage,
-} from '@trialkit/core';
-import { MeteredResponseError } from '@trialkit/core/internal';
+} from '@evalmany/core';
+import { MeteredResponseError } from '@evalmany/core/internal';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { Conversation } from '../src/conversation.js';
 import {

@@ -10,13 +10,13 @@ from typing import Any
 import httpx
 import pytest
 
-from python.replay.tests.support import ByteChunks
-from trialkit.replay import (
+from evalmany.replay import (
     Cassette,
     read_cassette,
     write_cassette,
 )
-from trialkit.replay.httpx import recording_transport, replay_transport
+from evalmany.replay.httpx import recording_transport, replay_transport
+from python.replay.tests.support import ByteChunks
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "spec/fixtures/replay"
@@ -97,7 +97,7 @@ def test_invalid_seed_is_misuse_before_upstream_or_replacement(
     ):
         with pytest.raises(TypeError, match=row["problem"]) as caught:
             attempt()
-        assert getattr(caught.value, "trialkit", None) == "misuse"
+        assert getattr(caught.value, "evalmany", None) == "misuse"
     assert path.read_bytes() == previous
 
 

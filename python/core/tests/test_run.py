@@ -18,18 +18,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    assert_frames_of_core_are_hidden,
-    asynctest,
-    equals,
-    loop_problems,
-    named_scorer,
-    nested,
-    scripted_eval,
-    single_case_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Attachment,
     CaseResult,
@@ -44,11 +33,22 @@ from trialkit.core import (
     rate,
     run_eval,
 )
-from trialkit.core import _run as run_module
-from trialkit.core._hashing import config_hash, input_hash
-from trialkit.core._version import VERSION
-from trialkit.core.adapter import create_suite, start_run
-from trialkit.core.util import canonical_json, sha256_hex
+from evalmany.core import _run as run_module
+from evalmany.core._hashing import config_hash, input_hash
+from evalmany.core._version import VERSION
+from evalmany.core.adapter import create_suite, start_run
+from evalmany.core.util import canonical_json, sha256_hex
+from python.core.tests.support import (
+    MemoryReporter,
+    assert_frames_of_core_are_hidden,
+    asynctest,
+    equals,
+    loop_problems,
+    named_scorer,
+    nested,
+    scripted_eval,
+    single_case_eval,
+)
 
 RIGHT = "right"
 ONE_CASE = [EvalCase(id="a", input="in", expected=RIGHT)]
@@ -1614,8 +1614,8 @@ class TestDurations:
         # Work advances a nonzero clock; internal clock reads do not advance time.
         clock = SimpleNamespace(now=10.0)
         clock.perf_counter = lambda: clock.now
-        monkeypatch.setattr("trialkit.core._run.time", clock)
-        monkeypatch.setattr("trialkit.core._trial.time", clock)
+        monkeypatch.setattr("evalmany.core._run.time", clock)
+        monkeypatch.setattr("evalmany.core._trial.time", clock)
 
         async def task(_: str, ctx: TrialContext) -> str:
             clock.now = 10.125
@@ -1646,7 +1646,7 @@ class TestDurations:
         now = 0.0
         clock = SimpleNamespace(perf_counter=lambda: now)
         for module in ("_run", "_trial", "_context"):
-            monkeypatch.setattr(f"trialkit.core.{module}.time", clock)
+            monkeypatch.setattr(f"evalmany.core.{module}.time", clock)
         loop = asyncio.get_running_loop()
         call_later = loop.call_later
         wakes: list[tuple[float, Callable[..., object], tuple[Any, ...], asyncio.TimerHandle]] = []
@@ -2008,7 +2008,7 @@ class TestEvents:
         ]
         assert len({event["runId"] for event in reporter.events}) == 1
         assert reporter.events[0]["labels"] == {"commit": "abc"}
-        assert reporter.events[0]["library"] == {"name": "trialkit-core", "version": VERSION}
+        assert reporter.events[0]["library"] == {"name": "evalmany-core", "version": VERSION}
 
     @asynctest
     async def test_time_has_milliseconds_and_ends_with_z(self) -> None:

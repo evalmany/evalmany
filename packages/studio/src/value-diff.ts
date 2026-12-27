@@ -1,7 +1,7 @@
 // The Save preview: a line diff of two JSON values, and the case rows as the validator returns them.
 
-import { casesFromRows } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import { casesFromRows } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import type { JsonObject } from './protocol.js';
 
 export interface DiffLine {

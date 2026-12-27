@@ -945,7 +945,7 @@ describe('createTestSuite: the run', () => {
     );
   });
 
-  it('keeps the class of a mistake in the use of trialkit in the test error: a RangeError', async () => {
+  it('keeps the class of a mistake in the use of evalmany in the test error: a RangeError', async () => {
     const suite = suiteOf((evalIt) =>
       evalIt('a', (ctx) => {
         ctx.metric('latency', Number.NaN);

@@ -8,8 +8,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Dataset,
     EvalCase,
@@ -21,8 +20,9 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._validate import CheckedDefinition, RunOptions
-from trialkit.core.adapter import create_suite, start_run
+from evalmany.core._validate import CheckedDefinition, RunOptions
+from evalmany.core.adapter import create_suite, start_run
+from python.core.tests.support import SPEC, MemoryReporter, asynctest
 
 IDENTITY = json.loads((SPEC / "fixtures/registered-case.json").read_text("utf-8"))
 

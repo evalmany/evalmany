@@ -10,12 +10,12 @@ from typing import Any, Literal
 
 import pytest
 
+from evalmany.core import AtLeast, Dataset, EvalCase, Rate, rate, run_eval
+from evalmany.core._checks import CheckCoverage, evaluate_check
+from evalmany.core._jsontext import json_text
+from evalmany.core._results import CaseResult
+from evalmany.core.adapter import create_suite, start_run
 from python.core.tests.support import SPEC, asynctest, scripted_eval
-from trialkit.core import AtLeast, Dataset, EvalCase, Rate, rate, run_eval
-from trialkit.core._checks import CheckCoverage, evaluate_check
-from trialkit.core._jsontext import json_text
-from trialkit.core._results import CaseResult
-from trialkit.core.adapter import create_suite, start_run
 
 SAMPLING = json.loads((SPEC / "fixtures/trial-rate-completeness.json").read_text("utf-8"))
 

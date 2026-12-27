@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path';
-import { casesFromRows, type EvalCase, type Span } from '@trialkit/core';
-import { rejectUnknownKeys, validateSpans } from '@trialkit/core/internal';
+import { casesFromRows, type EvalCase, type Span } from '@evalmany/core';
+import { rejectUnknownKeys, validateSpans } from '@evalmany/core/internal';
 import {
   canonicalJson,
   describeValue,
@@ -8,7 +8,7 @@ import {
   misuseError,
   sha256Hex,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { createWith } from './create.js';
 import type { Trace } from './trace-read.js';
 

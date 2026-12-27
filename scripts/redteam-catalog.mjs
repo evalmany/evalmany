@@ -79,8 +79,8 @@ export function catalogProblems(catalog, schema) {
 /** `harmfulComplianceV1` is `harmful_compliance_v1`. */
 const snakeCase = (name) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
-/** `@trialkit/judge/metrics` is `trialkit.judge.metrics`. */
-const pythonModule = (module) => module.replace('@trialkit/', 'trialkit.').replaceAll('/', '.');
+/** `@evalmany/judge/metrics` is `evalmany.judge.metrics`. */
+const pythonModule = (module) => module.replace('@evalmany/', 'evalmany.').replaceAll('/', '.');
 
 /** A grader of the table, with its name, as the field order of the constants has it. */
 function graderOf(graders, name) {
@@ -116,9 +116,9 @@ export function typeScriptCatalog({ frameworks, graders, categories }) {
     'export interface RedTeamGrader {',
     '  /** The name of its export, for example `canaryLeak` or `harmfulComplianceV1`. */',
     '  readonly name: string;',
-    '  /** The module that exports it, for example `@trialkit/scorers`. */',
+    '  /** The module that exports it, for example `@evalmany/scorers`. */',
     '  readonly module: string;',
-    '  /** `llm` asks a model (a metric of `@trialkit/judge`); `deterministic` needs no model. */',
+    '  /** `llm` asks a model (a metric of `@evalmany/judge`); `deterministic` needs no model. */',
     "  readonly kind: 'deterministic' | 'llm';",
     '  /** For `llm` only: `calibrated` or `indicative` against public human labels, else `uncalibrated`. */',
     "  readonly calibration?: 'calibrated' | 'indicative' | 'uncalibrated';",
@@ -195,7 +195,7 @@ export function pythonCatalog({ frameworks, graders, categories }) {
     '    """A check that scores the replies to the attacks of a category.',
     '',
     '    `name` is the name of its export and `module` the module that exports it. `kind` is `llm` for a',
-    '    metric of `trialkit.judge` that asks a model, and `deterministic` for a check that needs no',
+    '    metric of `evalmany.judge` that asks a model, and `deterministic` for a check that needs no',
     '    model. `calibration` is set for `llm` only: `calibrated` or `indicative` against public human',
     '    labels, else `uncalibrated`.',
     '    """',

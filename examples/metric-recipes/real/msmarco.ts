@@ -13,7 +13,7 @@
 // strictly first in 83 of the 240 cases. Neither count is in the repository.
 //
 // Run: node examples/metric-recipes/real/msmarco.ts [--cache DIR] [--check] [--rewrite-manifest]
-import type { Metadata } from '@trialkit/core';
+import type { Metadata } from '@evalmany/core';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
 import type { Converter, FixtureSpec } from './shared/converter.ts';

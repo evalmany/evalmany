@@ -49,10 +49,10 @@
   },
   {
     "why": "a removal has no new lines and no new file",
-    "display": ".github/workflows/trialkit.yml",
+    "display": ".github/workflows/evalmany.yml",
     "before": "a\nb\n",
     "after": "",
     "remove": true,
-    "diff": "--- a/.github/workflows/trialkit.yml\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
+    "diff": "--- a/.github/workflows/evalmany.yml\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
   }
 ]

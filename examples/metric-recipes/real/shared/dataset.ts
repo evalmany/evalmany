@@ -1,6 +1,6 @@
 // A dataset at a pinned revision, and what a converter says about it in every case it makes.
-import type { Metadata } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 
 /** Lowercase words joined by `-`: the form of a dataset id, a converter name and a recipe id. */
 export const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

@@ -15,7 +15,7 @@ const script = fileURLToPath(new URL('../calibrate.ts', import.meta.url));
 
 /** Runs `body` in a folder of its own, and removes the folder after it. */
 async function inFolder(body: (directory: string) => Promise<void>): Promise<void> {
-  const directory = await mkdtemp(join(tmpdir(), 'trialkit-cli-options-'));
+  const directory = await mkdtemp(join(tmpdir(), 'evalmany-cli-options-'));
   try {
     await body(directory);
   } finally {

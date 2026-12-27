@@ -40,7 +40,7 @@ const CONTRACTS = ['values.md', 'hashes.md', 'replay.md', 'templates/README.md']
 
 /** Runs `use` with a repository that has these files, and removes the repository. */
 function withRepository(files, use) {
-  const root = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  const root = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(root, path)), { recursive: true });

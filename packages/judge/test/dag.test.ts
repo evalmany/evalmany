@@ -8,8 +8,8 @@ import {
   type Scorer,
   type ScoreValue,
   type Span,
-} from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   calibrate,

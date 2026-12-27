@@ -1,13 +1,13 @@
-# The trialkit site
+# The evalmany site
 
-The documentation site and home page of trialkit, made with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). It is a private workspace of the monorepo, and `pnpm check` does not build it.
+The documentation site and home page of evalmany, made with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). It is a private workspace of the monorepo, and `pnpm check` does not build it.
 
 ## Run it
 
-Install and build once at the root of the repository (`pnpm install && pnpm build`): the site runs the built `trialkit` command to make its reports (see [The reports](#the-reports)). It needs Node.js 22.23.4 or later, which is the minimum of Astro 7.
+Install and build once at the root of the repository (`pnpm install && pnpm build`): the site runs the built `evalmany` command to make its reports (see [The reports](#the-reports)). It needs Node.js 22.23.4 or later, which is the minimum of Astro 7.
 
 ```sh
-pnpm --filter site dev      # http://localhost:4321/trialkit/, with live reload
+pnpm --filter site dev      # http://localhost:4321/, with live reload
 pnpm --filter site build    # the site in site/dist, with the search index and the link check
 pnpm --filter site preview  # serves site/dist
 pnpm --filter site test     # the tests of the content pipeline (node:test, no browser); pnpm test runs them too
@@ -40,10 +40,10 @@ The pages of the docs are not written in `site/`. `scripts/` makes them from the
 
 A page is its source, except that the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, each link gets the address that it needs on the site, and a report block gets a box and a frame (see [The reports](#the-reports)).
 
-- A link to a source that has a page goes to that page. A link to a heading goes to the page that has the heading, with its id there. An address of this repository on GitHub (`https://github.com/lzehrung/trialkit/blob/main/docs/design.md`, as the package READMEs write it) follows the same rule.
+- A link to a source that has a page goes to that page. A link to a heading goes to the page that has the heading, with its id there. An address of this repository on GitHub (`https://github.com/evalmany/evalmany/blob/main/docs/design.md`, as the package READMEs write it) follows the same rule.
 - A page that no repository file holds, such as `/comparison/`, is linked by its public address (`SITE_URL`, `BASE` and the route), so the link also works on GitHub. On the site it becomes a link of the site, and a page or a heading that does not exist fails the build.
 - The comparison pages have no Markdown file. `scripts/comparison.mjs` at the root renders their Markdown from `docs/comparison.json` each time the pages are made, and the edit link of both pages goes to the JSON. `pnpm docs:comparison` writes only the comparison block of the root `README.md`.
-- A link to a heading of the root README stays on the site when that heading has a page: `Why trialkit` and `Start here` on the home page, `Packages` (and `TypeScript` and `Python`) on `/reference/`, and `Requirements and install`, `Before the first release`, `Reports and CI` and `Use something else when` on their own pages. Any other README heading goes to GitHub.
+- A link to a heading of the root README stays on the site when that heading has a page: `Why evalmany` and `Start here` on the home page, `Packages` (and `TypeScript` and `Python`) on `/reference/`, and `Requirements and install`, `Before the first release`, `Reports and CI` and `Use something else when` on their own pages. Any other README heading goes to GitHub.
 - A link to the folder `examples/` goes to the examples index, which the generator writes from the READMEs: one row for each example, with the start of its README and its folder. The sidebar labels an example by its title, without the `Example: ` lead.
 - A link to any other file or folder of the repository goes to that file or folder on GitHub.
 - A link whose file or heading does not exist fails the build, with the file and the line. So does a link to an address that the site left (`RETIRED_ADDRESSES` in `scripts/repo.mjs`). A relative image fails it too: use an absolute address.
@@ -57,15 +57,15 @@ A page is its source, except that the `# Title` heading becomes the page title, 
 
 `scripts/landing.mjs` extracts home page copy from the top of the root `README.md` by Markdown structure and fails the build if a required block is missing:
 
-- Bold tagline under `# trialkit`, opening paragraph, and `Pre-release` blockquote.
+- Bold tagline under `# evalmany`, opening paragraph, and `Pre-release` blockquote.
 - First `sh` block (install command), first `ts` block (example; leading `// file.ts` sets its title), caption paragraph (first inline code titles the terminal), and `text` block (output).
-- Lists under `## Why trialkit` and `## Start here`. The "See the examples" button links to `/examples/minimal/`.
+- Lists under `## Why evalmany` and `## Start here`. The "See the examples" button links to `/examples/minimal/`.
 
 ## The reports
 
 A doc marks the place of a report with `<!-- report:start <name> -->` and `<!-- report:end -->`, and `scripts/reports.mjs` at the root (`pnpm docs:reports`) writes the Markdown report between them. The site shows that text as it is, because it is part of the source. The site adds the HTML report of the same history:
 
-- `scripts/report-pages.mjs` runs the built `trialkit report` on each history that `REPORTS` of `scripts/reports.mjs` lists, when `astro dev` or `astro build` starts. It writes one self-contained file to `public/reports/<name>.html` (`/reports/<name>.html` on the site: the dev server of Astro does not serve the `index.html` of a folder) and puts a link back to the docs at its top. Git ignores `public/reports/`.
+- `scripts/report-pages.mjs` runs the built `evalmany report` on each history that `REPORTS` of `scripts/reports.mjs` lists, when `astro dev` or `astro build` starts. It writes one self-contained file to `public/reports/<name>.html` (`/reports/<name>.html` on the site: the dev server of Astro does not serve the `index.html` of a folder) and puts a link back to the docs at its top. Git ignores `public/reports/`.
 - After each block, `scripts/pages.mjs` adds a frame and a link to the report (`blockEdits` in `scripts/report-pages.mjs`). It wraps the text in `.report-text`, so wide tables scroll. `test/report-pages.test.mjs` checks frame targets and the back-link in a real report. The site build renders every history; `starlight-links-validator` checks page links.
 
 Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a block is out of date, and the site build fails when it cannot make a report (for example, when `pnpm build` has not run).
@@ -79,17 +79,16 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 
 ## Publish the site
 
-The live site is <https://trialkit.pages.dev/trialkit/>: a Cloudflare Pages project (`trialkit`) that serves a local build, because the hosted `site.yml` workflow is disabled to avoid runner charges. `SITE_URL` and `BASE` in `scripts/repo.mjs` hold the address.
+The live site is <https://evalmany.com/>: a Cloudflare Pages project (`evalmany`) that serves a local build, because the hosted `site.yml` workflow is disabled to avoid runner charges. `SITE_URL` and `BASE` in `scripts/repo.mjs` hold the address.
 
 1. At the root of the repository, run `pnpm install && pnpm build`, then `pnpm --filter site build`.
-2. Copy `site/dist` into a folder named `trialkit` (the path in `BASE`), and put a `_redirects` file with the line `/ /trialkit/ 302` next to that folder.
-3. From the folder that holds both, run `npx wrangler pages deploy . --project-name trialkit --branch main`.
+2. Run `npx wrangler pages deploy site/dist --project-name evalmany --branch main`.
 
 To publish with GitHub Pages instead, set the address before the first build, because the build writes it into every page:
 
-1. In `scripts/repo.mjs`, set `SITE_URL` and `BASE` to the address that GitHub Pages gives the site, take that address out of `RETIRED_ADDRESSES`, and commit.
+1. In `scripts/repo.mjs`, set `SITE_URL` and `BASE` to the address that GitHub Pages gives the site, take that address out of `RETIRED_ADDRESSES` if it is there, and commit.
 2. Make the repository public.
-3. Turn on Pages with Actions as the source: `gh api -X POST repos/lzehrung/trialkit/pages -f build_type=workflow`.
+3. Turn on Pages with Actions as the source: `gh api -X POST repos/evalmany/evalmany/pages -f build_type=workflow`.
 4. Enable `site.yml` only when hosted builds are intended. While enabled, it builds each pull request and each push to `main`.
 5. Start the `site` workflow on `main`. The deploy job requires a public repository.
 

@@ -1,4 +1,4 @@
-import { isPlainObject } from '@trialkit/core/util';
+import { isPlainObject } from '@evalmany/core/util';
 import { safeCount } from '../model/counts.js';
 import type { HistoryRun } from './types.js';
 

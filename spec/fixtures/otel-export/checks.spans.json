@@ -2,16 +2,16 @@
   "genAi": false,
   "spans": [
     {
-      "name": "trialkit.trial a #1",
-      "parent": ["trialkit.run checks", "trialkit.case a"],
+      "name": "evalmany.trial a #1",
+      "parent": ["evalmany.run checks", "evalmany.case a"],
       "startNs": "1793448000011000000",
       "endNs": "1793448000020000000",
       "attributes": {
-        "trialkit.case_id": "a",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "pass",
-        "trialkit.score.exact.value": 1,
-        "trialkit.score.exact.pass": true
+        "evalmany.case_id": "a",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "pass",
+        "evalmany.score.exact.value": 1,
+        "evalmany.score.exact.pass": true
       },
       "events": [],
       "status": {
@@ -19,13 +19,13 @@
       }
     },
     {
-      "name": "trialkit.case a",
-      "parent": ["trialkit.run checks"],
+      "name": "evalmany.case a",
+      "parent": ["evalmany.run checks"],
       "startNs": "1793448000010000000",
       "endNs": "1793448000021000000",
       "attributes": {
-        "trialkit.case_id": "a",
-        "trialkit.outcome": "pass"
+        "evalmany.case_id": "a",
+        "evalmany.outcome": "pass"
       },
       "events": [],
       "status": {
@@ -33,62 +33,62 @@
       }
     },
     {
-      "name": "trialkit.run checks",
+      "name": "evalmany.run checks",
       "parent": null,
       "startNs": "1793448000000000000",
       "endNs": "1793448000060000000",
       "attributes": {
-        "trialkit.eval": "checks",
-        "trialkit.run_id": "run-checks",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.label.suite": "nightly",
-        "trialkit.ok": false,
-        "trialkit.stopped_by": "tokenBudget"
+        "evalmany.eval": "checks",
+        "evalmany.run_id": "run-checks",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.label.suite": "nightly",
+        "evalmany.ok": false,
+        "evalmany.stopped_by": "tokenBudget"
       },
       "events": [
         {
-          "name": "trialkit.check",
+          "name": "evalmany.check",
           "timeNs": "1793448000050000000",
           "attributes": {
-            "trialkit.check.name": "pass rate",
-            "trialkit.check.outcome": "pass",
-            "trialkit.check.value": 0.5
+            "evalmany.check.name": "pass rate",
+            "evalmany.check.outcome": "pass",
+            "evalmany.check.value": 0.5
           }
         },
         {
-          "name": "trialkit.check",
+          "name": "evalmany.check",
           "timeNs": "1793448000051000000",
           "attributes": {
-            "trialkit.check.name": "latency",
-            "trialkit.check.outcome": "fail",
-            "trialkit.check.value": 1200,
-            "trialkit.check.reason": "p95 is above 1000 ms"
+            "evalmany.check.name": "latency",
+            "evalmany.check.outcome": "fail",
+            "evalmany.check.value": 1200,
+            "evalmany.check.reason": "p95 is above 1000 ms"
           }
         },
         {
-          "name": "trialkit.check",
+          "name": "evalmany.check",
           "timeNs": "1793448000052000000",
           "attributes": {
-            "trialkit.check.name": "zero",
-            "trialkit.check.outcome": "pass",
-            "trialkit.check.value": 0
+            "evalmany.check.name": "zero",
+            "evalmany.check.outcome": "pass",
+            "evalmany.check.value": 0
           }
         },
         {
-          "name": "trialkit.check",
+          "name": "evalmany.check",
           "timeNs": "1793448000053000000",
           "attributes": {
-            "trialkit.check.name": "crash",
-            "trialkit.check.outcome": "error",
-            "trialkit.check.reason": "the check threw"
+            "evalmany.check.name": "crash",
+            "evalmany.check.outcome": "error",
+            "evalmany.check.reason": "the check threw"
           }
         },
         {
-          "name": "trialkit.check",
+          "name": "evalmany.check",
           "timeNs": "1793448000054000000",
           "attributes": {
-            "trialkit.check.name": "partial",
-            "trialkit.check.outcome": "skip"
+            "evalmany.check.name": "partial",
+            "evalmany.check.outcome": "skip"
           }
         }
       ],

@@ -1,6 +1,6 @@
-import type { EvalCase, Scorer, ScoreValue } from '@trialkit/core';
-import { optionNames, plainJsonContainerKind, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, errorMessage, misuseError } from '@trialkit/core/util';
+import type { EvalCase, Scorer, ScoreValue } from '@evalmany/core';
+import { optionNames, plainJsonContainerKind, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, errorMessage, misuseError } from '@evalmany/core/util';
 import {
   assertUnit,
   checkName,

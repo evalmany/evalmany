@@ -30,7 +30,7 @@ function caseEvents(table, suite, outcomes) {
 
 // An error case, whose task threw. The test fails with a short infrastructure error: one line, the
 // reason once, then the task's stack, whose first frame in user code is the task (`at`), and the
-// error that the task's error names as its cause. No runner can read a brand from it (`trialkit`).
+// error that the task's error names as its cause. No runner can read a brand from it (`evalmany`).
 const taskFailed = (needs) => ({
   state: 'failed',
   annotations: counts('0/0 trials passed, 1 error'),
@@ -48,7 +48,7 @@ const taskFailed = (needs) => ({
 // `score` or a refused runner feature. `at` is the file of the first frame of the stack in user
 // code: the declaring call for an error with no frame of its own (a timeout, a refused runner
 // feature), and the body for a call of `run` or `score` that core refused or that the body did not
-// await. A mistake in the use of trialkit (`misuse`) keeps the class of its error, `TypeError`; the
+// await. A mistake in the use of evalmany (`misuse`) keeps the class of its error, `TypeError`; the
 // others are `InfrastructureError`.
 const coreError = (annotations, message, at, name = 'InfrastructureError') => ({
   state: 'failed',
@@ -807,7 +807,7 @@ const runConfig = {
 };
 
 /**
- * The trialkit events of each eval that started a run. A case is `<outcome> <passing
+ * The evalmany events of each eval that started a run. A case is `<outcome> <passing
  * trials>/<trials>`, so the flaky case shows its three trials. A check is its outcome; a skipped
  * check also has its reason. `labels`, `config` and `configHash` are the fields of RunStarted, when
  * there are any. `policy` is its policy: an eval is checked for it only when its entry lists it.

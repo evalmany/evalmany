@@ -1,7 +1,7 @@
-"""The Markdown report of `trialkit report`, byte for byte as the TypeScript command line writes it.
+"""The Markdown report of `evalmany report`, byte for byte as the TypeScript command line writes it.
 
 The rows of `spec/fixtures/cli/report-cases.json` hold histories in a compact form. A test expands a
-row into files, runs `trialkit report` on them, and compares the output with the file that the
+row into files, runs `evalmany report` on them, and compares the output with the file that the
 TypeScript command line wrote (`spec/cli.md` describes the rows). The other tests check the rules
 of text length and of the byte budget of the trace evidence against TypeScript.
 """
@@ -16,20 +16,20 @@ from typing import Any, Literal
 
 import pytest
 
+from evalmany.cli import main
+from evalmany.cli._history.types import TrialRecord
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import SummaryOptions
+from evalmany.cli._render._html_evidence import HtmlEvidence, _trace
+from evalmany.cli._render.limits import bounded, short_text, utf8_length
+from evalmany.cli._render.report import _source_path, render_report
+from evalmany.cli._render.trace import TraceBudget, trace_markdown
+from evalmany.core.internal import parse_time
 from python.core.tests.growth import LIMIT, growth
-from trialkit.cli import main
-from trialkit.cli._history.types import TrialRecord
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import SummaryOptions
-from trialkit.cli._render._html_evidence import HtmlEvidence, _trace
-from trialkit.cli._render.limits import bounded, short_text, utf8_length
-from trialkit.cli._render.report import _source_path, render_report
-from trialkit.cli._render.trace import TraceBudget, trace_markdown
-from trialkit.core.internal import parse_time
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROWS = json.loads((ROOT / "report-cases.json").read_text(encoding="utf-8"))
-LOG = "trialkit.log.v1"
+LOG = "evalmany.log.v1"
 
 
 def _fill(value: Any, n: int) -> Any:
@@ -128,7 +128,7 @@ def _run_events(run: dict[str, Any], position: int) -> list[dict[str, Any]]:
         "type": "RunStarted",
         "evalName": run.get("evalName", "classify"),
         "dataset": {"id": "tickets", "hash": dataset_hash, "size": run.get("size", 3)},
-        "library": {"name": "@trialkit/core", "version": "0.1.0"},
+        "library": {"name": "@evalmany/core", "version": "0.1.0"},
         "policy": {
             "trials": run.get("trials", 1),
             "verdict": run.get("verdict", "all"),
@@ -228,12 +228,12 @@ def test_report_matches_typescript(
     [
         (
             SummaryOptions(),
-            "## trialkit report\n\n0 evals, 0 runs. Series by model · prompt.\n\n"
+            "## evalmany report\n\n0 evals, 0 runs. Series by model · prompt.\n\n"
             "No runs to report.\n",
         ),
         (
             SummaryOptions(by=[], since=parse_time("2026-11-01T00:00:00Z"), last=3, k=[1, 3]),
-            "## trialkit report\n\n0 evals, 0 runs. One series per eval. Window: runs that started "
+            "## evalmany report\n\n0 evals, 0 runs. One series per eval. Window: runs that started "
             "at or after 2026-11-01 00:00 UTC, the latest 3 runs per series.\n\n"
             "No runs to report.\n",
         ),

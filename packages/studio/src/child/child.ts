@@ -1,9 +1,9 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { casesFromRows, type EvalCase, runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { casesFromRows, type EvalCase, runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { isStudio } from '../brand.js';
 import type { StudioDefinition, StudioTestDefinition } from '../index.js';
 import {
@@ -293,7 +293,7 @@ async function main(): Promise<void> {
     const { default: value } = isPlainObject(imported) ? imported : {};
     if (!isStudio(value)) {
       throw new TypeError(
-        `studio file must default-export a value returned by studio(); another copy of @trialkit/studio can also cause this error (child: ${import.meta.url}, file: ${pathToFileURL(resolve(studioFile)).href})`,
+        `studio file must default-export a value returned by studio(); another copy of @evalmany/studio can also cause this error (child: ${import.meta.url}, file: ${pathToFileURL(resolve(studioFile)).href})`,
       );
     }
     const result = await execute(value as Definition, request, abort.signal, resolve(studioFile));

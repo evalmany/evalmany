@@ -38,7 +38,7 @@ const rows = fixture.aliases.flatMap((alias) =>
   ['report', 'compare'].map((command) => ({ alias, command })),
 );
 it.for(rows)('$command refuses the $alias output alias', async ({ command, alias }, { skip }) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-safety-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-output-safety-'));
   folders.push(folder);
   const source = join(folder, 'history.jsonl');
   const bytes = readFileSync(new URL('replay-reports/passed.jsonl', root));
@@ -117,7 +117,7 @@ it.for(fixture.windowsDangling)(
   'protects a Windows link target from $out',
   async (row, { skip }) => {
     if (process.platform !== 'win32') return skip('requires Win32 path resolution');
-    const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-safety-'));
+    const folder = mkdtempSync(join(tmpdir(), 'evalmany-output-safety-'));
     folders.push(folder);
     const bytes = readFileSync(new URL('replay-reports/passed.jsonl', root));
     const source = join(folder, 'history.jsonl');
@@ -138,7 +138,7 @@ it.for(fixture.windowsDangling)(
 
 it.for(fixture.waived)('waived base: $name', async (row, { skip }) => {
   if (row.windows && process.platform !== 'win32') return skip('requires Win32 path resolution');
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-safety-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-output-safety-'));
   folders.push(folder);
   const bytes = readFileSync(new URL('replay-reports/passed.jsonl', root));
   const head = join(folder, 'head.jsonl');
@@ -171,7 +171,7 @@ it.for(fixture.waived)('waived base: $name', async (row, { skip }) => {
 });
 
 it('writes a separate report twice beside a dangling input link', async ({ skip }) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-safety-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-output-safety-'));
   folders.push(folder);
   writeFileSync(
     join(folder, 'history.jsonl'),
@@ -195,7 +195,7 @@ it('writes a separate report twice beside a dangling input link', async ({ skip 
 it('refuses a file output when a cyclic input link makes its identity uncertain', async ({
   skip,
 }) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-cycle-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-output-cycle-'));
   folders.push(folder);
   const inputs = join(folder, 'hist');
   mkdirSync(inputs);
@@ -228,7 +228,7 @@ it.skipIf(process.platform !== 'win32')(
   async ({ skip }) => {
     const drive = [...'ZYXWVUTSRQPONMLKJIHGF'].find((letter) => !existsSync(`${letter}:\\`));
     if (drive === undefined) return skip('no absent drive letter is available');
-    const folder = mkdtempSync(join(tmpdir(), 'trialkit-output-safety-'));
+    const folder = mkdtempSync(join(tmpdir(), 'evalmany-output-safety-'));
     folders.push(folder);
     const head = join(folder, 'head.jsonl');
     writeFileSync(head, readFileSync(new URL('replay-reports/passed.jsonl', root)));

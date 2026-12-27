@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { runEval, type Scorer, type ScoreValue, type Span } from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import { runEval, type Scorer, type ScoreValue, type Span } from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, it, vi } from 'vitest';
 import { EVIDENCE_FIELDS, type Metric } from '../src/template.js';
 import {

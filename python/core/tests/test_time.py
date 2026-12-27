@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import run_eval
+from evalmany.core.internal import parse_time
 from python.core.tests.support import MemoryReporter, asynctest, scripted_eval
-from trialkit.core import run_eval
-from trialkit.core.internal import parse_time
 
 _ROWS: list[dict[str, Any]] = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/times.json").read_text(encoding="utf-8")

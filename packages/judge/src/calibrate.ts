@@ -9,9 +9,9 @@ import {
   type Span,
   type TokenUsage,
   wilson,
-} from '@trialkit/core';
-import { optionNames, rejectUnknownKeys, snapshotPlainEvent } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { optionNames, rejectUnknownKeys, snapshotPlainEvent } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, misuseError } from '@evalmany/core/util';
 import { isPromptSource, type PromptSource } from './engine.js';
 import { type LabelFile, readLabelFile } from './label-file.js';
 import { dataProperty, SnapshotProblem, snapshotSpans } from './snapshot.js';

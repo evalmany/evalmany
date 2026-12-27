@@ -3,8 +3,8 @@ import {
   plainJsonContainerKind,
   rejectUnknownKeys,
   requireText,
-} from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 
 /** Where the payload goes among the lines of the string. */
 export type PoisonPosition = 'start' | 'middle' | 'end';

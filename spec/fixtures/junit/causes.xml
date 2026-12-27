@@ -3,8 +3,8 @@
   <testsuite name="causes" tests="2" failures="1" errors="1" skipped="0" time="0.060" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-causes"/>
-      <property name="trialkit.ok" value="false"/>
+      <property name="evalmany.run_id" value="run-causes"/>
+      <property name="evalmany.ok" value="false"/>
     </properties>
     <testcase classname="causes" name="chain" time="0.003">
       <error message="InfrastructureError: judge returned 503">trial 1: error

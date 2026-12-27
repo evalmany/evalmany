@@ -2,21 +2,21 @@
   "genAi": false,
   "spans": [
     {
-      "name": "trialkit.trial billing #1",
-      "parent": ["trialkit.run triage", "trialkit.case billing"],
+      "name": "evalmany.trial billing #1",
+      "parent": ["evalmany.run triage", "evalmany.case billing"],
       "startNs": "1793448000020000000",
       "endNs": "1793448000123000000",
       "attributes": {
-        "trialkit.case_id": "billing",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "pass",
-        "trialkit.score.exact.value": 1,
-        "trialkit.score.exact.pass": true,
-        "trialkit.score.tone.value": 0.75,
-        "trialkit.score.tone.pass": true,
-        "trialkit.tokens.input": 5,
-        "trialkit.tokens.output": 7,
-        "trialkit.task_trace_id": "trace-1"
+        "evalmany.case_id": "billing",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "pass",
+        "evalmany.score.exact.value": 1,
+        "evalmany.score.exact.pass": true,
+        "evalmany.score.tone.value": 0.75,
+        "evalmany.score.tone.pass": true,
+        "evalmany.tokens.input": 5,
+        "evalmany.tokens.output": 7,
+        "evalmany.task_trace_id": "trace-1"
       },
       "events": [],
       "status": {
@@ -24,16 +24,16 @@
       }
     },
     {
-      "name": "trialkit.trial billing #2",
-      "parent": ["trialkit.run triage", "trialkit.case billing"],
+      "name": "evalmany.trial billing #2",
+      "parent": ["evalmany.run triage", "evalmany.case billing"],
       "startNs": "1793448000130000000",
       "endNs": "1793448000181000000",
       "attributes": {
-        "trialkit.case_id": "billing",
-        "trialkit.trial": 2,
-        "trialkit.outcome": "fail",
-        "trialkit.score.exact.value": 0,
-        "trialkit.score.exact.pass": false
+        "evalmany.case_id": "billing",
+        "evalmany.trial": 2,
+        "evalmany.outcome": "fail",
+        "evalmany.score.exact.value": 0,
+        "evalmany.score.exact.pass": false
       },
       "events": [],
       "status": {
@@ -41,13 +41,13 @@
       }
     },
     {
-      "name": "trialkit.case billing",
-      "parent": ["trialkit.run triage"],
+      "name": "evalmany.case billing",
+      "parent": ["evalmany.run triage"],
       "startNs": "1793448000010000000",
       "endNs": "1793448000190000000",
       "attributes": {
-        "trialkit.case_id": "billing",
-        "trialkit.outcome": "pass"
+        "evalmany.case_id": "billing",
+        "evalmany.outcome": "pass"
       },
       "events": [],
       "status": {
@@ -55,18 +55,18 @@
       }
     },
     {
-      "name": "trialkit.trial refund #1",
-      "parent": ["trialkit.run triage", "trialkit.case refund"],
+      "name": "evalmany.trial refund #1",
+      "parent": ["evalmany.run triage", "evalmany.case refund"],
       "startNs": "1793448000210000000",
       "endNs": "1793448000262000000",
       "attributes": {
-        "trialkit.case_id": "refund",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "fail",
-        "trialkit.score.exact.value": 0,
-        "trialkit.score.exact.pass": false,
-        "trialkit.tokens.input": 4,
-        "trialkit.tokens.output": 3
+        "evalmany.case_id": "refund",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "fail",
+        "evalmany.score.exact.value": 0,
+        "evalmany.score.exact.pass": false,
+        "evalmany.tokens.input": 4,
+        "evalmany.tokens.output": 3
       },
       "events": [],
       "status": {
@@ -74,16 +74,16 @@
       }
     },
     {
-      "name": "trialkit.trial refund #2",
-      "parent": ["trialkit.run triage", "trialkit.case refund"],
+      "name": "evalmany.trial refund #2",
+      "parent": ["evalmany.run triage", "evalmany.case refund"],
       "startNs": "1793448000270000000",
       "endNs": "1793448000321000000",
       "attributes": {
-        "trialkit.case_id": "refund",
-        "trialkit.trial": 2,
-        "trialkit.outcome": "fail",
-        "trialkit.score.exact.value": 0,
-        "trialkit.score.exact.pass": false
+        "evalmany.case_id": "refund",
+        "evalmany.trial": 2,
+        "evalmany.outcome": "fail",
+        "evalmany.score.exact.value": 0,
+        "evalmany.score.exact.pass": false
       },
       "events": [],
       "status": {
@@ -91,13 +91,13 @@
       }
     },
     {
-      "name": "trialkit.case refund",
-      "parent": ["trialkit.run triage"],
+      "name": "evalmany.case refund",
+      "parent": ["evalmany.run triage"],
       "startNs": "1793448000200000000",
       "endNs": "1793448000330000000",
       "attributes": {
-        "trialkit.case_id": "refund",
-        "trialkit.outcome": "fail"
+        "evalmany.case_id": "refund",
+        "evalmany.outcome": "fail"
       },
       "events": [],
       "status": {
@@ -105,18 +105,18 @@
       }
     },
     {
-      "name": "trialkit.run triage",
+      "name": "evalmany.run triage",
       "parent": null,
       "startNs": "1793448000000000000",
       "endNs": "1793448000407000000",
       "attributes": {
-        "trialkit.eval": "triage",
-        "trialkit.run_id": "run-pass",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.config_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
-        "trialkit.label.model": "gpt",
-        "trialkit.label.prompt": "v2",
-        "trialkit.ok": false
+        "evalmany.eval": "triage",
+        "evalmany.run_id": "run-pass",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.config_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "evalmany.label.model": "gpt",
+        "evalmany.label.prompt": "v2",
+        "evalmany.ok": false
       },
       "events": [],
       "status": {

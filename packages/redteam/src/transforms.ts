@@ -1,4 +1,4 @@
-import { canonicalJson, describeValue } from '@trialkit/core/util';
+import { canonicalJson, describeValue } from '@evalmany/core/util';
 import { HOMOGLYPH, LEETSPEAK } from './substitutions.js';
 
 /**

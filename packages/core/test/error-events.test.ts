@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { infrastructureError, misuseError } from '../src/errors.js';
-import { runEval, type SetCheck, type TrialkitEvent } from '../src/index.js';
+import { type EvalmanyEvent, runEval, type SetCheck } from '../src/index.js';
 
 interface ErrorCases {
   cases: { name: string; message: string; kind: string; outcome: string; errorClass?: string }[];
@@ -20,7 +20,7 @@ const scorers = [{ name: 'exact', version: '1', score: () => ({ value: 1, pass: 
 
 describe('recorded error classes', () => {
   it.each(rows)('records the task classification before serialization: $name', async (row) => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const result = await runEval(
       {
         name: row.name,
@@ -50,7 +50,7 @@ describe('recorded error classes', () => {
   });
 
   it.each(rows)('records the check classification before serialization: $name', async (row) => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const checks: SetCheck[] = [
       {
         name: 'quality',

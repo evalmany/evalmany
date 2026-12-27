@@ -5,9 +5,9 @@ import { inspect } from 'node:util';
 import {
   defineEval,
   type EvalDefinition,
+  type EvalmanyEvent,
   isInfrastructureError,
-  type TrialkitEvent,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type MlflowReporterOptions, mlflowReporter } from '../src/index.js';
 import { errorReply, type FakeMlflow, fakeMlflow, latestMetrics } from './fake-mlflow.js';
@@ -488,7 +488,7 @@ describe('an error', () => {
     const { events } = await runWith(recorder(), tiny());
     const trial = eventOf(events, 'TrialCompleted');
     // An event that another writer made, and that breaks the schema: the scores are missing.
-    const broken = { ...trial, scores: undefined } as unknown as TrialkitEvent;
+    const broken = { ...trial, scores: undefined } as unknown as EvalmanyEvent;
 
     await reporter.onEvent(eventOf(events, 'RunStarted'));
     await expect(reporter.onEvent(broken)).rejects.toThrow(TypeError);
@@ -679,15 +679,15 @@ describe('a reporter that several runs share', () => {
   function expectSeparate(server: FakeMlflow, runIds: { capitals: string; animals: string }) {
     expect(server.runs).toHaveLength(2);
     const run = (name: string) => {
-      const found = server.runs.find((candidate) => candidate.tags.get('trialkit.eval') === name);
+      const found = server.runs.find((candidate) => candidate.tags.get('evalmany.eval') === name);
       if (!found) throw new Error(`no run of ${name}`);
       return found;
     };
     const capitalsRun = run('capitals');
     const animalsRun = run('animals');
 
-    expect(capitalsRun.tags.get('trialkit.run_id')).toBe(runIds.capitals);
-    expect(animalsRun.tags.get('trialkit.run_id')).toBe(runIds.animals);
+    expect(capitalsRun.tags.get('evalmany.run_id')).toBe(runIds.capitals);
+    expect(animalsRun.tags.get('evalmany.run_id')).toBe(runIds.animals);
     expect(latestMetrics(animalsRun)['cases.pass']).toBe(2);
     expect(latestMetrics(capitalsRun)['cases.pass']).toBe(3);
     expect(Object.keys(latestMetrics(animalsRun)).filter((key) => key.includes('europe'))).toEqual(
@@ -701,12 +701,12 @@ describe('a reporter that several runs share', () => {
     // Each assessment names the run of its own eval, both ways.
     for (const assessment of server.assessments) {
       const metadata = metadataOf(assessment);
-      const owner = metadata['trialkit.run_id'] === runIds.animals ? animalsRun : capitalsRun;
+      const owner = metadata['evalmany.run_id'] === runIds.animals ? animalsRun : capitalsRun;
       expect(metadata['mlflow.assessment.sourceRunId']).toBe(owner.id);
     }
     const ofAnimals = server.assessments.filter(({ traceId }) => traceId.startsWith('tr-animals'));
     expect(ofAnimals).toHaveLength(2);
-    expect(ofAnimals.map((assessment) => metadataOf(assessment)['trialkit.run_id'])).toEqual([
+    expect(ofAnimals.map((assessment) => metadataOf(assessment)['evalmany.run_id'])).toEqual([
       runIds.animals,
       runIds.animals,
     ]);

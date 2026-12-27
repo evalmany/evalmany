@@ -7,9 +7,9 @@ import {
   infrastructureError,
   type JsonValue,
   type TokenUsage,
-} from '@trialkit/core';
-import { MeteredResponseError, rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { MeteredResponseError, rejectUnknownKeys } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, isPlainObject } from '@evalmany/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
 import { parseOpenaiBaseUrl } from './openai-connection.js';

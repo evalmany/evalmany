@@ -15,8 +15,8 @@ from typing import Any, cast
 
 import pytest
 
-import trialkit.judge.metrics as trialkit_metrics
-from trialkit.core import (
+import evalmany.judge.metrics as evalmany_metrics
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -27,9 +27,9 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.core._errors import error_class
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core._errors import error_class
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     JudgeTemplate,
     LabeledOutput,
     Metric,
@@ -45,9 +45,9 @@ from trialkit.judge import (
     rubric_v1,
     trajectory_judge,
 )
-from trialkit.judge._evidence import EVIDENCE_FIELDS
-from trialkit.judge._judge import PROMPT_SOURCES
-from trialkit.judge.metrics import (
+from evalmany.judge._evidence import EVIDENCE_FIELDS
+from evalmany.judge._judge import PROMPT_SOURCES
+from evalmany.judge.metrics import (
     context_ranking_v1,
     context_sufficiency_v1,
     faithfulness_v1,
@@ -97,7 +97,7 @@ def _revive(value: Any) -> Any:
 def _metric(reference: str) -> Metric[Any]:
     """The built-in metric that a row names: `<id>@<version>` is the constant `<id>_v<version>`."""
     identifier, version = reference.split("@")
-    metric: Metric[Any] = getattr(trialkit_metrics, f"{identifier.replace('-', '_')}_v{version}")
+    metric: Metric[Any] = getattr(evalmany_metrics, f"{identifier.replace('-', '_')}_v{version}")
     return metric
 
 

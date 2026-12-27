@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadTemplate } from '@trialkit/judge';
+import { loadTemplate } from '@evalmany/judge';
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { assembleTemplate, planAssembly, writeFileAtomic } from '../assemble-templates.mjs';

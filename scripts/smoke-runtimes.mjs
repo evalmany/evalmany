@@ -112,7 +112,7 @@ function followFile(file, peers, used, seenFiles) {
 function resolvedWorkspaceSpecs(entryFile, source) {
   const pending = [];
   const fromEntry = createRequire(entryFile);
-  for (const match of source.matchAll(/@trialkit\/[A-Za-z0-9_./-]+/g)) {
+  for (const match of source.matchAll(/@evalmany\/[A-Za-z0-9_./-]+/g)) {
     try {
       pending.push(fromEntry.resolve(match[0]));
     } catch {
@@ -224,7 +224,7 @@ function copyUsedPeers(entryFile, modules, ownNames, peers, peerFrom) {
 export function bunInstallOutsideRepo(repoRoot, entryFile) {
   // `tmpdir()` on a Windows runner is an 8.3 name (`RUNNER~1`). `realpathSync` keeps that form
   // and Bun expands it, so a later check thinks the install resolved outside this folder.
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-bun-')));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-bun-')));
   const modules = join(dir, 'node_modules');
   mkdirSync(modules, { recursive: true });
   const { ownNames, peers, peerFrom } = copyWorkspacePackages(repoRoot, modules);
@@ -308,7 +308,7 @@ export function runInOtherRuntimes(
   try {
     // The folder is made inside the `try`, so a failure here still removes the Bun folder. If
     // `realpath` throws, `denoDir` holds the raw path, and that folder is removed too.
-    denoDir = mkdtemp(join(tmpdir(), 'trialkit-deno-'));
+    denoDir = mkdtemp(join(tmpdir(), 'evalmany-deno-'));
     denoDir = realpath(denoDir);
     let ok = true;
     const runs = [

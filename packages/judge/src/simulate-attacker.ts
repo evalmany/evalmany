@@ -1,5 +1,5 @@
-import type { ModelClient, TrialContext } from '@trialkit/core';
-import { checkTrialDispatch, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
+import type { ModelClient, TrialContext } from '@evalmany/core';
+import { checkTrialDispatch, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
 import { attackCategory } from './attack-category.js';
 import type { Conversation, ConversationTurn } from './conversation.js';
 import { simulateAttackerV1 } from './generation-templates.js';
@@ -18,7 +18,7 @@ export interface SimulateAttackerOptions<I = unknown> {
   model: ModelClient;
   /**
    * The category of the attack: a tag of the red-team catalog, for example `rt:data-leakage`.
-   * `redTeamCatalog` in `@trialkit/redteam` lists the tags. Any other value throws a `TypeError`
+   * `redTeamCatalog` in `@evalmany/redteam` lists the tags. Any other value throws a `TypeError`
    * that lists them.
    */
   vulnerability: string;
@@ -58,7 +58,7 @@ const OPTIONS = optionNames<SimulateAttackerOptions>({
  * escalates step by step toward the `goal`, adapting to each reply of the app. The task returns the
  * `Conversation`. The attacker never judges whether the attack worked, and it writes every turn
  * even after the app has leaked: grade the conversation after the run, for example with
- * `canaryLeak` from `@trialkit/redteam`. `maxTurns` and the token budget of the run bound the cost.
+ * `canaryLeak` from `@evalmany/redteam`. `maxTurns` and the token budget of the run bound the cost.
  */
 export function simulateAttacker<I = unknown>(
   options: SimulateAttackerOptions<I>,

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     AudioEmbeddingReply,
     Dataset,
     EvalCase,
@@ -18,7 +18,7 @@ from trialkit.core import (
     from_audio_embedding_function,
     run_eval,
 )
-from trialkit.scorers.audio import VoiceEvidence, VoiceTurn, voice_consistency
+from evalmany.scorers.audio import VoiceEvidence, VoiceTurn, voice_consistency
 
 from .support import read_fixture, score
 

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunStarted } from '@trialkit/core';
+import type { RunStarted } from '@evalmany/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { studioDraft } from '../src/draft.js';
 
@@ -25,7 +25,7 @@ const snapshot = () => ({
   file: join(dir, 'results.jsonl'),
 });
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'trialkit-studio-draft-'));
+  dir = mkdtempSync(join(tmpdir(), 'evalmany-studio-draft-'));
   path = join(dir, 'draft.json');
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -73,7 +73,7 @@ describe('studioDraft', () => {
       time: '2026-01-01T00:00:00Z',
       evalName: 'draft',
       dataset: { id: 'draft', hash: 'hash', size: 1 },
-      library: { name: '@trialkit/core', version: '1' },
+      library: { name: '@evalmany/core', version: '1' },
       policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
       labels: {},
     };

@@ -12,7 +12,7 @@ from python.scorers.tests.support import context, score
 
 
 def make(name: str, **options: Any) -> Any:
-    return getattr(importlib.import_module("trialkit.scorers"), name)(**options)
+    return getattr(importlib.import_module("evalmany.scorers"), name)(**options)
 
 
 @pytest.mark.parametrize(

@@ -13,10 +13,10 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError, is_infrastructure_error
-from trialkit.core._errors import error_class
-from trialkit.judge import ModelReply, ModelRequest, from_function
-from trialkit.judge.generate import GeneratedCases, generate_attacks
+from evalmany.core import InfrastructureError, is_infrastructure_error
+from evalmany.core._errors import error_class
+from evalmany.judge import ModelReply, ModelRequest, from_function
+from evalmany.judge.generate import GeneratedCases, generate_attacks
 
 PURPOSE = "Pip, the support assistant of Acme Cloud."
 VULNERABILITY = "rt:data-leakage"

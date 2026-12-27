@@ -35,7 +35,7 @@ from mlflow_support import (
     sequence_of,
 )
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -45,8 +45,8 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.report_mlflow import mlflow_reporter
-from trialkit.report_mlflow._mapping import millis
+from evalmany.report_mlflow import mlflow_reporter
+from evalmany.report_mlflow._mapping import millis
 
 
 def setup(run_name: str | None = None) -> tuple[FakeMlflow, Any]:
@@ -99,11 +99,11 @@ class TestTheMlflowRun:
             "run_name": f"capitals {started['time']}",
             "start_time": millis(started["time"]),
             "tags": [
-                {"key": "trialkit.eval", "value": "capitals"},
-                {"key": "trialkit.run_id", "value": started["runId"]},
-                {"key": "trialkit.dataset.hash", "value": started["dataset"]["hash"]},
-                {"key": "trialkit.label.model", "value": LABELS["model"]},
-                {"key": "trialkit.label.prompt", "value": LABELS["prompt"]},
+                {"key": "evalmany.eval", "value": "capitals"},
+                {"key": "evalmany.run_id", "value": started["runId"]},
+                {"key": "evalmany.dataset.hash", "value": started["dataset"]["hash"]},
+                {"key": "evalmany.label.model", "value": LABELS["model"]},
+                {"key": "evalmany.label.prompt", "value": LABELS["prompt"]},
             ],
         }
 
@@ -130,7 +130,7 @@ class TestTheMlflowRun:
                 {"key": "policy.verdict", "value": "atLeast:1"},
                 {"key": "policy.earlyStop", "value": "false"},
                 {"key": "policy.errorRetries", "value": "0"},
-                {"key": "library.name", "value": "trialkit-core"},
+                {"key": "library.name", "value": "evalmany-core"},
                 {
                     "key": "library.version",
                     "value": event_of(events, "RunStarted")["library"]["version"],
@@ -182,10 +182,10 @@ class TestTheMlflowRun:
         assert result.reporter_errors == ()
         run = only_run(fake)
         assert len([key for key in run.params if key.startswith("judge.")]) == 6
-        assert len([key for key in run.tags if key.startswith("trialkit.label.")]) == 1
+        assert len([key for key in run.tags if key.startswith("evalmany.label.")]) == 1
 
     @asynctest
-    async def test_finishes_with_the_tag_trialkit_ok_and_the_end_time_of_the_run(self) -> None:
+    async def test_finishes_with_the_tag_evalmany_ok_and_the_end_time_of_the_run(self) -> None:
         fake, reporter = setup()
         events, _ = await run_with(reporter)
         done = event_of(events, "RunCompleted")
@@ -194,8 +194,8 @@ class TestTheMlflowRun:
 
         assert run.status == "FINISHED"
         assert run.end_time == millis(done["time"])
-        assert run.tags["trialkit.ok"] == "false"
-        assert "trialkit.stopped_by" not in run.tags
+        assert run.tags["evalmany.ok"] == "false"
+        assert "evalmany.stopped_by" not in run.tags
         assert calls_to(fake, "POST", UPDATE)[0].body == {
             "run_id": "run-1",
             "status": "FINISHED",
@@ -203,13 +203,13 @@ class TestTheMlflowRun:
         }
 
     @asynctest
-    async def test_tags_trialkit_ok_true_for_a_run_in_which_everything_passed(self) -> None:
+    async def test_tags_evalmany_ok_true_for_a_run_in_which_everything_passed(self) -> None:
         fake, reporter = setup()
         await run_with(reporter, passing("good", [("a", [], False), ("b", [], False)]))
-        assert only_run(fake).tags["trialkit.ok"] == "true"
+        assert only_run(fake).tags["evalmany.ok"] == "true"
 
     @asynctest
-    async def test_tags_trialkit_stopped_by_when_the_token_budget_stopped_the_run(self) -> None:
+    async def test_tags_evalmany_stopped_by_when_the_token_budget_stopped_the_run(self) -> None:
         fake, reporter = setup()
 
         async def task(text: str, ctx: TrialContext) -> str:
@@ -227,12 +227,12 @@ class TestTheMlflowRun:
 
         assert result.summary.stopped_by == "tokenBudget"
         run = only_run(fake)
-        assert run.tags["trialkit.stopped_by"] == "tokenBudget"
-        assert run.tags["trialkit.ok"] == "false"
+        assert run.tags["evalmany.stopped_by"] == "tokenBudget"
+        assert run.tags["evalmany.ok"] == "false"
         assert run.status == "FINISHED"
 
     @asynctest
-    async def test_tags_trialkit_stopped_by_when_the_run_was_cancelled_and_still_finishes_it(
+    async def test_tags_evalmany_stopped_by_when_the_run_was_cancelled_and_still_finishes_it(
         self,
     ) -> None:
         fake, reporter = setup()
@@ -257,8 +257,8 @@ class TestTheMlflowRun:
             await running
 
         run = only_run(fake)
-        assert run.tags["trialkit.stopped_by"] == "signal"
-        assert run.tags["trialkit.ok"] == "false"
+        assert run.tags["evalmany.stopped_by"] == "signal"
+        assert run.tags["evalmany.ok"] == "false"
         assert run.status == "FINISHED"
 
 
@@ -301,7 +301,7 @@ class TestTheMetrics:
         }
 
     @asynctest
-    async def test_use_the_95_percent_wilson_interval_of_trialkit_core(self) -> None:
+    async def test_use_the_95_percent_wilson_interval_of_evalmany_core(self) -> None:
         fake, reporter = setup()
         await run_with(reporter)
 
@@ -390,31 +390,31 @@ class TestTheLabels:
 
         assert result.reporter_errors == ()
         tags = run_summary(only_run(fake))["tags"]
-        assert tags["trialkit.label.git commit"] == "abc"
+        assert tags["evalmany.label.git commit"] == "abc"
         assert (
             tags[
-                "trialkit.label.ci_job_h"
+                "evalmany.label.ci_job_h"
                 "db70b9458b375c161d1ca4e55c0d0a66ef5eb697395f6623f7b3262d2b3eb679"
             ]
             == "7"
         )
         assert (
             tags[
-                "trialkit.label.a_b_h"
+                "evalmany.label.a_b_h"
                 "8cc857235146d02d55ac3ff3445acdb9b205e03846a9490826933a1a6e1f433e"
             ]
             == "x"
         )
         assert (
             tags[
-                "trialkit.label.na_ve_h"
+                "evalmany.label.na_ve_h"
                 "ec69c2a3cbd79ae0cdde0423441b146fcf07e2bf96bbd5be8a1d8ec1d65a6faf"
             ]
             == "y"
         )
         assert (
             tags[
-                "trialkit.label.____h"
+                "evalmany.label.____h"
                 "d2b94e6e664483bbf04d80902abc235527ab68cecf488e8abe22112a6dd62bd4"
             ]
             == "z"
@@ -431,8 +431,8 @@ class TestTheLabels:
         assert result.reporter_errors == ()
         run = only_run(fake)
         assert {
-            key: value for key, value in run.tags.items() if key.startswith("trialkit.label.")
-        } == {f"trialkit.label.{key}": value for key, value in labels.items()}
+            key: value for key, value in run.tags.items() if key.startswith("evalmany.label.")
+        } == {f"evalmany.label.{key}": value for key, value in labels.items()}
         assert len(body_of(calls_to(fake, "POST", CREATE)[0])["tags"]) == 100
 
 
@@ -484,10 +484,10 @@ class TestTheAssessments:
             "rationale": "expected Tokyo, got wrong",
             "metadata": {
                 "mlflow.assessment.sourceRunId": "run-1",
-                "trialkit.run_id": run_id,
-                "trialkit.case_id": "japan",
-                "trialkit.trial": "1",
-                "trialkit.pass": "false",
+                "evalmany.run_id": run_id,
+                "evalmany.case_id": "japan",
+                "evalmany.trial": "1",
+                "evalmany.pass": "false",
             },
         }
 
@@ -539,10 +539,10 @@ class TestTheAssessments:
 
         assert len(errors) == 1
         assessment = errors[0].assessment
-        assert assessment["assessment_name"] == "trialkit_error"
+        assert assessment["assessment_name"] == "evalmany_error"
         assert assessment["source"] == {
             "source_type": "CODE",
-            "source_id": f"trialkit-core@{event_of(events, 'RunStarted')['library']['version']}",
+            "source_id": f"evalmany-core@{event_of(events, 'RunStarted')['library']['version']}",
         }
         feedback = assessment["feedback"]
         assert feedback["value"] is None
@@ -565,9 +565,9 @@ class TestTheAssessments:
             )
         assert metadata_of(errors[0]) == {
             "mlflow.assessment.sourceRunId": "run-1",
-            "trialkit.run_id": run_id,
-            "trialkit.case_id": "peru",
-            "trialkit.trial": "1",
+            "evalmany.run_id": run_id,
+            "evalmany.case_id": "peru",
+            "evalmany.trial": "1",
         }
 
     @asynctest

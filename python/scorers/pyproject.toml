@@ -1,13 +1,13 @@
 [project]
-name = "trialkit-scorers"
+name = "evalmany-scorers"
 version = "0.1.0"
-description = "Deterministic scorers for trialkit evals."
+description = "Deterministic scorers for evalmany evals."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT AND Unicode-3.0"
 license-files = ["LICENSE", "UNICODE-LICENSE"]
-dependencies = ["trialkit-core>=0.1.0,<0.2"]
-keywords = ["eval", "evals", "llm", "testing", "trialkit"]
+dependencies = ["evalmany-core>=0.1.0,<0.2"]
+keywords = ["eval", "evals", "llm", "testing", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
@@ -17,13 +17,13 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/lzehrung/trialkit"
-Repository = "https://github.com/lzehrung/trialkit"
-Issues = "https://github.com/lzehrung/trialkit/issues"
+Homepage = "https://github.com/evalmany/evalmany"
+Repository = "https://github.com/evalmany/evalmany"
+Issues = "https://github.com/evalmany/evalmany/issues"
 
 [build-system]
 requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "trialkit.scorers"
+module-name = "evalmany.scorers"

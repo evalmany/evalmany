@@ -14,8 +14,7 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import answering, server
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionRequest,
     EvalCase,
@@ -23,7 +22,7 @@ from trialkit.core import (
     InfrastructureError,
     run_eval,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     ModelClient,
     ModelRequest,
     anthropic_model,
@@ -31,7 +30,8 @@ from trialkit.judge import (
     openai_model,
     rubric_judge,
 )
-from trialkit.judge.http import HttpTransport, urllib_transport
+from evalmany.judge.http import HttpTransport, urllib_transport
+from python.judge.tests.support import answering, server
 
 KIB = 1024
 
@@ -189,7 +189,7 @@ def test_a_server_that_sends_no_reason_gives_the_phrase_after_the_retries(
     async def no_wait(_delay: float) -> None:
         return None
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", no_wait)
     # The body is a JSON string, not an object: it has no `error`.
     handler, seen = answering(502, "<html>Bad gateway</html>", {"Content-Type": "text/html"})
     with server(handler) as host:
@@ -268,7 +268,7 @@ def test_truncated_error_body_does_not_suppress_retry(
     async def no_wait(delay: float) -> None:
         delays.append(delay)
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", no_wait)
 
     class TruncatedError(BaseHTTPRequestHandler):
         def do_POST(self) -> None:

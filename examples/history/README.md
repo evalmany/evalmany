@@ -1,6 +1,6 @@
 # Example: history and PR gates
 
-Generate real JSON Lines from a deterministic ticket router, then run `trialkit report` and `trialkit compare` on them, as a pull-request gate does. No model, API key, or network call.
+Generate real JSON Lines from a deterministic ticket router, then run `evalmany report` and `evalmany compare` on them, as a pull-request gate does. No model, API key, or network call.
 
 Run `pnpm install && pnpm build` once at the repository root: the example imports the built packages. Then run these in `examples/history` (Node.js 22.23.4 or later).
 
@@ -10,10 +10,10 @@ pnpm history       # regression: exits 1
 pnpm history:pass  # unchanged behavior: exits 0
 ```
 
-`pnpm history` writes two baseline runs of the `priority` rule and one run of the `first-match` candidate, prints the report, then compares the candidate with the baseline and exits 1. A `trialkit` call that cannot run, or that does not end within 30 seconds, exits 2: it has no verdict. The excerpt cuts the report, the tables, and the `Source JSONL` lines. The run ids and times change in each run:
+`pnpm history` writes two baseline runs of the `priority` rule and one run of the `first-match` candidate, prints the report, then compares the candidate with the baseline and exits 1. An `evalmany` call that cannot run, or that does not end within 30 seconds, exits 2: it has no verdict. The excerpt cuts the report, the tables, and the `Source JSONL` lines. The run ids and times change in each run:
 
 ```text
-## trialkit compare
+## evalmany compare
 
 Total coverage: 6 of 6 baseline cases compared (0 input changed, 0 removed, 0 added, 0 uncounted).
 
@@ -32,7 +32,7 @@ Gate failed: quality regression. 2 cases tagged regression changed from pass to 
 - Config that differs: revision: priority → first-match
 
 …
-trialkit: gate failed in 1 eval: quality regression:
+evalmany: gate failed in 1 eval: quality regression:
 - history-triage · local:rule-router: quality regression; 2 cases tagged regression changed from pass to fail (crash-and-charge, feature-and-login); 1 set check changed from pass to fail (regression-cases)
 ```
 
@@ -53,6 +53,6 @@ For the complete generated comments and the next reviewer action, see [What a re
 | `src/classify.ts`    | The `priority` baseline and the `first-match` candidate. |
 | `src/tickets.ts`     | Tickets and tags.                                        |
 | `src/triage.eval.ts` | The eval: three trials, no early stop.                   |
-| `src/history.ts`     | Writes the runs and calls the built `trialkit` CLI.      |
+| `src/history.ts`     | Writes the runs and calls the built `evalmany` CLI.      |
 | `scripts/history.ts` | `pnpm history` and `pnpm history:pass`.                  |
 | `history.test.ts`    | Checks the failing comparison and the passing one.       |

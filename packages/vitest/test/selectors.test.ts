@@ -1,5 +1,5 @@
 import type * as NodeModule from 'node:module';
-import type { CaseCompleted } from '@trialkit/core';
+import type { CaseCompleted } from '@evalmany/core';
 import type * as Vitest from 'vitest';
 import { expect, it, vi } from 'vitest';
 import { describeEval } from '../src/index.js';

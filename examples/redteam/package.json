@@ -2,7 +2,7 @@
   "name": "example-redteam",
   "version": "0.0.0",
   "private": true,
-  "description": "Example: red-team a fictional support bot with your own attacks. YAML cases tagged rt: and expanded with eight transforms of @trialkit/redteam, existing metric judges with red-team pass rules, a canary scorer, set checks per tag, a cassette of the bot's HTTP replies and a compare of an undefended and a defended version, in TypeScript and Python. Offline: no model, API key or network call.",
+  "description": "Example: red-team a fictional support bot with your own attacks. YAML cases tagged rt: and expanded with eight transforms of @evalmany/redteam, existing metric judges with red-team pass rules, a canary scorer, set checks per tag, a cassette of the bot's HTTP replies and a compare of an undefended and a defended version, in TypeScript and Python. Offline: no model, API key or network call.",
   "type": "module",
   "scripts": {
     "test": "vitest run --maxWorkers=8 && uv run --project ../.. --no-sync pytest -c pyproject.toml",
@@ -14,34 +14,34 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases py"
   },
   "devDependencies": {
-    "@trialkit/cases": "workspace:*",
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
-    "@trialkit/redteam": "workspace:*",
-    "@trialkit/replay": "workspace:*",
+    "@evalmany/cases": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
+    "@evalmany/redteam": "workspace:*",
+    "@evalmany/replay": "workspace:*",
     "@types/node": "^22.19.0",
-    "trialkit": "workspace:*",
+    "evalmany": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5",
     "yaml": "^2.9.1"
   },
   "dependenciesMeta": {
-    "@trialkit/cases": {
+    "@evalmany/cases": {
       "injected": true
     },
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "injected": true
     },
-    "@trialkit/redteam": {
+    "@evalmany/redteam": {
       "injected": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "injected": true
     },
-    "trialkit": {
+    "evalmany": {
       "injected": true
     }
   }

@@ -1,5 +1,5 @@
 import { type FileHandle, open, unlink } from 'node:fs/promises';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 
 /** Creates a draft exclusively and removes it when its write fails. */
 export async function createWith(path: string, text: string, who: string): Promise<void> {

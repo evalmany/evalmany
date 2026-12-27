@@ -43,7 +43,7 @@ The catalogs and all nested records and collections are immutable.
 
 ## The tags of the judge
 
-The judge packages do not import redteam. The generator writes the tag and description in catalog order to `packages/judge/src/attack-categories.ts` and `python/judge/src/trialkit/judge/_attack_categories.py`. [`generateAttacks`](generated-attacks.md), [`simulateAttacker`](simulate-attacker.md) and [`refineAttack`](refine-attack.md) accept these tags as `vulnerability` and include the description in the request.
+The judge packages do not import redteam. The generator writes the tag and description in catalog order to `packages/judge/src/attack-categories.ts` and `python/judge/src/evalmany/judge/_attack_categories.py`. [`generateAttacks`](generated-attacks.md), [`simulateAttacker`](simulate-attacker.md) and [`refineAttack`](refine-attack.md) accept these tags as `vulnerability` and include the description in the request.
 
 ## The table
 

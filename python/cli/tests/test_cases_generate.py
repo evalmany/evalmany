@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from trialkit import judge
-from trialkit.cases import read_yaml_cases
-from trialkit.cli import main
-from trialkit.core import read_cases
-from trialkit.judge.http import HttpRequest, HttpResponse
+from evalmany import judge
+from evalmany.cases import read_yaml_cases
+from evalmany.cli import main
+from evalmany.core import read_cases
+from evalmany.judge.http import HttpRequest, HttpResponse
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/cases-generate.json").read_bytes()
@@ -24,8 +24,8 @@ _CUSTOM_KEY = "generation-custom-test-key"
 @pytest.fixture(autouse=True)
 def _keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", _KEY)
-    monkeypatch.setenv("TRIALKIT_GENERATE_TEST_KEY", _CUSTOM_KEY)
-    monkeypatch.delenv("TRIALKIT_MISSING_GENERATE_KEY", raising=False)
+    monkeypatch.setenv("EVALMANY_GENERATE_TEST_KEY", _CUSTOM_KEY)
+    monkeypatch.delenv("EVALMANY_MISSING_GENERATE_KEY", raising=False)
     monkeypatch.delenv("constructor", raising=False)
 
 
@@ -104,7 +104,7 @@ def test_redacted_generation(
                 *_args(tmp_path / "source.data", out),
                 str(tmp_path / "folder"),
                 "--api-key-env",
-                "TRIALKIT_GENERATE_TEST_KEY",
+                "EVALMANY_GENERATE_TEST_KEY",
                 "--redact",
                 str(redact),
                 "--existing",
@@ -149,8 +149,8 @@ def test_invalid_options_and_unsafe_output(
         (["--no-redact", "--count=101"], "--count"),
         (["--no-redact", "--base-url=ftp://invalid"], "--base-url"),
         (
-            ["--no-redact", "--api-key-env", "TRIALKIT_MISSING_GENERATE_KEY"],
-            "TRIALKIT_MISSING_GENERATE_KEY",
+            ["--no-redact", "--api-key-env", "EVALMANY_MISSING_GENERATE_KEY"],
+            "EVALMANY_MISSING_GENERATE_KEY",
         ),
     ):
         assert main([*args, *flags]) == 2
@@ -172,11 +172,11 @@ def test_invalid_options_and_unsafe_output(
 def test_generate_reports_missing_optional_judge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setitem(sys.modules, "trialkit.judge", None)
+    monkeypatch.setitem(sys.modules, "evalmany.judge", None)
     assert main(["cases", "generate", "--help"]) == 0
     assert "--api-key-env" in capsys.readouterr().out
     assert main([*_args(tmp_path / "source.txt", tmp_path / "draft.jsonl"), "--no-redact"]) == 2
-    assert "pip install trialkit-judge" in capsys.readouterr().err
+    assert "pip install evalmany-judge" in capsys.readouterr().err
 
 
 def test_a_redactor_error_does_not_expose_source_text(
@@ -252,7 +252,7 @@ def test_model_reply_never_exposes_the_selected_key(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     key = row.get("credential", _FIXTURE["credential"])
-    monkeypatch.setenv("TRIALKIT_GENERATE_TEST_KEY", key)
+    monkeypatch.setenv("EVALMANY_GENERATE_TEST_KEY", key)
     reply = {"error": row["error"]} if "error" in row else {"cases": row["cases"]}
     received = _fake_model(
         monkeypatch, reply, model=row.get("model", "drafter-1"), status=row.get("status", 200)
@@ -265,7 +265,7 @@ def test_model_reply_never_exposes_the_selected_key(
             [
                 *_args(source, out),
                 "--api-key-env",
-                "TRIALKIT_GENERATE_TEST_KEY",
+                "EVALMANY_GENERATE_TEST_KEY",
                 "--no-redact",
                 "--count",
                 "1",
@@ -292,7 +292,7 @@ def test_yaml_dependency_is_checked_before_loading_redactor_or_calling_provider(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setitem(sys.modules, "ruamel.yaml", None)
-    monkeypatch.delitem(sys.modules, "trialkit.cases._yaml_write", raising=False)
+    monkeypatch.delitem(sys.modules, "evalmany.cases._yaml_write", raising=False)
     received = _fake_model(monkeypatch, {"cases": [{"input": "Parking?", "expected": "Free"}]})
     source = tmp_path / "source.txt"
     out = tmp_path / "draft.yml"
@@ -300,6 +300,6 @@ def test_yaml_dependency_is_checked_before_loading_redactor_or_calling_provider(
     source.write_text("Shareable source.", encoding="utf-8")
     redact.write_text("raise RuntimeError('redactor was loaded')\n", encoding="utf-8")
     assert main([*_args(source, out), "--count", "1", "--redact", str(redact)]) == 2
-    assert "trialkit-cases[yaml]" in capsys.readouterr().err
+    assert "evalmany-cases[yaml]" in capsys.readouterr().err
     assert not received
     assert not out.exists()

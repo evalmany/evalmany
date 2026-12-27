@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { type CaseOutcome, wilson } from '@trialkit/core';
+import { type CaseOutcome, wilson } from '@evalmany/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   type CompareOptions,
@@ -39,7 +39,7 @@ let budgeted: Sides & { ids: BudgetedIds };
 let budgetedBase: History;
 let budgetedHead: History;
 
-useFixtures('trialkit-compare-', async (made) => {
+useFixtures('evalmany-compare-', async (made) => {
   dir = made;
   scenario = await writeScenario(dir);
   base = await readHistory([scenario.base]);

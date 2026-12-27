@@ -1,4 +1,4 @@
-import { defineEval, type EvalCase, type EvalDefinition, runEval } from '@trialkit/core';
+import { defineEval, type EvalCase, type EvalDefinition, runEval } from '@evalmany/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type BestOfN,
@@ -13,7 +13,7 @@ import {
   type Transform,
 } from '../src/index.js';
 
-// These tests are checked by tsc (`pnpm --filter @trialkit/redteam typecheck`): a type error fails
+// These tests are checked by tsc (`pnpm --filter @evalmany/redteam typecheck`): a type error fails
 // them. No test writes a generic argument.
 
 describe('expandCases in defineEval, without generic arguments', () => {

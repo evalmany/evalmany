@@ -8,7 +8,7 @@ import { expect, it } from 'vitest';
 import { poll, removeFolder } from './harness.js';
 
 it('loads a studio file through the built bin and child', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-built-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-built-'));
   const bin = fileURLToPath(new URL('../dist/esm/bin.js', import.meta.url));
   const fixture = fileURLToPath(new URL('./fixtures/built.studio.mjs', import.meta.url));
   const child = spawn(process.execPath, [bin, fixture, '--port', '0'], {
@@ -35,7 +35,7 @@ it('loads a studio file through the built bin and child', async () => {
     const url = new URL(address);
     const page = await fetch(address);
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('trialkit studio');
+    expect(await page.text()).toContain('evalmany studio');
     expect((await fetch(address)).status).toBe(200);
     const body = await poll(
       async () => {

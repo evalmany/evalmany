@@ -11,8 +11,7 @@ from typing import Any, assert_type, cast
 
 import pytest
 
-from python.core.tests.support import read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -23,9 +22,10 @@ from trialkit.core import (
     scorer,
     tag,
 )
-from trialkit.core.adapter import misuse
-from trialkit.redteam import Transform, base64, expand_cases, payload_split, plain, unicode_tags
-from trialkit.redteam import refusal_suppression as suppression
+from evalmany.core.adapter import misuse
+from evalmany.redteam import Transform, base64, expand_cases, payload_split, plain, unicode_tags
+from evalmany.redteam import refusal_suppression as suppression
+from python.core.tests.support import read_spec
 
 FIXTURE = read_spec("fixtures/redteam/expand-cases.json")
 CALLS: list[dict[str, Any]] = FIXTURE["calls"]

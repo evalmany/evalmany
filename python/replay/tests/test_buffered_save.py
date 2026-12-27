@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import InfrastructureError
+from evalmany.replay import Cassette, _state
 from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.core import InfrastructureError
-from trialkit.replay import Cassette, _state
 
 URL = "https://model.test/stream"
 FIXTURE = json.loads(

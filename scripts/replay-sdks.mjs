@@ -118,7 +118,7 @@ export function runReplaySdks({
     try {
       run('uv', args, {
         cwd: root,
-        env: { ...env, TRIALKIT_REPLAY_SDK_GROUP: group },
+        env: { ...env, EVALMANY_REPLAY_SDK_GROUP: group },
         stdio: 'inherit',
       });
     } catch (error) {

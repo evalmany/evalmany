@@ -21,8 +21,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, read_spec, revive
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     CaseResult,
     CheckResult,
@@ -42,10 +41,11 @@ from trialkit.core import (
     read_runs,
     run_eval,
 )
-from trialkit.core._checks import CloseCoverage
-from trialkit.core._report import TestReport, case_report, checks_report, problems, trial_counts
-from trialkit.core.adapter import create_suite, start_run
-from trialkit.core.util import describe_value
+from evalmany.core._checks import CloseCoverage
+from evalmany.core._report import TestReport, case_report, checks_report, problems, trial_counts
+from evalmany.core.adapter import create_suite, start_run
+from evalmany.core.util import describe_value
+from python.core.tests.support import SPEC, read_spec, revive
 
 # --- validation.json ---------------------------------------------------------------------------
 

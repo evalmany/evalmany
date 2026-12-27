@@ -2,7 +2,7 @@
   "name": "example-history",
   "version": "0.0.0",
   "private": true,
-  "description": "Example: generate baseline and pull-request histories with @trialkit/core, build a trend report with trialkit report, and gate a pull request with trialkit compare --fail-on-regression.",
+  "description": "Example: generate baseline and pull-request histories with @evalmany/core, build a trend report with evalmany report, and gate a pull request with evalmany compare --fail-on-regression.",
   "type": "module",
   "scripts": {
     "test": "vitest run --maxWorkers=8",
@@ -11,21 +11,21 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
     "@types/node": "^22.19.0",
-    "trialkit": "workspace:*",
+    "evalmany": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     },
-    "trialkit": {
+    "evalmany": {
       "injected": true
     }
   }

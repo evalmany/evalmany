@@ -12,10 +12,10 @@ import pytest
 from mlflow_fake import FakeMlflow
 from mlflow_support import asynctest
 
+from evalmany.report_mlflow import HttpRequest, HttpResponse
+from evalmany.report_mlflow._api import EntryCursor, MlflowApi, batches
+from evalmany.report_mlflow._mapping import Entry, Metric
 from python.core.tests.growth import LIMIT, growth
-from trialkit.report_mlflow import HttpRequest, HttpResponse
-from trialkit.report_mlflow._api import EntryCursor, MlflowApi, batches
-from trialkit.report_mlflow._mapping import Entry, Metric
 
 FIXTURES = json.loads(
     (Path(__file__).parents[3] / "spec/fixtures/mlflow-batch-bytes.json").read_text(

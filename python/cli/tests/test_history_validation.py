@@ -10,12 +10,12 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.decode import decode_event
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.trials import read_trials
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import CompareOptions
+from evalmany.cli import main
+from evalmany.cli._history.decode import decode_event
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.trials import read_trials
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import CompareOptions
 
 
 def _event(run: str, kind: str, **fields: Any) -> dict[str, Any]:
@@ -26,7 +26,7 @@ def _event(run: str, kind: str, **fields: Any) -> dict[str, Any]:
             "labels": {"model": "m"},
             "dataset": {"id": "cases", "hash": "sha256:" + "a" * 64, "size": 1},
             "policy": {"trials": 3, "verdict": "all", "earlyStop": False, "errorRetries": 0},
-            "library": {"name": "trialkit-core", "version": "1"},
+            "library": {"name": "evalmany-core", "version": "1"},
         },
         "CaseStarted": {"caseId": "case", "tags": []},
         "TrialCompleted": {

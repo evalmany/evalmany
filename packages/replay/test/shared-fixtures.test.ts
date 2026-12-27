@@ -28,7 +28,7 @@ const manifest = JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8
   invalid: { file: string; error: { typescript: string }; problem: string }[];
   recordings: Recording[];
 };
-const temporary = tempFolder('trialkit-replay-fixtures-');
+const temporary = tempFolder('evalmany-replay-fixtures-');
 
 function init(call: Call): RequestInit {
   return {

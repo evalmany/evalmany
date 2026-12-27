@@ -1,4 +1,4 @@
-// The text of values: total descriptions and messages, shared by core and `@trialkit/core/util`.
+// The text of values: total descriptions and messages, shared by core and `@evalmany/core/util`.
 const MAX_DESCRIBED = 200;
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
 const NUL = '\u0000';

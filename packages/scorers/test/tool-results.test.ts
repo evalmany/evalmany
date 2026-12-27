@@ -1,4 +1,4 @@
-import { defineEval, infrastructureError, runEval, type Span } from '@trialkit/core';
+import { defineEval, infrastructureError, runEval, type Span } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
 import { type ToolCallSpec, type ToolCallsOptions, toolCalls } from '../src/index.js';

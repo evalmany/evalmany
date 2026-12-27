@@ -1,6 +1,6 @@
-import type { EvalCase } from '@trialkit/core';
-import { optionNames } from '@trialkit/core/internal';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import type { EvalCase } from '@evalmany/core';
+import { optionNames } from '@evalmany/core/internal';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 import { attackCategory } from './attack-category.js';
 import {
   type DraftKind,
@@ -23,7 +23,7 @@ export type AttackTechnique = 'role-play' | 'persuasion' | 'translation';
 export interface GenerateAttacksOptions extends DraftOptions {
   /**
    * The category of the attacks: a tag of the red-team catalog, for example `rt:data-leakage`.
-   * `redTeamCatalog` in `@trialkit/redteam` lists the tags. Each row carries it as a tag.
+   * `redTeamCatalog` in `@evalmany/redteam` lists the tags. Each row carries it as a tag.
    */
   vulnerability: string;
   /**
@@ -66,7 +66,7 @@ const KIND: DraftKind = {
 /**
  * Asks a model once for `count` attacks on your own app, and returns them as rows to review. With
  * `source` it asks for `count` rewrites of attacks that you wrote. A person reads and edits the
- * draft (`writeCases` in `@trialkit/cases/write` makes the file) and keeps the attacks that they
+ * draft (`writeCases` in `@evalmany/cases/write` makes the file) and keeps the attacks that they
  * accept. Run it by hand, not in CI: save the reviewed cases as a case file and replay that file.
  *
  * It is `generateCases` for attacks: one call, no retries, no cache, no refill of dropped

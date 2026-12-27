@@ -22,9 +22,9 @@ from opentelemetry.trace import (
     set_span_in_context,
 )
 
+from evalmany.core import TrialContext, jsonl_file, read_runs, run_eval
+from evalmany.core.otel import spans_of
 from python.core.tests.support import asynctest, single_case_eval
-from trialkit.core import TrialContext, jsonl_file, read_runs, run_eval
-from trialkit.core.otel import spans_of
 
 _FIXTURE: dict[str, Any] = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/otel-spans.json").read_text(
@@ -53,7 +53,7 @@ def captured_spans() -> Iterator[InMemorySpanExporter]:
     exporter = InMemorySpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     try:
-        tracer = provider.get_tracer("trialkit-otel-sdk-test")
+        tracer = provider.get_tracer("evalmany-otel-sdk-test")
         # Source order includes children before parents and a parent outside the collection.
         for source in _FIXTURE["source"]:
             context = Context()

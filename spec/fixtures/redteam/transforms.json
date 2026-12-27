@@ -1,5 +1,5 @@
 {
-  "description": "The built-in transforms of @trialkit/redteam and trialkit-redteam (spec/redteam.md). versions gives the version of each transform. Each row of rows has why, the input text, outputs (the exact output of each transform for it) and, for a transform that refuses the text, refusals (the message of its TypeError). A transform is in exactly one of them. Each row of errors has why, an input that every transform refuses, and the message of the TypeError, where {name} stands for the name of the transform. A value is JSON: a lone surrogate is an escape, as in spec/values.md (Values in fixtures).",
+  "description": "The built-in transforms of @evalmany/redteam and evalmany-redteam (spec/redteam.md). versions gives the version of each transform. Each row of rows has why, the input text, outputs (the exact output of each transform for it) and, for a transform that refuses the text, refusals (the message of its TypeError). A transform is in exactly one of them. Each row of errors has why, an input that every transform refuses, and the message of the TypeError, where {name} stands for the name of the transform. A value is JSON: a lone surrogate is an escape, as in spec/values.md (Values in fixtures).",
   "versions": {
     "plain": "1",
     "base64": "1",

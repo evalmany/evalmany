@@ -5,16 +5,16 @@
   "description": "Runs the contract suite (fixtures/contract) on the lowest Jest 30.",
   "type": "module",
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/jest": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/jest": "workspace:*",
     "esbuild": "^0.28.2",
     "jest": "30.0.0"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/jest": {
+    "@evalmany/jest": {
       "injected": true
     }
   }

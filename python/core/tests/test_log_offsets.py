@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import TrialContext
 from python.core.tests.support import read_spec
-from trialkit.core import TrialContext
 
 
 @pytest.mark.parametrize(
@@ -18,7 +18,7 @@ def test_recorded_log_offset(row: dict[str, Any], monkeypatch: pytest.MonkeyPatc
     sent: list[dict[str, Any]] = []
     elapsed_ms = row["elapsedMs"]
     monkeypatch.setattr(
-        "trialkit.core._context.time",
+        "evalmany.core._context.time",
         SimpleNamespace(perf_counter=lambda: elapsed_ms / 1000),
     )
     ctx = TrialContext("case", 1, lambda _name, value: sent.append(value), _origin=0.0)

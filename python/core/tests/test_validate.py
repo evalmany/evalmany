@@ -18,14 +18,7 @@ from typing import Any, cast
 
 import pytest
 
-from python.core.tests.support import (
-    MemoryReporter,
-    assert_frames_of_core_are_hidden,
-    asynctest,
-    scripted_eval,
-    single_case_eval,
-)
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -38,9 +31,16 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.core._policy import TrialPolicy
-from trialkit.core._validate import RUN_OPTIONS
-from trialkit.core.adapter import create_suite, eval_settings, start_run
+from evalmany.core._policy import TrialPolicy
+from evalmany.core._validate import RUN_OPTIONS
+from evalmany.core.adapter import create_suite, eval_settings, start_run
+from python.core.tests.support import (
+    MemoryReporter,
+    assert_frames_of_core_are_hidden,
+    asynctest,
+    scripted_eval,
+    single_case_eval,
+)
 
 RIGHT = "right"
 

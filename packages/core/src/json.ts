@@ -1,4 +1,4 @@
-// How core writes and reads JSON. `@trialkit/core/util` exports `canonicalJson` and `isPlainObject`.
+// How core writes and reads JSON. `@evalmany/core/util` exports `canonicalJson` and `isPlainObject`.
 // It imports nothing, so every other module of core can import it. The Python package has the same
 // rules (`_jsontext.py`, `_util.py`).
 

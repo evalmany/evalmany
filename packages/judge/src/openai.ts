@@ -7,9 +7,9 @@ import {
   type ModelRequest,
   type TokenUsage,
   type TranscriptionClient,
-} from '@trialkit/core';
-import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { MeteredResponseError, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, misuseError, trimText } from '@evalmany/core/util';
 import { decisionHttp } from './decision-http.js';
 import { decisionPost } from './decision-transport.js';
 import { type EmbeddingClient, openaiEmbedding } from './embedding.js';
@@ -19,7 +19,7 @@ import { transcriptionClient } from './transcription.js';
 import type { VisionModelClient } from './vision.js';
 import { type TextPart, type VisionPart, visionPart } from './vision-parts.js';
 
-export type { DecisionClient, TranscriptionClient } from '@trialkit/core';
+export type { DecisionClient, TranscriptionClient } from '@evalmany/core';
 export { type OpenaiDecisionsOptions, openaiDecisions } from './openai-decisions.js';
 
 /**

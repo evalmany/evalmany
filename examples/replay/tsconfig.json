@@ -7,11 +7,11 @@
     "erasableSyntaxOnly": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
-      "@trialkit/core": ["../../packages/core/src/index.ts"],
-      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
-      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
-      "@trialkit/replay": ["../../packages/replay/src/index.ts"],
-      "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"]
+      "@evalmany/core": ["../../packages/core/src/index.ts"],
+      "@evalmany/core/util": ["../../packages/core/src/util.ts"],
+      "@evalmany/core/internal": ["../../packages/core/src/internal.ts"],
+      "@evalmany/replay": ["../../packages/replay/src/index.ts"],
+      "@evalmany/replay/node": ["../../packages/replay/src/node/index.ts"]
     }
   },
   "include": ["src", "scripts", "replay.test.ts", "vitest.config.ts"]

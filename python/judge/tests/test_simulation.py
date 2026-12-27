@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import TrialContext
-from trialkit.core.testing import trial_context
-from trialkit.judge import (
+from evalmany.core import TrialContext
+from evalmany.core.testing import trial_context
+from evalmany.judge import (
     Conversation,
     ModelReply,
     ModelRequest,

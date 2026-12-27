@@ -1,4 +1,4 @@
-"""The README's trialkit-replay recipe, recorded against a loopback server and replayed offline."""
+"""The README's evalmany-replay recipe, recorded against a loopback server and replayed offline."""
 
 from __future__ import annotations
 
@@ -131,10 +131,10 @@ def run_session(
     monkeypatch.setenv("OPENAI_BASE_URL", url)
     monkeypatch.setenv("OPENAI_MODEL", MODEL)
     if record is not None:
-        monkeypatch.setenv("TRIALKIT_RECORD", record)
+        monkeypatch.setenv("EVALMANY_RECORD", record)
         monkeypatch.setenv("OPENAI_API_KEY", KEY)
     else:
-        monkeypatch.delenv("TRIALKIT_RECORD", raising=False)
+        monkeypatch.delenv("EVALMANY_RECORD", raising=False)
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     # Run as a user does, in a process with its own imports and event loop.
     result = pytester.runpytest_subprocess()

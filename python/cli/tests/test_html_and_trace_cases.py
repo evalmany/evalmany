@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._cases import run_cases
-from trialkit.cli._render import _html
+from evalmany.cli import main
+from evalmany.cli._cases import run_cases
+from evalmany.cli._render import _html
 
 FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 CLI = FIXTURES / "cli"
@@ -28,7 +28,7 @@ def test_html_report_matches_shared_golden(
     args = ["report", name, "--by", "model", "--k", "1"]
     assert main(args) == 0
     golden = (CLI / "expected/report-html.html").read_bytes()
-    assert (tmp_path / "trialkit-report.html").read_bytes() == golden
+    assert (tmp_path / "evalmany-report.html").read_bytes() == golden
     assert main([*args, "--format", "html", "--out", "-"]) == 0
     assert capsysbinary.readouterr().out == golden
 
@@ -121,7 +121,7 @@ def test_trace_cases_contract(
     output = capsys.readouterr()
     if "warnings" in row:
         assert [line for line in output.err.splitlines() if "warning:" in line] == [
-            f"trialkit: warning: {path}:{warning}" for warning in row["warnings"]
+            f"evalmany: warning: {path}:{warning}" for warning in row["warnings"]
         ]
         assert "PRIVATE_" not in output.err
         assert "PRIVATE_" not in output.out
@@ -187,7 +187,7 @@ def test_trace_cases_reports_a_leftover_draft(
         assert path == out
         raise PermissionError("permission denied")
 
-    monkeypatch.setattr("trialkit.cases.write_trace_evidence", fail_evidence)
+    monkeypatch.setattr("evalmany.cases.write_trace_evidence", fail_evidence)
     monkeypatch.setattr(Path, "unlink", deny_delete)
     with pytest.raises(error_type) as caught:
         run_cases(

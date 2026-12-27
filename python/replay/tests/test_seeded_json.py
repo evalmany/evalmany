@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import recording_http, replay_http
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import recording_http, replay_http
 
 SEED_PATH = "cassette[0].responses[0].body"
 REFUSALS = json.loads(
@@ -103,7 +103,7 @@ def test_factory_refuses_invalid_unused_json_before_io(factory: str, shape: str,
         else:
             family, mode = factory.split("-")
             client = importlib.import_module(family)
-            integration = importlib.import_module(f"trialkit.replay.{family}")
+            integration = importlib.import_module(f"evalmany.replay.{family}")
 
             def native_upstream(_: Any) -> Any:
                 calls.append(1)

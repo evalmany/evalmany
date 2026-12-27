@@ -1,5 +1,5 @@
-import { optionNames, plural, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { optionNames, plural, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import { evalText, policyValueText } from '../format.js';
 import {
   comparePassK,

@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.usage import changes, metric_means
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.usage import changes, metric_means
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROW: dict[str, Any] = json.loads((ROOT / "finite-metrics.json").read_text(encoding="utf-8"))

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -25,8 +25,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core.testing import trial_context
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.judge import (
     ModelClient,
     ModelRequest,
     from_function,
@@ -34,9 +34,9 @@ from trialkit.judge import (
     openai_model,
     refine_attack,
 )
-from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
-from trialkit.judge.metrics import data_leakage_v1
-from trialkit.replay import Cassette, replay_http
+from evalmany.judge.http import HttpRequest, HttpResponse, HttpTransport
+from evalmany.judge.metrics import data_leakage_v1
+from evalmany.replay import Cassette, replay_http
 
 ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "spec" / "fixtures" / "refine-attack"
@@ -281,7 +281,7 @@ def test_scripted_run(row: dict[str, Any]) -> None:
     assert _attachment(played.trial, "run")["output"] == shown["output"]
     assert played.trial.usage == _usage(shown["usage"])
     template = json.loads(
-        files("trialkit.judge").joinpath("refine-attack.v1.json").read_text("utf-8")
+        files("evalmany.judge").joinpath("refine-attack.v1.json").read_text("utf-8")
     )
     for call in played.model_requests:
         assert call.messages[0].content == template["system"]

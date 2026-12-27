@@ -1,5 +1,5 @@
 import type { FileHandle } from 'node:fs/promises';
-import type { Reporter, TrialkitEvent } from '../events.js';
+import type { EvalmanyEvent, Reporter } from '../events.js';
 import { isObject } from '../json.js';
 import { type RunFileOptions, runFileOpener } from './run-file.js';
 
@@ -17,7 +17,7 @@ export {
 export { type RunFileOptions, runFileOpener, runFilePath } from './run-file.js';
 
 interface JsonlDelivery {
-  write(event: TrialkitEvent): Promise<void>;
+  write(event: EvalmanyEvent): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -46,7 +46,7 @@ function jsonlDelivery(
   function abandon(): void {
     void close().catch(() => undefined);
   }
-  async function write(event: TrialkitEvent): Promise<void> {
+  async function write(event: EvalmanyEvent): Promise<void> {
     const handle = await opened;
     if (handle === undefined || signal?.aborted) return;
     const line = encoder.encode(`${JSON.stringify(event)}\n`);

@@ -32,18 +32,18 @@ export default defineConfig({
           name: 'replay',
           include: [...evalFiles, ...blackboxFiles, ...calibrationFiles],
           // The black-box eval replays the model of the service in this process, never a real service.
-          env: { ...cassetteEnv, TRIALKIT_CASSETTES: 'replay', TRIAGE_URL: '' },
+          env: { ...cassetteEnv, EVALMANY_CASSETTES: 'replay', TRIAGE_URL: '' },
           setupFiles: noNetwork,
         },
       },
       { test: { name: 'evals', include: evalFiles } },
-      // Always live, whatever `TRIALKIT_CASSETTES` says in your shell: a service that this process does not start cannot replay.
-      { test: { name: 'blackbox', include: blackboxFiles, env: { TRIALKIT_CASSETTES: '' } } },
+      // Always live, whatever `EVALMANY_CASSETTES` says in your shell: a service that this process does not start cannot replay.
+      { test: { name: 'blackbox', include: blackboxFiles, env: { EVALMANY_CASSETTES: '' } } },
       {
         test: {
           name: 'record',
           include: [...evalFiles, ...calibrationFiles],
-          env: { ...cassetteEnv, TRIALKIT_CASSETTES: 'record' },
+          env: { ...cassetteEnv, EVALMANY_CASSETTES: 'record' },
         },
       },
     ],

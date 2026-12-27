@@ -22,12 +22,12 @@
 //   only           { command(dir) }, for a runner with the `only` capability: the arguments for
 //                  Node.js that run the focused run, with its test file alone and the runner told
 //                  to allow a focused test (`focused` in expected.mjs has the results)
-// The runner's reporter writes the report to the file in TRIALKIT_CONTRACT_REPORT:
+// The runner's reporter writes the report to the file in EVALMANY_CONTRACT_REPORT:
 //   tests   [{ name, state, errors, note, annotations, options }], one for each test that ran
 //             name          `<suite> > <test>`
 //             state         'passed', 'failed' or 'skipped'
-//             errors        [{ name, message, stack, causes, trialkit }]: what the test threw. causes
-//                           has the `<name>: <message>` of each cause, the nearest first. trialkit
+//             errors        [{ name, message, stack, causes, evalmany }]: what the test threw. causes
+//                           has the `<name>: <message>` of each cause, the nearest first. evalmany
 //                           is the string-keyed brand, which only an enumerable or a non-enumerable
 //                           property of the error can show, and no error of an adapter has it
 //             note          the reason of a skip
@@ -39,7 +39,7 @@
 //   output  ['<line>']: the lines that the tests printed (the abort run reads them; a runner with
 //             no abort run may leave them out)
 // The workspace's test files write the events of each run, one JSON Lines file for each run, in the
-// directory in TRIALKIT_CONTRACT_EVENTS. A suite with no `reporters` option writes its run to
+// directory in EVALMANY_CONTRACT_EVENTS. A suite with no `reporters` option writes its run to
 // eval-results/ in the workspace instead, with the default reporter of the adapters: the driver
 // reads that directory too, and deletes it before and after each invocation. Each file must have
 // the name that jsonlFile gives to the file of a run.
@@ -77,7 +77,7 @@ import nodeTest from '../fixtures/contract/node-test/harness.mjs';
 import vitest from '../fixtures/contract/vitest/harness.mjs';
 
 const root = join(import.meta.dirname, '..');
-const fixturesRoot = resolve(root, process.env.TRIALKIT_CONTRACT_FIXTURES_ROOT ?? 'fixtures');
+const fixturesRoot = resolve(root, process.env.EVALMANY_CONTRACT_FIXTURES_ROOT ?? 'fixtures');
 const harnesses = [vitest, nodeTest, jest];
 /**
  * The adapter turns off the runner timeouts, so a hang would last until the CI job times out. A
@@ -392,7 +392,7 @@ function parallelFilesRun(harness) {
     suiteErrors: {},
     events: Object.fromEntries(names.map((name) => [name, events[name]])),
     resultProblems: ({ printed }) => {
-      const prefix = 'trialkit-contract: parallel worker ';
+      const prefix = 'evalmany-contract: parallel worker ';
       const proofs = printed.filter((line) => line.startsWith(prefix));
       const expectedFiles = harness.parallelFiles.files;
       try {
@@ -562,11 +562,11 @@ async function check(dir, harness, run) {
 
 /**
  * Runs the runner once in the workspace: the reporter's tests, errors and printed lines, and the
- * trialkit runs. `command` builds the arguments of the run, as `harness.command` does.
+ * evalmany runs. `command` builds the arguments of the run, as `harness.command` does.
  */
 async function runSuite(dir, harness, args, command = harness.command, allowAbort = false) {
   if (interruptedBy) return { failure: 'contract run interrupted' };
-  const out = mkdtempSync(join(tmpdir(), 'trialkit-contract-'));
+  const out = mkdtempSync(join(tmpdir(), 'evalmany-contract-'));
   const results = join(dir, RESULTS_DIR);
   rmSync(results, { recursive: true, force: true });
   try {
@@ -576,8 +576,8 @@ async function runSuite(dir, harness, args, command = harness.command, allowAbor
       cwd: dir,
       env: {
         ...process.env,
-        TRIALKIT_CONTRACT_REPORT: report,
-        TRIALKIT_CONTRACT_EVENTS: eventsDir,
+        EVALMANY_CONTRACT_REPORT: report,
+        EVALMANY_CONTRACT_EVENTS: eventsDir,
       },
     });
     if (interruptedBy) return { failure: 'contract run interrupted' };
@@ -611,7 +611,7 @@ async function runSuite(dir, harness, args, command = harness.command, allowAbor
 }
 
 function startSupervisor(args, options) {
-  const directory = mkdtempSync(join(tmpdir(), 'trialkit-contract-supervisor-'));
+  const directory = mkdtempSync(join(tmpdir(), 'evalmany-contract-supervisor-'));
   const configPath = join(directory, 'config.json');
   const resultPath = join(directory, 'result.json');
   const mac = process.platform === 'darwin';
@@ -878,18 +878,18 @@ function matches(actual, expected) {
  * What a test threw, as the table has it: the name, the message (the whole message, also the lines
  * after the first), the causes, and `at`: the file of the first stack frame that is not in
  * `node_modules` or in Node.js. `at` is where the runner points a person at, so a failure must
- * point at the code of the eval, not at trialkit. It is absent when the stack has no such frame (the
- * error did not come from the task, for example a timeout). `trialkit` is the brand: an adapter's
+ * point at the code of the eval, not at evalmany. It is absent when the stack has no such frame (the
+ * error did not come from the task, for example a timeout). `evalmany` is the brand: an adapter's
  * error has none that a runner can read, so no record has it.
  */
-function errorRecord({ name, message, stack, causes = [], trialkit }) {
+function errorRecord({ name, message, stack, causes = [], evalmany }) {
   const at = firstUserFile(stack);
   return {
     name,
     message,
     ...(causes.length > 0 && { causes }),
     ...(at !== undefined && { at }),
-    ...(trialkit !== undefined && { trialkit }),
+    ...(evalmany !== undefined && { evalmany }),
   };
 }
 
@@ -916,7 +916,7 @@ function withoutEmptyKeys({ state, errors, note, annotations }) {
 }
 
 /**
- * The trialkit runs of an invocation, by eval name: those of the contract reporters, in the events
+ * The evalmany runs of an invocation, by eval name: those of the contract reporters, in the events
  * directory, and those of the suites with no `reporters` option, which the adapter writes to
  * eval-results/ in the workspace. Only the evals of `recordedByDefault` may write there.
  */
@@ -1141,12 +1141,12 @@ function compareEvents(actual, expected) {
 /** The fixtures install copies of the packages, and `pnpm build` refreshes them. */
 function staleCopies(dir, packages) {
   return packages.flatMap((name) => {
-    const copy = files(join(dir, 'node_modules/@trialkit', name, 'dist'));
-    if (copy === undefined) return [`node_modules/@trialkit/${name} is missing: run pnpm install`];
+    const copy = files(join(dir, 'node_modules/@evalmany', name, 'dist'));
+    if (copy === undefined) return [`node_modules/@evalmany/${name} is missing: run pnpm install`];
     const built = files(join(root, 'packages', name, 'dist'));
     return isDeepStrictEqual(built, copy)
       ? []
-      : [`node_modules/@trialkit/${name} is not the build in packages/${name}: run pnpm build`];
+      : [`node_modules/@evalmany/${name} is not the build in packages/${name}: run pnpm build`];
   });
 }
 

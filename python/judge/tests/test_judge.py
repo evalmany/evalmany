@@ -15,8 +15,7 @@ from typing import Any
 
 import pytest
 
-from python.judge.tests.support import score_judge
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -25,7 +24,7 @@ from trialkit.core import (
     TrialContext,
     run_eval,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     ModelReply,
     ModelRequest,
     anthropic_model,
@@ -35,11 +34,12 @@ from trialkit.judge import (
     rubric_judge,
     rubric_v1,
 )
-from trialkit.judge.http import HttpRequest, HttpResponse
+from evalmany.judge.http import HttpRequest, HttpResponse
+from python.judge.tests.support import score_judge
 
 
 def api() -> Any:
-    return importlib.import_module("trialkit.judge")
+    return importlib.import_module("evalmany.judge")
 
 
 def ctx() -> TrialContext:

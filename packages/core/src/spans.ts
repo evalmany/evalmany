@@ -157,7 +157,7 @@ export function validateSpans(value: unknown, label = 'ctx.span'): readonly Span
 
 /**
  * The error for a span, or a span argument, that breaks a rule: `<label>: <rule>, got <value>`. A
- * `TypeError` that marks a mistake in the use of trialkit (`misuse`). The converters use it for
+ * `TypeError` that marks a mistake in the use of evalmany (`misuse`). The converters use it for
  * their own arguments too.
  */
 export function spanError(label: string, rule: string, value: unknown): TypeError {

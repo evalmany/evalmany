@@ -1,6 +1,6 @@
 // The wiring of the eval, with no model and no network: scorers, what the judge sees, labels, and
-// how `TRIALKIT_CASSETTES` picks the models.
-import { fromFunction, type ModelClient, runEval } from '@trialkit/core';
+// how `EVALMANY_CASSETTES` picks the models.
+import { fromFunction, type ModelClient, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { labeledSummaries } from '../evals/calibration.ts';
 import { cassetteMode, evalSetup, liveJudge } from '../evals/setup.ts';
@@ -96,23 +96,23 @@ describe('runLabels', () => {
   });
 });
 
-describe('TRIALKIT_CASSETTES', () => {
+describe('EVALMANY_CASSETTES', () => {
   it('is live when unset, and rejects a value that is not record or replay', () => {
     expect(cassetteMode({})).toBeUndefined();
-    expect(cassetteMode({ TRIALKIT_OFFLINE: '1', TRIALKIT_CASSETTES: 'record' })).toBe('replay');
+    expect(cassetteMode({ EVALMANY_OFFLINE: '1', EVALMANY_CASSETTES: 'record' })).toBe('replay');
     expect(
-      cassetteMode({ TRIALKIT_OFFLINE: '1', TRIALKIT_LIVE: '1', TRIALKIT_CASSETTES: 'record' }),
+      cassetteMode({ EVALMANY_OFFLINE: '1', EVALMANY_LIVE: '1', EVALMANY_CASSETTES: 'record' }),
     ).toBe('replay');
     expect(() =>
-      liveJudge({ TRIALKIT_OFFLINE: '1', TRIALKIT_LIVE: '1', OPENROUTER_API_KEY: 'present' }),
-    ).toThrow('TRIALKIT_OFFLINE');
-    expect(cassetteMode({ TRIALKIT_CASSETTES: 'record' })).toBe('record');
-    expect(() => cassetteMode({ TRIALKIT_CASSETTES: 'on' })).toThrow('"record" or "replay"');
+      liveJudge({ EVALMANY_OFFLINE: '1', EVALMANY_LIVE: '1', OPENROUTER_API_KEY: 'present' }),
+    ).toThrow('EVALMANY_OFFLINE');
+    expect(cassetteMode({ EVALMANY_CASSETTES: 'record' })).toBe('record');
+    expect(() => cassetteMode({ EVALMANY_CASSETTES: 'on' })).toThrow('"record" or "replay"');
   });
 
   it('replays without any key, and labels the model and the judge `replay:`', () => {
     const { target: replayed, judge } = evalSetup('openrouter:z-ai/glm-5.3-flash', {
-      TRIALKIT_CASSETTES: 'replay',
+      EVALMANY_CASSETTES: 'replay',
     });
     expect(replayed.id).toBe('replay:openrouter:z-ai/glm-5.3-flash');
     expect(replayed.model).toBe('z-ai/glm-5.3-flash');
@@ -121,7 +121,7 @@ describe('TRIALKIT_CASSETTES', () => {
 
   it('takes the judge model from TRIAGE_JUDGE_MODEL', () => {
     const { judge } = evalSetup('openrouter:z-ai/glm-5.3-flash', {
-      TRIALKIT_CASSETTES: 'replay',
+      EVALMANY_CASSETTES: 'replay',
       TRIAGE_JUDGE_MODEL: 'openrouter:z-ai/glm-5.3-flash',
     });
     expect(judge.id).toBe('replay:openrouter:z-ai/glm-5.3-flash');
@@ -133,7 +133,7 @@ describe('TRIALKIT_CASSETTES', () => {
 
   it('fails a ticket that has no recording with a 404 that names the cassette of the model', async () => {
     const { target: replayed } = evalSetup('openrouter:z-ai/glm-5.3-flash', {
-      TRIALKIT_CASSETTES: 'replay',
+      EVALMANY_CASSETTES: 'replay',
     });
     await expect(triageTicket('a ticket nobody recorded', replayed)).rejects.toThrow(
       /404.*openrouter-z-ai-glm-5\.3-flash\.json/s,
@@ -142,7 +142,7 @@ describe('TRIALKIT_CASSETTES', () => {
 
   it('returns an offline 404 when the model has no cassette', async () => {
     const { target: replayed } = evalSetup('openrouter:unrecorded-model', {
-      TRIALKIT_CASSETTES: 'replay',
+      EVALMANY_CASSETTES: 'replay',
     });
     await expect(triageTicket('a ticket nobody recorded', replayed)).rejects.toThrow(
       /404.*openrouter-unrecorded-model\.json.*pnpm record/s,

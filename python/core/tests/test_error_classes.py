@@ -20,8 +20,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import asynctest, equals, read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -30,7 +29,8 @@ from trialkit.core import (
     pass_rates,
     run_eval,
 )
-from trialkit.core._errors import error_class, is_misuse, misuse
+from evalmany.core._errors import error_class, is_misuse, misuse
+from python.core.tests.support import asynctest, equals, read_spec
 
 FIXTURE = read_spec("fixtures/error-classes.json")
 ROWS = [row for row in FIXTURE["cases"] if row.get("only", "python") == "python"]
@@ -71,7 +71,7 @@ def build(shape: dict[str, Any]) -> BaseException:
     if "reason" in shape:
         error.reason = shape["reason"]  # type: ignore[attr-defined]
     if shape.get("infrastructure"):
-        error.trialkit = "infrastructure"  # type: ignore[attr-defined]
+        error.evalmany = "infrastructure"  # type: ignore[attr-defined]
     if "cause" in shape:
         error.__cause__ = build(shape["cause"])
     if "lastError" in shape:

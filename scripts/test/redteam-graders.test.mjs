@@ -1,10 +1,10 @@
 // Each grader that the red-team catalog names is an export of the module that the catalog names, as
 // an app imports it: from the built package in TypeScript, and from the installed one in Python.
-// A package test cannot check this. `@trialkit/redteam` does not declare `@trialkit/judge` or
-// `@trialkit/scorers`, and the tests of a package import only what the package declares. This
+// A package test cannot check this. `@evalmany/redteam` does not declare `@evalmany/judge` or
+// `@evalmany/scorers`, and the tests of a package import only what the package declares. This
 // repository has all packages. Run `pnpm build` and `uv sync` first.
 import { join } from 'node:path';
-import { redTeamCatalog } from '@trialkit/redteam';
+import { redTeamCatalog } from '@evalmany/redteam';
 import { describe, expect, it } from 'vitest';
 import { execFile } from '../child-process.mjs';
 
@@ -27,8 +27,8 @@ function kindOf(exported) {
 const PYTHON_CHECK = `
 import importlib
 
-from trialkit.judge import Metric
-from trialkit.redteam import RED_TEAM_CATALOG
+from evalmany.judge import Metric
+from evalmany.redteam import RED_TEAM_CATALOG
 
 graders = {grader.name: grader for category in RED_TEAM_CATALOG for grader in category.graders}
 for grader in graders.values():

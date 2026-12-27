@@ -2,9 +2,9 @@ import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import type * as FsPromises from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import type { EvalCase } from '@trialkit/core';
-import { readCases } from '@trialkit/core/node';
-import { canonicalJson } from '@trialkit/core/util';
+import type { EvalCase } from '@evalmany/core';
+import { readCases } from '@evalmany/core/node';
+import { canonicalJson } from '@evalmany/core/util';
 import fc from 'fast-check';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { writeCases } from '../src/write.js';
@@ -52,7 +52,7 @@ interface StyleRow {
 }
 
 const requireFromTest = createRequire(import.meta.url);
-const newFolder = () => tempFolder('trialkit-write-cases-');
+const newFolder = () => tempFolder('evalmany-write-cases-');
 let propertyWork: Promise<void> | undefined;
 
 afterEach(async () => {

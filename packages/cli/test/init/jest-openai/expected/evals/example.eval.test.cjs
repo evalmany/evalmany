@@ -1,19 +1,19 @@
-const { describeEval } = require('@trialkit/jest');
+const { describeEval } = require('@evalmany/jest');
 const { afterAll, expect } = require('@jest/globals');
 const OpenAI = require('openai');
 const { existsSync } = require('node:fs');
-const { recordingFetch, replayFetch } = require('@trialkit/replay');
-const { readCassette, writeCassette } = require('@trialkit/replay/node');
+const { recordingFetch, replayFetch } = require('@evalmany/replay');
+const { readCassette, writeCassette } = require('@evalmany/replay/node');
 
 const MODEL = 'z-ai/glm-5.3-flash';
-// Replay is offline. With OPENROUTER_API_KEY, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).
+// Replay is offline. With OPENROUTER_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).
 const CASSETTE = 'evals/cassette.json';
-const setting = process.env.TRIALKIT_RECORD;
+const setting = process.env.EVALMANY_RECORD;
 const recording = setting === '1' ? 'record' : 'replay';
 const mode = setting === 'auto' ? 'auto' : recording;
 const prefix = mode === 'record' ? '' : `${mode}:`;
 const hint =
-  'Set OPENROUTER_API_KEY and use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. Real calls can cost money.';
+  'Set OPENROUTER_API_KEY and use EVALMANY_RECORD=auto for gaps or EVALMANY_RECORD=1 for a refresh. Real calls can cost money.';
 const exists = existsSync(CASSETTE);
 if (mode === 'replay' && !exists) throw new Error(`${CASSETTE} is missing. ${hint}`);
 const cassette = exists ? readCassette(CASSETTE) : [];

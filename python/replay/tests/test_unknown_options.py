@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.judge.http import HttpResponse
+from evalmany.replay import recording_http, replay_http
 from python.core.tests.support import equals
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.judge.http import HttpResponse
-from trialkit.replay import recording_http, replay_http
 
 
 @pytest.mark.parametrize(
@@ -38,7 +38,7 @@ def test_unknown_keyword_is_misuse(factory: str, keyword: str) -> None:
         else:
             family, mode = factory.split("-")
             client = importlib.import_module(family)
-            integration = importlib.import_module(f"trialkit.replay.{family}")
+            integration = importlib.import_module(f"evalmany.replay.{family}")
             if mode == "record":
                 integration.recording_transport(
                     client.MockTransport(lambda _: client.Response(200, json={})), [], **options

@@ -15,10 +15,10 @@ import {
   type SetCheck,
   type TrialContext,
   tag,
-} from '@trialkit/core';
-import type { EvalIt, EvalOptions, EvalTestBody, SuiteOptions } from '@trialkit/core/adapter';
-import { jsonlFile } from '@trialkit/core/node';
-import { canonicalJson, errorMessage, isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core';
+import type { EvalIt, EvalOptions, EvalTestBody, SuiteOptions } from '@evalmany/core/adapter';
+import { jsonlFile } from '@evalmany/core/node';
+import { canonicalJson, errorMessage, isPlainObject } from '@evalmany/core/util';
 
 /**
  * The step of each trial in turn. The last step repeats. `slow` gives the right answer after
@@ -52,7 +52,7 @@ const CONFIG = { model: 'contract', effort: 'low' };
  * The reporters that the suites of a test file share. scripts/contract.mjs reads the events of each
  * run from this directory: jsonlFile writes one file per run, also when suites share it.
  */
-const { TRIALKIT_CONTRACT_EVENTS: eventsDir } = process.env;
+const { EVALMANY_CONTRACT_EVENTS: eventsDir } = process.env;
 const reporters: Reporter[] = eventsDir ? [jsonlFile({ dir: eventsDir })] : [];
 
 /** A reporter that fails when the run starts, as a results file that cannot be created does. */

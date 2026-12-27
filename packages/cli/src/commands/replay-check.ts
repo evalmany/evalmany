@@ -1,6 +1,6 @@
 import { appendFile, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
 import { readReplayHistory } from '../read/history.js';
 import type { HistoryRun } from '../read/types.js';
 import { UsageError } from './args.js';
@@ -130,7 +130,7 @@ export async function checkReplay(args: readonly string[], io: Io): Promise<numb
   const [runner, exit, report, results, side, notes] = args;
   if (runner === 'pytest')
     throw new UsageError(
-      'pytest replay uses the Python CLI: run uvx trialkit _check-replay pytest',
+      'pytest replay uses the Python CLI: run uvx evalmany _check-replay pytest',
     );
   if (
     args.length !== 6 ||
@@ -173,6 +173,6 @@ export async function checkReplay(args: readonly string[], io: Io): Promise<numb
   if (accepted) return 0;
   const notice = `Runner failure: the ${side} replay did not finish and record every eval (runner ${actualRunner}, exit ${JSON.stringify(exit)}, report ${JSON.stringify(actualReport)}).${detail} Fix the replay errors and run it again.`;
   await appendFile(notes, `\n> ${notice}\n`);
-  io.stderr(`trialkit: ${notice}\n`);
+  io.stderr(`evalmany: ${notice}\n`);
   return 1;
 }

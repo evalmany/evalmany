@@ -7,8 +7,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, asynctest
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -17,6 +16,7 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
+from python.core.tests.support import SPEC, asynctest
 
 FIXTURE = json.loads((SPEC / "fixtures/usage-presence.json").read_text("utf-8"))
 

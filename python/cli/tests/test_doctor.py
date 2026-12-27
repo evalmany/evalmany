@@ -1,4 +1,4 @@
-"""`trialkit doctor`: the rows that both command lines share, and the checks that read the Python
+"""`evalmany doctor`: the rows that both command lines share, and the checks that read the Python
 environment."""
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import _version, main
-from trialkit.cli._doctor.environment import (
+from evalmany.cli import _version, main
+from evalmany.cli._doctor.environment import (
     Distribution,
     check_adapter,
     check_packages,
@@ -93,50 +93,50 @@ def test_installed_environment_passes() -> None:
 
 def test_packages_fail_when_versions_differ_and_name_both() -> None:
     check = check_packages(
-        [_dist("trialkit-core", "0.1.0"), _dist("trialkit-scorers", "0.2.0")], lambda _: None
+        [_dist("evalmany-core", "0.1.0"), _dist("evalmany-scorers", "0.2.0")], lambda _: None
     )
     assert check.status == "fail"
-    assert "trialkit-core 0.1.0" in check.message
-    assert "trialkit-scorers 0.2.0" in check.message
+    assert "evalmany-core 0.1.0" in check.message
+    assert "evalmany-scorers 0.2.0" in check.message
     assert check.fix
 
 
 def test_packages_check_requirements_but_only_installed_extras() -> None:
-    versions = {"trialkit-core": "0.1.0", "pytest": "8.0.0"}
+    versions = {"evalmany-core": "0.1.0", "pytest": "8.0.0"}
     found = [
-        _dist("trialkit-core", "0.1.0"),
+        _dist("evalmany-core", "0.1.0"),
         _dist(
-            "pytest-trialkit",
+            "pytest-evalmany",
             "0.1.0",
-            "trialkit-core>=0.1.0,<0.2",
+            "evalmany-core>=0.1.0,<0.2",
             "pytest>=9.0.3,<10",
             "httpx>=0.28.1,<0.29 ; extra == 'httpx'",
             "missing-package>=1 ; extra == 'extra'",
-            "trialkit-gone>=0.1.0,<0.2",
+            "evalmany-gone>=0.1.0,<0.2",
         ),
     ]
     message = check_packages(found, versions.get).message
     assert "pytest>=9.0.3,<10, found 8.0.0" in message
-    assert "trialkit-gone" in message
+    assert "evalmany-gone" in message
     assert "httpx" not in message
     assert "missing-package" not in message
 
 
 def test_packages_warn_for_a_prerelease_and_do_not_judge_its_range() -> None:
-    found = [_dist("pytest-trialkit", "0.1.0", "pytest>=9.0.3,<10")]
+    found = [_dist("pytest-evalmany", "0.1.0", "pytest>=9.0.3,<10")]
     check = check_packages(found, {"pytest": "9.0.3rc1"}.get)
     assert check.status == "warn"
     assert "pytest 9.0.3rc1 is a prerelease; range not checked" in check.message
     assert check.fix
-    worse = check_packages([*found, _dist("trialkit-core", "0.2.0")], {"pytest": "9.0.3rc1"}.get)
+    worse = check_packages([*found, _dist("evalmany-core", "0.2.0")], {"pytest": "9.0.3rc1"}.get)
     assert worse.status == "fail"
 
 
 def test_packages_fail_without_any_distribution_and_adapter_without_the_plugin() -> None:
     assert check_packages([]).status == "fail"
-    missing = check_adapter([_dist("trialkit-core", "0.1.0")])
+    missing = check_adapter([_dist("evalmany-core", "0.1.0")])
     assert missing.status == "fail"
-    assert "pytest-trialkit" in missing.message
+    assert "pytest-evalmany" in missing.message
 
 
 def test_runtime_warns_for_a_prerelease_python_and_never_raises() -> None:
@@ -210,11 +210,11 @@ def test_workflow_matches_what_init_wrote(
     capsys.readouterr()
     _, checks, _ = _doctor(capsys, tmp_path)
     assert checks["workflow"]["status"] == "ok"
-    workflow = tmp_path / ".github" / "workflows" / "trialkit.yml"
+    workflow = tmp_path / ".github" / "workflows" / "evalmany.yml"
     workflow.write_text(workflow.read_text("utf-8") + "# local note\n", encoding="utf-8")
     _, checks, _ = _doctor(capsys, tmp_path)
     assert checks["workflow"]["status"] == "warn"
-    assert re.search(r"trialkit init --dry-run.*trialkit init --force", checks["workflow"]["fix"])
+    assert re.search(r"evalmany init --dry-run.*evalmany init --force", checks["workflow"]["fix"])
 
 
 def test_workflow_that_init_did_not_write_for_this_project_is_not_checked(
@@ -224,7 +224,7 @@ def test_workflow_that_init_did_not_write_for_this_project_is_not_checked(
     _write(tmp_path, {"pyproject.toml": "[project]\nname = 'demo'\nversion = '0'\n"})
     assert main(["init", "--dir", str(tmp_path), "--yes"]) == 0
     capsys.readouterr()
-    workflow = tmp_path / ".github" / "workflows" / "trialkit.yml"
+    workflow = tmp_path / ".github" / "workflows" / "evalmany.yml"
     text = workflow.read_text("utf-8")
     workflow.write_text(text.replace('# Project: "."', '# Project: "other"'), encoding="utf-8")
     _, checks, _ = _doctor(capsys, tmp_path)

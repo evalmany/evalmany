@@ -5,8 +5,8 @@ from __future__ import annotations
 import itertools
 from collections.abc import Iterator, Sequence
 
+from evalmany.core import AtLeast, Verdict, run_eval
 from python.core.tests.support import Step, asynctest, scripted_eval
-from trialkit.core import AtLeast, Verdict, run_eval
 
 
 def sequences(steps: Sequence[Step], length: int) -> Iterator[list[Step]]:

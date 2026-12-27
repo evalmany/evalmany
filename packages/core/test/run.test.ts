@@ -6,6 +6,7 @@ import { type Run, startRun } from '../src/adapter.js';
 import {
   type CasePredicate,
   type EvalDefinition,
+  type EvalmanyEvent,
   type Reporter,
   type RunOptions,
   type RunResult,
@@ -16,7 +17,6 @@ import {
   type SetCheck,
   type StartRunOptions,
   type TrialContext,
-  type TrialkitEvent,
 } from '../src/index.js';
 import { canonicalJson } from '../src/util.js';
 import {
@@ -1650,7 +1650,7 @@ describe('events', () => {
 
   it('leaves out of a result and of an event each field that has no value', async () => {
     // The events as core made them: a JSON round trip would drop a key whose value is undefined.
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const definition = scriptedEval({ ran: ['pass'], marked: ['pass'] });
     const cases = definition.dataset.cases.map((c) =>
       c.id === 'marked' ? { ...c, skip: 'later' } : c,

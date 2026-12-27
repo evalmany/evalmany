@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   defineEval,
+  type EvalmanyEvent,
   isInfrastructureError,
   type Reporter,
   type RunStarted,
   type Scorer,
   type TrialContext,
-  type TrialkitEvent,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   exact,
@@ -78,7 +78,7 @@ beforeEach(async () => {
   taskCalls.length = 0;
   vi.spyOn(console, 'info').mockImplementation((line: string) => void lines.info.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void lines.warn.push(line));
-  workDir = await mkdtemp(join(tmpdir(), 'trialkit-jest-'));
+  workDir = await mkdtemp(join(tmpdir(), 'evalmany-jest-'));
   declared.state.testPath = join(workDir, 'suite.test.ts');
   process.chdir(workDir);
 });
@@ -301,7 +301,7 @@ describe('evalMatchers', () => {
 
   it('records each awaited async score in repeated trials, including the explicit expected value', async () => {
     const expectedValues: (string | undefined)[] = [];
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const asyncExact: Scorer<string, string, string> = {
       name: 'async exact',
       version: '2',
@@ -367,7 +367,7 @@ describe('evalMatchers', () => {
   });
 
   it('turns .not into an error trial without recording a score', async () => {
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const scorer: Scorer<string, string> = {
       name: 'exact',
       version: '1',
@@ -426,7 +426,7 @@ describe('evalMatchers', () => {
     const secondStarted = Promise.withResolvers<void>();
     const lateScore = Promise.withResolvers<PromiseSettledResult<unknown>>();
     const scored: string[] = [];
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     let calls = 0;
     const scorer: Scorer<string, string> = {
       name: 'exact',

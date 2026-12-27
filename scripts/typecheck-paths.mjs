@@ -1,4 +1,4 @@
-// Fails when a workspace's tsconfig.json does not map a `@trialkit/*` module that its code imports.
+// Fails when a workspace's tsconfig.json does not map an `@evalmany/*` module that its code imports.
 // `pnpm check` runs the typecheck before the build, so in CI there is no `dist` to fall back on, and
 // such a module is "not found" there. Locally a `dist` from an earlier build hides the gap, so this
 // check reads the imports and the paths instead of relying on the typecheck. `workspaceAliases`
@@ -14,7 +14,7 @@ import { moduleReferences, moduleSourceReader } from './module-references.mjs';
 const SOURCE = /\.(?:[cm]?ts|tsx)$/;
 const SKIPPED = new Set(['node_modules', 'dist', '.astro', 'eval-results']);
 
-/** The `@trialkit/*` modules in the TypeScript files of `files`, less those under a skipped folder. */
+/** The `@evalmany/*` modules in the TypeScript files of `files`, less those under a skipped folder. */
 function importsIn(files, base, readSource) {
   const found = new Set();
   for (const file of files) {
@@ -22,7 +22,7 @@ function importsIn(files, base, readSource) {
     if (!SOURCE.test(file) || parts.some((part) => SKIPPED.has(part))) continue;
     const source = readSource(file, readFileSync(file, 'utf8'));
     for (const id of moduleReferences(source).imports) {
-      if (id.startsWith('@trialkit/')) found.add(id);
+      if (id.startsWith('@evalmany/')) found.add(id);
     }
   }
   return found;
@@ -90,7 +90,7 @@ function packageOf(file) {
   return dir;
 }
 
-/** The `@trialkit/*` modules of `files` that are not the package `name` itself. */
+/** The `@evalmany/*` modules of `files` that are not the package `name` itself. */
 function foreignImports(files, name, base, readSource) {
   return [...importsIn(files, base, readSource)].filter(
     (id) => id !== name && !id.startsWith(`${name}/`),
@@ -145,5 +145,5 @@ if (import.meta.main) {
   const problems = missingPaths(process.cwd());
   for (const problem of problems) console.error(`✗ ${problem}`);
   if (problems.length > 0) process.exitCode = 1;
-  else console.log('✓ every @trialkit import of a workspace has a typecheck path');
+  else console.log('✓ every @evalmany import of a workspace has a typecheck path');
 }

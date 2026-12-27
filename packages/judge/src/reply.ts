@@ -1,6 +1,6 @@
-import { infrastructureError, type ModelReply } from '@trialkit/core';
-import { plainJsonContainerKind } from '@trialkit/core/internal';
-import { describeValue, errorMessage, isPlainObject, trimText } from '@trialkit/core/util';
+import { infrastructureError, type ModelReply } from '@evalmany/core';
+import { plainJsonContainerKind } from '@evalmany/core/internal';
+import { describeValue, errorMessage, isPlainObject, trimText } from '@evalmany/core/util';
 
 export interface Verdict {
   reason: string;

@@ -1,12 +1,12 @@
 # Cases
 
-A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCases`, `read_cases`), a YAML or TOML file (`@trialkit/cases`, `trialkit.cases`), or rows that an app already has (`casesFromRows`, `cases_from_rows`). All three use one set of case rules.
+A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCases`, `read_cases`), a YAML or TOML file (`@evalmany/cases`, `evalmany.cases`), or rows that an app already has (`casesFromRows`, `cases_from_rows`). All three use one set of case rules.
 
 `input` is required: a missing field is invalid, and `input: null` is a value. Null optional fields are absent. See [Hashes](hashes.md) for their effect on dataset identity.
 
 ## Cases from a file
 
-`readCases(path)` in `@trialkit/core/node` and `read_cases(path)` in `trialkit.core` synchronously read one UTF-8 `.jsonl` or `.csv` file and return an ordered list of `EvalCase` values; a file with no cases fails.
+`readCases(path)` in `@evalmany/core/node` and `read_cases(path)` in `evalmany.core` synchronously read one UTF-8 `.jsonl` or `.csv` file and return an ordered list of `EvalCase` values; a file with no cases fails.
 
 - A dataset can use the list as its `cases`.
 - The loader does not set a dataset id or change the dataset hash: the same cases have the same hash inline and from a file.
@@ -22,7 +22,7 @@ A case source gives ordered `EvalCase` values: a JSON Lines or CSV file (`readCa
 
 ## Cases from rows
 
-`casesFromRows(rows, { source, lines? })` in `@trialkit/core` and `cases_from_rows(rows, *, source, lines=None)` in `trialkit.core` validate rows without reading a file.
+`casesFromRows(rows, { source, lines? })` in `@evalmany/core` and `cases_from_rows(rows, *, source, lines=None)` in `evalmany.core` validate rows without reading a file.
 
 - They use the case-file rules and return new cases in row order.
 - The reader validates and keeps its own tags and metadata.
@@ -75,7 +75,7 @@ The definition form, test form and case rows use the same mark validator.
 
 ## YAML and TOML case files
 
-`readYamlCases(path)` and `readTomlCases(path)` in `@trialkit/cases`, and `read_yaml_cases(path)` and `read_toml_cases(path)` in `trialkit.cases`, read one UTF-8 file into ordered cases. A document has one top-level `cases` key with a non-empty list of case objects, using the same fields as JSON Lines. Unknown top-level and case keys fail.
+`readYamlCases(path)` and `readTomlCases(path)` in `@evalmany/cases`, and `read_yaml_cases(path)` and `read_toml_cases(path)` in `evalmany.cases`, read one UTF-8 file into ordered cases. A document has one top-level `cases` key with a non-empty list of case objects, using the same fields as JSON Lines. Unknown top-level and case keys fail.
 
 YAML uses the 1.2 core schema.
 
@@ -124,7 +124,7 @@ Accept at most one initial UTF-8 BOM.
 
 A BOM cannot precede a directive token elsewhere in the document, including after a comment. A literal U+FEFF within a quoted scalar remains data, even at the start of a continuation line. The corpus covers both.
 
-`readYamlMapping(path)` in `@trialkit/cases/yaml` and `read_yaml_mapping(path)` in `trialkit.cases` use the same YAML and depth rules.
+`readYamlMapping(path)` in `@evalmany/cases/yaml` and `read_yaml_mapping(path)` in `evalmany.cases` use the same YAML and depth rules.
 
 - They return a root mapping without requiring a `cases` key or checking case fields.
 - A non-mapping root or a file with no document fails with `<path>:1: the document must be a mapping`.

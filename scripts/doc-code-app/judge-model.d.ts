@@ -1,3 +1,3 @@
-import type { ModelClient } from '@trialkit/core';
+import type { ModelClient } from '@evalmany/core';
 
 export declare const model: ModelClient;

@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { jsonlSink, runEval, type Span } from '@evalmany/core';
+import { spansOf } from '@evalmany/core/otel';
 import {
   type Attributes,
   ROOT_CONTEXT,
@@ -13,8 +15,6 @@ import {
   type ReadableSpan as ReadableSpan212,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { jsonlSink, runEval, type Span } from '@trialkit/core';
-import { spansOf } from '@trialkit/core/otel';
 import {
   BasicTracerProvider as BasicTracerProvider28,
   InMemorySpanExporter as InMemorySpanExporter28,
@@ -144,7 +144,7 @@ async function capture212(): Promise<ReadableSpan212[]> {
     spanProcessors: [new SimpleSpanProcessor(exporter)],
   });
   try {
-    record(provider.getTracer('trialkit-otel-import'));
+    record(provider.getTracer('evalmany-otel-import'));
     await provider.forceFlush();
     return exporter.getFinishedSpans().slice();
   } finally {
@@ -159,7 +159,7 @@ async function capture28(): Promise<ReadableSpan28[]> {
     spanProcessors: [new SimpleSpanProcessor28(exporter)],
   });
   try {
-    record(provider.getTracer('trialkit-otel-import'));
+    record(provider.getTracer('evalmany-otel-import'));
     await provider.forceFlush();
     return exporter.getFinishedSpans().slice();
   } finally {

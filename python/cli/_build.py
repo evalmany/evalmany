@@ -18,17 +18,17 @@ from typing import Any
 import uv_build
 
 _ROOT = Path(__file__).resolve().parent
-_VERSION = Path("src/trialkit/cli/_version.py")
+_VERSION = Path("src/evalmany/cli/_version.py")
 # The shared files of `spec/` that the package carries, and where each one goes.
 _SHARED = {
-    "spec/fixtures/cli/help.txt": Path("src/trialkit/cli/cli-help.txt"),
-    "spec/report-v1.html": Path("src/trialkit/cli/_render/report-v1.html"),
-    "spec/workflow-template.yml": Path("src/trialkit/cli/_init/workflow-template.yml"),
+    "spec/fixtures/cli/help.txt": Path("src/evalmany/cli/cli-help.txt"),
+    "spec/report-v1.html": Path("src/evalmany/cli/_render/report-v1.html"),
+    "spec/workflow-template.yml": Path("src/evalmany/cli/_init/workflow-template.yml"),
 }
-_PIN = re.compile(r'^ACTION_COMMIT = "([a-f0-9]{40}|__TRIALKIT_ACTION_COMMIT__)"$', re.MULTILINE)
+_PIN = re.compile(r'^ACTION_COMMIT = "([a-f0-9]{40}|__EVALMANY_ACTION_COMMIT__)"$', re.MULTILINE)
 _NO_PIN = (
     "cannot embed the CLI action commit: build from a Git checkout containing action/action.yml "
-    "or from a generated trialkit source distribution with its embedded pin"
+    "or from a generated evalmany source distribution with its embedded pin"
 )
 
 
@@ -79,7 +79,7 @@ def _build(
         if not (_ROOT / "PKG-INFO").is_file() or not re.fullmatch(r"[a-f0-9]{40}", pins[0]):
             raise RuntimeError(_NO_PIN)
         commit = pins[0]
-    with tempfile.TemporaryDirectory(prefix="trialkit-build-") as directory:
+    with tempfile.TemporaryDirectory(prefix="evalmany-build-") as directory:
         project = Path(directory) / "cli"
         shutil.copytree(
             _ROOT,

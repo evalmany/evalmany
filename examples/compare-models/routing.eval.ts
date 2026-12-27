@@ -1,6 +1,6 @@
 // The eval definition: importing it runs nothing. The script and the test use it.
-import { defineEval, rate, tag } from '@trialkit/core';
-import { exact } from '@trialkit/scorers';
+import { defineEval, rate, tag } from '@evalmany/core';
+import { exact } from '@evalmany/scorers';
 import type OpenAI from 'openai';
 import { questions } from './questions.ts';
 import { ask } from './src/ask.ts';

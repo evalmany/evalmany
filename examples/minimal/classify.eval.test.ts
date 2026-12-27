@@ -1,7 +1,7 @@
 // `pnpm test` replays cassette.json: no network, no key, no fee. README.md shows the other modes.
-import { rubricJudge } from '@trialkit/judge';
-import { openaiModel } from '@trialkit/judge/openai';
-import { describeEval } from '@trialkit/vitest';
+import { rubricJudge } from '@evalmany/judge';
+import { openaiModel } from '@evalmany/judge/openai';
+import { describeEval } from '@evalmany/vitest';
 import { afterAll, expect } from 'vitest';
 import { client, closeRecording, modelPrefix } from './openrouter.ts';
 import { type Classification, classify } from './src/classify.ts';

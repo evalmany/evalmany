@@ -1,5 +1,5 @@
-import { optionNames } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import { optionNames } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import { type Cassette, type CassetteRequest, indexCassette, nextResponse } from './cassette.js';
 import { checkHint, headerNames, optionsObject, redactedNames, redactedPaths } from './options.js';
 import { orderedRequests } from './request.js';

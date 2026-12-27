@@ -98,7 +98,7 @@ describe('the symbolic links of the folder property', () => {
   };
 
   it('fail in CI when the machine cannot link: a copy would not test links', () => {
-    const dir = scratch('trialkit-parity-link-');
+    const dir = scratch('evalmany-parity-link-');
     const link = linker({ symlink: eperm, env: { CI: 'true' }, log: () => {} });
 
     expect(() => link(join(dir, 'a.jsonl'), join(dir, 'b.jsonl'), Buffer.from('x'))).toThrow(
@@ -108,7 +108,7 @@ describe('the symbolic links of the folder property', () => {
   });
 
   it('are copies on a machine that cannot link, with one notice', () => {
-    const dir = scratch('trialkit-parity-link-');
+    const dir = scratch('evalmany-parity-link-');
     const lines = [];
     const link = linker({ symlink: eperm, env: {}, log: (line) => lines.push(line) });
 
@@ -122,7 +122,7 @@ describe('the symbolic links of the folder property', () => {
   });
 
   it('are made with the link call when the machine can link: no copy, no notice', () => {
-    const dir = scratch('trialkit-parity-link-');
+    const dir = scratch('evalmany-parity-link-');
     const lines = [];
     const calls = [];
     const symlink = (target, path) => calls.push([target, path]);
@@ -192,7 +192,7 @@ describe('the generated histories', () => {
     expect(runs.some((run) => !run.complete)).toBe(true);
     expect(runs.some((run) => run.complete && run.stoppedBy !== undefined)).toBe(true);
     expect(events.some((event) => event.spans !== undefined)).toBe(true);
-    expect(events.some((event) => event.name === 'trialkit.log.v1')).toBe(true);
+    expect(events.some((event) => event.name === 'evalmany.log.v1')).toBe(true);
     expect(events.some((event) => event.usage !== undefined)).toBe(true);
     expect(events.some((event) => event.error !== undefined)).toBe(true);
     expect(events.some((event) => event.type === 'CaseCompleted' && event.outcome === 'skip')).toBe(

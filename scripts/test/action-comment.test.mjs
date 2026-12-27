@@ -44,7 +44,7 @@ function prepare({
   env = {},
   io = {},
 } = {}) {
-  const dir = scratch('trialkit-action-');
+  const dir = scratch('evalmany-action-');
   const eventFile = join(dir, 'event.json');
   writeFileSync(eventFile, JSON.stringify(event));
   const file = join(dir, 'comparison.md');
@@ -241,8 +241,8 @@ describe('the comment of a pull request', () => {
     ['a first line that only starts with the marker', `${MARKER} and more\n\nold`, MARKER],
     [
       'a first line that another marker shares the start of',
-      '<!-- trialkit:api -->\n\nold',
-      '<!-- trialkit',
+      '<!-- evalmany:api -->\n\nold',
+      '<!-- evalmany',
     ],
     ['no marker', 'old', MARKER],
   ])('is not a comment with %s', async (_name, body, marker) => {
@@ -256,8 +256,8 @@ describe('the comment of a pull request', () => {
 
   it('is kept apart from the comment of another marker, one for each package of a monorepo', async () => {
     const github = fakeGitHub();
-    const api = '<!-- trialkit-compare:api -->';
-    const web = '<!-- trialkit-compare:web -->';
+    const api = '<!-- evalmany-compare:api -->';
+    const web = '<!-- evalmany-compare:web -->';
     await act({ github, comparison: 'api 1', env: { INPUT_MARKER: api } });
     await act({ github, comparison: 'web 1', env: { INPUT_MARKER: web } });
     await act({ github, comparison: 'api 2', env: { INPUT_MARKER: api } });

@@ -14,7 +14,7 @@ import pytest
 from calibrate import calibrate_recipes, freeze_snapshot, snapshot_of
 from recipes import Run, check_decision_fixture, read_fixtures
 
-from trialkit.core import DecisionReply, TokenUsage, from_decision_function
+from evalmany.core import DecisionReply, TokenUsage, from_decision_function
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "examples/metric-recipes/calibrate.py"
@@ -51,7 +51,7 @@ def module_at(directory: Path, *, cost: bool = True) -> Path:
         f"""
 import json
 from pathlib import Path
-from trialkit.core import DecisionReply, TokenUsage
+from evalmany.core import DecisionReply, TokenUsage
 
 settings = {{}}
 class FakeDecision:

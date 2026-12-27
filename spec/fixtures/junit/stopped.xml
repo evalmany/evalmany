@@ -3,14 +3,14 @@
   <testsuite name="limited" tests="4" failures="1" errors="1" skipped="1" time="62.500" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-stopped"/>
-      <property name="trialkit.ok" value="false"/>
-      <property name="trialkit.stopped_by" value="tokenBudget"/>
-      <property name="trialkit.config_hash" value="sha256:abc"/>
-      <property name="label.trialkit.ok" value="label-ok"/>
-      <property name="label.trialkit.run_id" value="label-id"/>
+      <property name="evalmany.run_id" value="run-stopped"/>
+      <property name="evalmany.ok" value="false"/>
+      <property name="evalmany.stopped_by" value="tokenBudget"/>
+      <property name="evalmany.config_hash" value="sha256:abc"/>
+      <property name="label.evalmany.ok" value="label-ok"/>
+      <property name="label.evalmany.run_id" value="label-id"/>
       <property name="label.dataset.hash" value="label-dataset"/>
-      <property name="label.label.trialkit.ok" value="nested-label"/>
+      <property name="label.label.evalmany.ok" value="nested-label"/>
     </properties>
     <testcase classname="limited" name="run" time="1.500"/>
     <testcase classname="limited [set checks]" name="set checks &gt; skipped">

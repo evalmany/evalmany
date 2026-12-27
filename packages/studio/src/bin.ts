@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { stat } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import { startStudio } from './server/server.js';
 
-const USAGE = 'Usage: trialkit-studio <file> [--port <n>]';
+const USAGE = 'Usage: evalmany-studio <file> [--port <n>]';
 
 async function main(args: string[]): Promise<number> {
   let parsed: {

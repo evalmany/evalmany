@@ -1,6 +1,6 @@
 {
   "description": "The experiment has a name, and the server has no experiment with that name. The lookup gets RESOURCE_DOES_NOT_EXIST. The reporter creates the experiment, and the run goes into it. The name has characters that a URL query encodes.",
-  "options": { "experimentName": "/Shared/trialkit evals (new)" },
+  "options": { "experimentName": "/Shared/evalmany evals (new)" },
   "experiments": [],
   "events": [
     {
@@ -14,7 +14,7 @@
         "hash": "sha256:ccbf7d79c2b963ae1a50ca4fb9bc9a96b26e6d2eff59b323047607db792ed510",
         "size": 1
       },
-      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "library": { "name": "@evalmany/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
       "labels": {}
     },
@@ -74,12 +74,12 @@
     {
       "method": "GET",
       "path": "/api/2.0/mlflow/experiments/get-by-name",
-      "query": { "experiment_name": "/Shared/trialkit evals (new)" }
+      "query": { "experiment_name": "/Shared/evalmany evals (new)" }
     },
     {
       "method": "POST",
       "path": "/api/2.0/mlflow/experiments/create",
-      "body": { "name": "/Shared/trialkit evals (new)" }
+      "body": { "name": "/Shared/evalmany evals (new)" }
     },
     {
       "method": "POST",
@@ -89,10 +89,10 @@
         "run_name": "created 2026-01-15T09:30:05.123Z",
         "start_time": 1768469405123,
         "tags": [
-          { "key": "trialkit.eval", "value": "created" },
-          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b07" },
+          { "key": "evalmany.eval", "value": "created" },
+          { "key": "evalmany.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b07" },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:ccbf7d79c2b963ae1a50ca4fb9bc9a96b26e6d2eff59b323047607db792ed510"
           }
         ]
@@ -109,7 +109,7 @@
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "0" },
-          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.name", "value": "@evalmany/core" },
           { "key": "library.version", "value": "0.0.0" }
         ]
       }
@@ -149,7 +149,7 @@
           },
           { "key": "trials.pass_rate.high", "value": 1, "timestamp": 1768469406373, "step": 0 }
         ],
-        "tags": [{ "key": "trialkit.ok", "value": "true" }]
+        "tags": [{ "key": "evalmany.ok", "value": "true" }]
       }
     },
     {

@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { describe, expect, it, vi } from 'vitest';
 import { ECMA_WHITESPACE } from '../src/common.js';
 import { bleu, membership, type RougeVariant, rouge } from '../src/index.js';

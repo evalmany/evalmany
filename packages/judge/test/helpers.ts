@@ -10,8 +10,8 @@ import {
   type TokenUsage,
   type TrialContext,
   type TrialPolicy,
-} from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { isPlainObject } from '@evalmany/core/util';
 import { metricJudge } from '../src/index.js';
 import * as metrics from '../src/metrics.js';
 import type { JudgeTemplate, Metric } from '../src/template.js';

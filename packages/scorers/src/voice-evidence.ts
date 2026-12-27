@@ -1,6 +1,6 @@
-import type { Pcm16, SpeechSegment } from '@trialkit/core';
-import { pcmDurationMs, speechSegmentsOf } from '@trialkit/core/internal';
-import { describeValue, misuseError } from '@trialkit/core/util';
+import type { Pcm16, SpeechSegment } from '@evalmany/core';
+import { pcmDurationMs, speechSegmentsOf } from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import { audioOf, MAX_BYTES, recordOf } from './audio-pcm.js';
 
 /** Optional recording and speech times on the call clock. */

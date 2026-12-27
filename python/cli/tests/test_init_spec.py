@@ -1,4 +1,4 @@
-"""The rules that both CLIs of `trialkit init` share (`spec/init.md`), as the rows of
+"""The rules that both CLIs of `evalmany init` share (`spec/init.md`), as the rows of
 `spec/fixtures/init/` say them. The TypeScript CLI reads the same rows in
 `packages/cli/test/init-spec.test.ts`.
 """
@@ -12,17 +12,17 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import _version
-from trialkit.cli._init.command import Io, init
-from trialkit.cli._init.detect import Project, workflow_path
-from trialkit.cli._init.gitignore import ignores_results, update_gitignore
-from trialkit.cli._init.options import parse_init
-from trialkit.cli._init.plan import FilePlan, diff
-from trialkit.cli._init.workflow import _selects, fill, workflow_status
+from evalmany.cli import _version
+from evalmany.cli._init.command import Io, init
+from evalmany.cli._init.detect import Project, workflow_path
+from evalmany.cli._init.gitignore import ignores_results, update_gitignore
+from evalmany.cli._init.options import parse_init
+from evalmany.cli._init.plan import FilePlan, diff
+from evalmany.cli._init.workflow import _selects, fill, workflow_status
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "init"
-WORKFLOW = ".github/workflows/trialkit.yml"
+WORKFLOW = ".github/workflows/evalmany.yml"
 ROLE_PATH = {
     "eval": "evals/test_example_eval.py",
     "workflow": WORKFLOW,
@@ -158,7 +158,7 @@ def test_gives_a_workflow_that_init_does_not_write_the_action_that_its_state_dec
     if row["workflow"] == "edited":
         put(tmp_path, WORKFLOW, f"{text}# user edit\n")
     if row["workflow"] == "unrecognized":
-        put(tmp_path, WORKFLOW, "name: trialkit\n")
+        put(tmp_path, WORKFLOW, "name: evalmany\n")
 
     code, stdout, stderr = run(tmp_path, *row["args"], *(["--force"] if row["force"] else []))
 

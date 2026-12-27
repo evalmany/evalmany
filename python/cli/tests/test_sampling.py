@@ -10,11 +10,11 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main, read_comparison_history
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.sample import InvalidSample
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._render.comparison import render_comparison
+from evalmany.cli import main, read_comparison_history
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.sample import InvalidSample
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = json.loads((ROOT / "spec/fixtures/cli/sampling.json").read_text(encoding="utf-8"))
@@ -39,7 +39,7 @@ def history(
     total = row.get("datasetSize", TOTAL)
     sample = metadata if metadata is not None else rule and {**rule, "total": total}
     started: dict[str, Any] = {
-        "library": {"name": "trialkit-fixture", "version": "1"},
+        "library": {"name": "evalmany-fixture", "version": "1"},
         "type": "RunStarted",
         "evalName": "sample",
         "dataset": {
@@ -144,7 +144,7 @@ def with_second_series(text: str, side: str) -> str:
 def guide_arguments(base: str, head: str) -> list[str]:
     guide = (ROOT / "docs/guide.md").read_text(encoding="utf-8")
     section = guide.split("### Sample cases on pull requests\n")[1].split("\n### ")[0]
-    found = re.search(r"^npx trialkit compare main-results pr-results (.+)$", section, re.MULTILINE)
+    found = re.search(r"^npx evalmany compare main-results pr-results (.+)$", section, re.MULTILINE)
     assert found, "the sampling guide must include the PR gate command"
     return ["compare", base, head, *found[1].split(" "), "--format", "json"]
 

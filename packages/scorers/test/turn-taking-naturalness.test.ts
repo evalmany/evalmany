@@ -1,4 +1,4 @@
-import { defineEval, fromTranscriptionFunction, runEval } from '@trialkit/core';
+import { defineEval, fromTranscriptionFunction, runEval } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { turnTakingNaturalness, type VoiceEvidence, type VoiceTurn } from '../src/audio.js';
 import { readFixture, scoreOf } from './helpers.js';

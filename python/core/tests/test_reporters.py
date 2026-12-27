@@ -18,6 +18,17 @@ from typing import IO, Any
 
 import pytest
 
+from evalmany.core import (
+    Dataset,
+    TrialContext,
+    console_reporter,
+    jsonl_file,
+    rate,
+    run_eval,
+)
+from evalmany.core import _events as events_module
+from evalmany.core import _reporters as reporters_module
+from evalmany.core.adapter import start_run
 from python.core.tests.support import (
     MemoryReporter,
     assert_valid_event,
@@ -27,17 +38,6 @@ from python.core.tests.support import (
     scripted_eval,
     single_case_eval,
 )
-from trialkit.core import (
-    Dataset,
-    TrialContext,
-    console_reporter,
-    jsonl_file,
-    rate,
-    run_eval,
-)
-from trialkit.core import _events as events_module
-from trialkit.core import _reporters as reporters_module
-from trialkit.core.adapter import start_run
 
 RIGHT = "right"
 

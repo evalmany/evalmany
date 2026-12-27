@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionRequest,
     EvalCase,
@@ -19,16 +19,16 @@ from trialkit.core import (
     TokenUsage,
     run_eval,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     anthropic_model,
     openai_compatible,
     openai_decisions,
     openai_model,
     typesafe_decisions,
 )
-from trialkit.judge.embedding import embedding_similarity, openai_embedding
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.judge.vision import VisionRequest
+from evalmany.judge.embedding import embedding_similarity, openai_embedding
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.judge.vision import VisionRequest
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/model-client-diagnostics.json").read_text(

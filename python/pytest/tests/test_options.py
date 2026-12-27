@@ -1,6 +1,6 @@
 """The options of `describe_eval` that reach the run, one behavior test for each.
 
-`describe_eval` takes the options of `start_run` (`RUN_OPTIONS` in `trialkit.core.validate` lists
+`describe_eval` takes the options of `start_run` (`RUN_OPTIONS` in `evalmany.core.validate` lists
 them), with the same meaning and defaults. A call that forgets to pass one on leaves the run with
 the default, and the module still passes: the budget is not a limit, `partial_checks="fail"` is not
 a failure. The first tests compare the signatures of `describe_eval` and `eval_suite` with the
@@ -17,11 +17,11 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import AtLeast
+from evalmany.core._validate import RUN_OPTIONS
+from evalmany.pytest import describe_eval, eval_suite, with_defaults
 from python.core.tests.support import keyword_defaults
 from python.pytest.tests.support import read_run, read_runs, run_module, verbose
-from trialkit.core import AtLeast
-from trialkit.core._validate import RUN_OPTIONS
-from trialkit.pytest import describe_eval, eval_suite, with_defaults
 
 # The keywords of each function that are not options of a run.
 OTHER_KEYWORDS: dict[Callable[..., Any], set[str]] = {
@@ -54,7 +54,7 @@ def test_error_retries_runs_another_trial_after_a_trial_that_ended_in_error(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         CALLS = []
 
@@ -98,8 +98,8 @@ def test_shared_policy_defaults_apply_in_both_forms_and_keep_record_identity(
     pytester: pytest.Pytester,
 ) -> None:
     pytester.makepyfile(
-        trialkit_settings="""
-        from trialkit.pytest import with_defaults
+        evalmany_settings="""
+        from evalmany.pytest import with_defaults
 
         _bound = with_defaults(trials=5, verdict="majority", early_stop=False, error_retries=1)
         describe_eval = _bound.describe_eval
@@ -109,8 +109,8 @@ def test_shared_policy_defaults_apply_in_both_forms_and_keep_record_identity(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import with_defaults
-        from trialkit_settings import describe_eval, eval_suite as shared_eval_suite
+        from evalmany.pytest import with_defaults
+        from evalmany_settings import describe_eval, eval_suite as shared_eval_suite
 
         other = with_defaults(trials=2)
 
@@ -167,7 +167,7 @@ def test_one_class_for_each_model_records_the_labels_of_its_own_run(
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         @describe_eval("triage", task=task, labels={"model": "mini"}, reporters=[RECORD])
         class TestMini:
@@ -197,7 +197,7 @@ def test_filter_skips_the_cases_that_it_does_not_match_and_reads_the_marks_of_a_
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval, eval_case
+        from evalmany.pytest import describe_eval, eval_case
 
         pytestmark = describe_eval(
             "demo", task=task, filter=lambda case: "regression" in case.tags, reporters=[RECORD]
@@ -238,7 +238,7 @@ def test_partial_checks_sets_the_outcome_of_a_set_check_that_a_selection_left_pa
     result = run_module(
         pytester,
         f"""
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval(
             "demo", task=task, checks=[rate("all pass").at_least(1)], reporters=[RECORD]{option}
@@ -269,7 +269,7 @@ def test_token_budget_stops_the_run_when_its_trials_used_the_tokens_and_fails_th
     result = run_module(
         pytester,
         """
-        from trialkit.pytest import describe_eval
+        from evalmany.pytest import describe_eval
 
         pytestmark = describe_eval("demo", task=task, token_budget=10, reporters=[RECORD])
 

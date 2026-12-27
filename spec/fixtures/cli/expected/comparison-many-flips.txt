@@ -1,4 +1,4 @@
-## trialkit compare
+## evalmany compare
 
 Total coverage: 22 of 22 baseline cases compared (0 input changed, 0 removed, 8 added, 0 uncounted).
 

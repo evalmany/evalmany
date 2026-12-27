@@ -1,38 +1,38 @@
 name: Bug report
-description: Something in trialkit does not work as documented.
+description: Something in evalmany does not work as documented.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Report a security problem privately, through a [security advisory](https://github.com/lzehrung/trialkit/security/advisories/new), not here. See the [security policy](https://github.com/lzehrung/trialkit/blob/main/.github/SECURITY.md).
+        Report a security problem privately, through a [security advisory](https://github.com/evalmany/evalmany/security/advisories/new), not here. See the [security policy](https://github.com/evalmany/evalmany/blob/main/.github/SECURITY.md).
   - type: dropdown
     id: package
     attributes:
       label: Package
       options:
-        - "@trialkit/core"
-        - "@trialkit/vitest"
-        - "@trialkit/jest"
-        - "@trialkit/node-test"
-        - "@trialkit/scorers"
-        - "@trialkit/judge"
-        - "@trialkit/replay"
-        - "@trialkit/cases"
-        - "@trialkit/redteam"
-        - "@trialkit/report-otel"
-        - "@trialkit/report-mlflow"
-        - "@trialkit/studio"
-        - "trialkit (CLI)"
-        - "pytest-trialkit"
-        - "trialkit-core (Python)"
-        - "trialkit-scorers (Python)"
-        - "trialkit-judge (Python)"
-        - "trialkit-replay (Python)"
-        - "trialkit-cases (Python)"
-        - "trialkit-redteam (Python)"
-        - "trialkit-report-otel (Python)"
-        - "trialkit-report-mlflow (Python)"
+        - "@evalmany/core"
+        - "@evalmany/vitest"
+        - "@evalmany/jest"
+        - "@evalmany/node-test"
+        - "@evalmany/scorers"
+        - "@evalmany/judge"
+        - "@evalmany/replay"
+        - "@evalmany/cases"
+        - "@evalmany/redteam"
+        - "@evalmany/report-otel"
+        - "@evalmany/report-mlflow"
+        - "@evalmany/studio"
+        - "evalmany (CLI)"
+        - "pytest-evalmany"
+        - "evalmany-core (Python)"
+        - "evalmany-scorers (Python)"
+        - "evalmany-judge (Python)"
+        - "evalmany-replay (Python)"
+        - "evalmany-cases (Python)"
+        - "evalmany-redteam (Python)"
+        - "evalmany-report-otel (Python)"
+        - "evalmany-report-mlflow (Python)"
         - "Pull-request comment action"
         - "Docs or site"
         - "Other or not sure"

@@ -10,8 +10,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, MemoryReporter, asynctest
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Dataset,
     EvalCase,
@@ -24,9 +23,9 @@ from trialkit.core import (
     rate,
     scorer,
 )
-from trialkit.core import adapter as adapter_module
-from trialkit.core._run import begin_run
-from trialkit.core.adapter import (
+from evalmany.core import adapter as adapter_module
+from evalmany.core._run import begin_run
+from evalmany.core.adapter import (
     CaseMarks,
     EvalTestContext,
     SuiteTest,
@@ -35,6 +34,7 @@ from trialkit.core.adapter import (
     create_suite,
     eval_settings,
 )
+from python.core.tests.support import SPEC, MemoryReporter, asynctest
 
 _CLOSE = json.loads((SPEC / "fixtures/suite-close.json").read_text("utf-8"))
 

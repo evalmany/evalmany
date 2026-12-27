@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from trialkit.cli._history.read import read_history
+from evalmany.cli._history.read import read_history
 
 
 @pytest.mark.parametrize("duplicate_cases", [True, False])

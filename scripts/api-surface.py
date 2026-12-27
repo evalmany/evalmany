@@ -49,8 +49,8 @@ def _stub_of(stubs: dict[str, str], module: str, importer: str) -> str | None:
     if dots:
         package = importer.split("/")[:-1]
         parts = [*package[: len(package) - (dots - 1)], *parts]
-    # The stubs are in folders of their packages, without the namespace folder `trialkit`.
-    for start in (0, 1) if parts[:1] == ["trialkit"] else (0,):
+    # The stubs are in folders of their packages, without the namespace folder `evalmany`.
+    for start in (0, 1) if parts[:1] == ["evalmany"] else (0,):
         path = "/".join(parts[start:])
         for candidate in (f"{path}.pyi", f"{path}/__init__.pyi"):
             if candidate in stubs:

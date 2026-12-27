@@ -6,10 +6,10 @@ entry point.
 
 pytest marks the modules of an installed plugin for assertion rewriting from the file list of its
 distribution (`_iter_rewritable_modules` in `_pytest.config`). A namespace package such as
-`trialkit.pytest` has no `__init__.py` at the top of the distribution, so pytest strips the first
+`evalmany.pytest` has no `__init__.py` at the top of the distribution, so pytest strips the first
 path component, reads the name `pytest`, and warns on every run of a non-editable install:
 `PytestAssertRewriteWarning: Module already imported so cannot be rewritten; pytest`. A package at
-the top level (`pytest_trialkit`, the plugin) gives it the right name. An editable install lists no
+the top level (`pytest_evalmany`, the plugin) gives it the right name. An editable install lists no
 Python file, so only a wheel shows the problem.
 """
 
@@ -37,8 +37,8 @@ from python.pytest.tests.environment import lacking
 
 ROOT = Path(__file__).resolve().parents[3]
 
-# Of the requirements of the wheel, only these may be there: trialkit, and what it integrates.
-ALLOWED_REQUIREMENTS = {"trialkit-core", "pytest"}
+# Of the requirements of the wheel, only these may be there: evalmany, and what it integrates.
+ALLOWED_REQUIREMENTS = {"evalmany-core", "pytest"}
 # A link target that PyPI can follow: an address on the web, or a place in the same page.
 ABSOLUTE_TARGET = re.compile(r"(https?://|mailto:|#)")
 
@@ -64,13 +64,13 @@ def build_wheel(out: Path) -> Path:
         lacking("uv-build is not installed, and it is the build backend (`uv sync` installs it)")
     # The backend is the dev package `uv-build` of this environment, so the build asks no index:
     # no network, no new release of the backend and no outage of the index can change the test.
-    command = [uv, "build", "--package", "pytest-trialkit", "--wheel", "--out-dir", str(out)]
+    command = [uv, "build", "--package", "pytest-evalmany", "--wheel", "--out-dir", str(out)]
     command += ["--no-build-isolation", "--offline", "--python", sys.executable]
     try:
         subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=180)
     except subprocess.CalledProcessError as error:
         pytest.fail(f"{' '.join(command)} failed:\n{error.stdout}\n{error.stderr}")
-    (wheel,) = out.glob("pytest_trialkit-*.whl")
+    (wheel,) = out.glob("pytest_evalmany-*.whl")
     return wheel
 
 
@@ -116,17 +116,17 @@ def test_the_wheel_holds_the_api_and_the_plugin_and_nothing_else(wheel: Wheel) -
     modules = {file for file in wheel.files if ".dist-info/" not in file}
 
     source = ROOT / "python/pytest/src"
-    assert modules == wheel_files(source, "trialkit/pytest") | wheel_files(
-        source, "pytest_trialkit"
+    assert modules == wheel_files(source, "evalmany/pytest") | wheel_files(
+        source, "pytest_evalmany"
     )
-    # Core and the other trialkit packages share the namespace: no file may be at its top.
-    assert "trialkit/__init__.py" not in wheel.files
+    # Core and the other evalmany packages share the namespace: no file may be at its top.
+    assert "evalmany/__init__.py" not in wheel.files
 
 
 def test_the_entry_point_names_a_module_at_the_top_level_of_the_wheel(wheel: Wheel) -> None:
-    assert dict(wheel.entry_points["pytest11"]) == {"trialkit": "pytest_trialkit"}
+    assert dict(wheel.entry_points["pytest11"]) == {"evalmany": "pytest_evalmany"}
 
-    assert "pytest_trialkit/__init__.py" in wheel.files
+    assert "pytest_evalmany/__init__.py" in wheel.files
 
 
 def test_pytest_marks_the_plugin_package_for_rewriting_and_no_name_that_it_has_imported(
@@ -135,16 +135,16 @@ def test_pytest_marks_the_plugin_package_for_rewriting_and_no_name_that_it_has_i
     names = set(rewritable_modules()(wheel.files))
 
     # `pytest` is imported when the check runs, so marking it warns on every run.
-    assert names == {"pytest_trialkit"}
+    assert names == {"pytest_evalmany"}
 
 
 def test_the_layout_of_a_namespace_package_alone_would_give_the_name_pytest() -> None:
-    # This is why the plugin is not a module of `trialkit.pytest`. The test skips when pytest no
+    # This is why the plugin is not a module of `evalmany.pytest`. The test skips when pytest no
     # longer reads the name `pytest` for this layout: the plugin may then move back.
     namespace_only = [
-        "trialkit/pytest/__init__.py",
-        "trialkit/pytest/plugin.py",
-        "pytest_trialkit-0.1.0.dist-info/METADATA",
+        "evalmany/pytest/__init__.py",
+        "evalmany/pytest/plugin.py",
+        "pytest_evalmany-0.1.0.dist-info/METADATA",
     ]
 
     names = set(rewritable_modules()(namespace_only))
@@ -154,7 +154,7 @@ def test_the_layout_of_a_namespace_package_alone_would_give_the_name_pytest() ->
     assert names == {"pytest"}
 
 
-def test_the_wheel_requires_trialkit_core_and_pytest_and_each_with_a_range(wheel: Wheel) -> None:
+def test_the_wheel_requires_evalmany_core_and_pytest_and_each_with_a_range(wheel: Wheel) -> None:
     requirements = [Requirement(line) for line in wheel.metadata.get_all("Requires-Dist", [])]
 
     assert {requirement.name for requirement in requirements} == ALLOWED_REQUIREMENTS

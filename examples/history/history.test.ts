@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readRuns } from '@trialkit/core/node';
+import { readRuns } from '@evalmany/core/node';
 import { describe, expect, it } from 'vitest';
 import { classify } from './src/classify.ts';
 import { cliOutput, generateHistories, invokeCli, withIsolatedDir } from './src/history.ts';
@@ -104,7 +104,7 @@ describe('history and CLI gate', () => {
           'json',
         ]);
         expect(compared.status).toBe(status);
-        expect(compared.stderr).not.toContain('trialkit: wrote ');
+        expect(compared.stderr).not.toContain('evalmany: wrote ');
         const result = JSON.parse(compared.stdout);
         expect(result.failed).toBe(failed);
         expect(result.failureCategories).toEqual(failed ? ['quality-regression'] : []);
@@ -141,18 +141,18 @@ describe('cliOutput', () => {
     const args = [
       '--import',
       'data:text/javascript,console.log("startup")',
-      'no-such-trialkit-entry.cjs',
+      'no-such-evalmany-entry.cjs',
     ];
     const missing = spawnSync(process.execPath, args, {
       encoding: 'utf8',
       timeout: 120_000,
     });
     expect(missing.stdout.trim()).toBe('startup');
-    expect(() => cliOutput(missing, 'comparison.txt')).toThrow('no-such-trialkit-entry.cjs');
+    expect(() => cliOutput(missing, 'comparison.txt')).toThrow('no-such-evalmany-entry.cjs');
   });
 
   it('throws, and does not return the exit code 1, when the process cannot start', () => {
-    const missing = spawnSync('trialkit-no-such-command', [], {
+    const missing = spawnSync('evalmany-no-such-command', [], {
       encoding: 'utf8',
       timeout: 120_000,
     });

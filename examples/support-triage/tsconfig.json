@@ -8,17 +8,17 @@
     "resolveJsonModule": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
-      "@trialkit/core": ["../../packages/core/src/index.ts"],
-      "@trialkit/core/adapter": ["../../packages/core/src/adapter.ts"],
-      "@trialkit/core/node": ["../../packages/core/src/node/index.ts"],
-      "@trialkit/core/util": ["../../packages/core/src/util.ts"],
-      "@trialkit/core/internal": ["../../packages/core/src/internal.ts"],
-      "@trialkit/judge": ["../../packages/judge/src/index.ts"],
-      "@trialkit/judge/openai": ["../../packages/judge/src/openai.ts"],
-      "@trialkit/replay": ["../../packages/replay/src/index.ts"],
-      "@trialkit/replay/node": ["../../packages/replay/src/node/index.ts"],
-      "@trialkit/scorers": ["../../packages/scorers/src/index.ts"],
-      "@trialkit/vitest": ["../../packages/vitest/src/index.ts"]
+      "@evalmany/core": ["../../packages/core/src/index.ts"],
+      "@evalmany/core/adapter": ["../../packages/core/src/adapter.ts"],
+      "@evalmany/core/node": ["../../packages/core/src/node/index.ts"],
+      "@evalmany/core/util": ["../../packages/core/src/util.ts"],
+      "@evalmany/core/internal": ["../../packages/core/src/internal.ts"],
+      "@evalmany/judge": ["../../packages/judge/src/index.ts"],
+      "@evalmany/judge/openai": ["../../packages/judge/src/openai.ts"],
+      "@evalmany/replay": ["../../packages/replay/src/index.ts"],
+      "@evalmany/replay/node": ["../../packages/replay/src/node/index.ts"],
+      "@evalmany/scorers": ["../../packages/scorers/src/index.ts"],
+      "@evalmany/vitest": ["../../packages/vitest/src/index.ts"]
     }
   },
   "include": ["src", "test", "evals", "scripts", "vitest.config.ts"]

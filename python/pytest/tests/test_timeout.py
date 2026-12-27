@@ -2,7 +2,7 @@
 
 The plugin limits a whole test, and ends it in the middle of a case. With its `thread` method it
 ends the whole process, so no closing step runs and the record of the run has no `RunCompleted`.
-An eval has its own limit for each trial (`trial_timeout_ms`). So the trialkit plugin marks each
+An eval has its own limit for each trial (`trial_timeout_ms`). So the evalmany plugin marks each
 test of an eval `timeout(0)`, unless a mark of the user is there.
 
 `pytest-timeout` is not a dependency of this package, so each test skips when it is missing. The
@@ -96,8 +96,8 @@ def test_a_mark_that_another_hook_adds_keeps_its_meaning(pytester: pytest.Pytest
     assert timeouts_of(items) == {"test_triage[a]": (30,), "test_plain": (30,)}
 
 
-# A plugin that `-p` loads before the entry point of trialkit, and limits all its tests as a team
-# does. Its hook runs after the hook of the trialkit plugin, so the trialkit plugin must run last.
+# A plugin that `-p` loads before the entry point of evalmany, and limits all its tests as a team
+# does. Its hook runs after the hook of the evalmany plugin, so the evalmany plugin must run last.
 EARLY_LIMIT = """
     import pytest
 
@@ -127,7 +127,7 @@ def test_plugins_that_are_loaded_by_name_work_too_when_autoload_is_off(
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     write_module(pytester, PLAIN)
 
-    items, _ = pytester.inline_genitems("-p", "pytest_trialkit", "-p", "pytest_timeout")
+    items, _ = pytester.inline_genitems("-p", "pytest_evalmany", "-p", "pytest_timeout")
 
     assert timeouts_of(items) == {"test_triage[a]": (0,), "test_plain": None}
 

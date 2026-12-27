@@ -10,17 +10,17 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._args import UsageError, parse
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import HistoryRun
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.gate import gate_failure
-from trialkit.cli._model.types import CompareOptions
-from trialkit.cli._output import _utf8_text
-from trialkit.cli._render.document import Table, escape_markdown, write_text
-from trialkit.cli._util import compare_names, names_order
-from trialkit.core.util import to_fixed
+from evalmany.cli import main
+from evalmany.cli._args import UsageError, parse
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import HistoryRun
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.gate import gate_failure
+from evalmany.cli._model.types import CompareOptions
+from evalmany.cli._output import _utf8_text
+from evalmany.cli._render.document import Table, escape_markdown, write_text
+from evalmany.cli._util import compare_names, names_order
+from evalmany.core.util import to_fixed
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 CASES = json.loads((ROOT / "cases.json").read_text(encoding="utf-8"))
@@ -442,7 +442,7 @@ def test_output_file(
     )
     printed = capsys.readouterr()
     assert printed.out == ""
-    assert f"trialkit: wrote {output}" in printed.err
+    assert f"evalmany: wrote {output}" in printed.err
     assert json.loads(output.read_text(encoding="utf-8"))["evals"]
 
 
@@ -500,4 +500,4 @@ def test_invalid_options_fail_before_reading(
     assert main(arguments) == 2
     output = capsys.readouterr()
     assert output.out == ""
-    assert 'Run "trialkit --help" for usage.' in output.err
+    assert 'Run "evalmany --help" for usage.' in output.err

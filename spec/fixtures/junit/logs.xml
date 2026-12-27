@@ -3,8 +3,8 @@
   <testsuite name="logs" tests="4" failures="1" errors="0" skipped="1" time="0.500" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-logs"/>
-      <property name="trialkit.ok" value="false"/>
+      <property name="evalmany.run_id" value="run-logs"/>
+      <property name="evalmany.ok" value="false"/>
     </properties>
     <testcase classname="logs" name="pass" time="0.004">
       <system-out>trial 1: #1 +2 ms &lt;secret &amp; text&gt; {"value":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…</system-out>

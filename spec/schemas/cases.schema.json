@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://trialkit.dev/schemas/cases/1.json",
-  "title": "trialkit case file",
+  "$id": "https://evalmany.com/schemas/cases/1.json",
+  "title": "evalmany case file",
   "description": "A YAML or TOML document with exactly one cases array. Readers also enforce unique case ids, JSON values, and at most 64 nested arrays and mappings, with the top-level mapping at level 1.",
   "type": "object",
   "additionalProperties": false,

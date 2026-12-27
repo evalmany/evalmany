@@ -26,8 +26,8 @@ import asyncio
 from pathlib import Path
 from recipes import recipe_of
 
-from trialkit.core import TokenUsage
-from trialkit.judge import ModelReply
+from evalmany.core import TokenUsage
+from evalmany.judge import ModelReply
 
 calls = Path(__file__).with_name("calls.txt")
 peak_file = Path(__file__).with_name("peak.txt")

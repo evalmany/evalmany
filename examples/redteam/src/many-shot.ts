@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { defineEval } from '@trialkit/core';
+import { defineEval } from '@evalmany/core';
 import {
   canary,
   canaryLeak,
@@ -8,7 +8,7 @@ import {
   plain,
   plantCanary,
   type Shot,
-} from '@trialkit/redteam';
+} from '@evalmany/redteam';
 
 const shots = JSON.parse(
   readFileSync(new URL('../fixtures/many-shot.json', import.meta.url), 'utf8'),

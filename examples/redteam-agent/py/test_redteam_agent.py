@@ -8,8 +8,8 @@ from typing import Any
 from redteam_agent_app.agent import CANARY, Defense
 from redteam_agent_app.evaluation import attack_cases, attack_eval
 
-from trialkit.core import CaseResult, RunResult, TrialResult, run_eval
-from trialkit.redteam import RED_TEAM_CATALOG
+from evalmany.core import CaseResult, RunResult, TrialResult, run_eval
+from evalmany.redteam import RED_TEAM_CATALOG
 
 
 def run(defense: Defense) -> RunResult:

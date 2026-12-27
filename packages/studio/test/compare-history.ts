@@ -4,9 +4,9 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runEval, type Scorer } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { type HistoryRun, readHistory } from 'trialkit';
+import { runEval, type Scorer } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { type HistoryRun, readHistory } from 'evalmany';
 import { vi } from 'vitest';
 
 type Step = 'pass' | 'fail' | 'error';
@@ -59,7 +59,7 @@ export type Recorder = (recording: Recording) => Promise<HistoryRun>;
 
 /** Runs `use` with a recorder that writes into a fresh folder, and removes the folder after. */
 export async function withRecorder(use: (record: Recorder) => Promise<void>): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-studio-compare-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-studio-compare-'));
   vi.useFakeTimers({ toFake: ['Date'] });
   const clock = vi
     .spyOn(performance, 'now')

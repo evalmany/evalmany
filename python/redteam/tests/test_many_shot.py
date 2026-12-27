@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-import trialkit.redteam as redteam
+import evalmany.redteam as redteam
 from python.core.tests.support import read_spec
 
 FIXTURE = read_spec("fixtures/redteam/many-shot.json")

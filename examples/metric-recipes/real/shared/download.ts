@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import { checkDataset, type Dataset } from './dataset.ts';
 import { sha256 } from './hash.ts';
 import { openRemoteZip } from './remote-zip.ts';
@@ -170,7 +170,7 @@ async function fetchBytes(
   fetcher: typeof fetch = fetch,
 ): Promise<Uint8Array> {
   const url = sourceUrl(dataset, path);
-  const response = await fetcher(url, { headers: { 'user-agent': 'trialkit-calibration' } });
+  const response = await fetcher(url, { headers: { 'user-agent': 'evalmany-calibration' } });
   if (!response.ok) throw new Error(`download: ${url} answered ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }

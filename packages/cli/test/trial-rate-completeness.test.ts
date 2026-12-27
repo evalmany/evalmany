@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runEval, type TrialPolicy } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { runEval, type TrialPolicy } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { expect, it } from 'vitest';
 import { compareRuns, readHistory, renderComparison } from '../src/index.js';
 import { cli, withTempDir } from './helpers.js';
@@ -120,7 +120,7 @@ async function record(
 }
 
 it.each(fixture.comparePolicies)('$name', async ({ base, head, apart }) => {
-  await withTempDir('trialkit-policy-evidence-', async (dir) => {
+  await withTempDir('evalmany-policy-evidence-', async (dir) => {
     const before = join(dir, 'base.jsonl');
     const after = join(dir, 'head.jsonl');
     for (const [path, { trials, earlyStop, steps }] of [
@@ -143,7 +143,7 @@ it.each(fixture.comparePolicies)('$name', async ({ base, head, apart }) => {
 });
 
 it('reports a tagged short flip without Fisher evidence and keeps a complete flip', async () => {
-  await withTempDir('trialkit-short-flip-', async (dir) => {
+  await withTempDir('evalmany-short-flip-', async (dir) => {
     const { trials, short, complete, shortHead } = fixture.flip;
     const before = join(dir, 'base.jsonl');
     const after = join(dir, 'head.jsonl');

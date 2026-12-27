@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._history.decode import InvalidEvent, decode_event
+from evalmany.cli._history.decode import InvalidEvent, decode_event
 
 _ROWS = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/times.json").read_text(encoding="utf-8")

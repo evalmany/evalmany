@@ -12,10 +12,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import InfrastructureError
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
 from python.replay.tests.support import FAMILIES, native_backend
-from trialkit.core import InfrastructureError
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
 
 FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures/replay"
 HOSTS = json.loads((FIXTURES / "hosts.json").read_bytes())
@@ -396,13 +396,13 @@ def test_stdlib_adapters_refuse_unicode_hosts_as_misuse_and_accept_punycode() ->
     record = recording_http(upstream, cassette)
     with pytest.raises(TypeError, match=r"host must be ASCII.*punycode") as caught:
         record(HttpRequest("GET", HOSTS["url"], {}, b""))
-    assert getattr(caught.value, "trialkit", None) == "misuse"
+    assert getattr(caught.value, "evalmany", None) == "misuse"
     assert calls == []
     assert record(HttpRequest("GET", HOSTS["asciiUrl"], {}, b"")).body == b'"punycode"'
     replay = replay_http(cassette)
     with pytest.raises(TypeError, match=r"host must be ASCII.*punycode") as caught:
         replay(HttpRequest("GET", HOSTS["url"], {}, b""))
-    assert getattr(caught.value, "trialkit", None) == "misuse"
+    assert getattr(caught.value, "evalmany", None) == "misuse"
     assert replay(HttpRequest("GET", HOSTS["asciiUrl"], {}, b"")).body == b'"punycode"'
     assert len(calls) == 1
 
@@ -431,7 +431,7 @@ def test_stdlib_unicode_refusal_precedes_normalization_and_typescript_cassette_m
     )
     with pytest.raises(TypeError, match=r"host must be ASCII.*punycode") as caught:
         transport(HttpRequest("GET", url, {}, b""))
-    assert getattr(caught.value, "trialkit", None) == "misuse"
+    assert getattr(caught.value, "evalmany", None) == "misuse"
     response = transport(HttpRequest("GET", HOSTS["asciiUrl"], {}, b""))
     assert response.status == 200
     assert json.loads(response.body) == HOSTS["reply"]

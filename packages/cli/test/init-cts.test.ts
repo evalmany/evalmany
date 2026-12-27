@@ -22,12 +22,12 @@ it.each([
 ])(
   'runs a generated %s eval when existing tests use CommonJS %s',
   async (runner, extension) => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-cts-')));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-cts-')));
     folders.push(root);
     const repo = fileURLToPath(new URL('../../../', import.meta.url));
     const modules = [
-      ['@trialkit/core', 'packages/core'],
-      [`@trialkit/${runner}`, `packages/${runner}`],
+      ['@evalmany/core', 'packages/core'],
+      [`@evalmany/${runner}`, `packages/${runner}`],
     ];
     if (runner === 'jest') {
       modules.push(

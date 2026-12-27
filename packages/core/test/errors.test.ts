@@ -133,7 +133,7 @@ describe('isFailure', () => {
     expect(isFailure(new TypeError('x'))).toBe(true);
     expect(isFailure('x')).toBe(true);
     expect(isFailure(infrastructureError('x'))).toBe(false);
-    // A mistake in the use of trialkit is an `error`, but it is not about infrastructure.
+    // A mistake in the use of evalmany is an `error`, but it is not about infrastructure.
     const misused = misuse(new TypeError('run() was not awaited'));
     expect(isFailure(misused)).toBe(false);
     expect(isInfrastructureError(misused)).toBe(false);

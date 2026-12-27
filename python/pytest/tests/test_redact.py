@@ -41,7 +41,7 @@ DEFINITION_FORM = (
 TEST_FORM = (
     SETUP
     + """
-    from trialkit.pytest import describe_eval
+    from evalmany.pytest import describe_eval
 
     pytestmark = describe_eval("demo", task=task, reporters=[RECORD], redact=hide)
 
@@ -108,7 +108,7 @@ def test_omit_passing_outputs_keeps_a_passing_output_out_of_the_file(
     pytester: pytest.Pytester, form: str
 ) -> None:
     omitting = form.replace("redact=hide", "redact=omit_passing_outputs()").replace(
-        "import json", "import json\n    from trialkit.core import omit_passing_outputs"
+        "import json", "import json\n    from evalmany.core import omit_passing_outputs"
     )
 
     run_module(pytester, omitting)

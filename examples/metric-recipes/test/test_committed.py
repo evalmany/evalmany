@@ -17,7 +17,7 @@ import pytest
 from calibrate import snapshot_of
 from recipes import RECIPES, check_fixture, read_fixtures
 
-from trialkit.judge import ModelReply, ModelRequest, from_function
+from evalmany.judge import ModelReply, ModelRequest, from_function
 
 HERE = Path(__file__).resolve().parents[1]
 SAMPLES = HERE / "real" / "samples"

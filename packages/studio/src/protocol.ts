@@ -3,8 +3,8 @@
 // TypeScript form.
 
 import { isAbsolute } from 'node:path';
-import type { TrialkitEvent } from '@trialkit/core';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import type { EvalmanyEvent } from '@evalmany/core';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 
 const PROTOCOL_VERSION = 1;
 
@@ -70,7 +70,7 @@ export type ResultValue = LoadValue | RunValue | { saved: true };
 /** One stdout line of the child. */
 export type ChildLine =
   | { type: 'timeout'; ms: number }
-  | { type: 'event'; event: TrialkitEvent }
+  | { type: 'event'; event: EvalmanyEvent }
   | { type: 'result'; ok: true; value: ResultValue }
   | { type: 'result'; ok: false; error: { name: string; message: string } };
 

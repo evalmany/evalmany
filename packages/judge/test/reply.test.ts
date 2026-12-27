@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import type { ModelReply } from '@trialkit/core';
-import { isInfrastructureError } from '@trialkit/core';
+import type { ModelReply } from '@evalmany/core';
+import { isInfrastructureError } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   modelCallFailed,

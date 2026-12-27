@@ -2,13 +2,13 @@
   "genAi": false,
   "spans": [
     {
-      "name": "trialkit.trial a #1",
-      "parent": ["trialkit.run unfinished", "trialkit.case a"],
+      "name": "evalmany.trial a #1",
+      "parent": ["evalmany.run unfinished", "evalmany.case a"],
       "startNs": "1793448000011000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.case_id": "a",
-        "trialkit.trial": 1
+        "evalmany.case_id": "a",
+        "evalmany.trial": 1
       },
       "events": [],
       "status": {
@@ -16,12 +16,12 @@
       }
     },
     {
-      "name": "trialkit.case a",
-      "parent": ["trialkit.run unfinished"],
+      "name": "evalmany.case a",
+      "parent": ["evalmany.run unfinished"],
       "startNs": "1793448000010000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.case_id": "a"
+        "evalmany.case_id": "a"
       },
       "events": [],
       "status": {
@@ -29,13 +29,13 @@
       }
     },
     {
-      "name": "trialkit.trial b #1",
-      "parent": ["trialkit.run unfinished", "trialkit.case b"],
+      "name": "evalmany.trial b #1",
+      "parent": ["evalmany.run unfinished", "evalmany.case b"],
       "startNs": "1793448000021000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.case_id": "b",
-        "trialkit.trial": 1
+        "evalmany.case_id": "b",
+        "evalmany.trial": 1
       },
       "events": [],
       "status": {
@@ -43,13 +43,13 @@
       }
     },
     {
-      "name": "trialkit.trial b #2",
-      "parent": ["trialkit.run unfinished", "trialkit.case b"],
+      "name": "evalmany.trial b #2",
+      "parent": ["evalmany.run unfinished", "evalmany.case b"],
       "startNs": "1793448000022000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.case_id": "b",
-        "trialkit.trial": 2
+        "evalmany.case_id": "b",
+        "evalmany.trial": 2
       },
       "events": [],
       "status": {
@@ -57,12 +57,12 @@
       }
     },
     {
-      "name": "trialkit.case b",
-      "parent": ["trialkit.run unfinished"],
+      "name": "evalmany.case b",
+      "parent": ["evalmany.run unfinished"],
       "startNs": "1793448000020000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.case_id": "b"
+        "evalmany.case_id": "b"
       },
       "events": [],
       "status": {
@@ -70,12 +70,12 @@
       }
     },
     {
-      "name": "trialkit.case c",
-      "parent": ["trialkit.run unfinished"],
+      "name": "evalmany.case c",
+      "parent": ["evalmany.run unfinished"],
       "startNs": "1793448000030000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.case_id": "c"
+        "evalmany.case_id": "c"
       },
       "events": [],
       "status": {
@@ -83,16 +83,16 @@
       }
     },
     {
-      "name": "trialkit.run unfinished",
+      "name": "evalmany.run unfinished",
       "parent": null,
       "startNs": "1793448000000000000",
       "endNs": "1793448000040000000",
       "attributes": {
-        "trialkit.eval": "unfinished",
-        "trialkit.run_id": "run-unfinished",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.ok": false,
-        "trialkit.stopped_by": "signal"
+        "evalmany.eval": "unfinished",
+        "evalmany.run_id": "run-unfinished",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.ok": false,
+        "evalmany.stopped_by": "signal"
       },
       "events": [],
       "status": {

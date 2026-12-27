@@ -12,7 +12,7 @@ async function runFile(
   args: string[] = [],
   inspect?: (dir: string) => Promise<void>,
 ) {
-  const dir = await mkdtemp(join(tmpdir(), 'trialkit-node-runtime-'));
+  const dir = await mkdtemp(join(tmpdir(), 'evalmany-node-runtime-'));
   try {
     const file = join(dir, 'cases.mjs');
     await writeFile(

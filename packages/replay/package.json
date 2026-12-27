@@ -1,23 +1,23 @@
 {
-  "name": "@trialkit/replay",
+  "name": "@evalmany/replay",
   "version": "0.1.0",
   "description": "Record and replay HTTP model calls, so LLM evals run in CI with no key, no network and no fees.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "llm",
     "replay",
     "cassette",
     "fetch"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/replay#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/replay#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/replay"
   },
   "type": "module",
@@ -68,10 +68,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^"
+    "@evalmany/core": "workspace:^"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
+    "@evalmany/core": "workspace:*",
     "openai": "^7.47.0",
     "undici": "6.29.1"
   }

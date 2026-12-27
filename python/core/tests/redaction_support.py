@@ -11,8 +11,7 @@ import json
 from dataclasses import replace
 from typing import Any
 
-from python.core.tests.support import read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -22,6 +21,7 @@ from trialkit.core import (
     TrialContext,
     scorer,
 )
+from python.core.tests.support import read_spec
 
 FIXTURE = read_spec("fixtures/redaction.json")
 SENTINEL: str = FIXTURE["replace"]["from"]

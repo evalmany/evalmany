@@ -4,7 +4,7 @@ import {
   type SpeechSegment,
   type TranscriptionClient,
   type TranscriptionReply,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import {
   MAX_PCM_BYTES,
   MAX_SPEECH_SEGMENTS,
@@ -13,8 +13,8 @@ import {
   readPcm16,
   sha256BytesHex,
   speechSegmentsOf,
-} from '@trialkit/core/internal';
-import { isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { isPlainObject } from '@evalmany/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenUsage } from './model-reply.js';
 

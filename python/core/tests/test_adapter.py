@@ -1,4 +1,4 @@
-"""Tests of `trialkit.core.adapter`, the runner-independent part of a runner adapter.
+"""Tests of `evalmany.core.adapter`, the runner-independent part of a runner adapter.
 
 They mirror `packages/core/test/adapter.test.ts`. A test here plays the runner: it declares the
 tests of a suite, runs them in order on one event loop, and calls `close`.
@@ -16,8 +16,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, assert_frames_of_core_are_hidden, asynctest
-from trialkit.core import (
+from evalmany.core import (
     CaseResult,
     Dataset,
     EvalCase,
@@ -33,10 +32,10 @@ from trialkit.core import (
     scorer,
     tag,
 )
-from trialkit.core import adapter as adapter_module
-from trialkit.core._errors import is_misuse
-from trialkit.core._hashing import config_hash
-from trialkit.core.adapter import (
+from evalmany.core import adapter as adapter_module
+from evalmany.core._errors import is_misuse
+from evalmany.core._hashing import config_hash
+from evalmany.core.adapter import (
     CHECKS_TEST,
     DEFAULT_TRIAL_TIMEOUT_MS,
     Suite,
@@ -46,6 +45,7 @@ from trialkit.core.adapter import (
     create_suite,
     start_run,
 )
+from python.core.tests.support import MemoryReporter, assert_frames_of_core_are_hidden, asynctest
 
 RIGHT = "right"
 
@@ -214,7 +214,7 @@ class TestModule:
     def test_does_not_use_a_test_runner(self) -> None:
         # Another test runner must be able to use it, so it imports none.
         code = (
-            "import sys; import trialkit.core.adapter; "
+            "import sys; import evalmany.core.adapter; "
             "bad = [m for m in ('pytest', '_pytest', 'unittest') if m in sys.modules]; "
             "sys.exit(len(bad))"
         )

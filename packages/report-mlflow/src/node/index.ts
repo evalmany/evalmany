@@ -1,6 +1,6 @@
-import { rejectUnknownKeys } from '@trialkit/core/internal';
-import { type ReadRun, readRuns } from '@trialkit/core/node';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { rejectUnknownKeys } from '@evalmany/core/internal';
+import { type ReadRun, readRuns } from '@evalmany/core/node';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import { decodeHistory } from '../history.js';
 import { createReporter, type MlflowReporterOptions, UPLOAD_OPTIONS } from '../reporter.js';
 
@@ -8,7 +8,7 @@ import { createReporter, type MlflowReporterOptions, UPLOAD_OPTIONS } from '../r
 export type UploadOptions = MlflowReporterOptions & {
   /**
    * Search the experiment for each run before the upload creates it, and skip a run that MLflow
-   * already has (the tag `trialkit.run_id` equals its run id). It needs the permission to search
+   * already has (the tag `evalmany.run_id` equals its run id). It needs the permission to search
    * runs. A search that fails rejects the upload. Default: false.
    */
   skipExisting?: boolean | undefined;
@@ -24,8 +24,8 @@ export interface UploadResult {
 /**
  * Sends the runs in finished JSON Lines files to MLflow, through the same mapping as
  * `mlflowReporter`: each file, and the `.jsonl` files under each directory, recursively (see
- * `readRuns` of `@trialkit/core/node`). A run that did not finish is skipped. So is a file that has
- * a line that is not a valid trialkit event, because a run could miss that line. A path that does
+ * `readRuns` of `@evalmany/core/node`). A run that did not finish is skipped. So is a file that has
+ * a line that is not a valid evalmany event, because a run could miss that line. A path that does
  * not exist, a wrong option and a failed request reject.
  *
  * Sending a file twice makes two MLflow runs, unless `skipExisting` is true: then the second

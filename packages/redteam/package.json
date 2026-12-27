@@ -1,23 +1,23 @@
 {
-  "name": "@trialkit/redteam",
+  "name": "@evalmany/redteam",
   "version": "0.1.0",
   "description": "Rewrite red-team attack cases with fixed rules (encodings, look-alike and invisible characters, rules, stories, fake documents) and expand them into one case per transform, or give each trial its own seeded Best-of-N variant. No model calls.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "evals",
     "llm",
     "red-team",
     "security"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/redteam#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/redteam#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/redteam"
   },
   "type": "module",
@@ -51,9 +51,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/core": "workspace:^"
+    "@evalmany/core": "workspace:^"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*"
+    "@evalmany/core": "workspace:*"
   }
 }

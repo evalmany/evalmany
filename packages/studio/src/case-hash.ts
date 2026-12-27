@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { EvalCase } from '@trialkit/core';
-import { canonicalCases } from '@trialkit/core/internal';
-import { canonicalJson } from '@trialkit/core/util';
+import type { EvalCase } from '@evalmany/core';
+import { canonicalCases } from '@evalmany/core/internal';
+import { canonicalJson } from '@evalmany/core/util';
 import type { JsonObject } from './protocol.js';
 
 /** Hashes the normalized selected rows with the dataset-hash contract in spec/. */

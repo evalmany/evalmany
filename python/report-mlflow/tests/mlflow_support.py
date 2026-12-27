@@ -1,4 +1,4 @@
-"""Helpers that the tests of trialkit.report_mlflow share: sample evals and small functions."""
+"""Helpers that the tests of evalmany.report_mlflow share: sample evals and small functions."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any, ParamSpec
 
 from mlflow_fake import Call, FakeAssessment, FakeMlflow, FakeRun, latest_metrics
 
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -91,7 +91,7 @@ def exact(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValu
 
 @scorer(name="politeness", version="rubric@1")
 def politeness(case: EvalCase[str, str], output: str, ctx: TrialContext) -> ScoreValue:
-    """A scorer that reports the way a judge of `trialkit-judge` does: `data.judge`."""
+    """A scorer that reports the way a judge of `evalmany-judge` does: `data.judge`."""
     judge = {
         "model": "fake:judge",
         "replyModel": "fake-judge-1",

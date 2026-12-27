@@ -1,6 +1,6 @@
 import { relative, sep } from 'node:path';
 import { after, describe, type TestContext, test } from 'node:test';
-import type { EvalDefinition, TrialPolicy } from '@trialkit/core';
+import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
 import {
   bindSuiteDefaults,
   createSuite,
@@ -14,10 +14,10 @@ import {
   type SuiteScope,
   type SuiteTest,
   type TestReport,
-} from '@trialkit/core/adapter';
-import { withDefaultReporters } from '@trialkit/core/node';
+} from '@evalmany/core/adapter';
+import { withDefaultReporters } from '@evalmany/core/node';
 
-export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@trialkit/core/adapter';
+export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@evalmany/core/adapter';
 
 /** The parts of the node:test context that the adapter uses. */
 type TestNotes = Pick<TestContext, 'skip' | 'diagnostic'>;

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._args import UsageError, parse
+from evalmany.cli import main
+from evalmany.cli._args import UsageError, parse
 
 
 @pytest.mark.parametrize("command", ["report", "compare"])
@@ -136,4 +136,4 @@ def test_option_errors_on_the_shared_rows(
     row: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(row["argv"]) == 2
-    assert capsys.readouterr().err.split("\n")[0] == f"trialkit: {row['error']}"
+    assert capsys.readouterr().err.split("\n")[0] == f"evalmany: {row['error']}"

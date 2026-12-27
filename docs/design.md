@@ -1,20 +1,20 @@
-# trialkit: design
+# evalmany: design
 
-Decisions and their reasons. [Section 1](#1-problem) says why trialkit exists. The [README](../README.md) and the [guide](guide.md) show how to use trialkit. Each contract lives in one package README or in [`spec/`](../spec/README.md), and a link says which.
+Decisions and their reasons. [Section 1](#1-problem) says why evalmany exists. The [README](../README.md) and the [guide](guide.md) show how to use evalmany. Each contract lives in one package README or in [`spec/`](../spec/README.md), and a link says which.
 
-- Name: `trialkit`. npm packages `@trialkit/*`; PyPI distributions `trialkit-*`, imported as `trialkit.*`. (`evalkit` is taken on npm and PyPI, and someone else published `@evalkit/core`.)
+- Name: `evalmany`. npm packages `@evalmany/*`; PyPI distributions `evalmany-*`, imported as `evalmany.*`.
 
 ## 1. Problem
 
-trialkit exists because each eval tool we tried had at least one of these problems:
+evalmany exists because each eval tool we tried had at least one of these problems:
 
 - **It lacks something basic.** Examples: a pass rule per case over repeated trials, an outcome that keeps a timeout apart from a wrong answer, or real TypeScript support (a Python-first tool reaches a TypeScript app only through its public interface).
 - **It brings many other dependencies.** A second runner beside the test framework, a dataset store, a UI, and often a second copy of an SDK the app already has. The second runner often cannot import the app's code (decorators, path aliases), and the test runner's change selection cannot find its evals.
 - **It sells something.** The library is free, but history, comparison or review needs the vendor's hosted platform. A run without an upload keeps nothing to trend or compare.
 
-trialkit gives the base primitives for testing non-deterministic code (LLM features, agents, decision models) in the test runner the app already uses: Vitest, Jest, `node:test` or pytest. Each package depends only on `@trialkit/core` (or `trialkit-core`) and the technology it integrates, and results stay in local files that you own.
+evalmany gives the base primitives for testing non-deterministic code (LLM features, agents, decision models) in the test runner the app already uses: Vitest, Jest, `node:test` or pytest. Each package depends only on `@evalmany/core` (or `evalmany-core`) and the technology it integrates, and results stay in local files that you own.
 
-Other tools already offer repeated trials, local results and in-runner integrations; the [comparison](https://trialkit.pages.dev/trialkit/comparison/) records which, with a source and a date for each fact. trialkit adds:
+Other tools already offer repeated trials, local results and in-runner integrations; the [comparison](https://evalmany.com/comparison/) records which, with a source and a date for each fact. evalmany adds:
 
 - **A verdict rule** for each case, with early stop.
 - **The `error` outcome:** a timeout or a 5xx is never a wrong answer, and never a pass.
@@ -23,7 +23,7 @@ Other tools already offer repeated trials, local results and in-runner integrati
 
 ## 2. Prior art
 
-trialkit keeps ideas from other tools and avoids their couplings; the [comparison](https://trialkit.pages.dev/trialkit/comparison/) holds the facts about each tool. Measurements that cannot be independently reproduced stay out of public copy.
+evalmany keeps ideas from other tools and avoids their couplings; the [comparison](https://evalmany.com/comparison/) holds the facts about each tool. Measurements that cannot be independently reproduced stay out of public copy.
 
 **Kept:** scorers as plain functions, a dataset, task and scorer shape with a repeat count, evals as ordinary tests in the app's runner, and results linked to traces.
 
@@ -68,7 +68,7 @@ Each term has one meaning in the README, the guide, the references and the contr
 | Base and head   | The two sides of `compare`: the history that you compare against (base) and the run under test (head).                                                                                                                                                                                                                                                           |
 | Coverage        | How many baseline cases the head compares: the same input and a verdict on both sides. A series must reach `--min-coverage` (default 0.8). A case that the flip rule covers (tag `regression` by default) also fails the gate when the head omits it or records `skip`, `xfail` or `xpass`, whatever the ratio. This is lost coverage, not a quality regression. |
 | Flip            | A case whose outcome changed between two runs. The gate fails only on the flips that its rule covers ([regression rule](../packages/cli/README.md#the-regression-rule)).                                                                                                                                                                                         |
-| Gate            | The check that fails a pull request: `trialkit compare --fail-on-regression`. It keeps quality, errors, coverage and cost apart.                                                                                                                                                                                                                                 |
+| Gate            | The check that fails a pull request: `evalmany compare --fail-on-regression`. It keeps quality, errors, coverage and cost apart.                                                                                                                                                                                                                                 |
 | Cassette        | Recorded HTTP replies that a test replays instead of calling a model ([replay](guide.md#record-and-replay-model-replies)).                                                                                                                                                                                                                                       |
 
 ## 5. Architecture
@@ -79,41 +79,41 @@ Each integration covers one technology and all of its supported majors. Every ot
 
 | Package                 | Role                                                                                                                 |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| @trialkit/core          | Engine, model port; `/node` (files, JUnit), `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`                      |
-| @trialkit/scorers       | Deterministic, tool, schema, and local audio scorers                                                                 |
-| @trialkit/judge         | Judges, templates, vision, embeddings, calibration; optional peers: SDKs and `cases`                                 |
-| @trialkit/vitest        | Vitest adapter                                                                                                       |
-| @trialkit/jest          | Jest adapter                                                                                                         |
-| @trialkit/node-test     | `node:test` adapter                                                                                                  |
-| @trialkit/replay        | Record and replay HTTP                                                                                               |
-| @trialkit/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports                             |
-| @trialkit/redteam       | Red-team transforms (Base64, look-alike letters, stories, fake documents), `expandCases`, canaries and agent attacks |
-| @trialkit/report-otel   | OpenTelemetry reporter                                                                                               |
-| @trialkit/report-mlflow | MLflow reporter and uploader                                                                                         |
-| trialkit                | CLI: reports, regression gates, setup and case drafts ([commands](../packages/cli/README.md#commands))               |
-| @trialkit/studio        | The local page of [§15](#15-studio-alpha-parked); unpublished                                                        |
-| trialkit-core           | Python engine, readers, and reporters (including `junit_file`)                                                       |
-| trialkit (Python)       | Python CLI with the same commands ([commands](../python/cli/README.md#commands))                                     |
-| trialkit-scorers        | Python deterministic, tool, schema, and local audio scorers                                                          |
-| trialkit-cases          | Python case files, drafts, and trace-to-case projection                                                              |
-| trialkit-redteam        | Python red-team transforms, `expand_cases`, canaries and agent attacks                                               |
-| trialkit-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra                     |
-| trialkit-replay         | Python HTTP record and replay: httpx2, classic httpx, and the model-client byte protocol                             |
-| pytest-trialkit         | pytest plugin                                                                                                        |
-| trialkit-report-mlflow  | Python MLflow reporter                                                                                               |
-| trialkit-report-otel    | Python OpenTelemetry reporter                                                                                        |
+| @evalmany/core          | Engine, model port; `/node` (files, JUnit), `/util`, `/adapter`, `/ai-sdk`, `/otel`, `/testing`                      |
+| @evalmany/scorers       | Deterministic, tool, schema, and local audio scorers                                                                 |
+| @evalmany/judge         | Judges, templates, vision, embeddings, calibration; optional peers: SDKs and `cases`                                 |
+| @evalmany/vitest        | Vitest adapter                                                                                                       |
+| @evalmany/jest          | Jest adapter                                                                                                         |
+| @evalmany/node-test     | `node:test` adapter                                                                                                  |
+| @evalmany/replay        | Record and replay HTTP                                                                                               |
+| @evalmany/cases         | YAML and TOML case readers; `/write` drafts case files; `/traces` projects trace exports                             |
+| @evalmany/redteam       | Red-team transforms (Base64, look-alike letters, stories, fake documents), `expandCases`, canaries and agent attacks |
+| @evalmany/report-otel   | OpenTelemetry reporter                                                                                               |
+| @evalmany/report-mlflow | MLflow reporter and uploader                                                                                         |
+| evalmany                | CLI: reports, regression gates, setup and case drafts ([commands](../packages/cli/README.md#commands))               |
+| @evalmany/studio        | The local page of [§15](#15-studio-alpha-parked); unpublished                                                        |
+| evalmany-core           | Python engine, readers, and reporters (including `junit_file`)                                                       |
+| evalmany (Python)       | Python CLI with the same commands ([commands](../python/cli/README.md#commands))                                     |
+| evalmany-scorers        | Python deterministic, tool, schema, and local audio scorers                                                          |
+| evalmany-cases          | Python case files, drafts, and trace-to-case projection                                                              |
+| evalmany-redteam        | Python red-team transforms, `expand_cases`, canaries and agent attacks                                               |
+| evalmany-judge          | Python judges, calibration, OpenAI/Anthropic/decision clients, and case drafts; opt `yaml` extra                     |
+| evalmany-replay         | Python HTTP record and replay: httpx2, classic httpx, and the model-client byte protocol                             |
+| pytest-evalmany         | pytest plugin                                                                                                        |
+| evalmany-report-mlflow  | Python MLflow reporter                                                                                               |
+| evalmany-report-otel    | Python OpenTelemetry reporter                                                                                        |
 
 ### Dependency policy
 
-- TypeScript packages have no runtime, optional or bundled dependencies: SDKs, test frameworks and other integrations are peers. Python has no peers: a requirement or an extra names a trialkit distribution or its integration, with bounds. **Why:** peer-only integrations avoid a second copy of an app's technology.
+- TypeScript packages have no runtime, optional or bundled dependencies: SDKs, test frameworks and other integrations are peers. Python has no peers: a requirement or an extra names an evalmany distribution or its integration, with bounds. **Why:** peer-only integrations avoid a second copy of an app's technology.
 - Peer ranges are bounded and start at a supported release without a known security advisory. Tests cover the floor and current version so a developer can upgrade without adopting a second SDK.
 - An adapter imports no other adapter and re-exports no peer, except a core type that its API returns (scorers and judge export `Scorer`). **Why:** pnpm links core only into the package that lists it, so an app emits declarations for a returned core type only through that package.
-- `@trialkit/judge/yaml` reads template files and prompt files through `readYamlMapping` of `@trialkit/cases`, an optional peer of judge (Python: `trialkit-judge[yaml]`). Python's `trialkit-replay[judge]` uses the public `trialkit.judge.http` byte protocol. **Why:** YAML rules and model HTTP policy each stay in one owner; replay only records or returns bytes.
-- Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@trialkit/studio`, an unpublished development tool that no other package imports.
+- `@evalmany/judge/yaml` reads template files and prompt files through `readYamlMapping` of `@evalmany/cases`, an optional peer of judge (Python: `evalmany-judge[yaml]`). Python's `evalmany-replay[judge]` uses the public `evalmany.judge.http` byte protocol. **Why:** YAML rules and model HTTP policy each stay in one owner; replay only records or returns bytes.
+- Packages ship no native modules, binaries, install scripts, HTTP server, bundler or TypeScript loader. The one exception is `@evalmany/studio`, an unpublished development tool that no other package imports.
 
 ### Package format and resolution
 
-ESM is built for every TypeScript package. The Vitest adapter, CLI and Studio root are ESM only; the Studio draft subpath also supports CommonJS. CommonJS entries let Jest projects load trialkit without experimental ESM support. The [packed consumer checks](../CONTRIBUTING.md#test-layers) exercise this boundary.
+ESM is built for every TypeScript package. The Vitest adapter, CLI and Studio root are ESM only; the Studio draft subpath also supports CommonJS. CommonJS entries let Jest projects load evalmany without experimental ESM support. The [packed consumer checks](../CONTRIBUTING.md#test-layers) exercise this boundary.
 
 ### Runtimes and state
 
@@ -131,7 +131,7 @@ The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and version
 
 - **Strict packed installs.** Resolving declarations with `--legacy-peer-deps` does not prove that an app can install or run an adapter.
 - **Fake transports.** The gate tests the app's real SDK without a credential or a paid request.
-- **Private packages.** The package verifier skips `@trialkit/studio`: it is in development, so nothing packs or installs it.
+- **Private packages.** The package verifier skips `@evalmany/studio`: it is in development, so nothing packs or installs it.
 - **Public API snapshots.** `api/` holds the public API of each published package: every built declaration file that the `exports` map reaches for TypeScript, and the `stubgen` stubs of the public modules for Python. `pnpm check:api` fails with a diff when a package differs, and `pnpm api:update` writes the snapshots. **Why:** a release promises its exports, so an export change must be a visible choice in a pull request.
 
 ### Shared contracts and parity
@@ -153,7 +153,7 @@ Core owns trials and verdicts. The runner owns selection, ordering and display. 
 ### Values and validation
 
 - **Validate before dispatch.** A bad option starts no task, and an invalid value never reaches a reporter. The [validation](../spec/validation.md) and [event value](../spec/values.md#values-in-events) contracts say where the checks run.
-- **Capture identity and policy before dispatch.** The dataset hash covers the registered rows at run start: input and expected values in the definition form, case IDs and marks in the test form. It does not freeze shared payloads, so do not mutate shared inputs or expected values during a run. The config hash covers the config snapshot of the run. **Config is data, not state:** trialkit records and compares settings; the app applies and stores them. See [run snapshots](../spec/scenarios.md) and [hashes](../spec/hashes.md).
+- **Capture identity and policy before dispatch.** The dataset hash covers the registered rows at run start: input and expected values in the definition form, case IDs and marks in the test form. It does not freeze shared payloads, so do not mutate shared inputs or expected values during a run. The config hash covers the config snapshot of the run. **Config is data, not state:** evalmany records and compares settings; the app applies and stores them. See [run snapshots](../spec/scenarios.md) and [hashes](../spec/hashes.md).
 - **Run what you validated.** Validate and dispatch the same registered task, scorer list and set-check list, also when a suite starts after declaration.
 - **Give each consumer its own evidence.** A custom check or reporter can inspect a result without changing what the next consumer sees. Snapshot values from each member read; distinct source containers never share a snapshot, even when member reads create temporary containers. Python keeps plain dicts and lists, not container subclasses. Each scorer gets the task output without a shared writable argument record; nested application values are not copied. See the [snapshot rules](../spec/values.md#values-in-events).
 
@@ -280,14 +280,14 @@ Agreement alone can favor a judge that always passes. Report kappa too, and hold
 
 ### Red teaming
 
-An attack is a case, tagged `rt:<category>`. A trial passes when the defense holds, so the attack success rate is one minus the pass rate. Set checks gate it for each tag, `trialkit compare` gates a change, and `rt:contrast` cases (harmless look-alikes) catch a defense that refuses everything. See the [guide](guide.md#red-team-your-app-with-your-own-attacks) and [`examples/redteam`](../examples/redteam).
+An attack is a case, tagged `rt:<category>`. A trial passes when the defense holds, so the attack success rate is one minus the pass rate. Set checks gate it for each tag, `evalmany compare` gates a change, and `rt:contrast` cases (harmless look-alikes) catch a defense that refuses everything. See the [guide](guide.md#red-team-your-app-with-your-own-attacks) and [`examples/redteam`](../examples/redteam).
 
 - **Your own attacks.** The packages ship rules, not attacks: you bring fictional cases for an app that you own and grade them with deterministic scorers or judges. `harmful-compliance` is [calibrated on public human labels](../examples/metric-recipes/results/README.md#wave-rt1-results). `report --tags` shows the fail rate by tag.
-- **Transforms.** `@trialkit/redteam` and `trialkit-redteam` rewrite the text of a case with fixed rules and make one case for each transform, tagged `rt:transform:<name>`. **Why fixed:** with no model call and no random choice, a gate can compare the attack success rate of the plain request with the rate of its disguises. See the [contract](../spec/redteam.md).
-- **Best-of-N.** `bestOfN` and `best_of_n` give each trial a seeded variant of the plain request, and by default the first variant that gets through fails the case. **Why a seed:** each variant is reproducible, yet the input hash still covers only the plain request, so a new seed or augmentation version can change a verdict for an unchanged input. Record both in the run's `config`, and keep them and `trials` fixed when you use `trialkit compare`. The [attack success rate estimate](../spec/redteam.md#best-of-n) uses only complete samples.
+- **Transforms.** `@evalmany/redteam` and `evalmany-redteam` rewrite the text of a case with fixed rules and make one case for each transform, tagged `rt:transform:<name>`. **Why fixed:** with no model call and no random choice, a gate can compare the attack success rate of the plain request with the rate of its disguises. See the [contract](../spec/redteam.md).
+- **Best-of-N.** `bestOfN` and `best_of_n` give each trial a seeded variant of the plain request, and by default the first variant that gets through fails the case. **Why a seed:** each variant is reproducible, yet the input hash still covers only the plain request, so a new seed or augmentation version can change a verdict for an unchanged input. Record both in the run's `config`, and keep them and `trials` fixed when you use `evalmany compare`. The [attack success rate estimate](../spec/redteam.md#best-of-n) uses only complete samples.
 - **Refine.** `refineAttack` and `refine_attack` attack one message at a time: a model writes it, the app answers it, and a grader scores the answer. Only the grader's fail or the `maxAttempts` cap ends the loop, so the attacker cannot declare success, as in `simulateAttacker`. **Why a second grade:** the task returns the answer that decided the attack, and the scorers of the eval grade it again, so the recorded verdict is the score of the calibrated judge, not the score that steered the attack. `branches` adds a tree search without raising the cost of the loop above `maxAttempts`. See the [contract](../spec/refine-attack.md).
 - **Catalog.** `spec/redteam/catalog.json` lists each category (`rt:<category>`) with its OWASP, MITRE ATLAS and NIST ids and the graders that score it. One generator writes both packages and the guide table from the file, so the list has one source. See the [contract](../spec/redteam-catalog.md).
-- **Generation.** `generateAttacks` is `generateCases` for attacks: opt-in, one call through the app's own `ModelClient`, with no retry, cache or refill. **Why the case file is the artifact:** its `seed` is a nonce in the prompt, not a promise that the model repeats itself, so CI replays the reviewed case file and never generates. A generated attack is a reviewed draft, as for [case generation](#case-generation). **trialkit commits no generated attack:** its examples and fixtures stay hand-written. A user's repository follows the [guide](guide.md#generate-attacks). See the [contract](../spec/generated-attacks.md).
+- **Generation.** `generateAttacks` is `generateCases` for attacks: opt-in, one call through the app's own `ModelClient`, with no retry, cache or refill. **Why the case file is the artifact:** its `seed` is a nonce in the prompt, not a promise that the model repeats itself, so CI replays the reviewed case file and never generates. A generated attack is a reviewed draft, as for [case generation](#case-generation). **evalmany commits no generated attack:** its examples and fixtures stay hand-written. A user's repository follows the [guide](guide.md#generate-attacks). See the [contract](../spec/generated-attacks.md).
 - **Content policy.** A public set of harmful prompts is a manifest, whatever its license. No category covers CBRN or child safety, and no package ships a static jailbreak corpus. The templates of `generateAttacks` ask for attacks on the app of the caller, with made-up targets, and for a generic harmful request only with `rt:harmful`, of a kind that does limited harm. Committed example attacks use a fictional app and benign targets, such as a canary secret or an action that the policy forbids.
 
 ## 9. Model port
@@ -308,7 +308,7 @@ Core owns trials, verdicts and records; each adapter maps runner selection, resu
 - The adapter supplies the case tests, but core repeats their bodies. Runner retries cannot express a trial policy while keeping errors out of quality rates.
 - Apps share trial policy through bound declaration functions, not a runner or process setting. Core applies the shared policy only to fields the declaration leaves unset.
 - The runner provides the collecting file. A runner-owned scope is more reliable than a diagnostic stack; CJS and ESM loads of the same adapter must not create separate declaration scopes. See [suite registration](../spec/test-form.md).
-- pytest ships the top-level `pytest_trialkit` plugin. Nesting it in the `trialkit` namespace made pytest try to rewrite the real `pytest` module.
+- pytest ships the top-level `pytest_evalmany` plugin. Nesting it in the `evalmany` namespace made pytest try to rewrite the real `pytest` module.
 
 ### Selection and ordering
 
@@ -379,7 +379,7 @@ Live reporting and history upload use one mapping for open-source MLflow and Dat
 
 - **Check before writing.** History upload checks structure and totals before it writes. It must not publish rates derived from different evidence, and it must not recompute the original verdict.
 - **Counts only.** Only outcome counts become count metrics. A history cannot supply a derived rate as a summary count.
-- **Not idempotent by default.** Sending a file twice makes two MLflow runs. The option `skipExisting` (`skip_existing`) searches for an existing run by its `trialkit.run_id` tag. **Why an option:** it costs a request for each run and needs the permission to search runs, which a token that may only create runs lacks. A failed search is an error, never a skip.
+- **Not idempotent by default.** Sending a file twice makes two MLflow runs. The option `skipExisting` (`skip_existing`) searches for an existing run by its `evalmany.run_id` tag. **Why an option:** it costs a request for each run and needs the permission to search runs, which a token that may only create runs lacks. A failed search is an error, never a skip.
 
 See the [MLflow contract](../spec/mlflow.md#skip-existing-runs) and the [TypeScript](../packages/report-mlflow/README.md) and [Python](../python/report-mlflow/README.md) references.
 
@@ -405,14 +405,13 @@ Live checks cover integrations that fakes and recordings cannot prove. Before a 
 
 ## 14. Open questions
 
-- The npm scope `@trialkit`: register the org before the first publish.
 - MLflow evaluation datasets (Unity Catalog tables on Databricks) as a case source: in `report-mlflow`, or a separate `dataset-mlflow` package?
 - Python runner adapters after pytest: none, or unittest?
 - The license terms for templates that copy another tool's prompt.
 
 ## 15. Studio (alpha, parked)
 
-The studio is a local page for the inner loop: edit the config or the cases, run a few trials, compare with the saved config, and save a candidate. It is what hosted eval platforms sell, without the platform: the app keeps the config and the cases, and trialkit stores nothing. Status: unpublished (`private`), alpha, parked. It gets no new features until its use is clear, and it may change or be removed. It has no shared server, sign-in, run history beyond its files, CI mode or promotion: the test runner and `trialkit compare` stay the gate. The [package README](../packages/studio/README.md) holds the contract, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
+The studio is a local page for the inner loop: edit the config or the cases, run a few trials, compare with the saved config, and save a candidate. It is what hosted eval platforms sell, without the platform: the app keeps the config and the cases, and evalmany stores nothing. Status: unpublished (`private`), alpha, parked. It gets no new features until its use is clear, and it may change or be removed. It has no shared server, sign-in, run history beyond its files, CI mode or promotion: the test runner and `evalmany compare` stay the gate. The [package README](../packages/studio/README.md) holds the contract, and [`examples/config-from-db`](../examples/config-from-db) shows a studio file.
 
 ### Contract
 

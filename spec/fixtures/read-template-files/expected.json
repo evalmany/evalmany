@@ -1,5 +1,5 @@
 {
-  "description": "Template files for readTemplate (@trialkit/judge/yaml) and read_template (trialkit.judge.yaml). A file gives either `template`, the loaded template as JSON, or the first `error`: `{ line, reason }` for a problem of the YAML file, and `{ reason }` for a template that loadTemplate refuses. The message of the first is `<file>:<line>: <reason>`, and of the second `<file>: <reason>`.",
+  "description": "Template files for readTemplate (@evalmany/judge/yaml) and read_template (evalmany.judge.yaml). A file gives either `template`, the loaded template as JSON, or the first `error`: `{ line, reason }` for a problem of the YAML file, and `{ reason }` for a template that loadTemplate refuses. The message of the first is `<file>:<line>: <reason>`, and of the second `<file>: <reason>`.",
   "files": {
     "metric.yaml": {
       "template": {

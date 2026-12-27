@@ -23,8 +23,8 @@ import { type FilePlan, writePlan } from '../src/commands/init/plan.js';
 import type { Io } from '../src/commands/output.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
-const APP_WORKFLOW = `.github/workflows/trialkit-demo-${createHash('sha256').update('apps/demo').digest('hex')}.yml`;
-const PACKAGE_WORKFLOW = `.github/workflows/trialkit-demo-${createHash('sha256').update('packages/demo').digest('hex')}.yml`;
+const APP_WORKFLOW = `.github/workflows/evalmany-demo-${createHash('sha256').update('apps/demo').digest('hex')}.yml`;
+const PACKAGE_WORKFLOW = `.github/workflows/evalmany-demo-${createHash('sha256').update('packages/demo').digest('hex')}.yml`;
 const folders: string[] = [];
 const writeSeam = vi.hoisted(() => ({
   before: {} as {
@@ -66,7 +66,7 @@ afterEach(() => {
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
 });
 function scratch(): string {
-  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-')));
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-')));
   folders.push(folder);
   return folder;
 }
@@ -119,7 +119,7 @@ for (const runner of ['vitest', 'jest'] as const) {
   });
 }
 
-describe('trialkit init', () => {
+describe('evalmany init', () => {
   it('plans without writing, then creates files and is unchanged on a second run', async () => {
     const root = scratch();
     const dry = await run(root, ['--yes', '--dry-run', '--install'], {
@@ -138,7 +138,7 @@ describe('trialkit init', () => {
         'package.json',
         '.gitignore',
         'evals/example.eval.test.mjs',
-        '.github/workflows/trialkit.yml',
+        '.github/workflows/evalmany.yml',
       ]),
     );
     const again = await run(root, ['--yes']);
@@ -167,7 +167,7 @@ describe('trialkit init', () => {
     expect(files(root)['evals/example.eval.test.mjs']).toContain('describeEval');
   });
 
-  it.each(['evals/example.eval.test.mjs', '.github/workflows/trialkit.yml'])(
+  it.each(['evals/example.eval.test.mjs', '.github/workflows/evalmany.yml'])(
     'refuses an isolated generated-file conflict in %s',
     async (path) => {
       const root = scratch();
@@ -195,13 +195,13 @@ describe('trialkit init', () => {
     const pkg = JSON.parse(files(root)['package.json'] ?? '{}');
     expect(pkg.scripts).toEqual({
       eval: 'vitest run evals',
-      'eval:report': 'trialkit report eval-results --out eval-results/report.html',
+      'eval:report': 'evalmany report eval-results --out eval-results/report.html',
       test: 'keep',
     });
   });
 
   it.each([
-    [['--runner', 'pytest'], 'uvx trialkit init'],
+    [['--runner', 'pytest'], 'uvx evalmany init'],
     [['--runner', 'unknown'], '--runner'],
     [['--model', 'unknown'], '--model'],
     [['--ci', 'unknown'], '--ci'],
@@ -236,7 +236,7 @@ describe('trialkit init', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual([
       'yarn',
-      expect.arrayContaining(['add', '--dev', '@trialkit/node-test@^0.1.0']),
+      expect.arrayContaining(['add', '--dev', '@evalmany/node-test@^0.1.0']),
       root,
     ]);
     expect(existsSync(join(root, '.github'))).toBe(false);
@@ -251,7 +251,7 @@ describe('trialkit init', () => {
       put(
         root,
         'bin/record.cjs',
-        "require('node:fs').writeFileSync(process.env.TRIALKIT_CAPTURE, JSON.stringify(process.argv.slice(2)))",
+        "require('node:fs').writeFileSync(process.env.EVALMANY_CAPTURE, JSON.stringify(process.argv.slice(2)))",
       );
       put(
         root,
@@ -259,16 +259,16 @@ describe('trialkit init', () => {
         `@echo off\r\n"${process.execPath}" "${join(bin, 'record.cjs')}" %*\r\n`,
       );
       vi.stubEnv('PATH', `${bin};${process.env['PATH'] ?? ''}`);
-      vi.stubEnv('TRIALKIT_CAPTURE', capture);
+      vi.stubEnv('EVALMANY_CAPTURE', capture);
       try {
         const result = await run(root, ['--yes', '--install', '--pm', 'npm', '--ci', 'none']);
         expect(result.code).toBe(0);
         expect(JSON.parse(readFileSync(capture, 'utf8'))).toEqual([
           'install',
           '--save-dev',
-          '@trialkit/core@^0.1.0',
-          '@trialkit/vitest@^0.1.0',
-          'trialkit@^0.1.0',
+          '@evalmany/core@^0.1.0',
+          '@evalmany/vitest@^0.1.0',
+          'evalmany@^0.1.0',
           'vitest@^5.0.3',
         ]);
       } finally {
@@ -293,7 +293,7 @@ describe('trialkit init', () => {
     const root = scratch();
     expect((await run(root, ['--yes', '--model', 'openai'])).code).toBe(0);
     const before = files(root);
-    const workflow = '.github/workflows/trialkit.yml';
+    const workflow = '.github/workflows/evalmany.yml';
     const conflict = await run(root, ['--yes', '--model', 'openai', '--no-replay']);
     expect(conflict.code).toBe(1);
     expect(conflict.stdout).toContain(`conflict  ${workflow}`);
@@ -326,16 +326,16 @@ describe('trialkit init', () => {
     const before = files(root);
     const conflict = await run(root, ['--yes', '--ci', 'none']);
     expect(conflict.code).toBe(1);
-    expect(conflict.stdout).toContain('conflict  .github/workflows/trialkit.yml');
+    expect(conflict.stdout).toContain('conflict  .github/workflows/evalmany.yml');
     expect(files(root)).toEqual(before);
     expect((await run(root, ['--yes', '--ci', 'none', '--force'])).code).toBe(0);
-    expect(existsSync(join(root, '.github/workflows/trialkit.yml'))).toBe(false);
+    expect(existsSync(join(root, '.github/workflows/evalmany.yml'))).toBe(false);
   });
 
   it('marks a workflow with a SHA-256 of its exact generated content', async () => {
     const root = scratch();
     expect((await run(root, ['--yes'])).code).toBe(0);
-    const text = readFileSync(join(root, '.github/workflows/trialkit.yml'), 'utf8');
+    const text = readFileSync(join(root, '.github/workflows/evalmany.yml'), 'utf8');
     const newline = text.indexOf('\n');
     const body = text.slice(newline + 1);
     const hash = createHash('sha256').update(body, 'utf8').digest('hex');
@@ -367,7 +367,7 @@ describe('trialkit init', () => {
   ])('refuses an edited generated workflow with %s', async (...args) => {
     const root = scratch();
     expect((await run(root, ['--yes'])).code).toBe(0);
-    const path = '.github/workflows/trialkit.yml';
+    const path = '.github/workflows/evalmany.yml';
     const changed = `${readFileSync(join(root, path), 'utf8')}# user edit\n`;
     put(root, path, changed);
     const before = files(root);
@@ -390,11 +390,11 @@ describe('trialkit init', () => {
     ['--model', 'openai', '--no-replay', '--force'],
   ])('refuses an unmarked look-alike workflow with %s', async (...args) => {
     const root = scratch();
-    const path = '.github/workflows/trialkit.yml';
+    const path = '.github/workflows/evalmany.yml';
     put(
       root,
       path,
-      `name: trialkit\non: pull_request\npermissions:\n  contents: read\njobs:\n  comment:\n    steps:\n      - uses: ${ACTION_REPOSITORY}@${SHA}\n# custom\n`,
+      `name: evalmany\non: pull_request\npermissions:\n  contents: read\njobs:\n  comment:\n    steps:\n      - uses: ${ACTION_REPOSITORY}@${SHA}\n# custom\n`,
     );
     const before = files(root);
     const result = await run(root, ['--yes', ...args]);
@@ -421,7 +421,7 @@ describe('trialkit init', () => {
     async (_description, edit, classification) => {
       const root = scratch();
       expect((await run(root, ['--yes'])).code).toBe(0);
-      const path = '.github/workflows/trialkit.yml';
+      const path = '.github/workflows/evalmany.yml';
       put(root, path, edit(readFileSync(join(root, path), 'utf8')));
       const before = files(root);
       const result = await run(root, ['--yes', '--ci', 'none', '--force']);
@@ -434,8 +434,8 @@ describe('trialkit init', () => {
 
   it('never removes an unrecognized workflow, even with --force', async () => {
     const root = scratch();
-    const path = '.github/workflows/trialkit.yml';
-    put(root, path, 'name: trialkit\non: pull_request\npermissions:\n  contents: read\n# custom\n');
+    const path = '.github/workflows/evalmany.yml';
+    put(root, path, 'name: evalmany\non: pull_request\npermissions:\n  contents: read\n# custom\n');
     const before = files(root);
     const result = await run(root, ['--yes', '--model', 'openai', '--no-replay', '--force']);
     expect(result.code).toBe(1);
@@ -487,12 +487,12 @@ describe('trialkit init', () => {
     expect(result.code).toBe(0);
     const example = files(root)['evals/example.eval.test.mjs'] ?? '';
     expect(result.stdout).toMatch(
-      /TRIALKIT_RECORD=auto.*missing.*TRIALKIT_RECORD=1.*refresh.*cost money/,
+      /EVALMANY_RECORD=auto.*missing.*EVALMANY_RECORD=1.*refresh.*cost money/,
     );
     expect(result.stdout).toContain(
       model === 'ai-sdk' ? 'AI_GATEWAY_API_KEY' : 'OPENROUTER_API_KEY',
     );
-    expect(result.stdout).toContain('@trialkit/replay@^0.1.0');
+    expect(result.stdout).toContain('@evalmany/replay@^0.1.0');
     if (model === 'ai-sdk') {
       expect(example).toContain('AI_GATEWAY_API_KEY');
       expect(example).toContain('aiSdkModel({ model: gateway(MODEL) })');
@@ -549,7 +549,7 @@ describe('detection', () => {
   });
 
   it.each(['vitest', 'jest'] as const)(
-    'uses the peer ranges declared by @trialkit/%s',
+    'uses the peer ranges declared by @evalmany/%s',
     (runner) => {
       const manifest = JSON.parse(
         readFileSync(new URL(`../../${runner}/package.json`, import.meta.url), 'utf8'),
@@ -601,7 +601,7 @@ describe('a package.json that cannot be read', () => {
     put(root, 'package.json', text);
     const result = await run(root, ['--yes', '--dry-run']);
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain(`trialkit: ${join(root, 'package.json')}: not valid JSON (`);
+    expect(result.stderr).toContain(`evalmany: ${join(root, 'package.json')}: not valid JSON (`);
   });
 
   it('names the file when it is a folder', async () => {
@@ -657,7 +657,7 @@ describe('preserving edits', () => {
         },
       });
       expect(result.code).toBe(1);
-      expect(result.stderr).toContain('package.json changed since planning; rerun trialkit init');
+      expect(result.stderr).toContain('package.json changed since planning; rerun evalmany init');
       expect(files(root)).toEqual({ 'package.json': edited });
     },
   );
@@ -704,7 +704,7 @@ describe('preserving edits', () => {
           },
         ]),
         row.name,
-      ).rejects.toThrow('target changed since planning; rerun trialkit init');
+      ).rejects.toThrow('target changed since planning; rerun evalmany init');
       expect(files(root), row.name).toEqual(before);
     }
   });
@@ -713,7 +713,7 @@ describe('preserving edits', () => {
     const text = '{\r\n\t"name": "x",\r\n\t"scripts": {\r\n\t\t"test": "run"\r\n\t}\r\n}';
     const result = packageScripts(
       text,
-      { eval: 'jest evals', 'eval:report': 'trialkit report eval-results' },
+      { eval: 'jest evals', 'eval:report': 'evalmany report eval-results' },
       false,
     );
     expect(result.conflicts).toEqual([]);
@@ -723,7 +723,7 @@ describe('preserving edits', () => {
     expect(JSON.parse(result.text).scripts).toEqual({
       test: 'run',
       eval: 'jest evals',
-      'eval:report': 'trialkit report eval-results',
+      'eval:report': 'evalmany report eval-results',
     });
   });
 
@@ -812,7 +812,7 @@ describe('preserving edits', () => {
         { path: workflow, display: 'workflow.yml', action: 'remove', before: 'planned', after: '' },
         { path: output, display: 'output', action: 'create', before: undefined, after: 'new' },
       ]),
-    ).rejects.toThrow('workflow.yml changed since planning; rerun trialkit init');
+    ).rejects.toThrow('workflow.yml changed since planning; rerun evalmany init');
     expect(readFileSync(workflow, 'utf8')).toBe('edited after planning');
     expect(existsSync(output)).toBe(false);
     expect(readdirSync(root).some((name) => name.endsWith('.tmp'))).toBe(false);
@@ -947,7 +947,7 @@ describe('generated workflows', () => {
     const setup = steps.find((step) => step.uses?.startsWith('pnpm/action-setup@'));
     expect(setup?.with).toBeUndefined();
     const base = steps.find((step) => step.name === 'Install the base');
-    expect(base?.['working-directory']).toBe('.trialkit-base');
+    expect(base?.['working-directory']).toBe('.evalmany-base');
     expect(base?.env?.['PROJECT']).toBe('apps/demo');
     expect(base?.env?.['WORKFLOW']).toBe(APP_WORKFLOW);
   });
@@ -970,7 +970,7 @@ describe('generated workflows', () => {
       const root = scratch();
       const result = await run(root, ['--yes', '--pm', pm]);
       expect(result.code).toBe(0);
-      const content = files(root)['.github/workflows/trialkit.yml'] ?? '';
+      const content = files(root)['.github/workflows/evalmany.yml'] ?? '';
       const workflow = parseYaml(content);
       expect(workflow.permissions).toEqual({ contents: 'read' });
       expect(workflow.on).toEqual({

@@ -42,7 +42,7 @@ describe('readCases shared file corpus', () => {
   it.each(readerErrors.unreadable)(
     'keeps the cause of an unreadable $entry $suffix',
     async (row) => {
-      const directory = await mkdtemp(join(tmpdir(), 'trialkit-read-cases-'));
+      const directory = await mkdtemp(join(tmpdir(), 'evalmany-read-cases-'));
       const file = join(directory, `entry${row.suffix}`);
       try {
         if (row.entry === 'directory') await mkdir(file);
@@ -90,7 +90,7 @@ describe('readCases shared file corpus', () => {
   });
 
   it('rejects an empty file, missing input and unknown extensions', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-cases-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-cases-'));
     try {
       const empty = join(directory, 'empty.jsonl');
       const missing = join(directory, 'missing.jsonl');
@@ -105,7 +105,7 @@ describe('readCases shared file corpus', () => {
   });
 
   it('keeps long quoted CSV values and embedded line ends', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-csv-stream-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-csv-stream-'));
     try {
       const file = join(directory, 'large.csv');
       const prefix = 'x'.repeat(200_000);
@@ -121,7 +121,7 @@ describe('readCases shared file corpus', () => {
   // The reader takes time in proportion to the size of the file: a row costs the same in a large
   // file as in a small one. The method, and why this test has no time limit, are in `growth.ts`.
   it('costs the same for a row in a large file as in a small one', { timeout: 0 }, async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-cases-scale-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-cases-scale-'));
     try {
       const readerOf = (size: number) => {
         const file = join(directory, `cases-${size}.jsonl`);

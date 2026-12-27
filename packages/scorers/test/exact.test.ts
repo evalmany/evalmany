@@ -1,4 +1,4 @@
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { exact } from '../src/index.js';
 import { readFixture, scoreOf } from './helpers.js';

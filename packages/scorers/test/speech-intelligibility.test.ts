@@ -1,4 +1,4 @@
-import { defineEval, fromTranscriptionFunction, type Pcm16, runEval } from '@trialkit/core';
+import { defineEval, fromTranscriptionFunction, type Pcm16, runEval } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { speechIntelligibility } from '../src/audio.js';
 import { readFixture, scoreOf } from './helpers.js';

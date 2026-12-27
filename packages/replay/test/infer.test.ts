@@ -9,7 +9,7 @@ import {
 } from '../src/index.js';
 import { numberedFetch } from './helpers.js';
 
-// These tests are checked by tsc (`pnpm --filter @trialkit/replay typecheck`): a type error fails
+// These tests are checked by tsc (`pnpm --filter @evalmany/replay typecheck`): a type error fails
 // them. No test writes a generic argument: the package has none.
 
 /** What an SDK takes as its `fetch` option, for example the `fetch` of `new OpenAI({ fetch })`. */

@@ -6,7 +6,7 @@ A model client sends messages to a provider and returns a finished answer.
 - App-supplied SDKs own transport and retries for the TypeScript adapters that accept them.
 - The OpenAI-compatible factory, Python text clients and both languages' decision, embedding and transcription HTTP clients own the HTTP policy below.
 
-Trialkit does not know the key of an app-supplied SDK client or model port, so errors from those pass through as the SDK made them: redact them in the app.
+Evalmany does not know the key of an app-supplied SDK client or model port, so errors from those pass through as the SDK made them: redact them in the app.
 
 Image metrics use the separate [vision port](image-metrics.md). They reuse the same reply and usage rules.
 
@@ -14,7 +14,7 @@ Embedding scorers use the separate app-owned port below. They do not send a text
 
 ## HTTP base URLs
 
-Use `baseURL` in TypeScript and `base_url` in Python. Give the complete API base URL, including any required version path. Trialkit removes trailing slashes and appends the endpoint path, not a version segment. SDK clients supplied by the app still own their URLs.
+Use `baseURL` in TypeScript and `base_url` in Python. Give the complete API base URL, including any required version path. Evalmany removes trailing slashes and appends the endpoint path, not a version segment. SDK clients supplied by the app still own their URLs.
 
 Decision and OpenAI-compatible factories reject user info, queries and fragments in the base URL, including empty components.
 
@@ -33,7 +33,7 @@ Both languages run `fixtures/model-client-routes.json` against fake HTTP transpo
 
 ## One OpenAI-compatible endpoint
 
-TypeScript exports `openaiCompatible(options)` from `@trialkit/judge/openai`. Python exports `openai_compatible(*, base_url, api_key, models, headers=None, request_timeout_ms=120_000, transport=None)` from `trialkit.judge`. Neither factory makes a request at creation, needs a provider SDK or reads the environment.
+TypeScript exports `openaiCompatible(options)` from `@evalmany/judge/openai`. Python exports `openai_compatible(*, base_url, api_key, models, headers=None, request_timeout_ms=120_000, transport=None)` from `evalmany.judge`. Neither factory makes a request at creation, needs a provider SDK or reads the environment.
 
 | TypeScript option  | Python option        | Default and meaning                                                                                                                                                                                                                                                                                                                               |
 | ------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -136,14 +136,14 @@ Both languages have a byte-transport seam.
 - The standard urllib opener honors its normal system and environment proxy settings.
 - Neither seam changes request construction or reply parsing.
 
-Python defines the stdlib-only protocol in `trialkit.judge.http`.
+Python defines the stdlib-only protocol in `evalmany.judge.http`.
 
 - `HttpRequest` has `method`, absolute `url`, `headers`, buffered `body` bytes, and `timeout` in seconds (default 120).
 - The request's repr hides headers and body.
 - A synchronous `HttpTransport(request)` returns `HttpResponse(status, headers, body)`; its body is bytes.
 - These clients do not stream.
 - `urllib_transport` sends one such request without redirects, retries, or status exceptions.
-- It can be wrapped by `trialkit.replay.recording_http`; `replay_http` needs no upstream.
+- It can be wrapped by `evalmany.replay.recording_http`; `replay_http` needs no upstream.
 
 The model client owns HTTP behavior for every transport.
 
@@ -275,7 +275,7 @@ In Python, reading usage follows the model call's exception rules. Cancellation,
 
 ## Embeddings
 
-`@trialkit/judge/embedding` and `trialkit.judge.embedding` define `EmbeddingClient`: an `id` and an async `embed(texts, signal?)` in TypeScript or `embed(texts)` in Python.
+`@evalmany/judge/embedding` and `evalmany.judge.embedding` define `EmbeddingClient`: an `id` and an async `embed(texts, signal?)` in TypeScript or `embed(texts)` in Python.
 
 - `EmbeddingReply` returns vectors in input order and optional checked port `usage`.
 - TypeScript forwards the trial's `AbortSignal`; Python propagates task cancellation.
@@ -286,7 +286,7 @@ In Python, reading usage follows the model call's exception rules. Cancellation,
 - It posts to `<base URL>/embeddings` with a bearer key and `{model, input: texts, encoding_format: "float"}`.
 - The URL cannot contain credentials, a query or a fragment.
 - The client id is `openai:<model>`.
-- Trialkit does not load credentials or model settings from the environment.
+- Evalmany does not load credentials or model settings from the environment.
 - `fetch` / `transport` and `requestTimeoutMs` / `request_timeout_ms` follow the decision HTTP transport, deadline and retry rules above.
 - Cancellation does not wait for an in-flight synchronous Python transport to return; its late result is discarded.
 
@@ -322,7 +322,7 @@ A picker must return a string synchronously. A returned promise is misuse and is
 
 ## Audio model ports
 
-Use `TranscriptionClient` and `AudioEmbeddingClient` from `@trialkit/core` / `trialkit.core`. Each has a nonblank `id` and takes in-memory, single-speaker [`Pcm16`](audio.md#pcm16-and-wav) clips. `fromTranscriptionFunction` / `from_transcription_function` and `fromAudioEmbeddingFunction` / `from_audio_embedding_function` adapt an app's function to these ports. The function can be synchronous or asynchronous; Python runs a synchronous function in a worker thread. There is no bundled model or audio embedding HTTP adapter.
+Use `TranscriptionClient` and `AudioEmbeddingClient` from `@evalmany/core` / `evalmany.core`. Each has a nonblank `id` and takes in-memory, single-speaker [`Pcm16`](audio.md#pcm16-and-wav) clips. `fromTranscriptionFunction` / `from_transcription_function` and `fromAudioEmbeddingFunction` / `from_audio_embedding_function` adapt an app's function to these ports. The function can be synchronous or asynchronous; Python runs a synchronous function in a worker thread. There is no bundled model or audio embedding HTTP adapter.
 
 - `transcribe(clip, signal?)` in TypeScript, `transcribe(clip)` in Python, returns `TranscriptionReply` with a string `text`, optional `segments` of `SpeechSegment`, and optional `usage`. A blank string is a valid transcription that recognized no words, not a provider refusal.
 - `embed(clips, signal?)` in TypeScript, `embed(clips)` in Python, returns `AudioEmbeddingReply` with `vectors` in input order and optional `usage`. The audio embedding port takes clips, not text. [Voice Consistency](audio.md#voice-consistency) validates the vectors against the same size limits as text embeddings and rejects zero vectors.

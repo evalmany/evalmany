@@ -8,8 +8,8 @@ import {
   type ModelReply,
   runEval,
   type Scorer,
-} from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { evaluationStepsV1 } from '../src/generation-templates.js';
 import {

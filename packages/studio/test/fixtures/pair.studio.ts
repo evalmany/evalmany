@@ -1,7 +1,7 @@
 import { existsSync, watch } from 'node:fs';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { defineEval, infrastructureError } from '@trialkit/core';
+import { defineEval, infrastructureError } from '@evalmany/core';
 import { studio } from '../../src/index.js';
 
 interface Config {
@@ -15,19 +15,19 @@ interface Store {
 }
 
 async function readStore(): Promise<Store> {
-  const path = process.env['TRIALKIT_STUDIO_TEST_STORE'];
+  const path = process.env['EVALMANY_STUDIO_TEST_STORE'];
   if (!path) throw new Error('Missing fixture store path');
   return JSON.parse(await readFile(path, 'utf8')) as Store;
 }
 
 async function writeStore(store: Store): Promise<void> {
-  const path = process.env['TRIALKIT_STUDIO_TEST_STORE'];
+  const path = process.env['EVALMANY_STUDIO_TEST_STORE'];
   if (!path) throw new Error('Missing fixture store path');
   await writeFile(path, JSON.stringify(store));
 }
 
 async function waitForRelease(store: Store): Promise<void> {
-  const path = process.env['TRIALKIT_STUDIO_TEST_STORE'];
+  const path = process.env['EVALMANY_STUDIO_TEST_STORE'];
   if (!path) throw new Error('Missing fixture store path');
   const released = Promise.withResolvers<void>();
   const watcher = watch(dirname(path), () => {
@@ -97,7 +97,7 @@ export default studio({
           name: 'fixture',
           version:
             config.mode === 'versioned' &&
-            existsSync(join(dirname(process.env['TRIALKIT_STUDIO_TEST_STORE'] ?? ''), 'scorer-v2'))
+            existsSync(join(dirname(process.env['EVALMANY_STUDIO_TEST_STORE'] ?? ''), 'scorer-v2'))
               ? '2'
               : '1',
           score: ({ output, evalCase }) => {
@@ -121,7 +121,7 @@ export default studio({
       concurrency: 1,
       labels: {
         modelRevision: existsSync(
-          join(dirname(process.env['TRIALKIT_STUDIO_TEST_STORE'] ?? ''), 'model-v2'),
+          join(dirname(process.env['EVALMANY_STUDIO_TEST_STORE'] ?? ''), 'model-v2'),
         )
           ? '2'
           : '1',

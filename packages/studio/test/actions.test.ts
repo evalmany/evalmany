@@ -1,4 +1,4 @@
-import { MAX_TIMER_MS } from '@trialkit/core/internal';
+import { MAX_TIMER_MS } from '@evalmany/core/internal';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ChildLine } from '../src/protocol.js';
 import { type Actions, createActions } from '../src/server/actions.js';

@@ -151,7 +151,7 @@ function thrown(chosen) {
     ...rest,
     ...(lastError !== undefined && { lastError: thrown(lastError) }),
     ...(errors !== undefined && { errors: errors.map(thrown) }),
-    ...(infrastructure && { trialkit: 'infrastructure' }),
+    ...(infrastructure && { evalmany: 'infrastructure' }),
   });
 }
 

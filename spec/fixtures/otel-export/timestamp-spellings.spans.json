@@ -2,15 +2,15 @@
   "genAi": false,
   "spans": [
     {
-      "name": "trialkit.run lowercase",
+      "name": "evalmany.run lowercase",
       "parent": null,
       "startNs": "1793448000020000000",
       "endNs": "1793448000030000000",
       "attributes": {
-        "trialkit.eval": "lowercase",
-        "trialkit.run_id": "lowercase",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.ok": false
+        "evalmany.eval": "lowercase",
+        "evalmany.run_id": "lowercase",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.ok": false
       },
       "events": [],
       "status": {
@@ -18,15 +18,15 @@
       }
     },
     {
-      "name": "trialkit.run offset",
+      "name": "evalmany.run offset",
       "parent": null,
       "startNs": "1793448000040000000",
       "endNs": "1793448000050000000",
       "attributes": {
-        "trialkit.eval": "offset",
-        "trialkit.run_id": "offset",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.ok": false
+        "evalmany.eval": "offset",
+        "evalmany.run_id": "offset",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.ok": false
       },
       "events": [],
       "status": {
@@ -34,15 +34,15 @@
       }
     },
     {
-      "name": "trialkit.run backwards",
+      "name": "evalmany.run backwards",
       "parent": null,
       "startNs": "1793448000090000000",
       "endNs": "1793448000090000000",
       "attributes": {
-        "trialkit.eval": "backwards",
-        "trialkit.run_id": "backwards",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.ok": false
+        "evalmany.eval": "backwards",
+        "evalmany.run_id": "backwards",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.ok": false
       },
       "events": [],
       "status": {

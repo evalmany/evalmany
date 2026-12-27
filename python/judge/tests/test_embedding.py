@@ -12,8 +12,7 @@ from typing import Any, assert_type
 
 import pytest
 
-from python.judge.tests.support import answering, score_judge, server, token_usage
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -22,9 +21,10 @@ from trialkit.core import (
     TokenUsage,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.judge.embedding import EmbeddingReply, embedding_similarity, openai_embedding
-from trialkit.judge.http import HttpRequest, HttpResponse
+from evalmany.core.testing import trial_context
+from evalmany.judge.embedding import EmbeddingReply, embedding_similarity, openai_embedding
+from evalmany.judge.http import HttpRequest, HttpResponse
+from python.judge.tests.support import answering, score_judge, server, token_usage
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "spec/fixtures"
 _FIXTURE = json.loads((_FIXTURES / "embeddings.json").read_text(encoding="utf-8"))

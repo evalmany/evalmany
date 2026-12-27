@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { defineEval, isInfrastructureError, runEval, type Span } from '@trialkit/core';
+import { defineEval, isInfrastructureError, runEval, type Span } from '@evalmany/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   classifierV1,

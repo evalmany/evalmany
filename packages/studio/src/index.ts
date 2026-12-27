@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
-import type { EvalCase, EvalDefinition, RunOptions } from '@trialkit/core';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import type { EvalCase, EvalDefinition, RunOptions } from '@evalmany/core';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 import { markStudio } from './brand.js';
 
 /** The run options a studio file can supply for a config. */

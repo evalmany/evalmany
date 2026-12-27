@@ -1,5 +1,5 @@
 import { relative, sep } from 'node:path';
-import { SelectorNames, type Suite } from '@trialkit/core/adapter';
+import { SelectorNames, type Suite } from '@evalmany/core/adapter';
 
 const evalBlocks = new WeakSet<object>();
 const byFile = new WeakMap<object, SelectorNames | undefined>();

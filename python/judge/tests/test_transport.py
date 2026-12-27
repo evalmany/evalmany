@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import equals
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionRequest,
     EvalCase,
@@ -24,15 +23,16 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     ModelClient,
     anthropic_model,
     openai_decisions,
     openai_model,
     typesafe_decisions,
 )
-from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
-from trialkit.replay import Cassette, replay_http
+from evalmany.judge.http import HttpRequest, HttpResponse, HttpTransport
+from evalmany.replay import Cassette, replay_http
+from python.core.tests.support import equals
 
 CHAT = b'{"model":"fake","choices":[{"finish_reason":"stop","message":{"content":"ok"}}]}'
 RESPONSES = (
@@ -73,7 +73,7 @@ def test_custom_transport_receives_the_same_built_model_request(
     monkeypatch.setattr(
         "urllib.request.build_opener", lambda *_: pytest.fail("custom transport must bypass urllib")
     )
-    monkeypatch.setattr("trialkit.judge._http.time", SimpleNamespace(monotonic=lambda: 10.0))
+    monkeypatch.setattr("evalmany.judge._http.time", SimpleNamespace(monotonic=lambda: 10.0))
     if kind == "anthropic":
         model = anthropic_model(
             api_key="not-a-key", model="fake", base_url="https://model.test/v1", transport=upstream
@@ -176,7 +176,7 @@ def test_judge_owns_status_mapping_retries_and_retry_after(
     async def no_wait(delay: float) -> None:
         delays.append(delay)
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", no_wait)
 
     def upstream(request: HttpRequest) -> HttpResponse:
         seen.append(request)
@@ -202,7 +202,7 @@ def test_judge_owns_network_retries_and_unreadable_reply_policy(
     async def no_wait(delay: float) -> None:
         return None
 
-    monkeypatch.setattr("trialkit.judge._http.asyncio.sleep", no_wait)
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", no_wait)
 
     def upstream(request: HttpRequest) -> HttpResponse:
         calls.append(1)

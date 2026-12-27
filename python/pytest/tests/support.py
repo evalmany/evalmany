@@ -1,4 +1,4 @@
-"""Helpers that the tests of trialkit.pytest share.
+"""Helpers that the tests of evalmany.pytest share.
 
 Each test writes a small test module and runs pytest on it with `pytester`. `HEADER` is the start of
 every such module: a scorer, a task that does what its input says, and short ways to make cases
@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-from pytest_trialkit._runs import DECLARATION_ATTRIBUTE, Declaration
-from trialkit.core import EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
-from trialkit.pytest import eval_suite
+from evalmany.core import EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
+from evalmany.pytest import eval_suite
+from pytest_evalmany._runs import DECLARATION_ATTRIBUTE, Declaration
 
 # The start of each test module that `run_module` writes.
 HEADER = '''
@@ -27,7 +27,7 @@ import signal
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -37,7 +37,7 @@ from trialkit.core import (
     scorer,
     tag,
 )
-from trialkit.pytest import eval_suite
+from evalmany.pytest import eval_suite
 
 # One reporter for all suites of the module: it writes one file for each run.
 RECORD = jsonl_file(dir="results")

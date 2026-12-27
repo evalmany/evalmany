@@ -1,9 +1,9 @@
 // Comparing a studio run with a run of the saved config: which run is the base, and what the
 // comparison may claim (docs/design.md, "Comparing with the saved config").
 
-import { labelMapKey, requireTime } from '@trialkit/core/internal';
-import { canonicalJson } from '@trialkit/core/util';
-import { compareRuns, type HistoryRun } from 'trialkit';
+import { labelMapKey, requireTime } from '@evalmany/core/internal';
+import { canonicalJson } from '@evalmany/core/util';
+import { compareRuns, type HistoryRun } from 'evalmany';
 import { inputHash, selectedDatasetHash } from '../case-hash.js';
 import type { StudioComparison } from '../comparison-result.js';
 import type { JsonObject, LoadValue } from '../protocol.js';

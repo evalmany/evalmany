@@ -43,8 +43,8 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { wilson } from '@trialkit/core';
-import { describeValue, errorMessage } from '@trialkit/core/util';
+import { wilson } from '@evalmany/core';
+import { describeValue, errorMessage } from '@evalmany/core/util';
 import {
   type BalancedAccuracy,
   type ClassRate,

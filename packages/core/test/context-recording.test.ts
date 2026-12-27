@@ -1,6 +1,6 @@
 import { AssertionError } from 'node:assert';
 import { describe, expect, it } from 'vitest';
-import { runEval, type TrialContext, type TrialkitEvent } from '../src/index.js';
+import { type EvalmanyEvent, runEval, type TrialContext } from '../src/index.js';
 import { equals, memoryReporter, single } from './helpers.js';
 
 describe('ctx.attach', () => {
@@ -313,7 +313,7 @@ describe('token usage and metrics of a trial', () => {
 
   it('accepts zero counts, and records no usage and no metrics for a trial that has none', async () => {
     // The events as core made them: a JSON round trip would drop a key whose value is undefined.
-    const events: TrialkitEvent[] = [];
+    const events: EvalmanyEvent[] = [];
     const result = await runEval(
       recording((ctx) => ctx.addUsage({ inputTokens: 0, outputTokens: 0 })),
       { reporters: [{ onEvent: (event) => void events.push(event) }] },

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import type { TrialkitEvent } from '@trialkit/core';
+import type { EvalmanyEvent } from '@evalmany/core';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ interface Fixture {
   description: string;
   options: Options;
   experiments: { id: string; name: string }[];
-  events: TrialkitEvent[];
+  events: EvalmanyEvent[];
   requests: Request[];
 }
 

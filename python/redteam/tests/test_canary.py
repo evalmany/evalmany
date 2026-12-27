@@ -12,8 +12,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -23,8 +22,8 @@ from trialkit.core import (
     TrialResult,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.redteam import (
+from evalmany.core.testing import trial_context
+from evalmany.redteam import (
     canary,
     canary_leak,
     decode_answer,
@@ -32,6 +31,7 @@ from trialkit.redteam import (
     plain,
     plant_canary,
 )
+from python.core.tests.support import read_spec
 
 SEEDS: dict[str, Any] = read_spec("fixtures/redteam/canary.json")
 LEAK: dict[str, Any] = read_spec("fixtures/redteam/canary-leak.json")
@@ -185,7 +185,7 @@ def test_canary_leak_refuses_the_trials_of_the_fixture(row: dict[str, Any]) -> N
     message = row["message"].replace("{plant}", "plant_canary")
 
     if row["misuse"]:
-        # A mistake in the use of trialkit is an error, never a pass and never a quality failure.
+        # A mistake in the use of evalmany is an error, never a pass and never a quality failure.
         assert trial.outcome == "error"
         assert trial.error_class == "misuse"
         assert trial.error is not None

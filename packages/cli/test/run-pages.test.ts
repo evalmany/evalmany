@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type EvalCase, type EvalDefinition, runEval, type Scorer } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { type EvalCase, type EvalDefinition, runEval, type Scorer } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type History,
@@ -33,7 +33,7 @@ const exact: Scorer<string, string, string> = {
   }),
 };
 
-/** A scorer that records a judge, as `@trialkit/judge` does. */
+/** A scorer that records a judge, as `@evalmany/judge` does. */
 const tone: Scorer<string, string, string> = {
   name: 'tone',
   version: '1',
@@ -106,7 +106,7 @@ let older: string;
 let newer: string;
 let history: History;
 
-useFixtures('trialkit-pages-', async (made) => {
+useFixtures('evalmany-pages-', async (made) => {
   dir = made;
   older = await writeRun(dir, '2026-10-01T10:00:00.000Z');
   newer = await writeRun(dir, '2026-10-02T10:00:00.000Z');
@@ -437,7 +437,7 @@ describe('readHistory: the fields of a trial', () => {
         type: 'RunStarted',
         evalName: 'e',
         dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 1 },
-        library: { name: '@trialkit/core', version: '0.0.0' },
+        library: { name: '@evalmany/core', version: '0.0.0' },
         policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
         labels: {},
       },

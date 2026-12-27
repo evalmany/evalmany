@@ -22,7 +22,7 @@ const rows = JSON.parse(
   coverage: Coverage;
 }[];
 let dir: string;
-useFixtures('trialkit-coverage-', async (made) => {
+useFixtures('evalmany-coverage-', async (made) => {
   dir = made;
 });
 
@@ -37,7 +37,7 @@ async function history(id: string, records: CaseRecord[]): Promise<string> {
       labels: { model: 'm' },
       dataset: { id: 'cases', hash: `sha256:${'a'.repeat(64)}`, size: records.length },
       policy: { trials: 3, verdict: 'all', earlyStop: false, errorRetries: 0 },
-      library: { name: '@trialkit/core', version: '0.1.0' },
+      library: { name: '@evalmany/core', version: '0.1.0' },
     },
     ...records.flatMap(({ tags, ...record }) => [
       { ...common, type: 'CaseStarted', caseId: record.caseId, tags },

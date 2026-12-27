@@ -130,7 +130,7 @@ ${additions.map(([from, to]) => `    ${pyPoint(from)}: ${JSON.stringify(to)},`).
 `;
 for (const [file, text] of [
   ['packages/scorers/src/lowercase-data.ts', ts],
-  ['python/scorers/src/trialkit/scorers/_lowercase_data.py', py],
+  ['python/scorers/src/evalmany/scorers/_lowercase_data.py', py],
 ]) {
   const path = resolve(import.meta.dirname, '..', file);
   if (flag === '--check') {

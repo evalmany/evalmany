@@ -8,7 +8,7 @@ export interface DoctorArgs {
   format: 'text' | 'json';
 }
 
-export const DOCTOR_USAGE = `trialkit doctor [options]
+export const DOCTOR_USAGE = `evalmany doctor [options]
 
   Checks the setup of a project and says what to fix: runtime and package versions, the runner
   adapter, eval-results, cassettes, the node:test report and the generated workflow.

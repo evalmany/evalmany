@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionClient,
     DecisionReply,
@@ -25,9 +25,9 @@ from trialkit.core import (
     from_decision_function,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     LabeledOutput,
     ModelReply,
     ScoreBand,
@@ -36,7 +36,7 @@ from trialkit.judge import (
     from_function,
     steps_judge,
 )
-from trialkit.judge.embedding import MeteredResponseError
+from evalmany.judge.embedding import MeteredResponseError
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE: dict[str, Any] = json.loads((ROOT / "spec/fixtures/steps-judge.json").read_text("utf-8"))

@@ -1,5 +1,5 @@
 {
-  "description": "The substitution tables of the red-team transforms leetspeak and homoglyph (spec/redteam.md). A key is an ASCII letter and a value is one other code point. pnpm generate:templates writes both tables into packages/redteam/src/substitutions.ts and python/redteam/src/trialkit/redteam/_substitutions.py. A change to a table is a new version of its transform.",
+  "description": "The substitution tables of the red-team transforms leetspeak and homoglyph (spec/redteam.md). A key is an ASCII letter and a value is one other code point. pnpm generate:templates writes both tables into packages/redteam/src/substitutions.ts and python/redteam/src/evalmany/redteam/_substitutions.py. A change to a table is a new version of its transform.",
   "leetspeak": {
     "A": "4",
     "E": "3",

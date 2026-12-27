@@ -70,7 +70,7 @@ const keys = { openai: 'OPENROUTER_API_KEY', 'ai-sdk': 'AI_GATEWAY_API_KEY' };
 
 export function costNotice(model: keyof typeof keys, replay: boolean): string {
   if (!replay) return 'Every run calls the provider and can cost money.';
-  return `Replay is offline. With ${keys[model]}, TRIALKIT_RECORD=auto adds missing replies (paid misses); TRIALKIT_RECORD=1 refreshes requests in this run (every call can cost money on every run).`;
+  return `Replay is offline. With ${keys[model]}, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).`;
 }
 
 function liveClient(
@@ -82,12 +82,12 @@ function liveClient(
   const key = keys[model];
   const setup = replay
     ? `const CASSETTE = 'evals/cassette.json';
-const setting = process.env.TRIALKIT_RECORD;
+const setting = process.env.EVALMANY_RECORD;
 const recording = setting === '1' ? 'record' : 'replay';
 const mode = setting === 'auto' ? 'auto' : recording;
 const prefix = mode === 'record' ? '' : \`\${mode}:\`;
 const hint =
-  'Set ${key} and use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh. Real calls can cost money.';
+  'Set ${key} and use EVALMANY_RECORD=auto for gaps or EVALMANY_RECORD=1 for a refresh. Real calls can cost money.';
 const exists = existsSync(CASSETTE);
 if (mode === 'replay' && !exists) throw new Error(\`\${CASSETTE} is missing. \${hint}\`);
 const cassette = exists ? readCassette(CASSETTE) : [];

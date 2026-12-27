@@ -47,7 +47,7 @@ For an over-deep value, `problem` reports level 501, not the entire value.
 
 ## OpenTelemetry imports
 
-`spansOf` in `@trialkit/core/otel` and `spans_of` in `trialkit.core.otel` import finished SDK spans through structural interfaces. They do not register a provider, read tracing globals or require an SDK dependency.
+`spansOf` in `@evalmany/core/otel` and `spans_of` in `evalmany.core.otel` import finished SDK spans through structural interfaces. They do not register a provider, read tracing globals or require an SDK dependency.
 
 - One collection belongs to one trace. Trace and span ids must be nonzero, respectively 128-bit and 64-bit; TypeScript reads lowercase hexadecimal strings and Python reads integers. Reject mixed trace ids, duplicate span ids, cycles, invalid contexts and unfinished spans.
 - Emit included parents before children. Among eligible spans, use source start time, then input position. A parent outside the collection is omitted, so a subtree can be imported without an invented parent.
@@ -63,7 +63,7 @@ Its `encodedAttributes` rows build JSON strings before import: `arrays: n` means
 
 ## AI SDK results
 
-`spansOfAiSdk` from `@trialkit/core/ai-sdk` converts finished `generateText` or `streamText` results in TypeScript. Consume the stream before converting a `streamText` result.
+`spansOfAiSdk` from `@evalmany/core/ai-sdk` converts finished `generateText` or `streamText` results in TypeScript. Consume the stream before converting a `streamText` result.
 
 - Supply `steps` as an array or a promise of an array. The converter makes one chat span per step and child spans for its tool calls. It generates span IDs and omits times; there are no trace IDs or origin to supply.
 - The 1,000-span limit counts both chat and tool spans. The complete list passes the same core count, size, depth and snapshot checks as imported OpenTelemetry spans.

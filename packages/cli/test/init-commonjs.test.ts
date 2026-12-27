@@ -24,12 +24,12 @@ afterEach(() => {
 it.each(['cjs', 'cts'])(
   'runs a generated Vitest %s eval in a CommonJS project',
   async (extension) => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-commonjs-')));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-commonjs-')));
     folders.push(root);
     const repo = fileURLToPath(new URL('../../../', import.meta.url));
     for (const [name, source] of [
-      ['@trialkit/core', 'packages/core'],
-      ['@trialkit/vitest', 'packages/vitest'],
+      ['@evalmany/core', 'packages/core'],
+      ['@evalmany/vitest', 'packages/vitest'],
       ['vitest', 'node_modules/vitest'],
     ]) {
       const destination = join(root, 'node_modules', name ?? '');

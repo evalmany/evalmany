@@ -1,4 +1,4 @@
-import type { DecisionQuestion } from '@trialkit/core';
+import type { DecisionQuestion } from '@evalmany/core';
 import { expect, it } from 'vitest';
 import { openaiDecisions } from '../src/openai.js';
 import { typesafeDecisions } from '../src/typesafe.js';

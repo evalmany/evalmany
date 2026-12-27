@@ -121,7 +121,7 @@ describe('MLflow fake validation', () => {
       const { result } = await runWith(reporter, undefined, { labels: { long: value } });
       if (truncateLongValues) {
         expect(result.reporterErrors).toEqual([]);
-        expect(server.runs[0]?.tags.get('trialkit.label.long')).toHaveLength(fixture.tagLimit);
+        expect(server.runs[0]?.tags.get('evalmany.label.long')).toHaveLength(fixture.tagLimit);
       } else {
         expect(result.reporterErrors).toHaveLength(1);
         expect(server.runs).toHaveLength(0);

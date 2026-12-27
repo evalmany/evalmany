@@ -1,6 +1,6 @@
-import type { Scorer } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+import type { Scorer } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import { assertUnit, checkName, expectedFrom, pickOutput, requireString } from './common.js';
 import { lowercase } from './lowercase.js';
 

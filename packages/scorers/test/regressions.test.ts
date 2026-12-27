@@ -1,5 +1,5 @@
-import { defineEval, infrastructureError, runEval, type Scorer } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import { defineEval, infrastructureError, runEval, type Scorer } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
 import {

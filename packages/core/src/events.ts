@@ -107,7 +107,7 @@ export interface RunCompleted extends EventBase {
 }
 
 /** One line of the JSON Lines history; `type` tells the shape. */
-export type TrialkitEvent =
+export type EvalmanyEvent =
   | RunStarted
   | CaseStarted
   | TrialStarted
@@ -120,7 +120,7 @@ export type TrialkitEvent =
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 /** The event without the fields that the run adds to every event. */
-export type EventInput = DistributiveOmit<TrialkitEvent, keyof EventBase>;
+export type EventInput = DistributiveOmit<EvalmanyEvent, keyof EventBase>;
 
 /**
  * Receives the events of a run in order. A reporter shared by several runs gets all of them, so keep
@@ -128,7 +128,7 @@ export type EventInput = DistributiveOmit<TrialkitEvent, keyof EventBase>;
  */
 export interface Reporter {
   /** The optional signal abandons this run's delivery when its drain deadline expires. */
-  onEvent(event: TrialkitEvent, signal?: AbortSignal): void | Promise<void>;
+  onEvent(event: EvalmanyEvent, signal?: AbortSignal): void | Promise<void>;
   /** Called once per run after its last event, unless the event queue times out first. */
   close?(): void | Promise<void>;
 }
@@ -190,7 +190,7 @@ export class EventBus {
       runId: this.#runId,
       time: new Date(this.clock.timeOrigin + (started ?? this.clock.now())).toISOString(),
       ...input,
-    } as TrialkitEvent;
+    } as EvalmanyEvent;
     for (const queue of this.#queues) {
       queue.done = queue.done
         .then(() =>

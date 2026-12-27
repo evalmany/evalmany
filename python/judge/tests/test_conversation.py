@@ -10,19 +10,19 @@ from typing import Any
 
 import pytest
 
-import trialkit.judge as trialkit_judge
-from python.judge.tests.support import score_judge
-from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
-from trialkit.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
-from trialkit.judge import (
+import evalmany.judge as evalmany_judge
+from evalmany.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
+from evalmany.core.adapter import CaseMarks, EvalTestContext, create_eval_suite, eval_settings
+from evalmany.judge import (
     ConversationTurn,
     ModelReply,
     ModelRequest,
     from_function,
     metric_judge,
 )
-from trialkit.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
-from trialkit.judge.metrics import completeness_v1, goal_accuracy_v1, knowledge_retention_v1
+from evalmany.judge._conversation import ConversationProblem, _Tool, _ToolCall, read_conversation
+from evalmany.judge.metrics import completeness_v1, goal_accuracy_v1, knowledge_retention_v1
+from python.judge.tests.support import score_judge
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/conversations.json").read_text(
@@ -89,10 +89,10 @@ def test_the_valid_rows_use_every_field_of_a_turn_a_call_and_a_menu_item() -> No
 def test_the_reader_and_the_renderer_are_internal() -> None:
     # A conversation is the evidence of a metric: an app does not render it, and `metric_judge`
     # reads it. Only the types are public.
-    exported = set(trialkit_judge.__all__)
+    exported = set(evalmany_judge.__all__)
     assert not {"conversation_text", "read_conversation"} & exported
-    assert not hasattr(trialkit_judge, "conversation_text")
-    assert not hasattr(trialkit_judge, "read_conversation")
+    assert not hasattr(evalmany_judge, "conversation_text")
+    assert not hasattr(evalmany_judge, "read_conversation")
     assert {"Conversation", "ConversationTurn"} <= exported
 
 

@@ -9,8 +9,8 @@ import {
   type ModelClient,
   type ModelReply,
   type TokenUsage,
-} from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { type GenerateCasesOptions, generateCases } from '../src/generate.js';
 import { casesV1 } from '../src/generation-templates.js';

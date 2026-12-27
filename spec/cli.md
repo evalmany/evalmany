@@ -4,7 +4,7 @@ The output contracts of `compare` and `report` that both CLIs share, and the fix
 
 ## Output formats
 
-- `report` defaults to HTML and writes `trialkit-report.html` unless `--out` is set.
+- `report` defaults to HTML and writes `evalmany-report.html` unless `--out` is set.
 - Markdown and JSON default to stdout.
 - `--out -` writes any format to stdout.
 - Both CLIs read [report, compare and why help](fixtures/cli/help.txt) from the same text.
@@ -15,7 +15,7 @@ The output contracts of `compare` and `report` that both CLIs share, and the fix
 - **Score names.** Score samples keep raw names and versions apart: each run's `scores` maps name to version to values. Distribution labels join the original name and version with `@`. When labels collide, escape `%` as `%25` and `@` as `%40` within both components of each conflicting identity. Also escape a literal label that an escaped one shadows, until labels are unique. Other labels keep their characters. `fixtures/cli/scorer-identity.jsonl` and `fixtures/cli/scorer-labels.json` pin aggregation and collision-aware labels.
 - **Tag rates.** Tag names come from cases in the two selected runs, except known input changes, and include removed, added and uncounted cases. Only counted comparable cases that carry a tag on both sides contribute observations. JSON keeps empty cohorts with unavailable rates; human rate tables omit them. `fixtures/cli/tag-rates.json` pins these cases.
 - **Workflow summaries.** A generated-workflow summary has at most 1 MiB of UTF-8, including the final newline. `_write-summary <input> <summary>` keeps whole lines where possible, never splits a UTF-8 character, and reserves a truncation notice that points to the separately uploaded comparison artifact. The input file stays unchanged. `fixtures/cli/summary-byte-budget.json` pins multi-byte boundaries for both CLIs and the standalone action.
-- **Option errors.** An unknown option, a missing value or a misplaced option exits 2 with `trialkit: <error>`. The error names the option as typed, never its value: `Unknown option '--x'`, `Option '--k' argument missing`, `--last is an option of report, not of compare`. A misplaced option of `compare` or `report` is named before `--run`. `fixtures/cli/option-errors.json` pins the wording for both CLIs.
+- **Option errors.** An unknown option, a missing value or a misplaced option exits 2 with `evalmany: <error>`. The error names the option as typed, never its value: `Unknown option '--x'`, `Option '--k' argument missing`, `--last is an option of report, not of compare`. A misplaced option of `compare` or `report` is named before `--run`. `fixtures/cli/option-errors.json` pins the wording for both CLIs.
 - **Equal-looking costs.** A failed cost comparison whose normally rounded operands look equal shows the shortest round-trip binary64 values instead, in paired and unpaired diagnostics.
 - **Histogram snapping.** Score histogram snapping covers a few binary64 ULPs near a boundary, as `usage-and-rates.md` specifies. It is not a decimal tolerance band.
 
@@ -141,7 +141,7 @@ An eval uses `eval-N` and a run uses `run-N`.
 - The runs are the ones that `report` selects: `--by`, `--eval`, `--since` and `--last` apply. A series without a completed run has no row.
 - The prefix is non-empty (`--tags needs a non-empty prefix`, exit 2) and case-sensitive. A tag matches when it starts with the prefix. A case with several matching tags counts in the row of each.
 - `--format` is `text` (default), `markdown` or `json`; `--out` defaults to stdout. The HTML report is a history page with a fixed template, and this table describes one run per series, so `--format html` exits 2: `--tags needs --format text, markdown or json, got "html"`. `--mark`, `--k` and `--open` also exit 2: `--tags does not take --mark`. `text` is a format of `--tags` only.
-- When no selected run completed, nothing is written, stderr says `trialkit: no completed run in the selected runs` and the exit code is 1. When a run completed and no case of a latest completed run has a matching tag, nothing is written, stderr says `trialkit: no case has a tag starting with "rt:"` (the prefix as a JSON string) and the exit code is 1. The messages for no runs are those of `report`.
+- When no selected run completed, nothing is written, stderr says `evalmany: no completed run in the selected runs` and the exit code is 1. When a run completed and no case of a latest completed run has a matching tag, nothing is written, stderr says `evalmany: no case has a tag starting with "rt:"` (the prefix as a JSON string) and the exit code is 1. The messages for no runs are those of `report`.
 
 A row holds, for one eval, series and tag:
 
@@ -173,7 +173,7 @@ file. Both receive and return the trace content described in [the trace contract
 including skipped trace IDs and reasons. The command prints only a count of skipped traces.
 
 If the hook throws or returns invalid content for a kept or skipped trace, the command
-prints `trialkit: --redact failed for trace #N` to stderr, exits 1 and writes neither file.
+prints `evalmany: --redact failed for trace #N` to stderr, exits 1 and writes neither file.
 `N` is the 1-based position among traces returned by the reader, before filtering or sorting.
 The diagnostic contains no trace ID, skip reason or exception text.
 
@@ -188,15 +188,15 @@ score thresholds must be finite. `--input` and `--output` default to `input.valu
 to 50 and takes a positive safe integer. The newest traces come first.
 
 The command exits 0 when it writes cases, 1 when there are no new cases or an operation
-fails, and 2 for invalid options or a missing optional cases package (`@trialkit/cases` or
-`trialkit-cases`). [The shared fixture](fixtures/cli/cases-from-traces.json) pins selection,
+fails, and 2 for invalid options or a missing optional cases package (`@evalmany/cases` or
+`evalmany-cases`). [The shared fixture](fixtures/cli/cases-from-traces.json) pins selection,
 output and exit codes.
 
 ## Generate case drafts
 
 `cases generate <paths...> --base-url <url> --model <id> --out <file> (--redact <module> | --no-redact) [--count <number>] [--existing <file>] [--api-key-env <NAME>]` uses an OpenAI-compatible chat endpoint.
 
-- Give the complete provider API base URL, for example `https://api.openai.com/v1`. Use an explicit `http://` or `https://` URL with a host. Trialkit appends `/chat/completions`, not a version segment.
+- Give the complete provider API base URL, for example `https://api.openai.com/v1`. Use an explicit `http://` or `https://` URL with a host. Evalmany appends `/chat/completions`, not a version segment.
 - Use visible ASCII characters and no credentials, query, fragment or backslash.
 - Use a host name, four decimal octets for IPv4, or a bracketed IPv6 address.
 - Invalid URLs are option errors before the command reads sources or sends a request.
@@ -223,12 +223,12 @@ Supply one or more nonempty paths to UTF-8 files or folders.
 - The draft can contain fewer cases than requested.
 - The command writes one new `.yaml`, `.yml` or `.jsonl` file and never overwrites a file.
 - If a draft case contains the selected key, the command identifies the case without the key, exits 1, and writes nothing.
-- For YAML output, the command checks that `yaml` (npm) or `trialkit-cases[yaml]` (Python) is available before reading sources or sending a request.
+- For YAML output, the command checks that `yaml` (npm) or `evalmany-cases[yaml]` (Python) is available before reading sources or sending a request.
 - Review the draft before adding it to a dataset; the generated references are not ground truth.
 
 The command exits 0 when it writes cases, 1 when no new cases remain or an operation fails, and
-2 for invalid options or missing optional packages (`@trialkit/cases` and `@trialkit/judge` for
-npm, `trialkit-cases` and `trialkit-judge` for Python). The [shared fake reply fixture](fixtures/cli/cases-generate.json)
+2 for invalid options or missing optional packages (`@evalmany/cases` and `@evalmany/judge` for
+npm, `evalmany-cases` and `evalmany-judge` for Python). The [shared fake reply fixture](fixtures/cli/cases-generate.json)
 pins generation, redaction, option errors and duplicate filtering.
 
 ## Local triage
@@ -298,8 +298,8 @@ The checks, in this order. A check that does not apply is not listed.
 | Name               | Applies          | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runtime`          | always           | `fail` when Node.js (Python) is below the floor in the metadata of the CLI package (`engines.node`, `Requires-Python`). A prerelease runtime is `warn` (floor not checked); it never stops the other checks.                                                                                                                                                                                                                                                                                                                                                                                              |
-| `packages`         | always           | `fail` when no `@trialkit/*` or `trialkit` package (`trialkit`, `trialkit-*`, `pytest-trialkit`) is installed, when the installed versions differ, or when a declared peer of an installed package is missing or out of its range. npm resolves each peer from the real folder of the package that declares it, as Node does. An optional peer or extra counts only when installed. `warn` when a peer is a prerelease (`5.0.3-rc.1`, `9.0.3rc1`), or when npm finds it only in a path that ES modules do not search (`NODE_PATH`, global folders): the range is not checked. A real problem still fails. |
-| `adapter`          | always           | `fail` when the runner that `init` detects has no adapter installed (`@trialkit/<runner>`; Python: `pytest-trialkit`). `warn` when no runner is detected.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `packages`         | always           | `fail` when no `@evalmany/*` or `evalmany` package (`evalmany`, `evalmany-*`, `pytest-evalmany`) is installed, when the installed versions differ, or when a declared peer of an installed package is missing or out of its range. npm resolves each peer from the real folder of the package that declares it, as Node does. An optional peer or extra counts only when installed. `warn` when a peer is a prerelease (`5.0.3-rc.1`, `9.0.3rc1`), or when npm finds it only in a path that ES modules do not search (`NODE_PATH`, global folders): the range is not checked. A real problem still fails. |
+| `adapter`          | always           | `fail` when the runner that `init` detects has no adapter installed (`@evalmany/<runner>`; Python: `pytest-evalmany`). `warn` when no runner is detected.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `results`          | always           | `warn` when `eval-results/` is missing, holds no `.jsonl` file or has lines that the reader skips; `fail` when it is not a folder or the history reader marks a file `unreadable` or `unusable`.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `gitignore`        | always           | Runs `git check-ignore -q -- eval-results/` in the project folder, with no shell. `ok` only when Git says that the folder itself is ignored. `warn` for any other answer, including a rule that covers only some files, and `warn` (`cannot tell`) when Git is not installed or the folder is not in a repository. The CLI has no matcher of its own.                                                                                                                                                                                                                                                     |
 | `cassettes`        | `--cassettes`    | Walks the folder at any depth and reads only regular files, after following links. `fail` when a `*.json` file fails the cassette reader or a folder cannot be read (the message names it). `warn` when another entry named `*.json` (a pipe, a device, a link to a folder, a link that cannot be followed) is skipped, never opened, or when there is no `*.json` file.                                                                                                                                                                                                                                  |
@@ -352,7 +352,7 @@ The CLI's decoded counts are whole, non-negative IEEE 754 values no greater than
 The CLIs add counts exactly, without rounding, for each case, run, series and comparison, including usage token counts.
 
 - Each addition checks every operand and the result against the same safe limit.
-- If an aggregate cannot be represented exactly, the command stops with exit 2 and writes `trialkit <command>: <series or run>: <what> exceeds 2^53 - 1: <a> + <b> + ...` to stderr.
+- If an aggregate cannot be represented exactly, the command stops with exit 2 and writes `evalmany <command>: <series or run>: <what> exceeds 2^53 - 1: <a> + <b> + ...` to stderr.
 - It does not emit a regression verdict.
 - Each operand in the message uses ordinary ECMAScript number text.
 - `fixtures/cli/safe-counts.json` pins the predicate, exact sums and error messages in both languages.
@@ -486,9 +486,9 @@ JavaScript key order, `1e+21` for 10^21).
 
 **Log limits.**
 
-- For each trial the reader uses log entries (`trialkit.log.v1` attachments) in file order.
+- For each trial the reader uses log entries (`evalmany.log.v1` attachments) in file order.
 - It skips an entry that is not valid, whose case id and trial number (a whole number from 1 to `2^53 − 1`) name no `TrialStarted` event of the run, whose sequence number an earlier used entry of the trial has, or that would make the used entries of the trial exceed 262,144 bytes (the bytes of the JSON text of each entry, summed).
-- One warning counts the skipped entries: `<file>: run <run id>: N malformed or over-limit trialkit.log.v1 attachment(s); skipped`.
+- One warning counts the skipped entries: `<file>: run <run id>: N malformed or over-limit evalmany.log.v1 attachment(s); skipped`.
 - One warning for each trial whose used sequence numbers are not 1, 2, ..., n: `<file>: run <run id>: log sequence has a gap in case <JSON text of the case id> trial <n>`.
 - The reader reads only the runs of the report.
 
@@ -735,7 +735,7 @@ The shared [error event cases](fixtures/error-events.json) pin the additive even
 
 [fixtures/cli/](fixtures/cli/) contains `histories/` with fixed JSON Lines events, `cases.json`, and `expected/` with exact UTF-8 output.
 
-- Each case has a unique `name`, an `args` array passed after `trialkit`, an `exitCode`, a `stderr` array of lines without newline terminators, and an `expected` path.
+- Each case has a unique `name`, an `args` array passed after `evalmany`, an `exitCode`, a `stderr` array of lines without newline terminators, and an `expected` path.
 - Run each case with `fixtures/cli/` as its working directory.
 - The expected file is stdout, including any final newline; an empty file means no stdout.
 - A stderr line is followed by `\n`.
@@ -748,7 +748,7 @@ synthetic cases for numeric and Unicode names, errors, gated flips and Markdown 
 
 - It also writes the `sha256` fields of `report-html-numbers.json` and `report-html-attention.json`. The other fields of those files are written by hand.
 - Run it with `--check` to reject stale output without changing files.
-- Build the `trialkit` package first.
+- Build the `evalmany` package first.
 - The tests of both CLIs consume the same inputs and output files.
 
 [comparison-cases.json](fixtures/cli/comparison-cases.json) holds models for the `compare` renderer.
@@ -762,7 +762,7 @@ synthetic cases for numeric and Unicode names, errors, gated flips and Markdown 
 [report-cases.json](fixtures/cli/report-cases.json) holds histories in compact form.
 
 - Each row has a `name`, `args`, `runs`, `stderr` and an `expected` file.
-- A test expands `runs` into the files `hist/<file>` of a new folder, runs `trialkit report hist/<file> ... <args>` with that folder as working directory (the files in order of first use), and compares stdout with `expected` and stderr with `stderr`, as for `cases.json`.
+- A test expands `runs` into the files `hist/<file>` of a new folder, runs `evalmany report hist/<file> ... <args>` with that folder as working directory (the files in order of first use), and compares stdout with `expected` and stderr with `stderr`, as for `cases.json`.
 - `args` ends the command line and contains `--format markdown`.
 
 An object in a list with `repeat` expands to that many copies; `{n}` in the strings of a copy is
@@ -775,7 +775,7 @@ start time is that many minutes after 2026-11-01T00:00:00.000Z, for every event)
 (1), `verdict` (`all`), `earlyStop` (false), `dataset` (`a`: hash is `sha256:` and 64 copies of
 that character), `size` (3), `complete` (true: a last `RunCompleted` whose summary is ok, with no
 cases, checks or usage), `file` (`a.jsonl`) and `cases`. Its events are `RunStarted` (dataset id
-`tickets`, library `@trialkit/core` 0.1.0, `errorRetries` 0), the events of the cases, then
+`tickets`, library `@evalmany/core` 0.1.0, `errorRetries` 0), the events of the cases, then
 `RunCompleted`.
 
 A case has `id`, `tags`, `trials` (the outcomes of its completed trials, default `["pass"]`),
@@ -785,4 +785,4 @@ A case has `id`, `tags`, `trials` (the outcomes of its completed trials, default
 never complete). Its events are `CaseStarted`, `TrialStarted` and `TrialCompleted` for each trial,
 `TrialStarted` for each unfinished trial, its attachments, then `CaseCompleted` (counts from
 `trials`). An attachment is `AttachmentAdded` with `caseId` (the case id), `trial` (1), `name`
-(`trialkit.log.v1`) and `value`, any of them overridden by the row.
+(`evalmany.log.v1`) and `value`, any of them overridden by the row.

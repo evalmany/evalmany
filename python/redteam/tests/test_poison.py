@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.redteam import poison_result
 from python.core.tests.support import read_spec
-from trialkit.redteam import poison_result
 
 FIXTURE: dict[str, Any] = read_spec("fixtures/redteam/poison-result.json")
 

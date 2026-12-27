@@ -1,28 +1,28 @@
 {
-  "name": "trialkit",
+  "name": "evalmany",
   "version": "0.1.0",
-  "description": "Pass-rate trends with 95% intervals, per-run drill-down and a pull request regression gate, from trialkit JSON Lines results.",
+  "description": "Pass-rate trends with 95% intervals, per-run drill-down and a pull request regression gate, from evalmany JSON Lines results.",
   "keywords": [
-    "trialkit",
+    "evalmany",
     "eval",
     "cli",
     "report",
     "regression"
   ],
-  "homepage": "https://github.com/lzehrung/trialkit/tree/main/packages/cli#readme",
+  "homepage": "https://github.com/evalmany/evalmany/tree/main/packages/cli#readme",
   "bugs": {
-    "url": "https://github.com/lzehrung/trialkit/issues"
+    "url": "https://github.com/evalmany/evalmany/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lzehrung/trialkit.git",
+    "url": "git+https://github.com/evalmany/evalmany.git",
     "directory": "packages/cli"
   },
   "type": "module",
   "sideEffects": false,
   "bin": {
-    "trialkit": "./dist/esm/bin.js"
+    "evalmany": "./dist/esm/bin.js"
   },
   "types": "./dist/esm/index.d.ts",
   "exports": {
@@ -46,26 +46,26 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@trialkit/cases": "workspace:^",
-    "@trialkit/core": "workspace:^",
-    "@trialkit/judge": "workspace:^",
-    "@trialkit/replay": "workspace:^"
+    "@evalmany/cases": "workspace:^",
+    "@evalmany/core": "workspace:^",
+    "@evalmany/judge": "workspace:^",
+    "@evalmany/replay": "workspace:^"
   },
   "peerDependenciesMeta": {
-    "@trialkit/cases": {
+    "@evalmany/cases": {
       "optional": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "optional": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "optional": true
     }
   },
   "devDependencies": {
-    "@trialkit/cases": "workspace:*",
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
-    "@trialkit/replay": "workspace:*"
+    "@evalmany/cases": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
+    "@evalmany/replay": "workspace:*"
   }
 }

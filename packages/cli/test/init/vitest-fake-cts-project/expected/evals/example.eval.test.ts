@@ -1,4 +1,4 @@
-import { describeEval } from '@trialkit/vitest';
+import { describeEval } from '@evalmany/vitest';
 import { expect } from 'vitest';
 
 // Replace this fake with the function that your app evaluates.

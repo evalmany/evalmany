@@ -1,6 +1,6 @@
 """Tests of `read_runs`. They mirror `packages/core/test/node-read.test.ts`.
 
-The reader follows `readRuns` of `@trialkit/core/node` rule by rule, so these tests name its rules.
+The reader follows `readRuns` of `@evalmany/core/node` rule by rule, so these tests name its rules.
 They also compare its table of required fields with the event schema.
 """
 
@@ -15,8 +15,7 @@ from typing import TYPE_CHECKING, Any, assert_type
 
 import pytest
 
-from python.core.tests.support import SPEC, asynctest, nested, read_spec, scripted_eval
-from trialkit.core import (
+from evalmany.core import (
     FileRuns,
     ReadEvent,
     ReadProblem,
@@ -26,8 +25,9 @@ from trialkit.core import (
     read_runs,
     run_eval,
 )
-from trialkit.core._jsonl import LINE_TOO_DEEP
-from trialkit.core._read import CUT_OFF, REQUIRED_FIELDS
+from evalmany.core._jsonl import LINE_TOO_DEEP
+from evalmany.core._read import CUT_OFF, REQUIRED_FIELDS
+from python.core.tests.support import SPEC, asynctest, nested, read_spec, scripted_eval
 
 SCHEMA = read_spec("schemas/events.schema.json")
 
@@ -250,7 +250,7 @@ class TestReadRuns:
             encoding="utf-8",
         )
 
-        (found,) = read_runs([file], run_ids=["ts-trace"], attachments=["trialkit.log.v1"])
+        (found,) = read_runs([file], run_ids=["ts-trace"], attachments=["evalmany.log.v1"])
         assert [run.run_id for run in found.runs] == ["ts-trace"]
         assert len(found.runs[0].attachments) == 1
         assert [problem.reason for problem in found.problems] == [
@@ -258,7 +258,7 @@ class TestReadRuns:
             "invalid JSON",
             "schemaVersion undefined is not supported",
         ]
-        (none,) = read_runs([file], run_ids=[], attachments=["trialkit.log.v1"])
+        (none,) = read_runs([file], run_ids=[], attachments=["evalmany.log.v1"])
         assert none.runs == []
         assert [problem.reason for problem in none.problems] == [
             "invalid JSON",
@@ -439,7 +439,7 @@ class TestReadRuns:
             opened.append(Path(file).name.split(".")[0])
             return real_open(file, *args, **kwargs)
 
-        monkeypatch.setattr("trialkit.core._jsonl.open", counting_open, raising=False)
+        monkeypatch.setattr("evalmany.core._jsonl.open", counting_open, raising=False)
         iterator = read_runs([tmp_path])
 
         first = next(iterator)
@@ -960,8 +960,8 @@ class TestProblems:
 
         assert reasons(found) == [
             (2, "invalid JSON"),
-            (3, "not a trialkit event"),
-            (4, "not a trialkit event"),
+            (3, "not an evalmany event"),
+            (4, "not an evalmany event"),
             (5, "schemaVersion 2 is not supported"),
             (6, 'schemaVersion "1" is not supported'),
             (7, "no run id"),
@@ -1066,7 +1066,7 @@ class TestProblems:
 
         (found,) = read(file)
 
-        assert reasons(found) == [(1, "not a trialkit event")]
+        assert reasons(found) == [(1, "not an evalmany event")]
 
     def test_leaves_out_a_second_run_started_and_every_event_after_run_completed(
         self, tmp_path: Path
@@ -1150,7 +1150,7 @@ class TestProblems:
                 raise PermissionError(13, "Permission denied", str(file))
             return real_open(file, *args, **kwargs)
 
-        monkeypatch.setattr("trialkit.core._jsonl.open", refusing_open, raising=False)
+        monkeypatch.setattr("evalmany.core._jsonl.open", refusing_open, raising=False)
 
         first, second = read(refused, fine)
 

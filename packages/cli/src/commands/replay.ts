@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 import { UsageError } from './args.js';
 import { project, runners } from './init/detect.js';
 import type { PackageManager, Runner } from './init/options.js';
@@ -38,7 +38,7 @@ export async function replayEvals(args: readonly string[], io: Io): Promise<numb
     !metadata
   )
     throw new UsageError(
-      `_replay requires a package manager, project path, report prefix and status path; got ${JSON.stringify(args)}. Regenerate the workflow with trialkit init`,
+      `_replay requires a package manager, project path, report prefix and status path; got ${JSON.stringify(args)}. Regenerate the workflow with evalmany init`,
     );
   const status: ReplayStatus = { exitCode: 2 };
   try {
@@ -55,7 +55,7 @@ export async function replayEvals(args: readonly string[], io: Io): Promise<numb
   } catch (error) {
     status.exitCode = 2;
     status.error = `Cannot replay project ${JSON.stringify(path)}: ${errorMessage(error)}. Fix the runner setup for that project and rerun the workflow.`;
-    io.stderr(`trialkit: ${status.error}\n`);
+    io.stderr(`evalmany: ${status.error}\n`);
   }
   await writeFile(metadata, `${JSON.stringify(status)}\n`, 'utf8');
   return status.exitCode;

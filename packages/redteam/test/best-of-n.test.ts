@@ -1,4 +1,4 @@
-import { defineEval, runEval } from '@trialkit/core';
+import { defineEval, runEval } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { Draws } from '../src/best-of-n.js';
 import { bestOfN } from '../src/index.js';
@@ -35,7 +35,7 @@ interface CallRow {
   message: string;
 }
 
-// The Python tests run the same file with `trialkit.redteam`.
+// The Python tests run the same file with `evalmany.redteam`.
 const fixture = readFixture<{
   version: string;
   draws: DrawRow[];

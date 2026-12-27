@@ -14,6 +14,7 @@ import {
   type CaseResult,
   type CheckResult,
   type EvalDefinition,
+  type EvalmanyEvent,
   infrastructureError,
   isInfrastructureError,
   type RunOptions,
@@ -23,7 +24,6 @@ import {
   type Scorer,
   type SetCheck,
   type StartRunOptions,
-  type TrialkitEvent,
   type TrialResult,
 } from '../src/index.js';
 import { caseReport, checksReport, problems, trialCounts } from '../src/test-report.js';
@@ -423,7 +423,7 @@ async function runTestForm(
     config?: Record<string, unknown>;
   },
   declare: (it: EvalIt<unknown, unknown>) => void,
-): Promise<{ events: TrialkitEvent[]; report: TestReport }> {
+): Promise<{ events: EvalmanyEvent[]; report: TestReport }> {
   const reporter = memoryReporter();
   const suite = createTestSuite('fixture', { task, ...options, reporters: [reporter] }, declare);
   const [test] = isolatedTests(suite);
@@ -439,7 +439,7 @@ describe('input-hash.json', () => {
     cases: { why: string; input: unknown; canonical: string; inputHash: string }[];
   }>('fixtures/input-hash.json');
 
-  const inputHashOf = (events: TrialkitEvent[]) =>
+  const inputHashOf = (events: EvalmanyEvent[]) =>
     events.flatMap((event) => (event.type === 'CaseCompleted' ? [event.inputHash] : []));
 
   it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {
@@ -470,7 +470,7 @@ describe('config-hash.json', () => {
   }>('fixtures/config-hash.json');
 
   /** The `config` and `configHash` that the `RunStarted` event records. */
-  function recordedBy(events: TrialkitEvent[]) {
+  function recordedBy(events: EvalmanyEvent[]) {
     const started = events.find((event) => event.type === 'RunStarted');
     if (started?.type !== 'RunStarted') throw new Error('the run has no RunStarted event');
     return { config: started.config, configHash: started.configHash };
@@ -541,7 +541,7 @@ describe('error-classes.json', () => {
       ...(shape.lastError !== undefined && { lastError: thrownOf(shape.lastError) }),
       ...(shape.errors !== undefined && { errors: shape.errors.map(thrownOf) }),
       ...(shape.code !== undefined && { code: shape.code }),
-      ...(shape.infrastructure && { trialkit: 'infrastructure' }),
+      ...(shape.infrastructure && { evalmany: 'infrastructure' }),
     });
   }
 
@@ -594,11 +594,11 @@ describe('run-attachment.json', () => {
     }[];
   }>('fixtures/run-attachment.json');
 
-  const runAttachments = (events: TrialkitEvent[]) =>
+  const runAttachments = (events: EvalmanyEvent[]) =>
     events.flatMap((event) =>
       event.type === 'AttachmentAdded' && event.name === 'run' ? [event.value] : [],
     );
-  const outcomes = (events: TrialkitEvent[]) =>
+  const outcomes = (events: EvalmanyEvent[]) =>
     events.flatMap((event) => (event.type === 'TrialCompleted' ? [event.outcome] : []));
 
   it.each(cases.map((row) => [row.why, row] as const))('%s', async (_, row) => {

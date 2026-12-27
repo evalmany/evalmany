@@ -2,7 +2,7 @@ import type * as fsPromises from 'node:fs/promises';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { runEval, type TrialkitEvent } from '../src/index.js';
+import { type EvalmanyEvent, runEval } from '../src/index.js';
 import { jsonlFile } from '../src/node/index.js';
 import { memoryReporter, scriptedEval, tempDir } from './helpers.js';
 
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 /** The events of one run of a small eval. */
-async function eventsOfARun(): Promise<TrialkitEvent[]> {
+async function eventsOfARun(): Promise<EvalmanyEvent[]> {
   const reporter = memoryReporter();
   await runEval(scriptedEval({ a: ['pass'] }), { reporters: [reporter] });
   return reporter.events;
@@ -49,7 +49,7 @@ describe('jsonlFile and the file of a run', () => {
     const [name] = await readdir(dir);
     const written = await readFile(join(dir, name as string), 'utf8');
     // The run is over: a later event of the same run has no file to go to.
-    await reporter.onEvent?.(events[1] as TrialkitEvent);
+    await reporter.onEvent?.(events[1] as EvalmanyEvent);
 
     expect(files.handles.map((handle) => handle.fd)).toEqual([-1]);
     expect(written.trimEnd().split('\n')).toHaveLength(events.length);
@@ -61,11 +61,11 @@ describe('jsonlFile and the file of a run', () => {
     const reporter = jsonlFile({ dir });
     const [started, second, third] = await eventsOfARun();
 
-    await reporter.onEvent?.(started as TrialkitEvent);
+    await reporter.onEvent?.(started as EvalmanyEvent);
     // A `bigint` has no JSON text: the write of the event fails.
-    const broken = { ...second, broken: 1n } as unknown as TrialkitEvent;
+    const broken = { ...second, broken: 1n } as unknown as EvalmanyEvent;
     await expect(reporter.onEvent?.(broken)).rejects.toThrow(TypeError);
-    await reporter.onEvent?.(third as TrialkitEvent);
+    await reporter.onEvent?.(third as EvalmanyEvent);
 
     const [name] = await readdir(dir);
     expect((await readFile(join(dir, name as string), 'utf8')).trimEnd().split('\n')).toHaveLength(

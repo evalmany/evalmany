@@ -3,7 +3,7 @@
 // urgency, or title fails a scorer, and a bad HTTP response is an error of the task
 // (`infrastructureError` in `callRoute`). The setup test throws the health-check reason: the default
 // reporter of Vitest does not print a skip reason.
-import { evalSuite } from '@trialkit/vitest';
+import { evalSuite } from '@evalmany/vitest';
 import { test } from 'vitest';
 import { blackboxEval, runOptions, type Service } from './blackbox.ts';
 

@@ -7,8 +7,8 @@ export class SuiteEnded extends Error {}
 
 const MAX_CAUSE_DEPTH = 3;
 const MAX_ERROR_VALUES = 64;
-const USAGE_READ_CAUSE = Symbol.for('trialkit:usage-read-cause');
-const REPORTED_ERROR_CLASS = Symbol('trialkit:reported-error-class');
+const USAGE_READ_CAUSE = Symbol.for('evalmany:usage-read-cause');
+const REPORTED_ERROR_CLASS = Symbol('evalmany:reported-error-class');
 /** Names used by fetch and common SDKs for timeouts, aborts and connection failures. */
 const INFRASTRUCTURE_NAMES: readonly string[] = [
   'AbortError',
@@ -130,7 +130,7 @@ function appendLinkedErrors(value: object, depth: number, pending: ErrorLink[]):
  * True when a value that the task, a scorer, a set check or the test body threw is a failure of
  * quality: the trial (or the check) ends in `fail`, with the message of the value as the reason. A
  * value about infrastructure (`isInfrastructureError`), an error that core made about a mistake in
- * the use of trialkit (`misuse`), and the signal of `ctx.skip` are not: they end in `error` or `skip`.
+ * the use of evalmany (`misuse`), and the signal of `ctx.skip` are not: they end in `error` or `skip`.
  */
 export function isFailure(value: unknown): boolean {
   return !(isMisuse(value) || isSkipSignal(value) || isInfrastructureError(value));

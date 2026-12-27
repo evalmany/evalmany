@@ -1,15 +1,15 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runEval } from '@evalmany/core';
+import { jsonlFile, junitFile, readRuns } from '@evalmany/core/node';
+import { mlflowReporter } from '@evalmany/report-mlflow';
+import { otelReporter } from '@evalmany/report-otel';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { runEval } from '@trialkit/core';
-import { jsonlFile, junitFile, readRuns } from '@trialkit/core/node';
-import { mlflowReporter } from '@trialkit/report-mlflow';
-import { otelReporter } from '@trialkit/report-otel';
 import { expect, it } from 'vitest';
 import {
   fixtureEval,
@@ -23,7 +23,7 @@ import { fakeMlflow } from '../../packages/report-mlflow/test/fake-mlflow.ts';
 it.each([false, true])(
   'keeps private evidence out of all reporters (failed pre-start hook: %s)',
   async (failSkip) => {
-    const dir = await mkdtemp(join(tmpdir(), 'trialkit-redaction-'));
+    const dir = await mkdtemp(join(tmpdir(), 'evalmany-redaction-'));
     const jsonl = join(dir, 'run.jsonl');
     const junit = join(dir, 'run.xml');
     const server = fakeMlflow({ experiments: [{ id: '7', name: 'evals' }] });

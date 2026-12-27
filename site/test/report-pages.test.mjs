@@ -22,7 +22,7 @@ const comparisons = Object.keys(REPORTS).filter((name) => REPORTS[name].command 
 
 /** Runs `use` with a temporary folder, and removes the folder. */
 function inTempDir(use) {
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-site-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-site-'));
   try {
     return use(dir);
   } finally {
@@ -58,7 +58,7 @@ test('the HTML report of a history is one file with a link back to the docs', ()
     assert.ok(existsSync(file), `${smallest}.html is written`);
     const html = readFileSync(file, 'utf8');
     assert.ok(html.startsWith('<!doctype html>'));
-    assert.match(html, /<h1>trialkit report<\/h1>/);
+    assert.match(html, /<h1>evalmany report<\/h1>/);
     assert.equal(
       /<body>\n<p style="[^"]*"><a href="([^"]+)" target="_top">/.exec(html)?.[1],
       `${BASE}/guide/history-and-reports/`,

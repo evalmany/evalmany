@@ -10,14 +10,14 @@ from typing import cast
 
 import pytest
 
-from trialkit.cli._format import case_text
-from trialkit.cli._history.read import read_history
-from trialkit.cli._history.types import CaseRecord, HistoryRun
-from trialkit.cli._model.summary import summarize_history
-from trialkit.cli._model.types import SeriesRun, SeriesSummary, SummaryOptions
-from trialkit.cli._render import report, rows
-from trialkit.cli._render.document import Inline, Table, write_text
-from trialkit.cli._render.report import _markdown
+from evalmany.cli._format import case_text
+from evalmany.cli._history.read import read_history
+from evalmany.cli._history.types import CaseRecord, HistoryRun
+from evalmany.cli._model.summary import summarize_history
+from evalmany.cli._model.types import SeriesRun, SeriesSummary, SummaryOptions
+from evalmany.cli._render import report, rows
+from evalmany.cli._render.document import Inline, Table, write_text
+from evalmany.cli._render.report import _markdown
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "large-render.json").read_text(encoding="utf-8"))

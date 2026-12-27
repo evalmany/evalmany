@@ -78,14 +78,14 @@ it.each([
 ])(
   'records and replays the generated %s %s eval without network access',
   async (model, extension) => {
-    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'trialkit-init-replay-')));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'evalmany-init-replay-')));
     folders.push(root);
     const repo = fileURLToPath(new URL('../../../', import.meta.url));
     const modules = [
-      ['@trialkit/core', 'packages/core'],
-      ['@trialkit/node-test', 'packages/node-test'],
-      ['@trialkit/replay', 'packages/replay'],
-      ['@trialkit/judge', 'packages/judge'],
+      ['@evalmany/core', 'packages/core'],
+      ['@evalmany/node-test', 'packages/node-test'],
+      ['@evalmany/replay', 'packages/replay'],
+      ['@evalmany/judge', 'packages/judge'],
       ['openai', 'packages/judge/node_modules/openai'],
       ['ai', 'packages/judge/node_modules/ai'],
     ];
@@ -113,7 +113,7 @@ it.each([
     const preload = join(root, 'fake-fetch.mjs');
     writeFileSync(
       preload,
-      `import { appendFileSync } from 'node:fs';\nglobalThis.fetch = async () => {\n  if (!['1', 'auto'].includes(process.env.TRIALKIT_RECORD)) throw new Error('network access is forbidden');\n  appendFileSync('fetch.log', 'called\\n');\n  return Response.json(${JSON.stringify(response(model))});\n};\n`,
+      `import { appendFileSync } from 'node:fs';\nglobalThis.fetch = async () => {\n  if (!['1', 'auto'].includes(process.env.EVALMANY_RECORD)) throw new Error('network access is forbidden');\n  appendFileSync('fetch.log', 'called\\n');\n  return Response.json(${JSON.stringify(response(model))});\n};\n`,
     );
     const args = [
       '--import',
@@ -123,7 +123,7 @@ it.each([
     ];
     const env: NodeJS.ProcessEnv = {
       ...process.env,
-      TRIALKIT_RECORD: '1',
+      EVALMANY_RECORD: '1',
       OPENROUTER_API_KEY: 'test-only',
       AI_GATEWAY_API_KEY: 'test-only',
     };
@@ -149,12 +149,12 @@ it.each([
     expect(cassetteText).not.toContain('test-only');
     cassette.entries[0].responses.pop();
     writeFileSync(cassettePath, JSON.stringify(cassette));
-    env['TRIALKIT_RECORD'] = 'auto';
+    env['EVALMANY_RECORD'] = 'auto';
     run('auto:', 4);
-    env['TRIALKIT_RECORD'] = '1';
+    env['EVALMANY_RECORD'] = '1';
     run('', 7);
     expect(readFileSync(cassettePath, 'utf8')).toBe(cassetteText);
-    delete env['TRIALKIT_RECORD'];
+    delete env['EVALMANY_RECORD'];
     run('replay:', 7);
     expect(readFileSync(cassettePath, 'utf8')).toBe(cassetteText);
   },

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonicalJson } from '@trialkit/core/util';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   type CompareOptions,
@@ -61,7 +61,7 @@ let emptyConfig: History;
 /** A run of production whose file has the hash of its config and not the config. */
 let hashOnly: History;
 
-useFixtures('trialkit-config-', async (made) => {
+useFixtures('evalmany-config-', async (made) => {
   dir = made;
   ({ ids } = await writeConfigHistory(join(dir, 'history')));
   history = await readHistory([join(dir, 'history')]);

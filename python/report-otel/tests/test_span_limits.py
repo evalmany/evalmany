@@ -10,8 +10,8 @@ from opentelemetry.sdk.trace import ReadableSpan, SpanLimits, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from trialkit.core import Event
-from trialkit.report_otel import otel_reporter
+from evalmany.core import Event
+from evalmany.report_otel import otel_reporter
 
 SPEC = Path(__file__).parents[3] / "spec/fixtures"
 LIMITS = json.loads((SPEC / "otel-span-limits.json").read_text(encoding="utf-8"))
@@ -81,7 +81,7 @@ def export_with_limits(*, configured: bool) -> tuple[ReadableSpan, ...]:
                                 "time": event["time"],
                                 "caseId": event["caseId"],
                                 "trial": event["trial"],
-                                "name": "trialkit.log.v1",
+                                "name": "evalmany.log.v1",
                                 "value": {
                                     "sequence": i,
                                     "offsetMs": 0,
@@ -99,8 +99,8 @@ def export_with_limits(*, configured: bool) -> tuple[ReadableSpan, ...]:
 
 def test_demonstrates_default_sdk_truncation_without_a_reporter_error() -> None:
     spans = export_with_limits(configured=False)
-    trial = next(span for span in spans if span.name == "trialkit.trial a #1")
-    run = next(span for span in spans if span.name == "trialkit.run logs")
+    trial = next(span for span in spans if span.name == "evalmany.trial a #1")
+    run = next(span for span in spans if span.name == "evalmany.run logs")
     assert len(trial.events) == 128
     assert len(run.events) == 128
     assert trial.dropped_events == 1
@@ -111,27 +111,27 @@ def test_demonstrates_default_sdk_truncation_without_a_reporter_error() -> None:
 
 def test_exports_every_log_check_label_and_score_with_configured_sdk_limits() -> None:
     spans = export_with_limits(configured=True)
-    trial = next(span for span in spans if span.name == "trialkit.trial a #1")
-    run = next(span for span in spans if span.name == "trialkit.run logs")
+    trial = next(span for span in spans if span.name == "evalmany.trial a #1")
+    run = next(span for span in spans if span.name == "evalmany.run logs")
     assert [
-        event.attributes["trialkit.log.sequence"] for event in trial.events if event.attributes
+        event.attributes["evalmany.log.sequence"] for event in trial.events if event.attributes
     ] == list(range(1, LIMITS["logCount"] + 1))
     assert [
-        event.attributes["trialkit.check.name"] for event in run.events if event.attributes
+        event.attributes["evalmany.check.name"] for event in run.events if event.attributes
     ] == [f"check{i}" for i in range(LIMITS["checks"])]
     for i, event in enumerate(run.events):
         assert event.attributes == {
-            "trialkit.check.name": f"check{i}",
-            "trialkit.check.outcome": "pass",
-            "trialkit.check.value": i,
-            "trialkit.check.reason": f"reason{i}",
+            "evalmany.check.name": f"check{i}",
+            "evalmany.check.outcome": "pass",
+            "evalmany.check.value": i,
+            "evalmany.check.reason": f"reason{i}",
         }
     assert run.attributes is not None
     assert trial.attributes is not None
     for i in range(LIMITS["labels"]):
-        assert run.attributes[f"trialkit.label.label{i}"] == f"value{i}"
+        assert run.attributes[f"evalmany.label.label{i}"] == f"value{i}"
     for i in range(LIMITS["scores"]):
-        assert trial.attributes[f"trialkit.score.score{i}.value"] == i / LIMITS["scores"]
-        assert trial.attributes[f"trialkit.score.score{i}.pass"] is True
+        assert trial.attributes[f"evalmany.score.score{i}.value"] == i / LIMITS["scores"]
+        assert trial.attributes[f"evalmany.score.score{i}.pass"] is True
     assert trial.dropped_events == run.dropped_events == 0
     assert trial.dropped_attributes == run.dropped_attributes == 0

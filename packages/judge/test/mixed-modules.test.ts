@@ -7,9 +7,9 @@ it('charges a vision refusal thrown by the other module format', () => {
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';
     import { createRequire } from 'node:module';
-    import { defineEval, runEval } from '@trialkit/core';
-    import * as esm from '@trialkit/judge/vision';
-    const cjs = createRequire(import.meta.url)('@trialkit/judge/vision');
+    import { defineEval, runEval } from '@evalmany/core';
+    import * as esm from '@evalmany/judge/vision';
+    const cjs = createRequire(import.meta.url)('@evalmany/judge/vision');
     assert.notEqual(esm.MeteredResponseError, cjs.MeteredResponseError);
     const fixture = JSON.parse(readFileSync(new URL('../../spec/fixtures/image-metrics.json', import.meta.url), 'utf8'));
     const image = { type: 'image', mediaType: fixture.images.red.mediaType, bytes: Buffer.from(fixture.images.red.base64, 'base64') };
@@ -46,8 +46,8 @@ it('exposes the embedding subpath in ESM and CommonJS', () => {
   const script = `
     import assert from 'node:assert/strict';
     import { createRequire } from 'node:module';
-    import * as esm from '@trialkit/judge/embedding';
-    const cjs = createRequire(import.meta.url)('@trialkit/judge/embedding');
+    import * as esm from '@evalmany/judge/embedding';
+    const cjs = createRequire(import.meta.url)('@evalmany/judge/embedding');
     for (const { openaiEmbedding, embeddingSimilarity } of [esm, cjs]) {
       const model = openaiEmbedding({
         baseURL: 'https://example.invalid/v1', model: 'fake', apiKey: 'fake',

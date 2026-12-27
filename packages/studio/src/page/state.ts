@@ -4,11 +4,11 @@ import type {
   AttachmentAdded,
   CaseCompleted,
   ErrorInfo,
+  EvalmanyEvent,
   Score,
   TrialCompleted,
-  TrialkitEvent,
   TrialStarted,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import type { StudioComparison } from '../comparison-result.js';
 import type { FormIndex } from '../form-field.js';
 import type { JsonObject, LoadValue } from '../protocol.js';
@@ -52,7 +52,7 @@ export interface SavedSide {
 export interface PairView {
   saved: RunView;
   /** Your changes: the config and the cases that the page shows. */
-  draft: RunView<TrialkitEvent>;
+  draft: RunView<EvalmanyEvent>;
   /** Set once the run of the saved config is found or completed. */
   savedSide?: SavedSide | undefined;
   /** `undefined` until the runs end; `refused` says why the two runs have no comparison. */
@@ -69,7 +69,7 @@ export interface PageState {
   /** Revision of the positional editor fields. */
   version: number;
   /** The events of the run that Trials shows, when `pair` is not set. */
-  events: TrialkitEvent[];
+  events: EvalmanyEvent[];
   /** The rows of that run. */
   runCases: JsonObject[];
   /** When set, Trials and the comparison show the pair instead of `events`. */

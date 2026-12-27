@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { resolve } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 import type { PageState } from '../page/state.js';
 import { createActions } from './actions.js';
 import { FormTooLargeError } from './forms.js';

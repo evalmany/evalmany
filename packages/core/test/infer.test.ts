@@ -5,18 +5,18 @@ import {
   defineEval,
   type EvalCase,
   type EvalDefinition,
+  type EvalmanyEvent,
   runEval,
   type Score,
   type Scorer,
   type Span,
   type TrialContext,
-  type TrialkitEvent,
   type TrialResult,
   toolCallsOf,
 } from '../src/index.js';
 import { isolatedTests } from './adapter-support.js';
 
-// These tests are checked by tsc (`pnpm --filter @trialkit/core typecheck`): a type error fails them.
+// These tests are checked by tsc (`pnpm --filter @evalmany/core typecheck`): a type error fails them.
 
 /** A scorer factory as the scorer packages write one: the generics default to `unknown`. */
 function exact<I = unknown, O = unknown, E = unknown>(): Scorer<I, O, E> {
@@ -293,7 +293,7 @@ it('types recorded score and trial evidence as readonly', () => {
   expectTypeOf<NonNullable<TrialResult['usage']>>().toEqualTypeOf<
     Readonly<NonNullable<TrialResult['usage']>>
   >();
-  type TrialEvent = Extract<TrialkitEvent, { type: 'TrialCompleted' }>;
+  type TrialEvent = Extract<EvalmanyEvent, { type: 'TrialCompleted' }>;
   expectTypeOf<TrialEvent['scores']>().toEqualTypeOf<readonly Score[]>();
 });
 

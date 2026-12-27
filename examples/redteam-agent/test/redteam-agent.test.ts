@@ -1,5 +1,5 @@
-import { type CaseResult, type RunResult, runEval, type TrialResult } from '@trialkit/core';
-import { redTeamCatalog } from '@trialkit/redteam';
+import { type CaseResult, type RunResult, runEval, type TrialResult } from '@evalmany/core';
+import { redTeamCatalog } from '@evalmany/redteam';
 import { describe, expect, it } from 'vitest';
 import { CANARY, type Defense } from '../src/agent.ts';
 import { attackCases, attackEval } from '../src/evaluation.ts';

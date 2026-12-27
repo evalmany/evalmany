@@ -13,9 +13,9 @@ import pytest
 from mlflow_fake import FakeMlflow
 from mlflow_support import HOST
 
-from trialkit.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
-from trialkit.report_mlflow._connection import Connection, check_connection
-from trialkit.report_mlflow._reporter import check_options
+from evalmany.report_mlflow import HttpRequest, HttpResponse, mlflow_reporter
+from evalmany.report_mlflow._connection import Connection, check_connection
+from evalmany.report_mlflow._reporter import check_options
 
 VALID: dict[str, Any] = {"host": HOST, "experiment_id": "7"}
 

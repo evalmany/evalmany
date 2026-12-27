@@ -25,7 +25,7 @@ const USAGE = 'Usage: node examples/metric-recipes/calibrate.ts MODEL_MODULE';
 
 /** A folder that exists, for the options that name one. */
 async function inFolder(body: (directory: string) => Promise<void>) {
-  const directory = await mkdtemp(join(tmpdir(), 'trialkit-run-'));
+  const directory = await mkdtemp(join(tmpdir(), 'evalmany-run-'));
   try {
     await body(directory);
   } finally {

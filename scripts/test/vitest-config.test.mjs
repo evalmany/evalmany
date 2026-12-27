@@ -192,7 +192,7 @@ describe('the Vitest configs of the repository', () => {
   // A package that imported another one by name ran the build of that package (`dist`), so after an
   // edit in `packages/core/src` the tests of `packages/judge` ran the old code.
   it('the root config resolves a workspace package to its source, as tsc does', async () => {
-    const byName = await import('@trialkit/core');
+    const byName = await import('@evalmany/core');
     const byFile = await import('../../packages/core/src/index.ts');
 
     expect(byName.runEval).toBe(byFile.runEval);

@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, TrialContext
+from evalmany.core.adapter import create_suite
 from python.core.tests.support import SPEC, MemoryReporter, asynctest, equals
-from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext
-from trialkit.core.adapter import create_suite
 
 _CAPACITY = json.loads((SPEC / "fixtures/suite-close.json").read_text("utf-8"))
 

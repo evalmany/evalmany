@@ -7,8 +7,8 @@ from collections.abc import AsyncIterator, Iterator
 
 import pytest
 
+from evalmany.replay import Cassette
 from python.replay.tests.support import FAMILIES, ByteChunks, native_backend
-from trialkit.replay import Cassette
 
 
 @pytest.mark.parametrize("backend", FAMILIES)

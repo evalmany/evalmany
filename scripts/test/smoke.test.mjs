@@ -42,7 +42,7 @@ describe('the checks of the smoke test', () => {
 
   it('see converted spans that are not the spans of the fixture', () => {
     expect(() => importsOtel({ spansOf: () => [] }, LABEL)).toThrow(
-      'node import: @trialkit/core/otel imported []',
+      'node import: @evalmany/core/otel imported []',
     );
   });
 
@@ -140,10 +140,10 @@ describe('the checks of the smoke test', () => {
   });
 
   it('rejects an OpenTelemetry reporter that exports no spans', async () => {
-    const core = await import('@trialkit/core');
+    const core = await import('@evalmany/core');
     const otel = { otelReporter: () => ({ onEvent: () => {} }) };
     const otelSdk = await import('@opentelemetry/sdk-trace-base');
-    const { spansOf } = await import('@trialkit/core/otel');
+    const { spansOf } = await import('@evalmany/core/otel');
     await expect(exportsOtel({ ...core, spansOf }, { otel, otelSdk }, LABEL)).rejects.toThrow(
       /^node import: otelReporter exported /,
     );

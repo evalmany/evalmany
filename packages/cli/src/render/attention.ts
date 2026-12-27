@@ -1,4 +1,4 @@
-import { type Html, raw } from '@trialkit/core/internal';
+import { type Html, raw } from '@evalmany/core/internal';
 import type { Flips, HistorySummary, SeriesRun, SeriesSummary } from '../model/types.js';
 import type { TrialRecord, TrialRecordsByRun } from '../read/types.js';
 import { html, htmlList } from './html-budget.js';

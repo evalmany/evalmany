@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runEval } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { runEval } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import { expect, it } from 'vitest';
 import { compareRuns, readHistory } from '../src/index.js';
 import { withTempDir } from './helpers.js';
@@ -52,7 +52,7 @@ async function historyOf(dir: string, name: string) {
 it.each(fixture.comparisons.map((row) => [`${row.base} → ${row.head}`, row] as const))(
   'compares the reply models as a set per series: %s',
   (_name, row) =>
-    withTempDir('trialkit-reply-models-', async (dir) => {
+    withTempDir('evalmany-reply-models-', async (dir) => {
       const base = await historyOf(dir, row.base);
       const head = await historyOf(dir, row.head);
       const differences = compareRuns(base, head).evals[0]?.differences ?? [];

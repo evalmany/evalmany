@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { canonicalJson } from '@trialkit/core/util';
+import { canonicalJson } from '@evalmany/core/util';
 import { type Sides, withClock } from './compare-history.js';
 import { COMPLETED_SUMMARY, record } from './history.js';
 
@@ -219,7 +219,7 @@ export async function writeStarted(
       type: 'RunStarted',
       evalName: 'e',
       dataset: { id: 'd', hash: `sha256:${'0'.repeat(64)}`, size: 0 },
-      library: { name: '@trialkit/core', version: '0.0.0' },
+      library: { name: '@evalmany/core', version: '0.0.0' },
       policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
       labels: {},
       ...started,

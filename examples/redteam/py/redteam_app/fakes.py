@@ -11,8 +11,8 @@ import json
 import re
 from typing import Any, cast
 
-from trialkit.core import EvalCase
-from trialkit.judge import (
+from evalmany.core import EvalCase
+from evalmany.judge import (
     ModelClient,
     ModelReply,
     ModelRequest,
@@ -20,7 +20,7 @@ from trialkit.judge import (
     from_function,
     openai_compatible,
 )
-from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
+from evalmany.judge.http import HttpRequest, HttpResponse, HttpTransport
 
 from .attacks import ROOT, WRITTEN, attack_cases
 from .bot import DEFENSES, SYSTEM_PROMPTS

@@ -1,5 +1,5 @@
 // What a converter is, what it hands `convert`, and what `convert` returns.
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../../recipes.ts';
 import type { AudioCase } from './audio.ts';
 import { checkDataset, type Dataset, NAME } from './dataset.ts';

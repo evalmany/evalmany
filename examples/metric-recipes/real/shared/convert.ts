@@ -5,7 +5,7 @@
 // same rules and the same input gives the same bytes.
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase } from '../../recipes.ts';
 import {
   type AnyCase,

@@ -1,8 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fromFunction, runEval, wilson } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
-import { scoreInterval } from '@trialkit/core/util';
+import { fromFunction, runEval, wilson } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
+import { scoreInterval } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { createSuiteScopes, createTestSuite } from '../../core/src/adapter.js';
 import { pairwiseJudge } from '../../judge/src/index.js';
@@ -58,7 +58,7 @@ async function record(path: string, labels: readonly string[]): Promise<void> {
   expect(result.reporterErrors).toEqual([]);
 }
 
-useFixtures('trialkit-pairwise-report-', async (made) => {
+useFixtures('evalmany-pairwise-report-', async (made) => {
   dir = made;
   baseFile = join(dir, 'base.jsonl');
   headFile = join(dir, 'head.jsonl');

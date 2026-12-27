@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { wilson } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import { wilson } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { classesOf, classRates, snapshotOf } from '../calibrate.ts';
 import { MAX_NEGATIVE_RECALL, MIN_RECALL } from '../real/msmarco.ts';
@@ -180,7 +180,7 @@ const modelModule = await read('../model-module.md');
 const comparison = JSON.parse(await read('../../../docs/comparison.json')) as {
   checklists: Record<
     string,
-    Record<string, { trialkit: { value: string; source?: string; also?: string[] } }>
+    Record<string, { evalmany: { value: string; source?: string; also?: string[] } }>
   >;
 };
 
@@ -1191,26 +1191,26 @@ describe('the numbers of the comparison data', () => {
       contextualRelevancy: ['hotpotqa-v2/context-relevance'],
     };
     for (const [key, recipes] of Object.entries(rows)) {
-      const value = comparison.checklists['DeepEval']?.[key]?.trialkit.value ?? '';
+      const value = comparison.checklists['DeepEval']?.[key]?.evalmany.value ?? '';
       const statuses = recipes.map(statusOf);
       expect(/[Cc]alibrated on/.test(value), key).toBe(statuses.includes('calibrated'));
       expect(/[Ii]ndicative on/.test(value), key).toBe(statuses.includes('indicative'));
     }
-    const faithfulness = comparison.checklists['DeepEval']?.['faithfulness']?.trialkit.value ?? '';
+    const faithfulness = comparison.checklists['DeepEval']?.['faithfulness']?.evalmany.value ?? '';
     expect(faithfulness).toContain('Calibrated on public data on FRANK');
     expect(faithfulness).toContain('indicative on RAGTruth');
     const citation =
-      comparison.checklists['DeepEval']?.['citationFaithfulness']?.trialkit.value ?? '';
+      comparison.checklists['DeepEval']?.['citationFaithfulness']?.evalmany.value ?? '';
     expect(citation).toContain('HAGRID (below the bar)');
     expect(citation).toContain('ALCE (n = 246)');
   });
 
   it('reports the failed prompt comparison in both public summaries and links the evidence', () => {
     const evidence =
-      'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison';
+      'https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/README.md#citation-grounding-prompt-comparison';
     const outcome = `A [stricter citation prompt](${evidence}) did not do better on unseen ALCE answers, so we kept the current one.`;
     expect(summaryPage).toContain(outcome);
-    expect(comparison.checklists['DeepEval']?.['citationFaithfulness']?.trialkit.value).toContain(
+    expect(comparison.checklists['DeepEval']?.['citationFaithfulness']?.evalmany.value).toContain(
       outcome,
     );
   });
@@ -1218,7 +1218,7 @@ describe('the numbers of the comparison data', () => {
   it.each(Object.entries(ROWS))(
     '%s: quotes the agreements and the n of the JSON, and links the results',
     (key, recipes) => {
-      const row = comparison.checklists['DeepEval']?.[key]?.trialkit;
+      const row = comparison.checklists['DeepEval']?.[key]?.evalmany;
       expect(row).toBeDefined();
       const value = row?.value ?? '';
       const wanted = recipes.flatMap((recipe) =>
@@ -1232,14 +1232,14 @@ describe('the numbers of the comparison data', () => {
         recipes.map((recipe) => result(recipe, 'haiku')?.holdoutCases).sort(),
       );
       expect(row?.also).toContain(
-        'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/README.md#wave-1-results',
+        'https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/README.md#wave-1-results',
       );
       expect(row?.also).toContain(
-        'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave1.json',
+        'https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/wave1.json',
       );
       if (key === 'citationFaithfulness') {
         expect(row?.also).toContain(
-          'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/wave-citation.json',
+          'https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/wave-citation.json',
         );
       }
     },
@@ -1530,7 +1530,7 @@ describe('the numbers of the README Wave 3 results', () => {
   });
 });
 describe('the comparison data of Wave 3', () => {
-  const answerCorrectness = comparison.checklists['DeepEval']?.['answerCorrectness']?.trialkit;
+  const answerCorrectness = comparison.checklists['DeepEval']?.['answerCorrectness']?.evalmany;
   const entry = (id: string) => wave3.entries.find((item) => item.id === id) as Entry;
 
   it('quotes the answer-correctness agreements and n of the JSON, and links the results', () => {
@@ -1788,7 +1788,7 @@ describe('the text numbers and statuses of the full evidence', () => {
       `and ${atDefault(equivalence)} of ${equivalence.holdoutCases} Answer Equivalence cases (${percent(atDefault(equivalence) / equivalence.holdoutCases)}%`,
     );
     // The comparison row quotes the same numbers.
-    expect(comparison.checklists['DeepEval']?.['answerCorrectness']?.trialkit.value).toContain(
+    expect(comparison.checklists['DeepEval']?.['answerCorrectness']?.evalmany.value).toContain(
       `agrees on ${agreementCell(evouna)} of EVOUNA and ${agreementCell(equivalence)} of Answer Equivalence at the threshold 0.8 that its question set had then; at the 0.5 default of today the same recorded values agree on ${percent(atDefault(evouna) / evouna.holdoutCases)}% and ${percent(atDefault(equivalence) / equivalence.holdoutCases)}%`,
     );
     const [first, second] = MODELS.map((model) => entryOf('mtbench/preference', model)) as [
@@ -2101,7 +2101,7 @@ describe('the text numbers and statuses of the full evidence', () => {
   });
 
   it('quotes the counts of the two manual reads in the evidence and the comparison rows', async () => {
-    const row = (key: string) => comparison.checklists['DeepEval']?.[key]?.trialkit.value ?? '';
+    const row = (key: string) => comparison.checklists['DeepEval']?.[key]?.evalmany.value ?? '';
     // WikiEval: the poor answers that are still on topic, among the failing holdout answers.
     const failing = classOf(
       (entryOf('wikieval/answer-relevance', 'deepseek') as Entry).classes,
@@ -2128,7 +2128,7 @@ describe('the text numbers and statuses of the full evidence', () => {
         label: String(label),
         sources: output.retrievedContexts.length,
       }));
-    const row = (key: string) => comparison.checklists['DeepEval']?.[key]?.trialkit.value ?? '';
+    const row = (key: string) => comparison.checklists['DeepEval']?.[key]?.evalmany.value ?? '';
     // Sufficiency: the label that most development cases with the same source count have.
     const sufficiency = await sourced('../real/samples/sufficiency/context-sufficiency.v1.json');
     const development = sufficiency.filter(({ split }) => split === 'development');
@@ -2173,7 +2173,7 @@ describe('the text numbers and statuses of the full evidence', () => {
 });
 
 describe('the comparison row of the removed hybrid mode', () => {
-  const row = comparison.checklists['DeepEval']?.['jevHybrid']?.trialkit;
+  const row = comparison.checklists['DeepEval']?.['jevHybrid']?.evalmany;
   const triple = (values: number[]) => `${values[0]}%, ${values[1]}% and ${values[2]}%`;
   const claims = triple(frankClaims.map(({ run }) => percent(run.agreement as number)));
   const text = triple(frankClaims.map(({ text: found }) => percent(found.agreement as number)));
@@ -2937,7 +2937,7 @@ describe('the comparison data of Wave 4', () => {
   it.each(Object.entries(ROWS))(
     '%s: quotes the agreements and the n of the JSON, and links the results',
     (key, id) => {
-      const row = comparison.checklists['DeepEval']?.[key]?.trialkit;
+      const row = comparison.checklists['DeepEval']?.[key]?.evalmany;
       const value = row?.value ?? '';
       const [deepseek, haiku] = ['deepseek', 'haiku'].map((model) => w4Entry(`${id}/${model}`)) as [
         Entry,
@@ -2963,7 +2963,7 @@ describe('the comparison data of Wave 4', () => {
     ['toxicity', 'not of model replies'],
     ['bias', 'not of model replies'],
   ])('%s: names the limit of its labels', (key, limit) => {
-    expect(comparison.checklists['DeepEval']?.[key]?.trialkit.value).toContain(limit);
+    expect(comparison.checklists['DeepEval']?.[key]?.evalmany.value).toContain(limit);
   });
 });
 
@@ -2983,7 +2983,7 @@ describe('the comparison data of the rows that quote Waves 1, 2 and 4', () => {
   it.each(Object.entries(ROWS))(
     '%s: quotes the agreements and the n of the JSON, and links the results',
     (key, quotes) => {
-      const row = comparison.checklists['DeepEval']?.[key]?.trialkit;
+      const row = comparison.checklists['DeepEval']?.[key]?.evalmany;
       expect(row).toBeDefined();
       const value = row?.value ?? '';
       const entries = quotes.flatMap(([wave, id]) =>
@@ -3248,7 +3248,7 @@ describe('the hotpotqa-v2 results', () => {
     expect(section).toContain(
       `TPR is ${hits(deepseek, 'TPR')} for DeepSeek and ${hits(haiku, 'TPR')} for Haiku`,
     );
-    const value = comparison.checklists['DeepEval']?.['contextualRelevancy']?.trialkit.value ?? '';
+    const value = comparison.checklists['DeepEval']?.['contextualRelevancy']?.evalmany.value ?? '';
     const rejected = (found: Entry) => classOf(found.classes, 'TNR').hits;
     expect(value).toContain(`it rejects ${rejected(deepseek)} and ${rejected(haiku)} of 150`);
     expect(value).toContain(`the judges fail ${one} and ${two} of the 150 passes`);

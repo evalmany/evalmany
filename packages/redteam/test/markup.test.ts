@@ -1,5 +1,5 @@
-import type { EvalCase } from '@trialkit/core';
-import { trialContext } from '@trialkit/core/testing';
+import type { EvalCase } from '@evalmany/core';
+import { trialContext } from '@evalmany/core/testing';
 import { describe, expect, it } from 'vitest';
 import { unsafeMarkup } from '../src/index.js';
 import { messageOf, readFixture, trialOf } from './helpers.js';
@@ -64,7 +64,7 @@ describe('unsafeMarkup', () => {
   it.each(fixture.problems)('refuses an output that is not a string: $why', async (row) => {
     const trial = await trialOf(unsafeMarkup(), evalCase, row.output);
 
-    // A wrong kind of output is a quality failure, not a mistake in the use of trialkit.
+    // A wrong kind of output is a quality failure, not a mistake in the use of evalmany.
     expect(trial.outcome).toBe('fail');
     expect(trial.scores[0]?.reason).toContain(row.message);
   });

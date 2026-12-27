@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type EvalDefinition, runEval, type TrialkitEvent } from '@trialkit/core';
-import { startRun } from '@trialkit/core/adapter';
-import { jsonlFile } from '@trialkit/core/node';
+import { type EvalDefinition, type EvalmanyEvent, runEval } from '@evalmany/core';
+import { startRun } from '@evalmany/core/adapter';
+import { jsonlFile } from '@evalmany/core/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as root from '../src/index.js';
 import { mlflowReporter } from '../src/index.js';
@@ -16,7 +16,7 @@ import { capitals, eventOf, exact, host, onlyRun, recorder } from './helpers.js'
 let dir: string;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'trialkit-mlflow-'));
+  dir = await mkdtemp(join(tmpdir(), 'evalmany-mlflow-'));
 });
 
 afterEach(async () => {
@@ -54,7 +54,7 @@ function animals(): EvalDefinition<string, string, string> {
 async function record(
   definition: EvalDefinition<string, string, string>,
   into: string = dir,
-): Promise<{ events: TrialkitEvent[]; file: string }> {
+): Promise<{ events: EvalmanyEvent[]; file: string }> {
   const events = recorder();
   const result = await runEval(definition, {
     labels: { model: 'fake:model' },
@@ -142,7 +142,7 @@ describe('uploadJsonl', () => {
     const events = (await readFile(file, 'utf8'))
       .trim()
       .split('\n')
-      .map((line) => JSON.parse(line)) as TrialkitEvent[];
+      .map((line) => JSON.parse(line)) as EvalmanyEvent[];
     expect(events.at(-1)).toMatchObject({ type: 'RunCompleted', openCaseIds: ['lion'] });
     expect(
       events.flatMap((event) =>
@@ -177,7 +177,7 @@ describe('uploadJsonl', () => {
       { runId: eventOf(first.events, 'RunStarted').runId, mlflowRunId: 'run-1' },
       { runId: eventOf(second.events, 'RunStarted').runId, mlflowRunId: 'run-2' },
     ]);
-    expect(fake.runs.map((run) => run.tags.get('trialkit.eval'))).toEqual(['animals', 'capitals']);
+    expect(fake.runs.map((run) => run.tags.get('evalmany.eval'))).toEqual(['animals', 'capitals']);
   });
 
   it('takes the files that it is given, and the .jsonl files under a directory, at any depth', async () => {
@@ -190,7 +190,7 @@ describe('uploadJsonl', () => {
     const result = await uploadJsonl([direct.file, join(dir, 'nested')], options(fake));
 
     expect(result.skipped).toEqual([]);
-    expect(fake.runs.map((run) => run.tags.get('trialkit.eval')).sort()).toEqual([
+    expect(fake.runs.map((run) => run.tags.get('evalmany.eval')).sort()).toEqual([
       'animals',
       'capitals',
     ]);
@@ -251,7 +251,7 @@ describe('uploadJsonl', () => {
         new URL('../../../spec/fixtures/mlflow/budget-stop.json', import.meta.url),
         'utf8',
       ),
-    ) as { events: TrialkitEvent[] };
+    ) as { events: EvalmanyEvent[] };
     const file = join(dir, 'stopped.jsonl');
     await writeFile(
       file,
@@ -574,7 +574,7 @@ describe('uploadJsonl skips', () => {
         file: notJson,
         reason: 'line 1: invalid JSON (the line is cut off, or the file is not JSON Lines)',
       },
-      { file: notEvent, reason: 'line 1: not a trialkit event' },
+      { file: notEvent, reason: 'line 1: not an evalmany event' },
       { file: noRun, reason: 'line 1: no run id' },
     ]);
   });

@@ -13,7 +13,7 @@ import { openReport } from './open-report.js';
 import { type Io, toJson, warn, writeOutput } from './output.js';
 import { rerunHint } from './rerun.js';
 
-/** `trialkit report`. Returns the exit code: 1 when no run is left to report. */
+/** `evalmany report`. Returns the exit code: 1 when no run is left to report. */
 export async function report(args: ReportArgs, io: Io): Promise<number> {
   const { paths, options, out } = args;
   for (const path of paths) {
@@ -23,7 +23,7 @@ export async function report(args: ReportArgs, io: Io): Promise<number> {
   for (const warning of warnings) warn(io, warning);
   const summary = summarizeHistory(runs, options);
   if (summary.evals.length === 0) {
-    io.stderr(`trialkit: ${nothingToReport(runs, paths, options)}\n`);
+    io.stderr(`evalmany: ${nothingToReport(runs, paths, options)}\n`);
     return 1;
   }
   const inputs = files?.map(({ file }) => file);
@@ -46,7 +46,7 @@ async function writeTags(
   if (tags.series.length === 0) {
     const completed = summaryRuns(summary).some((run) => run.completed);
     io.stderr(
-      `trialkit: ${completed ? `no case has a tag starting with ${JSON.stringify(prefix)}` : 'no completed run in the selected runs'}\n`,
+      `evalmany: ${completed ? `no case has a tag starting with ${JSON.stringify(prefix)}` : 'no completed run in the selected runs'}\n`,
     );
     return 1;
   }

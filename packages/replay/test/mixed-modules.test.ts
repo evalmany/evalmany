@@ -6,8 +6,8 @@ it('keeps the Undici dispatcher across mixed import and require entry points', (
   const script = `
     import assert from 'node:assert/strict';
     import { createRequire } from 'node:module';
-    import { recordingFetch as esm } from '@trialkit/replay';
-    const { recordingFetch: cjs } = createRequire(import.meta.url)('@trialkit/replay');
+    import { recordingFetch as esm } from '@evalmany/replay';
+    const { recordingFetch: cjs } = createRequire(import.meta.url)('@evalmany/replay');
     for (const [outer, inner] of [[esm, cjs], [cjs, esm]]) {
       const failure = new Error('request-scoped dispatcher');
       let dispatches = 0;

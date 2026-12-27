@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import read_runs
+from evalmany.core import read_runs
 
 SPEC = Path(__file__).resolve().parents[3] / "spec/fixtures"
 ROWS: list[dict[str, Any]] = json.loads((SPEC / "read-status.json").read_text(encoding="utf-8"))

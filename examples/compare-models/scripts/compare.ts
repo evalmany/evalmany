@@ -1,7 +1,7 @@
 // A case that one model fails is a result. Exit code 1 only when a run did not finish.
 import { parseArgs } from 'node:util';
-import { consoleReporter } from '@trialkit/core';
-import { jsonlFile } from '@trialkit/core/node';
+import { consoleReporter } from '@evalmany/core';
+import { jsonlFile } from '@evalmany/core/node';
 import {
   compareModels,
   DEFAULT_SET,

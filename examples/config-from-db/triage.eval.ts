@@ -1,6 +1,6 @@
 // The eval definition: importing it runs nothing. The test, the script and the studio file use it.
-import { casesFromRows, defineEval, type EvalCase } from '@trialkit/core';
-import { exact } from '@trialkit/scorers';
+import { casesFromRows, defineEval, type EvalCase } from '@evalmany/core';
+import { exact } from '@evalmany/scorers';
 import type OpenAI from 'openai';
 import type { Mode } from './openrouter.ts';
 import { classify, type Reply } from './src/classify.ts';
@@ -12,7 +12,7 @@ export type Dataset = { id: string; cases: EvalCase<string, string>[] };
 /**
  * Reads the table `tickets` and checks its rows with `casesFromRows`. The id says which revision of
  * the table the cases came from, so that a run whose dataset hash differs shows why. The tag is the
- * kind of the ticket: `trialkit compare` shows a pass rate for each tag, and its gate fails when a
+ * kind of the ticket: `evalmany compare` shows a pass rate for each tag, and its gate fails when a
  * case tagged `regression` goes from pass to fail.
  */
 export async function ticketsDataset(): Promise<Dataset> {

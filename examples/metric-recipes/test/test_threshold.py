@@ -15,10 +15,10 @@ import pytest
 from support import read_spec
 from threshold import GRID, pick_threshold, threshold_lines
 
-import trialkit.judge.metrics as metrics
-from trialkit.core import DecisionReply, EvalCase, ScoreValue, from_decision_function
-from trialkit.core.testing import trial_context
-from trialkit.judge import metric_judge
+import evalmany.judge.metrics as metrics
+from evalmany.core import DecisionReply, EvalCase, ScoreValue, from_decision_function
+from evalmany.core.testing import trial_context
+from evalmany.judge import metric_judge
 
 SPEC = read_spec("metric-recipes/threshold-pick.json")
 SCRIPT = Path(__file__).resolve().parents[1] / "threshold.py"

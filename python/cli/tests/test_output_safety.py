@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
+from evalmany.cli import main
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 FIXTURE = json.loads((ROOT / "output-aliases.json").read_text(encoding="utf-8"))

@@ -1,6 +1,6 @@
-import type { Span } from '@trialkit/core';
-import { validateSpans } from '@trialkit/core/internal';
-import { describeValue, isPlainObject, misuseError, trimText } from '@trialkit/core/util';
+import type { Span } from '@evalmany/core';
+import { validateSpans } from '@evalmany/core/internal';
+import { describeValue, isPlainObject, misuseError, trimText } from '@evalmany/core/util';
 import type { ConversationTurn } from './conversation.js';
 import { Budget, JsonSnapshot, NO_SNAPSHOT, SnapshotProblem } from './snapshot.js';
 import type { Tool } from './template.js';

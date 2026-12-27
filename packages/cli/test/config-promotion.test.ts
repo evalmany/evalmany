@@ -19,7 +19,7 @@ afterEach(() => {
   for (const path of folders.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 it.each(rows)('normalizes pairing in model and command: $by, $baseConfig', async (row) => {
-  const folder = mkdtempSync(join(tmpdir(), 'trialkit-promotion-'));
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-promotion-'));
   folders.push(folder);
   const paths = ['base', 'head'].map((side, index) => {
     const config = { cohort: 'shared', side: index === 0 ? 'blue' : 'green' };

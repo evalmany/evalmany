@@ -136,7 +136,7 @@ export function workflow(
 ): string {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('the CLI build has no valid action commit');
   const dir = slash(relative(p.root, p.dir)) || '.';
-  const baseDir = dir === '.' ? '.trialkit-base' : `.trialkit-base/${dir}`;
+  const baseDir = dir === '.' ? '.evalmany-base' : `.evalmany-base/${dir}`;
   const baseProject = slash(relative(p.dir, join(p.root, baseDir)));
   const baseResults = `${baseProject}/eval-results`;
   const workflowFile = slash(relative(p.root, path));
@@ -146,7 +146,7 @@ export function workflow(
       .at(-1)
       ?.replace(/\.yml$/, '') ?? BRAND;
   const cmd = commands(pm, p);
-  const trialkit = `${cmd.compare} ${BRAND}`;
+  const evalmany = `${cmd.compare} ${BRAND}`;
   const headReport = runner === 'node-test' ? NODE_TEST_REPORT : '"$RUNNER_TEMP/head-replay.json"';
   const headEval =
     runner === 'node-test'
@@ -165,7 +165,7 @@ export function workflow(
     marker: yaml(`<!-- ${identity}-compare -->`),
     brand: BRAND,
     action: `${ACTION_REPOSITORY}@${sha} # v${VERSION}`,
-    trialkit,
+    evalmany,
     setup: steps.join('\n      '),
     install_head: cmd.install,
     install_base: cmd.plain,
@@ -174,7 +174,7 @@ export function workflow(
     base_env: 'true',
     base_project: yaml(baseProject),
     base_replay_results: '"$BASE_RESULTS"',
-    base_eval: `${trialkit} _replay ${pm} "$BASE_PROJECT" "$RUNNER_TEMP/base-replay" "$RUNNER_TEMP/base-replay-status.json"`,
+    base_eval: `${evalmany} _replay ${pm} "$BASE_PROJECT" "$RUNNER_TEMP/base-replay" "$RUNNER_TEMP/base-replay-status.json"`,
     base_results: yaml(baseResults),
     // Let the TAP checker explain a missing directory, but still reject a link or non-directory.
     invalid_head_results:

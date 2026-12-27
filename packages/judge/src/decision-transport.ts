@@ -1,6 +1,6 @@
-import { infrastructureError, isInfrastructureError } from '@trialkit/core';
-import { redactDiagnostic, redactError } from '@trialkit/core/internal';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import { infrastructureError, isInfrastructureError } from '@evalmany/core';
+import { redactDiagnostic, redactError } from '@evalmany/core/internal';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
 
 interface RequestOptions {
   id: string;

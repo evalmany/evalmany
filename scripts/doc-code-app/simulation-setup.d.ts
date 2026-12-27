@@ -1,5 +1,5 @@
-import type { ModelClient } from '@trialkit/core';
-import type { Conversation } from '@trialkit/judge';
+import type { ModelClient } from '@evalmany/core';
+import type { Conversation } from '@evalmany/judge';
 
 export declare const model: ModelClient;
 export declare const gradeModel: ModelClient;

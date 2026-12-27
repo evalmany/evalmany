@@ -19,11 +19,11 @@ describe('optional YAML peer', () => {
     ['readTemplate', readTemplate],
     ['readPrompt', readPrompt],
   ] as const)('%s names the missing peer and installation command', (name, read) => {
-    state.error = Object.assign(new Error("Cannot find module '@trialkit/cases/yaml'"), {
+    state.error = Object.assign(new Error("Cannot find module '@evalmany/cases/yaml'"), {
       code: 'MODULE_NOT_FOUND',
     });
     expect(() => read('file.yaml')).toThrow(
-      `${name}: optional peer "@trialkit/cases/yaml" is required; install it with npm install --save-dev @trialkit/cases yaml`,
+      `${name}: optional peer "@evalmany/cases/yaml" is required; install it with npm install --save-dev @evalmany/cases yaml`,
     );
   });
   it('does not hide a missing dependency inside the peer', () => {

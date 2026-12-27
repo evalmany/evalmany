@@ -33,7 +33,7 @@
       ]
     ],
     "more": 0,
-    "sha256": "b3075fff2c2ee6f656b82751f08c7f445743a8c12ebb6c8d49ef08f97c6c2f7b"
+    "sha256": "ce85e3466e9826eb3497d441108c7f2243173f5a460f3a6f474ca20b635339c6"
   },
   {
     "name": "keeps recorded trials from distinct interrupted runs in the same minute",
@@ -55,7 +55,7 @@
       ["run-0-unfinished-0", "repeat (trial fail) · Interrupted twice · run earlier"]
     ],
     "more": 0,
-    "sha256": "2ffc5ce79338f84a527171aca3f5e9dd6c2747d1f6dc47aaf8c8eb0b1b86f6fe"
+    "sha256": "b41a5d05f3160a7b5d84695132521c4e66d0e6eb87532dd401abcacc0ad394d1"
   },
   {
     "name": "reserves case slots when twelve evals each fail",
@@ -73,7 +73,7 @@
       ["run-4-case-0", "bad (fail) · Eval 05 · run id-05"]
     ],
     "more": 14,
-    "sha256": "b8898bbc811b092bb5d8d40caaa13e7ea5f2efb2eb1b63da5915b8c75faea62d"
+    "sha256": "7c000221a150146e92ef871e6ddc1dcde24e8626f3e6d299153584f46c996381"
   },
   {
     "name": "uses the unused overview slots for cases and keeps a late error visible",
@@ -91,7 +91,7 @@
       ["run-0-case-7", "item-4 (fail) · Many failures · run many"]
     ],
     "more": 3,
-    "sha256": "b8f89ff261c3990af9114380a4c26200dfe4478b4680a8c99aad7f10e74d5198"
+    "sha256": "882f3b858ddc23675aa649ed74ebdac64188daae575b1b0d965afcd94e17be26"
   },
   {
     "name": "excludes a recorded xfail even when its trial failed",
@@ -102,7 +102,7 @@
       ["run-0-case-1", "outage (error) · Expected failure · run known"]
     ],
     "more": 0,
-    "sha256": "1e49ba2a6cfe9a699961cbabd3c9bdc597acaf7be819451a95a30c5168793b26"
+    "sha256": "e90c5f67faef726477106d81069f529d47bf6ca96eeb2321e6228609907afdb6"
   },
   {
     "name": "orders errors before failures and failures before regressions",
@@ -114,6 +114,6 @@
       ["run-1-case-0", "changed (regression) · Priority · run head"]
     ],
     "more": 0,
-    "sha256": "5753f3586ea604bdb1cf1903896ba1453e5f9fd6e32677bdfeafbb82270030bb"
+    "sha256": "68c2df4cec525f8adcfdc205e4045676262eed37579829513dda9dcf1af27cab"
   }
 ]

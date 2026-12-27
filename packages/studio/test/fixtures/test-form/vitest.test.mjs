@@ -1,8 +1,8 @@
-import { studioDraft } from '@trialkit/studio/draft';
+import { studioDraft } from '@evalmany/studio/draft';
 import { expect } from 'vitest';
 import { describeEval } from '../../../../vitest/dist/esm/index.js';
 
-const draft = studioDraft(process.env.TRIALKIT_STUDIO_DRAFT);
+const draft = studioDraft(process.env.EVALMANY_STUDIO_DRAFT);
 const config = draft?.config ?? { prompt: 'saved' };
 if (config.mode === 'crash') throw new Error('fixture crash');
 const original = [

@@ -1,4 +1,4 @@
-import { isInfrastructureError, type ModelMessage, type ModelRequest } from '@trialkit/core';
+import { isInfrastructureError, type ModelMessage, type ModelRequest } from '@evalmany/core';
 import OpenAI7 from 'openai';
 import OpenAI4Min, { type ClientOptions as OpenAI4Options } from 'openai4-min';
 import OpenAI5Min from 'openai5-min';

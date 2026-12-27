@@ -15,8 +15,8 @@ import pytest
 from mlflow_fake import FakeMlflow
 from mlflow_support import HOST, asynctest
 
-from trialkit.core import is_infrastructure_error
-from trialkit.report_mlflow import HttpRequest, HttpResponse, load_prompt
+from evalmany.core import is_infrastructure_error
+from evalmany.report_mlflow import HttpRequest, HttpResponse, load_prompt
 
 FILE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "mlflow-prompts.json"
 FIXTURE: dict[str, Any] = json.loads(FILE.read_text("utf-8"))

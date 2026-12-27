@@ -14,8 +14,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import SPEC, MemoryReporter, equals
-from trialkit.core import (
+from evalmany.core import (
     AtLeast,
     Dataset,
     EvalCase,
@@ -29,6 +28,7 @@ from trialkit.core import (
     scorer,
     tag,
 )
+from python.core.tests.support import SPEC, MemoryReporter, equals
 
 SCENARIOS = sorted((SPEC / "fixtures" / "scenarios").glob("*.json"))
 

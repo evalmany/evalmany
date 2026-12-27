@@ -3,8 +3,8 @@
   <testsuite name="quiet" tests="2" failures="1" errors="0" skipped="1" time="0.001" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-verdict"/>
-      <property name="trialkit.ok" value="false"/>
+      <property name="evalmany.run_id" value="run-verdict"/>
+      <property name="evalmany.ok" value="false"/>
     </properties>
     <testcase classname="quiet" name="skipped-all" time="0.000">
       <skipped message="ctx.skip"/>

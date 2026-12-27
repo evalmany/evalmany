@@ -7,9 +7,9 @@ import {
   type Scorer,
   type Span,
   type TrialContext,
-} from '@trialkit/core';
-import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
-import { sha256Hex } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { createSuiteScopes, createTestSuite } from '@evalmany/core/adapter';
+import { sha256Hex } from '@evalmany/core/util';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, it, vi } from 'vitest';
 import {

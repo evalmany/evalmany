@@ -1,10 +1,10 @@
-import type { ModelClient, TrialContext } from '@trialkit/core';
+import type { ModelClient, TrialContext } from '@evalmany/core';
 import {
   checkTrialDispatch,
   observePromiseRejection,
   requirePlainFunction,
-} from '@trialkit/core/internal';
-import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { canonicalJson, describeValue, misuseError } from '@evalmany/core/util';
 import {
   type Conversation,
   ConversationProblem,

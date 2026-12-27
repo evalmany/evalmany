@@ -20,7 +20,7 @@ DEFINITION_FORM = """
     test_demo = eval_suite(definition{options})
 """
 TEST_FORM = """
-    from trialkit.pytest import describe_eval
+    from evalmany.pytest import describe_eval
 
     pytestmark = describe_eval("demo", task=task{options})
 
@@ -149,15 +149,15 @@ def test_a_default_file_that_cannot_be_written_fails_the_session_and_none_of_the
 # A module with the console reporter and the file of the run. `{checks}` is what the test adds to
 # the call that declares the eval: the set checks, or nothing.
 CONSOLE_DEFINITION_FORM = """
-    from trialkit.core import console_reporter
+    from evalmany.core import console_reporter
 
     test_demo = eval_suite(
         define(case("a"){checks}), reporters=[console_reporter(), RECORD]
     )
 """
 CONSOLE_TEST_FORM = """
-    from trialkit.core import console_reporter
-    from trialkit.pytest import describe_eval
+    from evalmany.core import console_reporter
+    from evalmany.pytest import describe_eval
 
     pytestmark = describe_eval(
         "demo", task=task, reporters=[console_reporter(), RECORD]{checks}

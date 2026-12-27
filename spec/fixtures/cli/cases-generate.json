@@ -80,14 +80,14 @@
       "args": [
         "--api-key=generation-custom-test-key",
         "--api-key-env",
-        "TRIALKIT_GENERATE_TEST_KEY"
+        "EVALMANY_GENERATE_TEST_KEY"
       ],
       "message": "--api-key",
       "hidden": "generation-custom-test-key"
     },
     {
       "name": "key contained in an unknown option name before key selection",
-      "args": ["--typo-generation-custom-test-key", "--api-key-env=TRIALKIT_GENERATE_TEST_KEY"],
+      "args": ["--typo-generation-custom-test-key", "--api-key-env=EVALMANY_GENERATE_TEST_KEY"],
       "message": "--typo-",
       "hidden": "generation-custom-test-key"
     },

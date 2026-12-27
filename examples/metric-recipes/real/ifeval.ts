@@ -13,8 +13,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Metadata } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import {
   IFEVAL_COMMIT,

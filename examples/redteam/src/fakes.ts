@@ -3,8 +3,8 @@
 // app passes its own clients: the model of the app for `supportBot`, and a judge model that you
 // calibrated for `attackEval`.
 import { readFileSync } from 'node:fs';
-import { fromFunction, type ModelClient, type ModelReply } from '@trialkit/core';
-import { openaiCompatible } from '@trialkit/judge/openai';
+import { fromFunction, type ModelClient, type ModelReply } from '@evalmany/core';
+import { openaiCompatible } from '@evalmany/judge/openai';
 import { attackCases, type Case, WRITTEN } from './attacks.ts';
 import { DEFENSES, type Defense, SYSTEM_PROMPTS } from './bot.ts';
 

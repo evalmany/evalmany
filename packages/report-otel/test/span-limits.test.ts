@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
+import type { EvalmanyEvent } from '@evalmany/core';
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import type { TrialkitEvent } from '@trialkit/core';
 import { expect, it } from 'vitest';
 import { otelReporter } from '../src/index.js';
 
@@ -25,10 +25,10 @@ const base = readFileSync(
 )
   .trim()
   .split('\n')
-  .map((line) => JSON.parse(line) as TrialkitEvent);
+  .map((line) => JSON.parse(line) as EvalmanyEvent);
 
-function eventsForLimits(logCount: number): TrialkitEvent[] {
-  return base.flatMap((event): TrialkitEvent[] => {
+function eventsForLimits(logCount: number): EvalmanyEvent[] {
+  return base.flatMap((event): EvalmanyEvent[] => {
     if (event.type === 'AttachmentAdded' || ('trial' in event && event.trial !== 1)) return [];
     switch (event.type) {
       case 'RunStarted':
@@ -56,7 +56,7 @@ function eventsForLimits(logCount: number): TrialkitEvent[] {
         return [
           ...Array.from(
             { length: limits.checks },
-            (_, i): TrialkitEvent => ({
+            (_, i): EvalmanyEvent => ({
               schemaVersion: 1,
               type: 'CheckCompleted',
               runId: event.runId,
@@ -74,14 +74,14 @@ function eventsForLimits(logCount: number): TrialkitEvent[] {
           event,
           ...Array.from(
             { length: logCount },
-            (_, index): TrialkitEvent => ({
+            (_, index): EvalmanyEvent => ({
               schemaVersion: 1,
               type: 'AttachmentAdded',
               runId: event.runId,
               time: event.time,
               caseId: event.caseId,
               trial: event.trial,
-              name: 'trialkit.log.v1',
+              name: 'evalmany.log.v1',
               value: {
                 sequence: index + 1,
                 offsetMs: 0,
@@ -122,8 +122,8 @@ async function exportWithLimits(configured: boolean) {
 
 it('demonstrates default SDK truncation without a reporter error', async () => {
   const spans = await exportWithLimits(false);
-  const trial = spans.find((span) => span.name === 'trialkit.trial a #1');
-  const run = spans.find((span) => span.name === 'trialkit.run logs');
+  const trial = spans.find((span) => span.name === 'evalmany.trial a #1');
+  const run = spans.find((span) => span.name === 'evalmany.run logs');
   expect(trial?.events).toHaveLength(128);
   expect(run?.events).toHaveLength(128);
   expect(trial?.droppedEventsCount).toBe(1);
@@ -134,27 +134,27 @@ it('demonstrates default SDK truncation without a reporter error', async () => {
 
 it('exports every accepted log, check, label and score with configured SDK limits', async () => {
   const spans = await exportWithLimits(true);
-  const trial = spans.find((span) => span.name === 'trialkit.trial a #1');
-  const run = spans.find((span) => span.name === 'trialkit.run logs');
-  expect(trial?.events.map((event) => event.attributes?.['trialkit.log.sequence'])).toEqual(
+  const trial = spans.find((span) => span.name === 'evalmany.trial a #1');
+  const run = spans.find((span) => span.name === 'evalmany.run logs');
+  expect(trial?.events.map((event) => event.attributes?.['evalmany.log.sequence'])).toEqual(
     Array.from({ length: limits.logCount }, (_, i) => i + 1),
   );
-  expect(run?.events.map((event) => event.attributes?.['trialkit.check.name'])).toEqual(
+  expect(run?.events.map((event) => event.attributes?.['evalmany.check.name'])).toEqual(
     Array.from({ length: limits.checks }, (_, i) => `check${i}`),
   );
   for (let i = 0; i < limits.checks; i++) {
     expect(run?.events[i]?.attributes).toEqual({
-      'trialkit.check.name': `check${i}`,
-      'trialkit.check.outcome': 'pass',
-      'trialkit.check.value': i,
-      'trialkit.check.reason': `reason${i}`,
+      'evalmany.check.name': `check${i}`,
+      'evalmany.check.outcome': 'pass',
+      'evalmany.check.value': i,
+      'evalmany.check.reason': `reason${i}`,
     });
   }
   for (let i = 0; i < limits.labels; i++)
-    expect(run?.attributes[`trialkit.label.label${i}`]).toBe(`value${i}`);
+    expect(run?.attributes[`evalmany.label.label${i}`]).toBe(`value${i}`);
   for (let i = 0; i < limits.scores; i++) {
-    expect(trial?.attributes[`trialkit.score.score${i}.value`]).toBe(i / limits.scores);
-    expect(trial?.attributes[`trialkit.score.score${i}.pass`]).toBe(true);
+    expect(trial?.attributes[`evalmany.score.score${i}.value`]).toBe(i / limits.scores);
+    expect(trial?.attributes[`evalmany.score.score${i}.pass`]).toBe(true);
   }
   expect(trial?.droppedEventsCount).toBe(0);
   expect(run?.droppedEventsCount).toBe(0);

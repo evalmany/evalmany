@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 it('uses live fetch when the cassette parent is inaccessible', async () => {
-  const path = join(tempFolder('trialkit-cassette-restricted-'), 'restricted', 'cassette.json');
+  const path = join(tempFolder('evalmany-cassette-restricted-'), 'restricted', 'cassette.json');
   fault.inaccessible = path;
   const fetch = cassetteFetch({ mode: 'live', path, fetch: async () => Response.json('live') });
   expect(await (await fetch('https://model.test/')).json()).toBe('live');
@@ -56,7 +56,7 @@ it('uses live fetch when the cassette parent is inaccessible', async () => {
 });
 
 function target(): { folder: string; path: string } {
-  const folder = tempFolder('trialkit-atomic-cassette-');
+  const folder = tempFolder('evalmany-atomic-cassette-');
   const path = join(folder, 'cassette.json');
   writeCassette(path, []);
   return { folder, path };

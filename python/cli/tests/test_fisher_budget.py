@@ -6,10 +6,10 @@ from typing import Any
 
 import pytest
 
-import trialkit.cli._model.compare as comparison
-import trialkit.cli._model.stats as stats
-from trialkit.cli._history.read import read_history
-from trialkit.cli._main import main
+import evalmany.cli._model.compare as comparison
+import evalmany.cli._model.stats as stats
+from evalmany.cli._history.read import read_history
+from evalmany.cli._main import main
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli"
 ROW = json.loads((ROOT / "fisher-budget.json").read_text(encoding="utf-8"))

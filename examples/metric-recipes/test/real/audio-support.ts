@@ -300,7 +300,7 @@ export interface Folders {
 
 /** Runs `use` with the four folders of one conversion, and removes them after it. */
 export async function inConversion<T>(use: (folders: Folders) => Promise<T>): Promise<T> {
-  const root = await mkdtemp(join(tmpdir(), 'trialkit-audio-'));
+  const root = await mkdtemp(join(tmpdir(), 'evalmany-audio-'));
   try {
     return await use({
       cache: join(root, 'cache'),

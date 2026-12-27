@@ -9,8 +9,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import asynctest
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -21,8 +20,9 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._events import EventBus
-from trialkit.core._trial import Executed, _RunGuard, run_trial
+from evalmany.core._events import EventBus
+from evalmany.core._trial import Executed, _RunGuard, run_trial
+from python.core.tests.support import asynctest
 
 
 @pytest.mark.parametrize("stage", ["task", "scorer"])

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-import trialkit.redteam as redteam
+import evalmany.redteam as redteam
 from python.core.tests.support import read_spec
 
 FIXTURE: dict[str, Any] = read_spec("fixtures/redteam/transforms.json")

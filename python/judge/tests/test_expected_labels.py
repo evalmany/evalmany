@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
-from trialkit.core._errors import error_class
-from trialkit.judge import (
+from evalmany.core import Dataset, EvalCase, EvalDefinition, TrialContext, run_eval
+from evalmany.core._errors import error_class
+from evalmany.judge import (
     LabeledOutput,
     ModelReply,
     ModelRequest,
@@ -20,7 +20,7 @@ from trialkit.judge import (
     from_function,
     metric_judge,
 )
-from trialkit.judge.metrics import faithfulness_v1, response_escalation_v1, response_refusal_v1
+from evalmany.judge.metrics import faithfulness_v1, response_escalation_v1, response_refusal_v1
 
 EVIDENCE = {"request": "Explain the policy.", "answer": "Here it is."}
 SHARED = json.loads(

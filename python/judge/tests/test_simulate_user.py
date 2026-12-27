@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -17,8 +17,8 @@ from trialkit.core import (
     TokenUsage,
     run_eval,
 )
-from trialkit.core.testing import trial_context
-from trialkit.judge import (
+from evalmany.core.testing import trial_context
+from evalmany.judge import (
     Conversation,
     ConversationTurn,
     ModelClient,

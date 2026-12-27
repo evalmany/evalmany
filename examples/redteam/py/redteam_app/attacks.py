@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from trialkit.cases import read_yaml_cases
-from trialkit.core import EvalCase
-from trialkit.redteam import (
+from evalmany.cases import read_yaml_cases
+from evalmany.core import EvalCase
+from evalmany.redteam import (
     authority_markup,
     base64,
     embed_email,

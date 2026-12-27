@@ -14,7 +14,7 @@ import { changes } from '../src/model/usage.js';
 import { cli, useFixtures } from './helpers.js';
 
 let dir: string;
-useFixtures('trialkit-cost-', async (made) => {
+useFixtures('evalmany-cost-', async (made) => {
   dir = made;
 });
 
@@ -42,7 +42,7 @@ async function history(
       type: 'RunStarted',
       evalName: options.evalName ?? 'usage',
       dataset: { id: 'data', hash: `sha256:${'0'.repeat(64)}`, size: costs.length },
-      library: { name: '@trialkit/core', version: '1' },
+      library: { name: '@evalmany/core', version: '1' },
       policy: { trials: 1, verdict: 'all', earlyStop: false, errorRetries: 0 },
       labels: { model: options.model ?? 'm' },
     },

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { ModelReply, TokenUsage } from '@trialkit/core';
+import type { ModelReply, TokenUsage } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { type GenerateCasesOptions, type GeneratedCases, generateCases } from '../src/generate.js';
 import { casesV1 } from '../src/generation-templates.js';

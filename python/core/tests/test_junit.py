@@ -19,9 +19,9 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import junit_file, rate, run_eval
+from evalmany.core._junit import _identity
 from python.core.tests.support import SPEC, asynctest, scripted_eval
-from trialkit.core import junit_file, rate, run_eval
-from trialkit.core._junit import _identity
 
 FIXTURES = SPEC / "fixtures" / "junit"
 INVENTORY = FIXTURES.parent / "reporter-fixtures.json"
@@ -460,7 +460,7 @@ def test_publication_reports_an_unremoved_draft_and_preserves_the_first_error(
 
 
 def test_releases_raw_case_and_check_payloads_before_run_end(tmp_path: Path) -> None:
-    from trialkit.core._junit import _JunitFile, _TestCase
+    from evalmany.core._junit import _JunitFile, _TestCase
 
     events = events_of("logs")
     reporter = _JunitFile(lambda _: str(tmp_path / "report.xml"))

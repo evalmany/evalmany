@@ -29,7 +29,7 @@ jobs:
         working-directory: {{dir}}
         run: |
           if [ -L eval-results ] || { [ -e eval-results ] && ! rmdir -- eval-results; }; then
-            echo "trialkit: replay needs a fresh eval-results directory; move existing history out of eval-results" >&2
+            echo "evalmany: replay needs a fresh eval-results directory; move existing history out of eval-results" >&2
             exit 1
           fi
           status=0
@@ -39,16 +39,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
-          path: .trialkit-base
+          path: .evalmany-base
           persist-credentials: false
       - name: Install the base
         id: base
-        working-directory: .trialkit-base
+        working-directory: .evalmany-base
         env:
           WORKFLOW: {{workflow_file}}
           PROJECT: {{dir}}
         run: |
-          if [ ! -f "$GITHUB_WORKSPACE/.trialkit-base/$WORKFLOW" ]; then
+          if [ ! -f "$GITHUB_WORKSPACE/.evalmany-base/$WORKFLOW" ]; then
             echo "first=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -64,7 +64,7 @@ jobs:
 {{?base_env}}          BASE_RESULTS: {{base_results}}
         run: |
           if [ -L {{base_replay_results}} ] || { [ -e {{base_replay_results}} ] && ! rmdir -- {{base_replay_results}}; }; then
-            echo "trialkit: replay needs a fresh eval-results directory; move existing history out of eval-results" >&2
+            echo "evalmany: replay needs a fresh eval-results directory; move existing history out of eval-results" >&2
             exit 1
           fi
           status=0
@@ -83,7 +83,7 @@ jobs:
           BASE_RESULTS: {{base_results}}
           ALLOW_DATASET_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'dataset-change') }}
         run: |
-          folder=$(mktemp -d "$RUNNER_TEMP/trialkit-compare.XXXXXX") || exit 1
+          folder=$(mktemp -d "$RUNNER_TEMP/evalmany-compare.XXXXXX") || exit 1
           out="$folder/comparison.md"
           draft="$folder/draft.md"
           body="$folder/body.md"
@@ -92,7 +92,7 @@ jobs:
           publish() {
             mv -fT -- "$1" "$out" || return 1
             printf 'comparison=%s\n' "$out" >> "$GITHUB_OUTPUT" || return 1
-            {{trialkit}} _write-summary "$out" "$GITHUB_STEP_SUMMARY"
+            {{evalmany}} _write-summary "$out" "$GITHUB_STEP_SUMMARY"
           }
           reason=''
           if [ -z "$HEAD_EXIT" ] || [ -L eval-results ] || {{invalid_head_results}}; then
@@ -116,18 +116,18 @@ jobs:
             options+=(--allow-missing-base)
             BASE_RESULTS="$folder/missing-base"
           fi
-          completed=$({{trialkit}} _compare-workflow "$BASE_RESULTS" eval-results "${options[@]}" --format markdown --out "$body") || status=$?
+          completed=$({{evalmany}} _compare-workflow "$BASE_RESULTS" eval-results "${options[@]}" --format markdown --out "$body") || status=$?
           ready=''
           if [ -f "$body" ] && grep -Fxq -- "complete=$body" <<< "$completed"; then
             ready="$body"
           fi
           replay_failed=false
-          {{trialkit}} _check-replay {{head_check}} || replay_failed=true
+          {{evalmany}} _check-replay {{head_check}} || replay_failed=true
           if [ "$FIRST" != true ]; then
-            {{trialkit}} _check-replay {{base_check}} || replay_failed=true
+            {{evalmany}} _check-replay {{base_check}} || replay_failed=true
           fi
           if [ "$status" -eq 0 ] && [ -z "$ready" ]; then
-            printf '%s\n' 'trialkit: compare exited 0 without a completion receipt' >&2
+            printf '%s\n' 'evalmany: compare exited 0 without a completion receipt' >&2
             exit 1
           fi
           if [ "$replay_failed" = true ]; then

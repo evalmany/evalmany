@@ -10,7 +10,7 @@ import {
   runEval,
   type Scorer,
   type TokenUsage,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { describe, expect, it, vi } from 'vitest';
 import { type AnthropicClient, anthropicModel } from '../src/anthropic.js';
 import { classifierJudge, type DagNode, dagJudge, rubricJudge, rubricV1 } from '../src/index.js';

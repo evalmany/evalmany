@@ -10,6 +10,7 @@ import {
 import {
   type CaseCompleted,
   type CheckCompleted,
+  type EvalmanyEvent,
   infrastructureError,
   type Reporter,
   type RunOptions,
@@ -18,7 +19,6 @@ import {
   type SetCheck,
   type StartRunOptions,
   type TrialContext,
-  type TrialkitEvent,
 } from '../src/index.js';
 import { RUN_OPTIONS } from '../src/validate.js';
 import { isolatedTests } from './adapter-support.js';
@@ -186,7 +186,7 @@ type RunOption = (typeof RUN_OPTIONS)[number];
 
 /** What the suite of one eval with the cases `a` and `b` recorded. */
 interface Played {
-  events: TrialkitEvent[];
+  events: EvalmanyEvent[];
   cases: Map<string, CaseCompleted>;
   checks: CheckCompleted[];
   /** The message of the error of `close()`, or `undefined` when it resolved. */
@@ -276,7 +276,7 @@ const rows: Record<RunOption, Row> = {
 };
 
 /** A reporter that keeps the events of the run. */
-type Memory = Reporter & { events: TrialkitEvent[] };
+type Memory = Reporter & { events: EvalmanyEvent[] };
 
 const forms = {
   definition: (name: string, row: Row, reporter: Memory): Suite =>

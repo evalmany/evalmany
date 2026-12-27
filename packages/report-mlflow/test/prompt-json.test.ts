@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isInfrastructureError } from '@trialkit/core';
-import { jsonlFile, readRuns } from '@trialkit/core/node';
-import { canonicalJson } from '@trialkit/core/util';
+import { isInfrastructureError } from '@evalmany/core';
+import { jsonlFile, readRuns } from '@evalmany/core/node';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { loadPrompt } from '../src/index.js';
 import { host, runWith } from './helpers.js';
@@ -103,7 +103,7 @@ it.each(fixtures.config)('fits the run config: $name', async (row) => {
     },
   };
   expect(prompt).toEqual(expected.prompt);
-  const dir = mkdtempSync(join(tmpdir(), 'trialkit-prompt-'));
+  const dir = mkdtempSync(join(tmpdir(), 'evalmany-prompt-'));
   try {
     const file = join(dir, 'run.jsonl');
     await runWith(jsonlFile({ path: file }), undefined, { config: { prompt } });

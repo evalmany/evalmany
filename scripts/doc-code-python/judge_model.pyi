@@ -1,3 +1,3 @@
-from trialkit.judge import ModelClient
+from evalmany.judge import ModelClient
 
 model: ModelClient

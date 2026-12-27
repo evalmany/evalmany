@@ -25,20 +25,20 @@ type InstalledPackage = Manifest & { file: string };
 
 const readManifest = (file: string) => readJsonFile(file) as Manifest;
 
-/** The manifest of this CLI: the nearest `package.json` above this module that names `trialkit`. */
+/** The manifest of this CLI: the nearest `package.json` above this module that names `evalmany`. */
 function ownManifest(): Manifest {
   for (let dir = dirname(fileURLToPath(import.meta.url)); ; dir = dirname(dir)) {
     const file = join(dir, 'package.json');
     const manifest = existsSync(file) ? readManifest(file) : undefined;
-    if (manifest?.name === 'trialkit') return manifest;
-    if (dirname(dir) === dir) throw new Error('cannot find the package.json of trialkit');
+    if (manifest?.name === 'evalmany') return manifest;
+    if (dirname(dir) === dir) throw new Error('cannot find the package.json of evalmany');
   }
 }
 
 /** Node.js against the `engines.node` floor of this CLI. */
 export function checkRuntime(version: string = process.versions.node): Check {
   const floor = ownManifest().engines?.node;
-  if (floor === undefined) throw new Error('the package.json of trialkit has no engines.node');
+  if (floor === undefined) throw new Error('the package.json of evalmany has no engines.node');
   if (isPrerelease(version))
     return problem(
       'warn',
@@ -55,14 +55,14 @@ export function checkRuntime(version: string = process.versions.node): Check {
   );
 }
 
-/** Every `trialkit` and `@trialkit/*` package that the project folders hold, nearest first. */
+/** Every `evalmany` and `@evalmany/*` package that the project folders hold, nearest first. */
 function installedPackages(p: Project): InstalledPackage[] {
   const names = new Set<string>();
   for (const folder of projectFolders(p)) {
     const modules = join(folder, 'node_modules');
-    if (existsSync(join(modules, 'trialkit'))) names.add('trialkit');
-    if (existsSync(join(modules, '@trialkit')))
-      for (const entry of readdirSync(join(modules, '@trialkit'))) names.add(`@trialkit/${entry}`);
+    if (existsSync(join(modules, 'evalmany'))) names.add('evalmany');
+    if (existsSync(join(modules, '@evalmany')))
+      for (const entry of readdirSync(join(modules, '@evalmany'))) names.add(`@evalmany/${entry}`);
   }
   return [...names].sort().flatMap((name) => {
     const file = installedManifest(p, name);
@@ -125,15 +125,15 @@ function peerProblems(installed: readonly InstalledPackage[]) {
   };
 }
 
-/** The installed trialkit packages share one version, and their peers are installed in range. */
+/** The installed evalmany packages share one version, and their peers are installed in range. */
 export function checkPackages(p: Project): Check {
   const installed = installedPackages(p);
   if (installed.length === 0)
     return problem(
       'fail',
       'packages',
-      'no trialkit package is installed in this project',
-      'run trialkit init --install',
+      'no evalmany package is installed in this project',
+      'run evalmany init --install',
     );
   const versions = new Set(installed.map(({ version }) => version));
   const { problems, unchecked } = peerProblems(installed);
@@ -146,7 +146,7 @@ export function checkPackages(p: Project): Check {
       'fail',
       'packages',
       problems.join('; '),
-      'install one version of each trialkit package, and the peers in the ranges above',
+      'install one version of each evalmany package, and the peers in the ranges above',
     );
   if (unchecked.length > 0)
     return problem(
@@ -166,9 +166,9 @@ export function checkAdapter(p: Project): Check {
       'warn',
       'adapter',
       'no test runner detected (Vitest, Jest or node:test)',
-      'run trialkit init --runner <name>',
+      'run evalmany init --runner <name>',
     );
-  const adapters = found.map((runner) => `@trialkit/${runner}`);
+  const adapters = found.map((runner) => `@evalmany/${runner}`);
   const missing = adapters.filter((name) => installedManifest(p, name) === undefined);
   if (missing.length === 0) return passed('adapter', `${adapters.join(', ')} installed`);
   return problem(

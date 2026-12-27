@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { type Html, percent, plural, raw } from '@trialkit/core/internal';
+import { type Html, percent, plural, raw } from '@evalmany/core/internal';
 import { commitText, intervalText, timeText } from '../format.js';
 import { summaryRuns } from '../model/summary.js';
 import type { EvalSummary, HistorySummary, SeriesRun } from '../model/types.js';

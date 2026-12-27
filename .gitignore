@@ -16,7 +16,7 @@ build/
 
 eval-results/
 eval-studio/
-trialkit-report.html
+evalmany-report.html
 .DS_Store
 .codegraph/
 
@@ -28,7 +28,7 @@ trialkit-report.html
 
 # The site (site/): Astro's cache, the pages and the home page copy that site/scripts make from the
 # Markdown of the repository (docs/, the READMEs) and from docs/comparison.json, and the HTML reports
-# that it makes with trialkit. Change the source, not the copy.
+# that it makes with evalmany. Change the source, not the copy.
 site/.astro/
 site/src/generated/
 site/src/content/docs/guide/

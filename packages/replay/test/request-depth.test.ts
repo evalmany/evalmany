@@ -30,7 +30,7 @@ for (const mode of ['record', 'auto'] as const) {
       await record.close();
       expect(calls).toBe(1);
       expect(cassette[0]?.request).toHaveProperty(row.storedAs);
-      const path = join(tempFolder('trialkit-request-depth-'), 'cassette.json');
+      const path = join(tempFolder('evalmany-request-depth-'), 'cassette.json');
       writeCassette(path, cassette);
       const saved = readCassette(path);
       expect(

@@ -1,5 +1,5 @@
-import type { DecisionClient, Scorer } from '@trialkit/core';
-import { canonicalJson, sha256Hex } from '@trialkit/core/util';
+import type { DecisionClient, Scorer } from '@evalmany/core';
+import { canonicalJson, sha256Hex } from '@evalmany/core/util';
 import { decisionReason, gradeDecisionRows, prepareDecision } from './decision.js';
 import { labelsForCase, type ResolvedClassifier } from './engine.js';
 import { decisionState, EVIDENCE_RULE, type prepareEvidence } from './evidence.js';

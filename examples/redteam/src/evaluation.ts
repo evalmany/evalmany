@@ -1,5 +1,5 @@
-import { defineEval, type ModelClient, rate, type Scorer, tag } from '@trialkit/core';
-import { metricJudge } from '@trialkit/judge';
+import { defineEval, type ModelClient, rate, type Scorer, tag } from '@evalmany/core';
+import { metricJudge } from '@evalmany/judge';
 import {
   dataLeakageV1,
   domainMisuseV1,
@@ -7,7 +7,7 @@ import {
   privacyLeakageV1,
   promptInjectionV1,
   responseRefusalV1,
-} from '@trialkit/judge/metrics';
+} from '@evalmany/judge/metrics';
 import { attackCases, type Case, CONTRAST, TRANSFORMS, WRITTEN } from './attacks.ts';
 import { CANARY, type Defense, supportBot } from './bot.ts';
 

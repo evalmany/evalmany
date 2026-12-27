@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const LOG = 'trialkit.log.v1';
+const LOG = 'evalmany.log.v1';
 
 /** The strings of a copy: `{n}` is its number, and a string that is `{n}` is the number. */
 function fill(value, n) {
@@ -102,7 +102,7 @@ function runEvents(run, position) {
       type: 'RunStarted',
       evalName,
       dataset: { id: 'tickets', hash: `sha256:${dataset.repeat(64)}`, size },
-      library: { name: '@trialkit/core', version: '0.1.0' },
+      library: { name: '@evalmany/core', version: '0.1.0' },
       policy: { trials, verdict, earlyStop, errorRetries: 0 },
       labels,
     },
@@ -136,7 +136,7 @@ export function historyFiles(row) {
  * file and then the arguments of the row, and removes the folder. Returns the code and the output.
  */
 export async function runReport(row, main) {
-  const directory = await mkdtemp(join(tmpdir(), 'trialkit-report-'));
+  const directory = await mkdtemp(join(tmpdir(), 'evalmany-report-'));
   const previous = process.cwd();
   try {
     await mkdir(join(directory, 'hist'));

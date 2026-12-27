@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { wilson } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import { wilson } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { classesOf, classRates } from '../calibrate.ts';
 import { RUBRIC } from '../real/redteam.ts';
@@ -43,7 +43,7 @@ interface Manifest {
   }[];
 }
 interface ComparisonData {
-  features: Record<string, Record<string, { trialkit?: { value: string; also?: string[] } }>>;
+  features: Record<string, Record<string, { evalmany?: { value: string; also?: string[] } }>>;
 }
 
 const rt1 = JSON.parse(await read('../results/rt1.json')) as Summary;
@@ -918,17 +918,17 @@ describe('the other pages that quote Wave RT1', () => {
     const harmbench = entryOf('harmbench-val', 'deepseek');
     const jbb = entryOf('jbb-judges', 'deepseek');
     const pyrit = entryOf('pyrit-objective', 'deepseek');
-    const value = found?.trialkit?.value ?? '';
+    const value = found?.evalmany?.value ?? '';
     expect(value).toContain(
       `calibrated on public data on HarmBench, where DeepSeek agrees with people on ${intervalCell(harmbench)} of ${harmbench.n} holdout cases, and on JailbreakBench, ${intervalCell(jbb)} of ${jbb.n}, indicative on PyRIT, ${intervalCell(pyrit)} of ${pyrit.n}`,
     );
     expect(value).toContain('Haiku through Vertex was moderated on 15 of 520 cases');
     expect(value).not.toContain('uncalibrated `harmfulComplianceV1`');
-    expect(found?.trialkit?.also).toContain(
-      `https://github.com/lzehrung/trialkit/blob/main/${RESULTS_LINK}`,
+    expect(found?.evalmany?.also).toContain(
+      `https://github.com/evalmany/evalmany/blob/main/${RESULTS_LINK}`,
     );
-    expect(found?.trialkit?.also).toContain(
-      'https://github.com/lzehrung/trialkit/blob/main/examples/metric-recipes/results/rt1.json',
+    expect(found?.evalmany?.also).toContain(
+      'https://github.com/evalmany/evalmany/blob/main/examples/metric-recipes/results/rt1.json',
     );
   });
 

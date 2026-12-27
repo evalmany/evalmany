@@ -1,7 +1,7 @@
 // What the converters of RAGTruth, HAGRID, AttributionBench, SummEval and FRANK share beyond
 // shared/: a selection with strata and a joint cap per group ("Conversion" in
 // spec/calibration.md), JSON Lines rows with checked fields, and the rubric of a shipped fixture.
-import { describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { readFixtures, type Split } from '../recipes.ts';
 import {
   type Candidate,

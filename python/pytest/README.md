@@ -1,23 +1,23 @@
-# pytest-trialkit
+# pytest-evalmany
 
 Write LLM evals as ordinary pytest tests. Each case runs repeated trials and passes by its verdict rule; infrastructure problems are `error`, not quality failures.
 
 ## Install
 
 ```sh
-pip install pytest-trialkit
+pip install pytest-evalmany
 ```
 
-- **Requirements:** Python 3.11+, `trialkit-core`, and `pytest>=9.0.3,<10`. Uses your installed pytest.
-- **Plugin loading:** pytest autoloads `pytest_trialkit`. If `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, pass `-p pytest_trialkit`.
-- **Optional packages:** Install `trialkit-scorers`, `trialkit-judge`, and `trialkit` (CLI) separately as needed.
+- **Requirements:** Python 3.11+, `evalmany-core`, and `pytest>=9.0.3,<10`. Uses your installed pytest.
+- **Plugin loading:** pytest autoloads `pytest_evalmany`. If `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set, pass `-p pytest_evalmany`.
+- **Optional packages:** Install `evalmany-scorers`, `evalmany-judge`, and `evalmany` (CLI) separately as needed.
 
 ## Example
 
 ```python
 # test_capital_cities.py
-from trialkit.core import rate
-from trialkit.pytest import AsyncRunFixture, RunFixture, describe_eval, eval_case
+from evalmany.core import rate
+from evalmany.pytest import AsyncRunFixture, RunFixture, describe_eval, eval_case
 
 CAPITALS = {"France": "Paris", "Japan": "Tokyo"}
 
@@ -49,7 +49,7 @@ Run your evals and generate a report:
 
 ```sh
 pytest -v
-trialkit report eval-results --format markdown
+evalmany report eval-results --format markdown
 ```
 
 ```text
@@ -69,21 +69,21 @@ test_capital_cities.py::set checks PASSED
 - Place it in `pytestmark` on a module, or decorate a test class.
 - Each marked module or class owns one eval; a separately marked nested class has its own cases.
 - Do not mark a function or put two `describe_eval` marks on one scope.
-- Give each eval in a file a unique `name` or `labels` map ([collection and identity contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md)).
+- Give each eval in a file a unique `name` or `labels` map ([collection and identity contract](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md)).
 - pytest counts `set checks` as a test (in the example: `collected 3 items`, `3 passed`). See [Differences from TypeScript](#differences-from-typescript).
-- Install the [Python CLI](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md), run `trialkit report eval-results`, and open `trialkit-report.html`. Only the `--open` flag needs the [npm CLI](https://github.com/lzehrung/trialkit/blob/main/packages/cli/README.md#install).
+- Install the [Python CLI](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md), run `evalmany report eval-results`, and open `evalmany-report.html`. Only the `--open` flag needs the [npm CLI](https://github.com/evalmany/evalmany/blob/main/packages/cli/README.md#install).
 
 | Option             | Default   | Meaning                                                                                                                                                                                                                                                         |
 | ------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `task`             | Required  | Plain or async function `(input)` or `(input, ctx)`.                                                                                                                                                                                                            |
 | `trials`           | `1`       | Maximum counted trials; integer >= 1.                                                                                                                                                                                                                           |
-| `verdict`          | `"all"`   | `"all"`, `"majority"`, or `AtLeast(n)` from `trialkit.core`.                                                                                                                                                                                                    |
+| `verdict`          | `"all"`   | `"all"`, `"majority"`, or `AtLeast(n)` from `evalmany.core`.                                                                                                                                                                                                    |
 | `early_stop`       | `True`    | Stop when remaining trials cannot change the verdict.                                                                                                                                                                                                           |
 | `error_retries`    | `0`       | Extra attempts for errors; non-negative integer.                                                                                                                                                                                                                |
-| `checks`           | `()`      | Uniquely named set checks; adds a `set checks` test ([`EvalDefinition`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#definitions)).                                                                                                     |
+| `checks`           | `()`      | Uniquely named set checks; adds a `set checks` test ([`EvalDefinition`](https://github.com/evalmany/evalmany/blob/main/python/core/README.md#definitions)).                                                                                                     |
 | `reporters`        | `None`    | Default writes JSON Lines to `eval-results/`. A sequence replaces it; `[]` records nothing.                                                                                                                                                                     |
-| `redact`           | `None`    | Synchronous `redact(record) -> record` that replaces private data before any reporter or test report sees it; `omit_passing_outputs()` is ready to use ([core](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#redact-recorded-evidence)). |
-| `trial_timeout_ms` | `120_000` | Per-trial limit in ms ([`run_eval`](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running)).                                                                                                                                             |
+| `redact`           | `None`    | Synchronous `redact(record) -> record` that replaces private data before any reporter or test report sees it; `omit_passing_outputs()` is ready to use ([core](https://github.com/evalmany/evalmany/blob/main/python/core/README.md#redact-recorded-evidence)). |
+| `trial_timeout_ms` | `120_000` | Per-trial limit in ms ([`run_eval`](https://github.com/evalmany/evalmany/blob/main/python/core/README.md#running)).                                                                                                                                             |
 | `run_timeout_ms`   | `None`    | Case-execution deadline in ms. Set checks and reporter closing can continue after it.                                                                                                                                                                           |
 | `max_errors`       | `None`    | Positive error-trial limit, including retries.                                                                                                                                                                                                                  |
 | `labels`           | `None`    | String-valued run labels.                                                                                                                                                                                                                                       |
@@ -103,11 +103,11 @@ test_capital_cities.py::set checks PASSED
 ### Cases
 
 - **Case IDs and hash:** Each test function is a case; its id is its node id relative to the marked module or class. The dataset hash covers ids and marks, not test bodies or parameter values.
-- **Collection errors:** Fix collection errors even when the failing test is unselected. Use `--continue-on-collection-errors` to run unrelated tests (`pytest.exit()` still stops the session; see [inventory rules](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md)).
+- **Collection errors:** Fix collection errors even when the failing test is unselected. Use `--continue-on-collection-errors` to run unrelated tests (`pytest.exit()` still stops the session; see [inventory rules](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md)).
 - **`EvalCase` parameters:** An `EvalCase` parameter supplies `id`, `tags`, `metadata`, `skip`, and `xfail`; read `input` and `expected` in the body. Explicit `ids=` or `pytest.param(..., id=...)` wins, and pytest escapes ids by its own rules.
 - **`eval_case` marks:** `eval_case(*, tags=None, metadata=None, skip=None, xfail=None)` marks a test, class, or module (`tags`: list/tuple of strings; `metadata`: string keys to strings, finite numbers, or booleans; `skip`/`xfail`: non-empty strings). The closest mark replaces outer marks without merging.
 - **Body outcomes:** `pytest.exit()` stops the session with its requested code. Use the case's `xfail` mark, not `pytest.xfail()` in the body. `pytest.fail()` fails the trial; `pytest.skip()` skips the case.
-- **Sampling:** With `sample`, the plugin deselects the cases that the sample drops, so pytest counts them as deselected, as it does for `-k`. Set checks cover only the kept cases, and `RunStarted.sample` records the kept ids. `eval_suite` declares a test for each kept case only. See the [`sample` option](https://github.com/lzehrung/trialkit/blob/main/python/core/README.md#running).
+- **Sampling:** With `sample`, the plugin deselects the cases that the sample drops, so pytest counts them as deselected, as it does for `-k`. Set checks cover only the kept cases, and `RunStarted.sample` records the kept ids. `eval_suite` declares a test for each kept case only. See the [`sample` option](https://github.com/evalmany/evalmany/blob/main/python/core/README.md#running).
 - **Mark validation:** Do not combine `eval_case` with an `EvalCase` parameter or use two `EvalCase` parameters. `eval_case` checks `tags` and reasons on creation, and checks `metadata` at collection (naming the test).
 - **`xfail` and `skip`:** Mark known failures with `eval_case(xfail="reason")` (an expected failure skips; an unexpected pass passes with `pytest.PytestWarning`, failing under `-W error`). Native `pytest.mark.xfail` fails selected cases and `set checks` tests, even if added in a fixture or teardown (native errors keep their tracebacks). Native `skip` and `skipif` work normally.
 - **Fixture scope:** Function-scoped fixtures and mocks run once per case, not per trial. Create per-trial state in the test body.
@@ -115,22 +115,22 @@ test_capital_cities.py::set checks PASSED
 ### The fixtures `eval_run` and `eval_score`
 
 - `eval_run(input)` calls `task` and returns its output. Input must be JSON. Each call records a `run` attachment; the first input sets the case input and must stay identical across trials (later calls can be other steps).
-- `eval_score(scorer, output, expected=None)` runs the scorer, records its named, versioned score, and returns `trialkit.core.Score`. Failing scores raise `AssertionError`; catching it passes the body while keeping the failing score recorded.
+- `eval_score(scorer, output, expected=None)` runs the scorer, records its named, versioned score, and returns `evalmany.core.Score`. Failing scores raise `AssertionError`; catching it passes the body while keeping the failing score recorded.
 - **Ordering:** Recorded scores follow call order even when async scorers finish out of order. A caught scorer skip leaves no score. The implicit `assert@1` score comes last (`assert` is reserved).
 - **Types and scope:** Fixtures work only inside a marked eval. Annotate with `RunFixture`/`ScoreFixture` in `def` tests and `AsyncRunFixture`/`AsyncScoreFixture` in `async def` tests (`mypy --strict` catches unawaited async calls). `eval_run` returns `Any`; [`eval_run.typed(task)`](#typed-results) gives it the types of your task. The `eval_` prefix prevents clashes with your own `run` or `score` fixtures.
-- **Pass, fail, error, and skip:** Returning passes. Assertions, `pytest.fail()`, and non-infrastructure exceptions fail the trial; infrastructure exceptions end it in `error`. Catching a task error to test rejection works, but scorer infrastructure errors and trialkit misuse stay `error` even when caught. `pytest.skip()` skips the case unless the verdict is already decided. After a timeout, calls start no new work.
+- **Pass, fail, error, and skip:** Returning passes. Assertions, `pytest.fail()`, and non-infrastructure exceptions fail the trial; infrastructure exceptions end it in `error`. Catching a task error to test rejection works, but scorer infrastructure errors and evalmany misuse stay `error` even when caught. `pytest.skip()` skips the case unless the verdict is already decided. After a timeout, calls start no new work.
 - **Async and threads:** Await every `eval_run` and `eval_score` in `async def` tests (unawaited/unfinished calls and `def` tests returning awaitables end in `error`). `def` bodies run in a worker thread; `async def` bodies run on the eval's loop. Propagate context to spawned threads via `contextvars.copy_context().run(...)` or `asyncio.to_thread`.
 - **No `asyncio.run` with blocking fixtures:** Never call blocking fixtures inside `asyncio.run`; use an `async def` test with async fixtures instead (catching the refusal still ends the trial in `error`).
 
 ### Score with a judge
 
-With `trialkit-judge` installed, save as `test_refunds.py` and run `pytest test_refunds.py`. The fake judge checks the task output without a network call.
+With `evalmany-judge` installed, save as `test_refunds.py` and run `pytest test_refunds.py`. The fake judge checks the task output without a network call.
 
 ```python
 import json
 
-from trialkit.judge import ModelReply, ModelRequest, from_function, rubric_judge
-from trialkit.pytest import RunFixture, ScoreFixture, describe_eval
+from evalmany.judge import ModelReply, ModelRequest, from_function, rubric_judge
+from evalmany.pytest import RunFixture, ScoreFixture, describe_eval
 
 
 def grade(request: ModelRequest) -> ModelReply:
@@ -147,14 +147,14 @@ def test_refund_window(eval_run: RunFixture, eval_score: ScoreFixture) -> None:
     eval_score(judge, output)
 ```
 
-See [using a judge in sync and async tests](https://github.com/lzehrung/trialkit/blob/main/python/judge/README.md#example).
+See [using a judge in sync and async tests](https://github.com/evalmany/evalmany/blob/main/python/judge/README.md#example).
 
 ### Typed results
 
 `eval_run(...)` returns `Any`, because pytest passes the fixture by name and no type checker knows the task of the eval. Pass your task to `eval_run.typed` to get its input and output types, with no type arguments:
 
 ```python
-from trialkit.pytest import AsyncRunFixture, RunFixture, describe_eval
+from evalmany.pytest import AsyncRunFixture, RunFixture, describe_eval
 
 
 def capital(country: str) -> str:
@@ -181,13 +181,13 @@ async def test_japan(eval_run: AsyncRunFixture) -> None:
 
 ## The definition form: `eval_suite`
 
-Use `eval_suite` when a script shares an `EvalDefinition`. Assign its result to a top-level test name. This example takes `exact` from [`trialkit-scorers`](https://github.com/lzehrung/trialkit/blob/main/python/scorers/README.md), so install it too (`pip install trialkit-scorers`):
+Use `eval_suite` when a script shares an `EvalDefinition`. Assign its result to a top-level test name. This example takes `exact` from [`evalmany-scorers`](https://github.com/evalmany/evalmany/blob/main/python/scorers/README.md), so install it too (`pip install evalmany-scorers`):
 
 ```python
 # test_capital_cities.py
-from trialkit.core import Dataset, EvalCase, EvalDefinition, rate
-from trialkit.pytest import eval_suite
-from trialkit.scorers import exact
+from evalmany.core import Dataset, EvalCase, EvalDefinition, rate
+from evalmany.pytest import eval_suite
+from evalmany.scorers import exact
 
 definition = EvalDefinition(
     name="capital-cities",
@@ -217,10 +217,10 @@ test_capital_cities = eval_suite(definition)
 
 ## Shared trial policy
 
-One `describe_eval` mark already shares its options with every test in that module or class. For several evals, create an ordinary module such as `evals/trialkit_settings.py` and import its bound functions in your tests. You do not need a `conftest.py`:
+One `describe_eval` mark already shares its options with every test in that module or class. For several evals, create an ordinary module such as `evals/evalmany_settings.py` and import its bound functions in your tests. You do not need a `conftest.py`:
 
 ```python
-from trialkit.pytest import with_defaults
+from evalmany.pytest import with_defaults
 
 _bound = with_defaults(trials=10, verdict="majority", early_stop=True)
 describe_eval = _bound.describe_eval
@@ -237,8 +237,8 @@ Use pytest's `parametrize` with `run_eval` to run the same definition for severa
 import asyncio
 
 import pytest
-from trialkit.core import Dataset, EvalCase, EvalDefinition, jsonl_file, run_eval
-from trialkit.scorers import includes
+from evalmany.core import Dataset, EvalCase, EvalDefinition, jsonl_file, run_eval
+from evalmany.scorers import includes
 
 
 @pytest.mark.parametrize(("style", "suffix"), [("plain", "."), ("excited", "!")])
@@ -255,13 +255,13 @@ def test_greeting(style: str, suffix: str) -> None:
     assert result.summary.ok and not result.reporter_errors
 ```
 
-Run `trialkit report eval-results --by style` to group the runs. This example checks each run as one pytest test. To keep one pytest test per case, declare one `eval_suite` per config with its own labels instead.
+Run `evalmany report eval-results --by style` to group the runs. This example checks each run as one pytest test. To keep one pytest test per case, declare one `eval_suite` per config with its own labels instead.
 
-[Suite declarations](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#config-comparisons) refuse a duplicate eval name and label map in one file. Plain `parametrize` does not check labels, so choose distinct values.
+[Suite declarations](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md#config-comparisons) refuse a duplicate eval name and label map in one file. Plain `parametrize` does not check labels, so choose distinct values.
 
 ## Record and replay
 
-Install [`trialkit-replay[judge]`](https://github.com/lzehrung/trialkit/blob/main/python/replay/README.md). It records the replies of the real model client and replays them with no key or network. The same cassette format works in TypeScript.
+Install [`evalmany-replay[judge]`](https://github.com/evalmany/evalmany/blob/main/python/replay/README.md). It records the replies of the real model client and replays them with no key or network. The same cassette format works in TypeScript.
 
 Save this as `test_triage.py`. Set `OPENAI_MODEL` to a Chat Completions model your provider supports. The model name and base URL must match when you replay. `OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`.
 
@@ -270,18 +270,18 @@ Save this as `test_triage.py`. Set `OPENAI_MODEL` to a Chat Completions model yo
 import os
 from pathlib import Path
 
-from trialkit.judge import ModelMessage, ModelRequest, openai_model
-from trialkit.judge.http import urllib_transport
-from trialkit.pytest import RunFixture, describe_eval
-from trialkit.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
+from evalmany.judge import ModelMessage, ModelRequest, openai_model
+from evalmany.judge.http import urllib_transport
+from evalmany.pytest import RunFixture, describe_eval
+from evalmany.replay import Cassette, cassette_saver, read_cassette, recording_http, replay_http
 
 path = Path(__file__).with_name("cassette.json")
-setting = os.environ.get("TRIALKIT_RECORD")
+setting = os.environ.get("EVALMANY_RECORD")
 mode = "record" if setting == "1" else "auto" if setting == "auto" else "replay"
 cassette: Cassette = read_cassette(path) if path.exists() else []
 transport = (
     replay_http(
-        cassette, hint="Use TRIALKIT_RECORD=auto for gaps or TRIALKIT_RECORD=1 for a refresh."
+        cassette, hint="Use EVALMANY_RECORD=auto for gaps or EVALMANY_RECORD=1 for a refresh."
     )
     if mode == "replay"
     else recording_http(urllib_transport, cassette, mode=mode, save=cassette_saver(path))
@@ -318,8 +318,8 @@ def test_double_charge(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Set `OPENAI_API_KEY` and run `TRIALKIT_RECORD=auto pytest test_triage.py` to add missing replies. Only misses can cost money. Use `TRIALKIT_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
-- Run `pytest test_triage.py` without the switch or key to replay. The example reads `TRIALKIT_RECORD`, not the library. To generate a replay gate for CI, see [Python `trialkit init`](https://github.com/lzehrung/trialkit/blob/main/python/cli/README.md#init).
+- Set `OPENAI_API_KEY` and run `EVALMANY_RECORD=auto pytest test_triage.py` to add missing replies. Only misses can cost money. Use `EVALMANY_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
+- Run `pytest test_triage.py` without the switch or key to replay. The example reads `EVALMANY_RECORD`, not the library. To generate a replay gate for CI, see [Python `evalmany init`](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md#init).
 - Headers are ignored by default, so credentials are not saved. Bodies always count. The replay reference covers header matching and query redaction.
 - A changed request or more identical calls than were recorded returns 404. The model client makes it infrastructure `error`, not quality `fail`. The recipe is tested against a local server.
 
@@ -337,7 +337,7 @@ def test_double_charge(eval_run: RunFixture) -> None:
 **Output and `set checks`:**
 
 - Verbose output and the JUnit `trials` property show counted passes, trials, and errors. The last failing assertion in test form keeps its traceback.
-- Failed or errored cases add bounded trial logs to a `trialkit logs` section; passing cases keep theirs in reporters.
+- Failed or errored cases add bounded trial logs to an `evalmany logs` section; passing cases keep theirs in reporters.
 - `set checks` fails if any check fails or errors, skips if every check skips, and passes otherwise (a mix of passed and skipped checks warns).
 - The plugin orders `set checks` after the last case of its eval, even under random-order plugins, `--ff`, and `--lf` (any case running after it fails).
 
@@ -357,7 +357,7 @@ def test_double_charge(eval_run: RunFixture) -> None:
 A session hook finishes every started run, even after `-x`, Ctrl+C, or a deselected `set checks` test:
 
 - Runs unexecuted checks, emits `RunCompleted`, closes reporters, and reports any unreported check failures (including if `set checks` was interrupted mid-failure).
-- **Fails an otherwise passing session when:** a reporter or close errors, a guard stops the run, cases ran without a verdict, unexpected partial checks occur, or `token_budget` is set with no reported usage ([exact lines](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md#adapter-reports)).
+- **Fails an otherwise passing session when:** a reporter or close errors, a guard stops the run, cases ran without a verdict, unexpected partial checks occur, or `token_budget` is set with no reported usage ([exact lines](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md#adapter-reports)).
 - **Selection:** The closing hook does not fail a session just because only `set checks` was selected or no test in the suite was selected. It preserves pytest's existing nonzero exit status.
 - **Console + file reporters:** Pass `reporters=[console_reporter(), jsonl_file(dir="eval-results")]` to keep both. Use `-s` or `-rP` so pytest shows `set checks` console output.
 
@@ -383,10 +383,10 @@ A session hook finishes every started run, even after `-x`, Ctrl+C, or a deselec
 
 ## Differences from TypeScript
 
-The twin is [`@trialkit/vitest`](https://github.com/lzehrung/trialkit/blob/main/packages/vitest/README.md) (Jest and `node:test` share its test form). The [test-form contract](https://github.com/lzehrung/trialkit/blob/main/spec/test-form.md) pins what a trial and a case report in both. In Python:
+The twin is [`@evalmany/vitest`](https://github.com/evalmany/evalmany/blob/main/packages/vitest/README.md) (Jest and `node:test` share its test form). The [test-form contract](https://github.com/evalmany/evalmany/blob/main/spec/test-form.md) pins what a trial and a case report in both. In Python:
 
 - `describe_eval` marks a module or class, and each plain test function is a case. TypeScript passes a callback with `it`. `eval_case` and `EvalCase` parameters replace the marks of `it` and `it.for(rows)`.
 - A `def` test works: `eval_run` and `eval_score` block its worker thread.
 - In an `async def` test, `eval_run(input)` returns a coroutine, and the task starts when the test awaits it. TypeScript starts the task at the call. `eval_score` starts at the call in both.
-- There is no `toPass` matcher. [Record and replay](#record-and-replay) uses `trialkit-replay`.
+- There is no `toPass` matcher. [Record and replay](#record-and-replay) uses `evalmany-replay`.
 - Empty native parameter tables follow pytest's default skip policy, unlike empty TypeScript `it.for` tables; set `empty_parameter_set_mark=fail_at_collect` in pytest config to fail collection for missing data without changing explicit skip marks.

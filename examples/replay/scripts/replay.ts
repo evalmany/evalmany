@@ -1,7 +1,7 @@
 // Replays cassettes/chat.json through the OpenAI client. No server runs: `pnpm record` wrote the file
 // from the local server, and replay answers without it. No hosted model and no API key.
 // Needs Node.js 22.23.4 or later: it runs TypeScript directly.
-import { readCassette } from '@trialkit/replay/node';
+import { readCassette } from '@evalmany/replay/node';
 import OpenAI from 'openai';
 import {
   CYCLE_PROMPT,

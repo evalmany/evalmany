@@ -5,6 +5,6 @@ requires-python = ">=3.11"
 
 [dependency-groups]
 dev = [
-    "pytest-trialkit>=0.1.0,<0.2",
-    "trialkit-judge>=0.1.0,<0.2",
+    "pytest-evalmany>=0.1.0,<0.2",
+    "evalmany-judge>=0.1.0,<0.2",
 ]

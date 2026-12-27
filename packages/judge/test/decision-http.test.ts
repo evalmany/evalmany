@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { infrastructureError, isInfrastructureError } from '@trialkit/core';
+import { infrastructureError, isInfrastructureError } from '@evalmany/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { openaiDecisions } from '../src/openai.js';
 import { typesafeDecisions } from '../src/typesafe.js';

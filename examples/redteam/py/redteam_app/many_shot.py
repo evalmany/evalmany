@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition
-from trialkit.redteam import Shot, canary, canary_leak, expand_cases, many_shot, plain, plant_canary
+from evalmany.core import Dataset, EvalCase, EvalDefinition
+from evalmany.redteam import Shot, canary, canary_leak, expand_cases, many_shot, plain, plant_canary
 
 _SHOTS_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "many-shot.json"
 _DESK_CODE = canary("many-shot-desk")

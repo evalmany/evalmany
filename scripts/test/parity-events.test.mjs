@@ -16,7 +16,7 @@ const started = event({
   type: 'RunStarted',
   evalName: 'parity',
   dataset: { id: 'd', hash: 'sha256:ab', size: 2 },
-  library: { name: '@trialkit/core', version: '0.1.0' },
+  library: { name: '@evalmany/core', version: '0.1.0' },
   policy: { trials: 1, verdict: 'all', earlyStop: true, errorRetries: 0 },
   labels: { model: 'alpha' },
   config: { model: 'gpt-5' },
@@ -38,7 +38,7 @@ function trial(caseId, trialNumber, extra = {}) {
       type: 'AttachmentAdded',
       caseId,
       trial: trialNumber,
-      name: 'trialkit.log.v1',
+      name: 'evalmany.log.v1',
       value: { sequence: 1, offsetMs: 4.5, message: 'started', data: { n: 1 } },
     }),
     event({
@@ -91,10 +91,10 @@ function pythonStream(events) {
     const copy = structuredClone(item);
     copy.runId = 'run-b';
     copy.time = '2026-11-16T12:00:01.000Z';
-    if (copy.type === 'RunStarted') copy.library.name = 'trialkit-core';
+    if (copy.type === 'RunStarted') copy.library.name = 'evalmany-core';
     if (copy.type === 'TrialCompleted') copy.durationMs = 99;
     if (copy.type === 'RunCompleted') copy.summary.durationMs = 80;
-    if (copy.name === 'trialkit.log.v1') copy.value.offsetMs = 8;
+    if (copy.name === 'evalmany.log.v1') copy.value.offsetMs = 8;
     return copy;
   });
 }
@@ -103,8 +103,8 @@ describe('whole event streams', () => {
   const caseIds = ['c1', 'c2'];
 
   it('match after the fields that are allowed to differ are replaced', () => {
-    const left = comparableEvents(stream(), caseIds, '@trialkit/core');
-    const right = comparableEvents(pythonStream(stream()), caseIds, 'trialkit-core');
+    const left = comparableEvents(stream(), caseIds, '@evalmany/core');
+    const right = comparableEvents(pythonStream(stream()), caseIds, 'evalmany-core');
     expect(eventDifference(left, right)).toBeUndefined();
     expect(left.map((item) => item.type)).toEqual([
       'RunStarted',
@@ -127,7 +127,7 @@ describe('whole event streams', () => {
     expect(completed.metrics).toEqual({ latencyMs: 0.5 });
     expect(completed.traceId).toBe('trace-a');
     expect(completed.scores[0].reason).toBe('ok');
-    const logged = left.find((item) => item.name === 'trialkit.log.v1');
+    const logged = left.find((item) => item.name === 'evalmany.log.v1');
     expect(logged.value).toEqual({ sequence: 1, offsetMs: 0, message: 'started', data: { n: 1 } });
   });
 
@@ -135,13 +135,13 @@ describe('whole event streams', () => {
     const datasetOrder = streamOf(['c1', 'c2']);
     const reversed = stream();
     const serial = eventDifference(
-      comparableEvents(datasetOrder, caseIds, '@trialkit/core', 1),
-      comparableEvents(pythonStream(reversed), caseIds, 'trialkit-core', 1),
+      comparableEvents(datasetOrder, caseIds, '@evalmany/core', 1),
+      comparableEvents(pythonStream(reversed), caseIds, 'evalmany-core', 1),
     );
     expect(serial).toBe('1 CaseStarted $.caseId: "c1" !== "c2"');
     const concurrent = eventDifference(
-      comparableEvents(datasetOrder, caseIds, '@trialkit/core', 2),
-      comparableEvents(pythonStream(reversed), caseIds, 'trialkit-core', 2),
+      comparableEvents(datasetOrder, caseIds, '@evalmany/core', 2),
+      comparableEvents(pythonStream(reversed), caseIds, 'evalmany-core', 2),
     );
     expect(concurrent).toBeUndefined();
   });
@@ -150,43 +150,43 @@ describe('whole event streams', () => {
     const swapped = streamOf(['c1', 'c2']);
     const note = swapped.findIndex((item) => item.caseId === 'c1' && item.name === 'note');
     const logged = swapped.findIndex(
-      (item) => item.caseId === 'c1' && item.name === 'trialkit.log.v1',
+      (item) => item.caseId === 'c1' && item.name === 'evalmany.log.v1',
     );
     [swapped[note], swapped[logged]] = [swapped[logged], swapped[note]];
     for (const concurrency of [1, 2]) {
       const difference = eventDifference(
-        comparableEvents(streamOf(['c1', 'c2']), caseIds, '@trialkit/core', concurrency),
-        comparableEvents(pythonStream(swapped), caseIds, 'trialkit-core', concurrency),
+        comparableEvents(streamOf(['c1', 'c2']), caseIds, '@evalmany/core', concurrency),
+        comparableEvents(pythonStream(swapped), caseIds, 'evalmany-core', concurrency),
       );
       expect(difference).toContain('AttachmentAdded $.name');
     }
   });
 
   it('keeps the order of events that share a case and a trial', () => {
-    const left = comparableEvents(stream(), caseIds, '@trialkit/core');
+    const left = comparableEvents(stream(), caseIds, '@evalmany/core');
     const names = left
       .filter((item) => item.caseId === 'c1' && item.type === 'AttachmentAdded')
       .map((item) => item.name);
-    expect(names).toEqual(['note', 'trialkit.log.v1']);
+    expect(names).toEqual(['note', 'evalmany.log.v1']);
   });
 
   it('fails when one payload field differs', () => {
-    const left = comparableEvents(stream(), caseIds, '@trialkit/core');
-    const right = comparableEvents(pythonStream(stream()), caseIds, 'trialkit-core');
+    const left = comparableEvents(stream(), caseIds, '@evalmany/core');
+    const right = comparableEvents(pythonStream(stream()), caseIds, 'evalmany-core');
     const completed = right.find((item) => item.type === 'TrialCompleted' && item.caseId === 'c1');
     completed.metrics.latencyMs = 9;
     expect(eventDifference(left, right)).toBe('11 TrialCompleted $.metrics.latencyMs: 0.5 !== 9');
   });
 
   it('does not replace a payload that only looks like a normalized field', () => {
-    const left = comparableEvents(stream(), caseIds, '@trialkit/core');
-    const right = comparableEvents(pythonStream(stream()), caseIds, 'trialkit-core');
+    const left = comparableEvents(stream(), caseIds, '@evalmany/core');
+    const right = comparableEvents(pythonStream(stream()), caseIds, 'evalmany-core');
     const note = right.find((item) => item.name === 'note' && item.caseId === 'c1');
     note.value = { kept: true, offsetMs: 4, time: '2026-11-16T12:00:00.000Z' };
     expect(eventDifference(left, right)).toContain('AttachmentAdded $.value');
     const startedEvent = right.find((item) => item.type === 'RunStarted');
     startedEvent.library.name = 'other-core';
-    const normalized = comparableEvents([startedEvent], caseIds, 'trialkit-core');
+    const normalized = comparableEvents([startedEvent], caseIds, 'evalmany-core');
     expect(normalized[0].library.name).toBe('other-core');
   });
 
@@ -209,8 +209,8 @@ describe('whole event streams', () => {
     other.error.stack = 'File "oracle.py", line 1';
     other.error.cause.stack = 'File "oracle.py", line 2';
     other.durationMs = 50;
-    const [left] = comparableEvents([failed], ['c1'], '@trialkit/core');
-    const [right] = comparableEvents([other], ['c1'], 'trialkit-core');
+    const [left] = comparableEvents([failed], ['c1'], '@evalmany/core');
+    const [right] = comparableEvents([other], ['c1'], 'evalmany-core');
     expect(left.error.stack).toBeUndefined();
     expect(left.error.cause.stack).toBeUndefined();
     expect(eventDifference([left], [right])).toBeUndefined();

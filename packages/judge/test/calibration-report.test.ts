@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { runInNewContext } from 'node:vm';
-import { fromFunction, type ModelRequest, type Scorer } from '@trialkit/core';
+import { fromFunction, type ModelRequest, type Scorer } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   type CalibrationReport,

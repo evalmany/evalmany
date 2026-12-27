@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defineEval, isInfrastructureError } from '@trialkit/core';
+import { defineEval, isInfrastructureError } from '@evalmany/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   exact,
@@ -49,7 +49,7 @@ beforeEach(async () => {
   declared.suites.length = 0;
   declared.tests.length = 0;
   declared.hooks.length = 0;
-  workDir = await mkdtemp(join(tmpdir(), 'trialkit-node-test-'));
+  workDir = await mkdtemp(join(tmpdir(), 'evalmany-node-test-'));
   process.chdir(workDir);
 });
 

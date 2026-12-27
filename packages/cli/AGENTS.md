@@ -1,6 +1,6 @@
 # packages/cli/
 
-Pitfalls of the `trialkit` command line: `compare`, its gate and its reports. The rules of [AGENTS.md](../../AGENTS.md) and [packages/AGENTS.md](../AGENTS.md) apply too.
+Pitfalls of the `evalmany` command line: `compare`, its gate and its reports. The rules of [AGENTS.md](../../AGENTS.md) and [packages/AGENTS.md](../AGENTS.md) apply too.
 
 ## Known pitfalls
 

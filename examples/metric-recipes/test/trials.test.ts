@@ -2,8 +2,8 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fromDecisionFunction, wilson } from '@trialkit/core';
-import { canonicalJson } from '@trialkit/core/util';
+import { fromDecisionFunction, wilson } from '@evalmany/core';
+import { canonicalJson } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import {
   calibrateRecipes,
@@ -275,7 +275,7 @@ describe('the frozen trial count', () => {
   it.each(shared.freezeMismatches)(
     'refuses a freeze of %s trials with %s',
     async (saved, current) => {
-      const directory = await mkdtemp(join(tmpdir(), 'trialkit-trials-freeze-'));
+      const directory = await mkdtemp(join(tmpdir(), 'evalmany-trials-freeze-'));
       try {
         const file = join(directory, 'freeze.json');
         const model = fakeModel([]);

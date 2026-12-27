@@ -186,7 +186,7 @@ function folderSources(root, dir, group, ordered, labelled) {
     if (labelled) {
       label = exampleLabel(readFileSync(join(root, file), 'utf8'));
     } else if (name === 'cli') {
-      label = 'trialkit (CLI)';
+      label = 'evalmany (CLI)';
     }
     return {
       file,
@@ -269,7 +269,7 @@ function packagesPage({ readme, table, resolve, problems }) {
     path: 'reference/index.md',
     content: document({
       title: 'Packages',
-      description: 'The npm packages and the Python distributions of trialkit.',
+      description: 'The npm packages and the Python distributions of evalmany.',
       editUrl: `${GITHUB_URL}/edit/${BRANCH}/README.md`,
       order: 0,
       generatedFrom: 'README.md',
@@ -295,7 +295,7 @@ function examplesPage(plans) {
     content: document({
       title: 'Examples',
       description:
-        'The examples of trialkit: what each one shows, and its folder in the repository.',
+        'The examples of evalmany: what each one shows, and its folder in the repository.',
       editUrl: false,
       order: 0,
       label: 'Overview',
@@ -360,7 +360,7 @@ const README_PAGES = new Set([
 
 /** README headings that already have a page, so a link to them stays on the site. */
 const README_ALIASES = new Map([
-  ['why-trialkit', { route: '', hash: 'why' }],
+  ['why-evalmany', { route: '', hash: 'why' }],
   ['start-here', { route: '', hash: 'start' }],
   ['packages', { route: 'reference', hash: '' }],
   ['typescript', { route: 'reference', hash: 'typescript' }],

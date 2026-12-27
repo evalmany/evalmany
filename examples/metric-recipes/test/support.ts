@@ -6,8 +6,8 @@ import {
   type ModelReply,
   type ModelRequest,
   wilson,
-} from '@trialkit/core';
-import { isPlainObject } from '@trialkit/core/util';
+} from '@evalmany/core';
+import { isPlainObject } from '@evalmany/core/util';
 import {
   type Recipe,
   type RecipeCase,

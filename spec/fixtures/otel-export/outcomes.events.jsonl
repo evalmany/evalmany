@@ -1,4 +1,4 @@
-{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"outcomes","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":6},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":2,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"outcomes","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":6},"library":{"name":"@evalmany/core","version":"0.1.0"},"policy":{"trials":2,"verdict":"all","earlyStop":true,"errorRetries":0},"labels":{}}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"fail","tags":[]}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.011Z","type":"TrialStarted","caseId":"fail","trial":1}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.012Z","type":"TrialCompleted","caseId":"fail","trial":1,"outcome":"fail","scores":[{"name":"exact","version":"1","value":0,"pass":false,"reason":"wrong"}],"durationMs":1}
@@ -15,7 +15,7 @@
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.043Z","type":"CaseCompleted","caseId":"fixed","outcome":"xpass","passes":1,"failures":0,"errors":0}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.050Z","type":"CaseStarted","caseId":"login","tags":[]}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.051Z","type":"TrialStarted","caseId":"login","trial":1}
-{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.052Z","type":"AttachmentAdded","caseId":"login","trial":1,"name":"trialkit.log.v1","value":{"sequence":1,"offsetMs":1,"message":"before skip"}}
+{"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.052Z","type":"AttachmentAdded","caseId":"login","trial":1,"name":"evalmany.log.v1","value":{"sequence":1,"offsetMs":1,"message":"before skip"}}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.060Z","type":"CaseCompleted","caseId":"login","outcome":"skip","reason":"login failed","passes":0,"failures":0,"errors":0}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.070Z","type":"CaseStarted","caseId":"halfway","tags":[]}
 {"schemaVersion":1,"runId":"run-outcomes","time":"2026-10-31T12:00:00.071Z","type":"TrialStarted","caseId":"halfway","trial":1}

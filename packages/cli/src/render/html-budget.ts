@@ -1,4 +1,4 @@
-import { Html, raw, html as renderHtml } from '@trialkit/core/internal';
+import { Html, raw, html as renderHtml } from '@evalmany/core/internal';
 import { HTML_BYTES } from './limits.js';
 
 type Value = Html | string | number | boolean | null | undefined | readonly Value[];

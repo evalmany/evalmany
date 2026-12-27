@@ -1,6 +1,6 @@
 # Generation templates
 
-Prompts for the model call that drafts eval cases, as data (rationale: [design](../../docs/design.md)). `@trialkit/judge/generate` (TypeScript) and `trialkit.judge.generate` (Python) use the same file, prompts, hashes and reply rules.
+Prompts for the model call that drafts eval cases, as data (rationale: [design](../../docs/design.md)). `@evalmany/judge/generate` (TypeScript) and `evalmany.judge.generate` (Python) use the same file, prompts, hashes and reply rules.
 
 ## Files
 
@@ -9,7 +9,7 @@ Prompts for the model call that drafts eval cases, as data (rationale: [design](
 - `dag-task.v1.json` produces text for later nodes of a [decision graph](../dag.md); its placeholders are `question` and `evidence`, and its strict reply is `{ "reason": string, "text": string }`. Its call options and provenance follow the decision-graph contract, not the case-generation options below.
 - A template with a long prompt can be a YAML file in `spec/judge-templates/generation/`: `<id>.v<version>.yaml`, with the same fields. The generator writes the JSON copy for the wheel. `attacks.v1.yaml` and `attack-rewrite.v1.yaml` draft [attacks](../generated-attacks.md); they have the placeholders of `cases.v1.json`. `simulate-user.v1.yaml` plays the user of [`simulateUser`](../simulate-user.md), `simulate-attacker.v1.yaml` plays the attacker of [`simulateAttacker`](../simulate-attacker.md), and `refine-attack.v1.yaml` writes and refines the messages of [`refineAttack`](../refine-attack.md).
 - Never change the text of a released version. A changed prompt gives different drafts, and the version is in the provenance of every row (`cases@1`). A change needs a new file (`cases.v2.json`). Keep the old file. Nothing is published yet, so until the first publish a change may rewrite the file.
-- Each judge package holds a copy. After a new or changed file, run `pnpm build`, `pnpm generate:templates` and `pnpm format`. The generator writes `packages/judge/src/generation-templates.ts` and copies the JSON file into `python/judge/src/trialkit/judge/`. It refuses a file name that is not `<id>.v<version>.json`, a missing or unknown field, a placeholder in `system`, a `placeholders` list that differs from the names that the prompts use, and a file name that `spec/judge-templates/` also has. Tests compare each copy with this file, and check the reply schema against the strict-schema rules.
+- Each judge package holds a copy. After a new or changed file, run `pnpm build`, `pnpm generate:templates` and `pnpm format`. The generator writes `packages/judge/src/generation-templates.ts` and copies the JSON file into `python/judge/src/evalmany/judge/`. It refuses a file name that is not `<id>.v<version>.json`, a missing or unknown field, a placeholder in `system`, a `placeholders` list that differs from the names that the prompts use, and a file name that `spec/judge-templates/` also has. Tests compare each copy with this file, and check the reply schema against the strict-schema rules.
 
 | Field          | Meaning                                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------------------- |
@@ -85,7 +85,7 @@ The messages are the array `[{"role":"system","content":...},{"role":"user","con
 
 ## Label generation
 
-`generateLabels({ model, rubric, examples })` in `@trialkit/judge/generate` and `generate_labels(model=..., rubric=..., examples=...)` in `trialkit.judge.generate` propose labels for a person to review. All arguments are required. `rubric` is nonblank text that describes what to classify. `examples` is a nonempty list of nonblank strings. Select and redact the text before the call. Only that text and the rubric go into the prompt, in `{{examples}}` (canonical JSON) and `{{rubric}}`.
+`generateLabels({ model, rubric, examples })` in `@evalmany/judge/generate` and `generate_labels(model=..., rubric=..., examples=...)` in `evalmany.judge.generate` propose labels for a person to review. All arguments are required. `rubric` is nonblank text that describes what to classify. `examples` is a nonempty list of nonblank strings. Select and redact the text before the call. Only that text and the rubric go into the prompt, in `{{examples}}` (canonical JSON) and `{{rubric}}`.
 
 Make one `classifier-labels@1` call, with a 65,536-byte UTF-8 prompt limit, `maxOutputTokens` 4096, no temperature and a 120,000 ms deadline. A bad option or oversized prompt fails before the call. Use the judge's [reply rules](../judge-templates/README.md#reply), including agreement between text and structured output. The payload is exactly `{ "labels": [{ "label": string, "description": string }, ...] }`. Require at least one entry, nonblank text and distinct [choice labels](../judge-templates/README.md#choice-labels). A failed call, malformed reply or invalid usage is an infrastructure error.
 

@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import Dataset, EvalCase, cases_from_rows, dataset_hash
 from python.core.tests.support import read_spec, revive
-from trialkit.core import Dataset, EvalCase, cases_from_rows, dataset_hash
 
 CALLS: list[dict[str, Any]] = read_spec("fixtures/case-rows.json")["calls"]
 

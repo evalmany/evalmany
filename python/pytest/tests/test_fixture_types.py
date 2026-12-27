@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING, Any, assert_type
 
 import pytest
 
-from trialkit.core import EvalCase, Score, ScoreValue, Task, TrialContext, scorer
-from trialkit.core._errors import is_misuse
-from trialkit.pytest import (
+from evalmany.core import EvalCase, Score, ScoreValue, Task, TrialContext, scorer
+from evalmany.core._errors import is_misuse
+from evalmany.pytest import (
     AsyncRunFixture,
     AsyncScoreFixture,
     RunFixture,

@@ -1,14 +1,14 @@
 // The evidence of each assistant decision of a conversation, for the metrics that grade one
 // decision: the retrieval metrics (`retrievalTurns`) and tool appropriateness (`toolDecisions`).
-import type { Span } from '@trialkit/core';
-import { validateSpans } from '@trialkit/core/internal';
+import type { Span } from '@evalmany/core';
+import { validateSpans } from '@evalmany/core/internal';
 import {
   canonicalJson,
   describeValue,
   isPlainObject,
   misuseError,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import {
   type Conversation,
   ConversationProblem,

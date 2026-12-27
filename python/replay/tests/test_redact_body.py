@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import (
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import (
     Cassette,
     cassette_transport,
     read_cassette,
@@ -44,7 +44,7 @@ def _record(backend: str, mode: str, paths: list[str], body: str) -> tuple[Casse
         )
         return cassette, received
     http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    adapter = importlib.import_module(f"evalmany.replay.{backend}")
 
     def handle(request: Any) -> Any:
         received.append(request.content)
@@ -66,7 +66,7 @@ def _status(backend: str, cassette: Cassette, paths: list[str], body: str) -> in
         reply = replay_http(cassette, redact_body=paths)(HttpRequest("POST", URL, {}, content))
         return reply.status
     http = importlib.import_module(backend)
-    adapter = importlib.import_module(f"trialkit.replay.{backend}")
+    adapter = importlib.import_module(f"evalmany.replay.{backend}")
     with http.Client(
         transport=adapter.replay_transport(cassette, redact_body=paths), trust_env=False
     ) as client:
@@ -116,7 +116,7 @@ def test_invalid_paths_are_misuse_at_creation(
                 redact_body=paths,
             )
         else:
-            module = importlib.import_module(f"trialkit.replay.{family}")
+            module = importlib.import_module(f"evalmany.replay.{family}")
             module.cassette_transport(mode=mode, path=tmp_path / "c.json", redact_body=paths)
 
     for mode in ("replay", "auto", "record", "live"):
@@ -180,7 +180,7 @@ def test_file_backed_setup_redacts_in_record_and_replay(family: str, tmp_path: P
         assert plain(HttpRequest("POST", URL, {}, body("other"))).status == 404
     else:
         http = importlib.import_module(family)
-        module = importlib.import_module(f"trialkit.replay.{family}")
+        module = importlib.import_module(f"evalmany.replay.{family}")
         inner = http.MockTransport(lambda _: http.Response(200, json="saved"))
         with http.Client(
             transport=module.cassette_transport(

@@ -3,7 +3,7 @@ import {
   type EvalCase,
   infrastructureError,
   isInfrastructureError,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import {
   isMisuse,
   isSkipSignal,
@@ -11,8 +11,8 @@ import {
   plainResult,
   requirePlainFunction,
   requireText,
-} from '@trialkit/core/internal';
-import { describeValue } from '@trialkit/core/util';
+} from '@evalmany/core/internal';
+import { describeValue } from '@evalmany/core/util';
 import type { Transform } from './transforms.js';
 
 const WHO = 'expandCases';

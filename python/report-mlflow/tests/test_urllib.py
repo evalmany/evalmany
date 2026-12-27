@@ -34,15 +34,15 @@ from mlflow_support import (
     tiny,
 )
 
-from trialkit.core import InfrastructureError
-from trialkit.report_mlflow import (
+from evalmany.core import InfrastructureError
+from evalmany.report_mlflow import (
     HttpRequest,
     HttpResponse,
     load_prompt,
     mlflow_reporter,
     upload_jsonl,
 )
-from trialkit.report_mlflow._http import _read, urllib_transport
+from evalmany.report_mlflow._http import _read, urllib_transport
 
 
 @pytest.fixture(autouse=True)
@@ -116,7 +116,7 @@ class TestAWholeRunOverHttp:
         fake = mlflow.fake
         run = only_run(fake)
         assert run.status == "FINISHED"
-        assert run.tags["trialkit.run_id"] == events[0]["runId"]
+        assert run.tags["evalmany.run_id"] == events[0]["runId"]
         assert latest_metrics(run)["cases.pass"] == 3
         assert len(fake.assessments) == 13
         sequence = [(call.method, call.path) for call in fake.calls[:4]]
@@ -145,13 +145,13 @@ class TestAWholeRunOverHttp:
 
         await run_with(reporter, tiny(), labels={"model": "日本語 🎉 naïve"})
 
-        assert only_run(mlflow.fake).tags["trialkit.label.model"] == "日本語 🎉 naïve"
+        assert only_run(mlflow.fake).tags["evalmany.label.model"] == "日本語 🎉 naïve"
 
     @asynctest
     async def test_looks_an_experiment_up_by_a_name_that_a_url_must_encode(
         self, mlflow: MlflowHttpServer
     ) -> None:
-        name = "/Shared/trialkit evals (new)?a=b&c#d+é"
+        name = "/Shared/evalmany evals (new)?a=b&c#d+é"
         reporter = mlflow_reporter(host=mlflow.host, experiment_name=name, token="secret")
 
         _, result = await run_with(reporter, tiny())
@@ -179,7 +179,7 @@ class TestAWholeRunOverHttp:
     async def test_sends_the_runs_of_files_too(
         self, mlflow: MlflowHttpServer, tmp_path: Any
     ) -> None:
-        from trialkit.core import jsonl_file, run_eval
+        from evalmany.core import jsonl_file, run_eval
 
         await run_eval(capitals(), reporters=[jsonl_file(dir=tmp_path)])
 
@@ -428,7 +428,7 @@ def test_body_reader_preserves_complete_empty_unknown_and_chunked_bodies(
 def test_body_reader_checks_budget_even_when_read_returns_eof(
     monkeypatch: pytest.MonkeyPatch, last_read_at: float
 ) -> None:
-    from trialkit.report_mlflow import _http
+    from evalmany.report_mlflow import _http
 
     now = 0.0
 
@@ -455,7 +455,7 @@ def test_body_reader_checks_budget_even_when_read_returns_eof(
 def test_chunk_framing_cannot_spend_the_body_budget_on_several_socket_reads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from trialkit.report_mlflow import _http
+    from evalmany.report_mlflow import _http
 
     now = 0.0
     timeouts: list[float] = []

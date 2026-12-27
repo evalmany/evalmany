@@ -17,7 +17,7 @@ const stdoutFixture = JSON.parse(
 ) as { output: { why: string; line: string }[]; invalid: { why: string; line: string }[] };
 
 async function script(source: string): Promise<string> {
-  const folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-spawn-'));
+  const folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-spawn-'));
   folders.push(folder);
   const path = join(folder, 'child.mjs');
   await writeFile(path, source);

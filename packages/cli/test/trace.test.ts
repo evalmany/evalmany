@@ -1,9 +1,9 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineEval, runEval, type Span } from '@trialkit/core';
-import * as coreNode from '@trialkit/core/node';
-import { jsonlFile } from '@trialkit/core/node';
+import { defineEval, runEval, type Span } from '@evalmany/core';
+import * as coreNode from '@evalmany/core/node';
+import { jsonlFile } from '@evalmany/core/node';
 import { describe, expect, it, vi } from 'vitest';
 import { readHistory, readTrials, renderReport, summarizeHistory } from '../src/index.js';
 import { summaryRuns } from '../src/model/summary.js';
@@ -11,7 +11,7 @@ import { markdownTraceBudget, traceBudget, traceHtml, traceMarkdown } from '../s
 import { cli, useFixtures } from './helpers.js';
 
 let path: string;
-useFixtures('trialkit-trace-', async (dir) => {
+useFixtures('evalmany-trace-', async (dir) => {
   path = join(dir, 'history.jsonl');
   await runEval(
     defineEval({
@@ -39,7 +39,7 @@ useFixtures('trialkit-trace-', async (dir) => {
   const completed = events.find((event) => event.type === 'TrialCompleted');
   completed.spans[0].parentSpanId = 'missing';
   const log = events.find(
-    (event) => event.type === 'AttachmentAdded' && event.name === 'trialkit.log.v1',
+    (event) => event.type === 'AttachmentAdded' && event.name === 'evalmany.log.v1',
   );
   const index = events.indexOf(log);
   events.splice(index + 1, 0, { ...log, value: { ...log.value, sequence: 0 } }, log);

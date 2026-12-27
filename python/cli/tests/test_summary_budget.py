@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli._main import main
+from evalmany.cli._main import main
 
 FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/summary-byte-budget.json").read_text(

@@ -10,7 +10,7 @@ import {
   unlink,
 } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 import { NODE_TEST_TAP_FLAGS } from '../node-test-report.js';
 import { BRAND } from './branding.js';
 import { decodeInitText, type Project, readInitText, workflowPath } from './detect.js';
@@ -223,7 +223,7 @@ interface WriteProgress {
 }
 
 function changed(file: FilePlan, cause?: unknown): Error {
-  return new Error(`${file.display} changed since planning; rerun trialkit init`, { cause });
+  return new Error(`${file.display} changed since planning; rerun evalmany init`, { cause });
 }
 
 async function validateFile(file: FilePlan): Promise<void> {

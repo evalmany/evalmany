@@ -18,7 +18,7 @@
 //
 // Run: node examples/metric-recipes/real/humod.ts [--cache DIR] [--check] [--rewrite-manifest]
 import { readFile } from 'node:fs/promises';
-import type { Conversation } from '@trialkit/judge';
+import type { Conversation } from '@evalmany/judge';
 import type { RecipeCase, Split } from '../recipes.ts';
 import { runConverter } from './shared/cli.ts';
 import type { BuildContext, Converter, FixtureSpec } from './shared/converter.ts';

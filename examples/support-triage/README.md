@@ -11,22 +11,22 @@ Run `pnpm install && pnpm build` once at the repository root. Then run these in 
 | `pnpm record`                             | Project `record`. Real models, the judge, and the calibration. Writes `evals/cassettes/`.                                                              | Model calls       |
 | `pnpm blackbox`                           | Project `blackbox`, always live. Uses `TRIAGE_URL`, or starts the service in this process for each model in `TRIAGE_EVAL_MODELS`.                      | Model calls       |
 | `pnpm serve`                              | The service on `127.0.0.1`, port `PORT` (default 8787). `TRIAGE_MODEL=<provider>:<model>` is required.                                                 | Model calls       |
-| `pnpm calibrate`                          | The judge against `evals/summary-labels.json`. `TRIALKIT_CASSETTES=replay` uses the recording. Exit code 1 below 0.9 agreement or after a judge error. | Nothing on replay |
+| `pnpm calibrate`                          | The judge against `evals/summary-labels.json`. `EVALMANY_CASSETTES=replay` uses the recording. Exit code 1 below 0.9 agreement or after a judge error. | Nothing on replay |
 | `pnpm eval:script <provider>:<model> ...` | `scripts/run-evals.ts`: the same eval, cases in parallel. Exit code 1 when a model fails a case or a check.                                            | Model calls       |
-| `pnpm report`                             | `trialkit report eval-results --by model,prompt`.                                                                                                      | Nothing           |
+| `pnpm report`                             | `evalmany report eval-results --by model,prompt`.                                                                                                      | Nothing           |
 | `pnpm report:sample`                      | The same report for `history-sample/`.                                                                                                                 | Nothing           |
 
-A report command writes `trialkit-report.html`. `--format markdown` prints a table instead. `pnpm record -t glm` records one model. `pnpm eval -t outage` runs one case on each model.
+A report command writes `evalmany-report.html`. `--format markdown` prints a table instead. `pnpm record -t glm` records one model. `pnpm eval -t outage` runs one case on each model.
 
 | Variable               | Default                                                                            | Meaning                                                                                                                                                                       |
 | ---------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TRIAGE_EVAL_MODELS`   | Unset: the Vitest file skips. `replay` and `record` set the three cassette models. | Comma-separated `<provider>:<model>`. One component-eval suite per model. Black-box starts one in-process service per model.                                                  |
 | `TRIAGE_URL`           | Unset: black-box starts the service. `replay` sets it empty.                       | Service for `pnpm blackbox`, for example `http://127.0.0.1:8787`.                                                                                                             |
 | `TRIAGE_JUDGE_MODEL`   | `openrouter:anthropic/claude-haiku-5.5`                                            | Judge model. Calibrate again after a change. A comparison that matters should use a judge from another model family: this default also grades its own summaries in one suite. |
-| `TRIALKIT_CASSETTES`   | Unset: live. The projects set `replay`, `record`, or empty (`blackbox`).           | `record`, `replay`, or a live run.                                                                                                                                            |
-| `TRIALKIT_RESULTS_DIR` | `eval-results`                                                                     | JSON Lines directory. Git ignores it.                                                                                                                                         |
+| `EVALMANY_CASSETTES`   | Unset: live. The projects set `replay`, `record`, or empty (`blackbox`).           | `record`, `replay`, or a live run.                                                                                                                                            |
+| `EVALMANY_RESULTS_DIR` | `eval-results`                                                                     | JSON Lines directory. Git ignores it.                                                                                                                                         |
 
-The code of this example reads these variables; trialkit reads no environment variable. Here `TRIALKIT_CASSETTES=record` records; the eval that `trialkit init` writes uses `TRIALKIT_RECORD=1`.
+The code of this example reads these variables; evalmany reads no environment variable. Here `EVALMANY_CASSETTES=record` records; the eval that `evalmany init` writes uses `EVALMANY_RECORD=1`.
 
 | Provider     | Variables                             | Endpoint                       |
 | ------------ | ------------------------------------- | ------------------------------ |
@@ -45,9 +45,9 @@ The cassette models are `openrouter:z-ai/glm-5.3-flash`, `openrouter:anthropic/c
 
 <!-- Written by pnpm docs:reports from examples/support-triage/history-sample. Do not edit it: change the history. -->
 
-The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`, without its `Source JSONL` lines:
+The output of `evalmany report examples/support-triage/history-sample --by model,prompt --format markdown`, without its `Source JSONL` lines:
 
-### trialkit report
+### evalmany report
 
 1 eval, 18 runs, from 2026-10-31 14:36 to 2026-10-31 14:42 UTC. Series by model · prompt.
 
@@ -83,7 +83,7 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-`summaryJudge` sets `temperature: 0` (a model that rejects 0, such as the gpt-5 models, needs that option removed). OpenRouter lists no `temperature` for the default judge model, so verdicts can vary between runs. `TRIALKIT_CASSETTES=replay pnpm calibrate` replays the calibration on the 14 human labels. The last line is cut:
+`summaryJudge` sets `temperature: 0` (a model that rejects 0, such as the gpt-5 models, needs that option removed). OpenRouter lists no `temperature` for the default judge model, so verdicts can vary between runs. `EVALMANY_CASSETTES=replay pnpm calibrate` replays the calibration on the 14 human labels. The last line is cut:
 
 ```text
 Judge replay:openrouter:anthropic/claude-haiku-5.5 on 14 labeled summaries

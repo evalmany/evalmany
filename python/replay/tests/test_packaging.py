@@ -24,7 +24,7 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
             uv,
             "build",
             "--package",
-            "trialkit-replay",
+            "evalmany-replay",
             "--wheel",
             "--out-dir",
             str(tmp_path),
@@ -44,11 +44,11 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
         names = archive.namelist()
         assert {
             name for name in names if not name.endswith("/") and ".dist-info/" not in name
-        } == wheel_files(ROOT / "python/replay/src", "trialkit/replay")
-        assert "trialkit/__init__.py" not in names
+        } == wheel_files(ROOT / "python/replay/src", "evalmany/replay")
+        assert "evalmany/__init__.py" not in names
         (metadata_name,) = [name for name in names if name.endswith(".dist-info/METADATA")]
         metadata = email.message_from_bytes(archive.read(metadata_name))
-        assert metadata["Name"] == "trialkit-replay"
+        assert metadata["Name"] == "evalmany-replay"
         requirements = {
             requirement.name: (
                 {str(specifier) for specifier in requirement.specifier},
@@ -57,10 +57,10 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
             for requirement in map(Requirement, metadata.get_all("Requires-Dist", []))
         }
         assert requirements == {
-            "trialkit-core": ({">=0.1.0", "<0.2"}, "None"),
+            "evalmany-core": ({">=0.1.0", "<0.2"}, "None"),
             "httpx": ({">=0.28.1", "<0.29"}, 'extra == "httpx"'),
             "httpx2": ({">=2.12", "<3"}, 'extra == "httpx2"'),
-            "trialkit-judge": ({">=0.1.0", "<0.2"}, 'extra == "judge"'),
+            "evalmany-judge": ({">=0.1.0", "<0.2"}, 'extra == "judge"'),
         }
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)
@@ -75,10 +75,10 @@ import importlib.abc
 import sys
 class Block(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith(("httpx", "trialkit.judge")):
+        if fullname.startswith(("httpx", "evalmany.judge")):
             raise AssertionError("unexpected integration import: " + fullname)
 sys.meta_path.insert(0, Block())
-from trialkit.replay import read_cassette, write_cassette
+from evalmany.replay import read_cassette, write_cassette
 assert callable(read_cassette) and callable(write_cassette)
 """
     result = subprocess.run(
@@ -97,7 +97,7 @@ def test_native_adapter_does_not_require_anyio_at_import() -> None:
 import sys
 import httpx2
 sys.modules["anyio"] = None
-from trialkit.replay.httpx2 import replay_transport
+from evalmany.replay.httpx2 import replay_transport
 assert isinstance(replay_transport([]), httpx2.BaseTransport)
 """
     result = subprocess.run(

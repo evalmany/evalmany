@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { exit as exitProcess } from 'node:process';
 
 function install() {
-  const path = process.env.TRIALKIT_STUDIO_DRAFT;
+  const path = process.env.EVALMANY_STUDIO_DRAFT;
   if (!path) return;
   const { config, file } = JSON.parse(readFileSync(path, 'utf8'));
   if (config.mode !== 'exit-pipe') return;

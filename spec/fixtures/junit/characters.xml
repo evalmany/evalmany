@@ -3,8 +3,8 @@
   <testsuite name="characters" tests="1" failures="1" errors="0" skipped="0" time="0.002" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-characters"/>
-      <property name="trialkit.ok" value="false"/>
+      <property name="evalmany.run_id" value="run-characters"/>
+      <property name="evalmany.ok" value="false"/>
     </properties>
     <testcase classname="characters" name="one" time="0.002">
       <failure message="equals: expected ok, got high  low  pair 😀 marks  end">trial 1: fail

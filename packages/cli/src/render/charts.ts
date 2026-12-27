@@ -1,4 +1,4 @@
-import { type Html, percent, requireTime } from '@trialkit/core/internal';
+import { type Html, percent, requireTime } from '@evalmany/core/internal';
 import { rateText, timeText } from '../format.js';
 import type { HistogramBin, SeriesRun, SeriesSummary } from '../model/types.js';
 import type { RateEstimate } from '../read/types.js';

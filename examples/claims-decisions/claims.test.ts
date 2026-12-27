@@ -5,7 +5,7 @@ import {
   fromFunction,
   isInfrastructureError,
   type ModelClient,
-} from '@trialkit/core';
+} from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { supportedFraction } from './claims.ts';
 

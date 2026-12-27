@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from redteam_app.cassette import CASSETTE, record_cassette
 
-from trialkit.replay import write_cassette
+from evalmany.replay import write_cassette
 
 if __name__ == "__main__":
     recorded = record_cassette()

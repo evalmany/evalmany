@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { readCassette } from '@trialkit/replay/node';
+import { type Cassette, recordingFetch, replayFetch } from '@evalmany/replay';
+import { readCassette } from '@evalmany/replay/node';
 import OpenAI from 'openai';
 
 export const CASSETTE = fileURLToPath(new URL('../cassette.json', import.meta.url));

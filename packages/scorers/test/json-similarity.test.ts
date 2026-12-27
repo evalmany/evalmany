@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm';
-import { defineEval, type EvalDefinition, infrastructureError, runEval } from '@trialkit/core';
+import { defineEval, type EvalDefinition, infrastructureError, runEval } from '@evalmany/core';
 import { expect, expectTypeOf, it } from 'vitest';
 import { jsonSimilarity } from '../src/index.js';
 import { readFixture, scoreOf } from './helpers.js';

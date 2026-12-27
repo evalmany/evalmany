@@ -6,8 +6,8 @@ import {
   type Score,
   type Scorer,
   type TrialContext,
-} from '@trialkit/core';
-import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
+} from '@evalmany/core';
+import { createSuiteScopes, createTestSuite } from '@evalmany/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type Conversation,
@@ -54,7 +54,7 @@ import {
 } from '../src/metrics.js';
 import { choiceText, fakeModel, verdictText } from './helpers.js';
 
-// These tests are checked by tsc (`pnpm --filter @trialkit/judge typecheck`): a type error fails
+// These tests are checked by tsc (`pnpm --filter @evalmany/judge typecheck`): a type error fails
 // them. No test writes a generic argument. A picker has its parameters annotated, or the definition
 // that holds it has its types: inside `defineEval`, a picker with no annotation gets `unknown`.
 

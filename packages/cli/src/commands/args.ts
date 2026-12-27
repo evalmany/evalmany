@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { parseTime } from '@trialkit/core/internal';
-import { errorMessage } from '@trialkit/core/util';
+import { parseTime } from '@evalmany/core/internal';
+import { errorMessage } from '@evalmany/core/util';
 import {
   type ConfigSelector,
   configPath,
@@ -55,7 +55,7 @@ export interface CompareArgs {
 const REPORT_FORMATS: readonly string[] = ['html', 'markdown', 'json'] satisfies ReportFormat[];
 const TAGS_FORMATS: readonly string[] = ['text', 'markdown', 'json'] satisfies TagsFormat[];
 const COMPARE_FORMATS: readonly string[] = ['text', 'markdown', 'json'] satisfies CompareFormat[];
-const DEFAULT_HTML_FILE = 'trialkit-report.html';
+const DEFAULT_HTML_FILE = 'evalmany-report.html';
 
 const packagedHelp = new URL('./cli-help.txt', import.meta.url);
 const commandHelp = readFileSync(
@@ -65,8 +65,8 @@ const commandHelp = readFileSync(
   'utf8',
 );
 
-export const USAGE = `Usage: trialkit <command> [options]
-       trialkit --version
+export const USAGE = `Usage: evalmany <command> [options]
+       evalmany --version
 
 Commands:
   init                   Create an eval, scripts and a pull-request workflow.
@@ -79,7 +79,7 @@ Commands:
 
 ${commandHelp}
 All commands: -h, --help shows this help. Exit code 2: the arguments are not valid.
-trialkit --version prints the version and exits with code 0.
+evalmany --version prints the version and exits with code 0.
 `;
 
 /** An argument problem: exit code 2. */
@@ -263,8 +263,8 @@ function parseCompare(values: Values, paths: string[]): CompareArgs {
 
 function parseWhy(values: Values, [caseId, ...paths]: string[]): WhyArgs {
   const extra = Object.keys(values).find((name) => !['eval', 'run', 'format'].includes(name));
-  if (extra) throw new UsageError(`why does not take --${extra}; see trialkit why --help`);
-  if (!caseId) throw new UsageError('why needs a case id: trialkit why <case> [paths...]');
+  if (extra) throw new UsageError(`why does not take --${extra}; see evalmany why --help`);
+  if (!caseId) throw new UsageError('why needs a case id: evalmany why <case> [paths...]');
   if (values.run === '') throw new UsageError('--run must be a non-empty run id');
   const format = values.format ?? 'text';
   if (format !== 'text' && format !== 'json') {

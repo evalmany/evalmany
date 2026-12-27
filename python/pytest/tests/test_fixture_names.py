@@ -9,8 +9,8 @@ import pytest
 MODULE = """
 import pytest
 
-from trialkit.core import ScoreValue, scorer
-from trialkit.pytest import describe_eval
+from evalmany.core import ScoreValue, scorer
+from evalmany.pytest import describe_eval
 
 pytestmark = describe_eval("names", task=lambda text: text, reporters=[])
 

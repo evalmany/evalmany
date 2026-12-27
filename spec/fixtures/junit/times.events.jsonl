@@ -1,4 +1,4 @@
-{"schemaVersion":1,"runId":"run-times","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"times","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":1},"library":{"name":"@trialkit/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
+{"schemaVersion":1,"runId":"run-times","time":"2026-10-31T12:00:00.000Z","type":"RunStarted","evalName":"times","dataset":{"id":"d","hash":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":1},"library":{"name":"@evalmany/core","version":"0.1.0"},"policy":{"trials":1,"verdict":"all","earlyStop":false,"errorRetries":0},"labels":{}}
 {"schemaVersion":1,"runId":"run-times","time":"2026-10-31T12:00:00.010Z","type":"CaseStarted","caseId":"sum","tags":[]}
 {"schemaVersion":1,"runId":"run-times","time":"2026-10-31T12:00:00.010Z","type":"TrialStarted","caseId":"sum","trial":1}
 {"schemaVersion":1,"runId":"run-times","time":"2026-10-31T12:00:00.015Z","type":"TrialCompleted","caseId":"sum","trial":1,"scores":[],"durationMs":1000,"outcome":"pass"}

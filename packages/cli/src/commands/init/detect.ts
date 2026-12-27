@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
-import { errorMessage, isPlainObject } from '@trialkit/core/util';
+import { errorMessage, isPlainObject } from '@evalmany/core/util';
 import { UsageError } from '../args.js';
 import { BRAND } from './branding.js';
 import type { PackageManager, Runner, Syntax } from './options.js';

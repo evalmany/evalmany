@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import TrialContext, run_eval
+from evalmany.core.adapter import CaseMarks, create_eval_suite, create_suite, eval_settings
+from evalmany.core.testing import trial_context
 from python.core.tests.support import asynctest, single_case_eval
-from trialkit.core import TrialContext, run_eval
-from trialkit.core.adapter import CaseMarks, create_eval_suite, create_suite, eval_settings
-from trialkit.core.testing import trial_context
 
 pytest_plugins = ["pytester"]
 
@@ -35,7 +35,7 @@ def test_test_trial_context_import_does_not_break_strict_pytest_collection(
 ) -> None:
     pytester.makepyfile(
         """
-        from trialkit.core.testing import TestTrialContext, trial_context
+        from evalmany.core.testing import TestTrialContext, trial_context
 
         def test_context():
             ctx: TestTrialContext = trial_context()
@@ -91,7 +91,7 @@ async def test_serialized_stacks_keep_only_each_errors_own_visible_frames() -> N
     assert "RuntimeError: outer-marker" in error.stack
     assert "ValueError: inner-marker" not in error.stack
     assert "ValueError: inner-marker" in (error.cause.stack or "")
-    assert "/src/trialkit/core/" not in error.stack.replace("\\", "/")
+    assert "/src/evalmany/core/" not in error.stack.replace("\\", "/")
 
 
 def test_log_offsets_are_rounded_to_microseconds(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,7 +168,7 @@ def test_pytest_eval_refuses_a_clock_frozen_after_collection(
         f"""
         import time
         import pytest
-        from trialkit.pytest import AsyncRunFixture, describe_eval
+        from evalmany.pytest import AsyncRunFixture, describe_eval
 
         async def echo(value):
             return value
@@ -184,6 +184,6 @@ def test_pytest_eval_refuses_a_clock_frozen_after_collection(
         """
     )
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-q", "-p", "pytest_trialkit", timeout=30)
+    result = pytester.runpytest_subprocess("-q", "-p", "pytest_evalmany", timeout=30)
     result.assert_outcomes(failed=1)
     result.stdout.fnmatch_lines(["*real monotonic clocks*"])

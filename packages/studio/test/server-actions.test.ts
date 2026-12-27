@@ -8,7 +8,7 @@ import { alive, poll, removeFolder, studioHarness } from './harness.js';
 
 const loader = new URL('./fixtures/loader.mjs', import.meta.url).href;
 const fixture = fileURLToPath(new URL('./fixtures/editable.studio.ts', import.meta.url));
-const STORE_ENV = 'TRIALKIT_STUDIO_TEST_STORE';
+const STORE_ENV = 'EVALMANY_STUDIO_TEST_STORE';
 let folder: string;
 let storePath: string;
 let originalCwd: string;
@@ -18,7 +18,7 @@ let studio: StudioServer | undefined;
 beforeEach(async () => {
   originalCwd = process.cwd();
   originalStore = process.env[STORE_ENV];
-  folder = await mkdtemp(join(tmpdir(), 'trialkit-studio-actions-'));
+  folder = await mkdtemp(join(tmpdir(), 'evalmany-studio-actions-'));
   storePath = join(folder, 'store.json');
   process.env[STORE_ENV] = storePath;
   process.execArgv.push('--import', loader);
@@ -252,8 +252,8 @@ it('still aborts and ends a child that cannot stop itself at the run deadline', 
 
 it('removes the draft after the action child is killed during a test-file run', async () => {
   const pidFile = join(folder, 'killed-child.json');
-  const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
-  process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
+  const oldPidFile = process.env['EVALMANY_STUDIO_PIDFILE'];
+  process.env['EVALMANY_STUDIO_PIDFILE'] = pidFile;
   const fixtureFile = fileURLToPath(
     new URL('./fixtures/test-form/kill-child.studio.ts', import.meta.url),
   );
@@ -297,16 +297,16 @@ it('removes the draft after the action child is killed during a test-file run', 
     await studio?.close();
     studio = undefined;
     if (recorded) await removeFolder(dirname(recorded.draft));
-    if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
-    else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
+    if (oldPidFile === undefined) delete process.env['EVALMANY_STUDIO_PIDFILE'];
+    else process.env['EVALMANY_STUDIO_PIDFILE'] = oldPidFile;
   }
 });
 
 it('bounds a test runner that hangs before RunStarted with the announced run deadline', async () => {
   const limit = 200;
   const pidFile = join(folder, 'runner-pid');
-  const oldPidFile = process.env['TRIALKIT_STUDIO_PIDFILE'];
-  process.env['TRIALKIT_STUDIO_PIDFILE'] = pidFile;
+  const oldPidFile = process.env['EVALMANY_STUDIO_PIDFILE'];
+  process.env['EVALMANY_STUDIO_PIDFILE'] = pidFile;
   let pid: number | undefined;
   const hanging = fileURLToPath(
     new URL('./fixtures/test-form/setup-hang.studio.ts', import.meta.url),
@@ -344,7 +344,7 @@ it('bounds a test runner that hangs before RunStarted with the announced run dea
         /* already exited */
       }
     }
-    if (oldPidFile === undefined) delete process.env['TRIALKIT_STUDIO_PIDFILE'];
-    else process.env['TRIALKIT_STUDIO_PIDFILE'] = oldPidFile;
+    if (oldPidFile === undefined) delete process.env['EVALMANY_STUDIO_PIDFILE'];
+    else process.env['EVALMANY_STUDIO_PIDFILE'] = oldPidFile;
   }
 });

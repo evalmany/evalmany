@@ -1,4 +1,4 @@
-import { errorMessage } from '@trialkit/core/util';
+import { errorMessage } from '@evalmany/core/util';
 import { parse, USAGE, UsageError } from './commands/args.js';
 import { casesCommand } from './commands/cases.js';
 import { compare } from './commands/compare.js';
@@ -61,7 +61,7 @@ function commandError(error: unknown, argv: readonly string[], io: Io): number {
     error instanceof PassKLimitError
   ) {
     const context = error.context ? `${error.context}: ` : '';
-    io.stderr(`trialkit ${argv[0]}: ${context}${error.message}\n`);
+    io.stderr(`evalmany ${argv[0]}: ${context}${error.message}\n`);
     return 2;
   }
   if (
@@ -71,11 +71,11 @@ function commandError(error: unknown, argv: readonly string[], io: Io): number {
     isParseArgsError(error)
   ) {
     io.stderr(
-      `trialkit: ${parseArgsMessage(error)}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "trialkit --help" for usage.\n'}`,
+      `evalmany: ${parseArgsMessage(error)}\n${argv.length === 0 ? `\n${USAGE}` : 'Run "evalmany --help" for usage.\n'}`,
     );
     return 2;
   }
-  io.stderr(`trialkit: ${errorMessage(error)}\n`);
+  io.stderr(`evalmany: ${errorMessage(error)}\n`);
   return 1;
 }
 

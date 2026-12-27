@@ -1,7 +1,7 @@
 # The settings of the secrets scan (.github/workflows/secrets.yml). It also finds the one paid key
 # that this repository handles: the default rules know an OpenRouter key only next to a name such
 # as `api_key`, not in a header or in JSON.
-title = "trialkit"
+title = "evalmany"
 
 [extend]
 useDefault = true

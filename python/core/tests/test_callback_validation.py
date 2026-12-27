@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import rate, read_runs, run_eval, with_usage
+from evalmany.core._errors import error_class
+from evalmany.core.adapter import create_suite
 from python.core.tests.support import asynctest, single_case_eval
-from trialkit.core import rate, read_runs, run_eval, with_usage
-from trialkit.core._errors import error_class
-from trialkit.core.adapter import create_suite
 
 
 async def _async_callback(*args: Any) -> Any:

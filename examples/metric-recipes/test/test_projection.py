@@ -15,8 +15,8 @@ import pytest
 from recipes import labeled_output, projected_case, recipe_judge, recipe_of
 from support import NON_OBJECTS, read_spec
 
-from trialkit.core import EvalCase
-from trialkit.judge import LabeledOutput, ModelReply, ModelRequest, calibrate, from_function
+from evalmany.core import EvalCase
+from evalmany.judge import LabeledOutput, ModelReply, ModelRequest, calibrate, from_function
 
 # The base input of the shared fixture, and the evidence that the judge package makes of it.
 BASE: dict[str, Any] = read_spec("conversation-projection.json")

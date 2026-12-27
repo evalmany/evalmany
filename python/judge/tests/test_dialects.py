@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError, ModelReply, TokenUsage
-from trialkit.judge._dialects import chat_reply, messages_reply, responses_reply
+from evalmany.core import InfrastructureError, ModelReply, TokenUsage
+from evalmany.judge._dialects import chat_reply, messages_reply, responses_reply
 
 
 def _chat(

@@ -21,9 +21,9 @@ from mlflow_support import (
     run_with,
 )
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
-from trialkit.report_mlflow import mlflow_reporter
-from trialkit.report_mlflow._api import (
+from evalmany.core import Dataset, EvalCase, EvalDefinition, ScoreValue, TrialContext, scorer
+from evalmany.report_mlflow import mlflow_reporter
+from evalmany.report_mlflow._api import (
     MAX_METRICS,
     MAX_PARAMS,
     MAX_TAGS,
@@ -31,7 +31,7 @@ from trialkit.report_mlflow._api import (
     EntryCursor,
     batches,
 )
-from trialkit.report_mlflow._mapping import Entry, Metric
+from evalmany.report_mlflow._mapping import Entry, Metric
 
 
 def metric(i: int) -> Metric:
@@ -147,7 +147,7 @@ class TestARunWithMoreToLogThanOneCallTakes:
         with_metrics = [call for call in calls_to(fake, "POST", LOG) if "metrics" in body_of(call)]
         assert len(with_metrics) > 1
         assert run.status == "FINISHED"
-        assert run.tags["trialkit.ok"] == "true"
+        assert run.tags["evalmany.ok"] == "true"
 
     @asynctest
     async def test_logs_120_judge_params_in_more_than_one_call(self) -> None:

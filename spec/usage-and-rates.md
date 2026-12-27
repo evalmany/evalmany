@@ -175,7 +175,7 @@ For one trial per case, `d_i` is -1, 0 or 1.
 Reference: Alan Agresti and Yongyi Min (2005), “Simple improved confidence intervals for comparing matched proportions”, _Statistics in Medicine_ 24:729–740, equation (2), N = 2, [doi:10.1002/sim.1781](https://doi.org/10.1002/sim.1781).
 
 - The [author's paper](https://alanagresti.com/articles/agresti_min_2005b.pdf) gives the formula and its binary coverage study.
-- The fractional-rate extension is trialkit's, not a claim from that paper.
+- The fractional-rate extension is evalmany's, not a claim from that paper.
 - Its deterministic simulation test samples case-specific pass probabilities and correlated repeated trials; shared `cli/paired-change.json` fixtures pin both implementations.
 
 The interval concerns mean performance on new independent cases drawn from this dataset's case population, not repeated-trial noise on these fixed cases.

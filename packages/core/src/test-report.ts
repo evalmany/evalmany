@@ -307,7 +307,7 @@ function failedCaseError(result: CaseResult, { needs, declared }: ReportContext)
  * did not err (an abort came after it) gives no frames and no cause: an earlier error that a later
  * trial superseded is not the reason, so nothing of it is shown. Its brand is quiet, so the runner
  * prints no block of extra properties. When the error of the last trial is a mistake in the use of
- * trialkit (`misuse`), the error has the class of that error (`TypeError`), not the name
+ * evalmany (`misuse`), the error has the class of that error (`TypeError`), not the name
  * `InfrastructureError`: nothing is wrong with the infrastructure.
  */
 function erroredCaseError(result: CaseResult, { needs, declared }: ReportContext): Error {

@@ -1,6 +1,6 @@
-import type { Scorer, ToolCall } from '@trialkit/core';
-import { optionNames, rejectUnknownKeys } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, misuseError } from '@trialkit/core/util';
+import type { Scorer, ToolCall } from '@evalmany/core';
+import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, misuseError } from '@evalmany/core/util';
 import { checkInteger, checkName, recordedCalls } from './common.js';
 
 export interface ToolPolicyOptions {

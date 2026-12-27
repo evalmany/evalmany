@@ -3,8 +3,8 @@
   <testsuite name="suite &lt;&amp;&gt; &quot;x&quot;" tests="8" failures="2" errors="1" skipped="2" time="4.321" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-mixed"/>
-      <property name="trialkit.ok" value="false"/>
+      <property name="evalmany.run_id" value="run-mixed"/>
+      <property name="evalmany.ok" value="false"/>
       <property name="label.model" value="fake:model"/>
       <property name="label.prompt" value="v1"/>
     </properties>

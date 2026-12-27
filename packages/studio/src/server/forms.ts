@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http';
-import { describeValue } from '@trialkit/core/util';
+import { describeValue } from '@evalmany/core/util';
 import { CASE_VALUES, caseField, configField, type FormField, FormIndex } from '../form-field.js';
 import type { JsonObject } from '../protocol.js';
 import { normalizeCases } from '../value-diff.js';

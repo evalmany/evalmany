@@ -16,7 +16,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, Literal, NotRequired, TypedDict, cast
 
-from trialkit.core import (
+from evalmany.core import (
     DecisionAnswer,
     DecisionClient,
     DecisionReply,
@@ -28,15 +28,15 @@ from trialkit.core import (
     from_decision_function,
     scorer,
 )
-from trialkit.core.adapter import misuse
-from trialkit.core.util import (
+from evalmany.core.adapter import misuse
+from evalmany.core.util import (
     canonical_json,
     describe_value,
     error_message,
     is_plain_object,
     trim_text,
 )
-from trialkit.judge import (
+from evalmany.judge import (
     CalibrationReport,
     JudgeTemplate,
     LabeledOutput,
@@ -54,7 +54,7 @@ from trialkit.judge import (
     retrieval_turns,
     tool_decisions,
 )
-from trialkit.judge.metrics import (
+from evalmany.judge.metrics import (
     abstention_v1,
     advice_policy_v1,
     answer_correctness_v1,

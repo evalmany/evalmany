@@ -1,4 +1,4 @@
-import { fromFunction } from '@trialkit/core';
+import { fromFunction } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { aiSdkModel } from '../src/ai-sdk.js';
 import { anthropicModel } from '../src/anthropic.js';

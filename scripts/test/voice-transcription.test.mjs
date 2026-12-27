@@ -5,10 +5,10 @@ import {
   fromTranscriptionFunction,
   isInfrastructureError,
   runEval,
-} from '@trialkit/core';
-import { openaiCompatible } from '@trialkit/judge/openai';
-import { recordingFetch, replayFetch } from '@trialkit/replay';
-import { responseLatency } from '@trialkit/scorers/audio';
+} from '@evalmany/core';
+import { openaiCompatible } from '@evalmany/judge/openai';
+import { recordingFetch, replayFetch } from '@evalmany/replay';
+import { responseLatency } from '@evalmany/scorers/audio';
 import { expect, test } from 'vitest';
 
 const fixture = JSON.parse(

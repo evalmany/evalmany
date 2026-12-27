@@ -4,6 +4,6 @@
   "type": "commonjs",
   "scripts": {
     "eval": "jest evals",
-    "eval:report": "trialkit report eval-results --out eval-results/report.html"
+    "eval:report": "evalmany report eval-results --out eval-results/report.html"
   }
 }

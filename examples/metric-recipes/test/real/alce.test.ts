@@ -140,7 +140,7 @@ it('builds and checks a manifest-only fixture with the correct targets, labels a
     return question(id, index < 15 ? [...sentences('a'), ...sentences('b')] : sentences('a'));
   });
   const text = JSON.stringify(source(...questions));
-  const root = await mkdtemp(join(tmpdir(), 'trialkit-alce-'));
+  const root = await mkdtemp(join(tmpdir(), 'evalmany-alce-'));
   try {
     const file = join(root, 'synthetic.json');
     await writeFile(file, text);

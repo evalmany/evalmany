@@ -1,5 +1,5 @@
 {
-  "description": "Trials that end in error. A trial in error has no score, so it sends one assessment, trialkit_error, with no value and with the error: its name, its message and the first 1000 characters of its stack. An error that has no stack has no stack_trace. A trial in error without a trace id sends no assessment. A retry that passes sends its scores as usual. The run is FINISHED, and trialkit.ok is false.",
+  "description": "Trials that end in error. A trial in error has no score, so it sends one assessment, evalmany_error, with no value and with the error: its name, its message and the first 1000 characters of its stack. An error that has no stack has no stack_trace. A trial in error without a trace id sends no assessment. A retry that passes sends its scores as usual. The run is FINISHED, and evalmany.ok is false.",
   "options": { "experimentId": "7" },
   "experiments": [{ "id": "7", "name": "evals" }],
   "events": [
@@ -14,7 +14,7 @@
         "hash": "sha256:4a7217de972e90070144b2ae33daf036e899739d9d2553ea358b11a783082145",
         "size": 4
       },
-      "library": { "name": "@trialkit/core", "version": "0.0.0" },
+      "library": { "name": "@evalmany/core", "version": "0.0.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 1 },
       "labels": { "model": "openrouter:z-ai/glm-5.3-flash" }
     },
@@ -287,13 +287,13 @@
         "run_name": "flaky-support 2026-01-15T09:30:05.123Z",
         "start_time": 1768469405123,
         "tags": [
-          { "key": "trialkit.eval", "value": "flaky-support" },
-          { "key": "trialkit.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03" },
+          { "key": "evalmany.eval", "value": "flaky-support" },
+          { "key": "evalmany.run_id", "value": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03" },
           {
-            "key": "trialkit.dataset.hash",
+            "key": "evalmany.dataset.hash",
             "value": "sha256:4a7217de972e90070144b2ae33daf036e899739d9d2553ea358b11a783082145"
           },
-          { "key": "trialkit.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
+          { "key": "evalmany.label.model", "value": "openrouter:z-ai/glm-5.3-flash" }
         ]
       }
     },
@@ -308,7 +308,7 @@
           { "key": "policy.verdict", "value": "all" },
           { "key": "policy.earlyStop", "value": "true" },
           { "key": "policy.errorRetries", "value": "1" },
-          { "key": "library.name", "value": "@trialkit/core" },
+          { "key": "library.name", "value": "@evalmany/core" },
           { "key": "library.version", "value": "0.0.0" }
         ]
       }
@@ -415,7 +415,7 @@
             "step": 0
           }
         ],
-        "tags": [{ "key": "trialkit.ok", "value": "false" }]
+        "tags": [{ "key": "evalmany.ok", "value": "false" }]
       }
     },
     {
@@ -436,10 +436,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
-            "trialkit.case_id": "ok",
-            "trialkit.trial": "1",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "evalmany.case_id": "ok",
+            "evalmany.trial": "1",
+            "evalmany.pass": "true"
           }
         }
       }
@@ -449,11 +449,11 @@
       "path": "/api/3.0/mlflow/traces/tr-crash-1/assessments",
       "body": {
         "assessment": {
-          "assessment_name": "trialkit_error",
+          "assessment_name": "evalmany_error",
           "trace_id": "tr-crash-1",
           "create_time": "2026-01-15T09:30:06.873Z",
           "last_update_time": "2026-01-15T09:30:06.873Z",
-          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "source": { "source_type": "CODE", "source_id": "@evalmany/core@0.0.0" },
           "feedback": {
             "value": null,
             "error": {
@@ -464,9 +464,9 @@
           },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
-            "trialkit.case_id": "crash",
-            "trialkit.trial": "1"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "evalmany.case_id": "crash",
+            "evalmany.trial": "1"
           }
         }
       }
@@ -476,11 +476,11 @@
       "path": "/api/3.0/mlflow/traces/tr-crash-2/assessments",
       "body": {
         "assessment": {
-          "assessment_name": "trialkit_error",
+          "assessment_name": "evalmany_error",
           "trace_id": "tr-crash-2",
           "create_time": "2026-01-15T09:30:07.373Z",
           "last_update_time": "2026-01-15T09:30:07.373Z",
-          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "source": { "source_type": "CODE", "source_id": "@evalmany/core@0.0.0" },
           "feedback": {
             "value": null,
             "error": {
@@ -491,9 +491,9 @@
           },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
-            "trialkit.case_id": "crash",
-            "trialkit.trial": "2"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "evalmany.case_id": "crash",
+            "evalmany.trial": "2"
           }
         }
       }
@@ -503,11 +503,11 @@
       "path": "/api/3.0/mlflow/traces/tr-recover-1/assessments",
       "body": {
         "assessment": {
-          "assessment_name": "trialkit_error",
+          "assessment_name": "evalmany_error",
           "trace_id": "tr-recover-1",
           "create_time": "2026-01-15T09:30:08.373Z",
           "last_update_time": "2026-01-15T09:30:08.373Z",
-          "source": { "source_type": "CODE", "source_id": "@trialkit/core@0.0.0" },
+          "source": { "source_type": "CODE", "source_id": "@evalmany/core@0.0.0" },
           "feedback": {
             "value": null,
             "error": {
@@ -517,9 +517,9 @@
           },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
-            "trialkit.case_id": "recover",
-            "trialkit.trial": "1"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "evalmany.case_id": "recover",
+            "evalmany.trial": "1"
           }
         }
       }
@@ -537,10 +537,10 @@
           "feedback": { "value": 1 },
           "metadata": {
             "mlflow.assessment.sourceRunId": "{{mlflowRunId}}",
-            "trialkit.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
-            "trialkit.case_id": "recover",
-            "trialkit.trial": "2",
-            "trialkit.pass": "true"
+            "evalmany.run_id": "8a6f2c1e-4b7d-4e0a-9c53-1d2e3f4a5b03",
+            "evalmany.case_id": "recover",
+            "evalmany.trial": "2",
+            "evalmany.pass": "true"
           }
         }
       }

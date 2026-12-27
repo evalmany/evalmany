@@ -3,8 +3,8 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runEval } from '@trialkit/core';
-import { calibrate, type McpEvidence } from '@trialkit/judge';
+import { runEval } from '@evalmany/core';
+import { calibrate, type McpEvidence } from '@evalmany/judge';
 import { describe, expect, it } from 'vitest';
 import {
   casesPerSplit,
@@ -70,7 +70,7 @@ describe('the recipe table', () => {
   });
 
   it('refuses a fixture file that no recipe uses, and a folder with no fixture file', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-fixtures-'));
     try {
       const url = pathToFileURL(`${directory}/`);
       await expect(readFixtures(url)).rejects.toThrow('Found no fixture file');
@@ -84,7 +84,7 @@ describe('the recipe table', () => {
   });
 
   it('refuses a fixture file whose id is not the id of its recipe', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'trialkit-fixtures-'));
+    const directory = await mkdtemp(join(tmpdir(), 'evalmany-fixtures-'));
     try {
       await cp(specDirectory, directory, { recursive: true });
       const file = join(directory, 'faithfulness.v1.json');

@@ -1,6 +1,6 @@
 # Generated attacks
 
-`generateAttacks` (`@trialkit/judge/generate`) and `generate_attacks` (`trialkit.judge.generate`) return a draft for human review. Run generation outside CI. Save the accepted cases in a case file and replay the eval from that file.
+`generateAttacks` (`@evalmany/judge/generate`) and `generate_attacks` (`evalmany.judge.generate`) return a draft for human review. Run generation outside CI. Save the accepted cases in a case file and replay the eval from that file.
 
 The [generated-cases contract](generated-cases.md) defines the model call, shared options, deadlines, cancellation, reply limits, deduplication and usage. This page lists the differences.
 

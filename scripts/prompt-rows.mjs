@@ -6,8 +6,8 @@
 // test suites read the rows and check them against their own judge. The pairwise template has a row
 // of the kind `pairwise`, with the user prompt of each of its two calls.
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '@trialkit/core/util';
-import { metricJudge } from '@trialkit/judge';
+import { canonicalJson } from '@evalmany/core/util';
+import { metricJudge } from '@evalmany/judge';
 
 /** Generic prompt rows keep input columns; their bytes and hashes come only from the template. */
 export function genericPromptRows(current, templates) {

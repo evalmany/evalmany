@@ -26,7 +26,7 @@ const scratch = scratchFolders();
 
 it('loads each packed entry and only excuses a known absent peer', () => {
   const dir = scratch('install-entry-load-');
-  const peer = 'trialkit-test-absent-peer';
+  const peer = 'evalmany-test-absent-peer';
   const absent = `module.require('${peer}/part')`;
   const cases = [
     ['lazy-ok', 'index.cjs', `module.exports = () => ${absent};`],
@@ -38,21 +38,21 @@ it('loads each packed entry and only excuses a known absent peer', () => {
     ['eager-cjs', 'index.cjs', `module.exports = ${absent};`],
     ['eager-esm', 'index.mjs', `import '${peer}/part';`],
     ['missing-file', 'index.cjs', `exports.load = () => ${absent}; require('./absent.cjs');`],
-    ['installed-root', 'index.cjs', "require('trialkit-test-present-peer/absent');"],
+    ['installed-root', 'index.cjs', "require('evalmany-test-present-peer/absent');"],
   ];
   const entries = cases.map(([name, file, source]) => {
     const packageDir = join(dir, 'node_modules', name);
     writeFiles(packageDir, { 'package.json': JSON.stringify({ main: file }), [file]: source });
-    return { specifier: name, peers: new Set([peer, 'trialkit-test-present-peer']) };
+    return { specifier: name, peers: new Set([peer, 'evalmany-test-present-peer']) };
   });
-  writeFiles(join(dir, 'node_modules/trialkit-test-present-peer'), {
+  writeFiles(join(dir, 'node_modules/evalmany-test-present-peer'), {
     'index.js': 'exports.a = 1;',
   });
-  writeFiles(join(dir, 'node_modules/@trialkit/cases'), {
+  writeFiles(join(dir, 'node_modules/@evalmany/cases'), {
     'package.json': '{"exports":{"./write":"./write.cjs"}}',
     'write.cjs': `module.exports = ${absent};`,
   });
-  entries.push({ specifier: '@trialkit/cases/write', peers: new Set([peer]) });
+  entries.push({ specifier: '@evalmany/cases/write', peers: new Set([peer]) });
   const problems = [];
   const report = loadLine(dir, entries, problems);
   expect(problems).toEqual(
@@ -60,7 +60,7 @@ it('loads each packed entry and only excuses a known absent peer', () => {
       expect.stringContaining(`${kind} of lazy-broken: not initialized`),
       expect.stringContaining(`${kind} of missing-file:`),
       expect.stringContaining(`${kind} of installed-root:`),
-      expect.stringContaining(`${kind} of @trialkit/cases/write:`),
+      expect.stringContaining(`${kind} of @evalmany/cases/write:`),
     ]),
   );
   expect(report).toContain(`eager-cjs → ${peer}`);
@@ -69,11 +69,11 @@ it('loads each packed entry and only excuses a known absent peer', () => {
 });
 
 describe('packed entry lookup without external peers', () => {
-  const peer = 'trialkit-test-host-peer';
+  const peer = 'evalmany-test-host-peer';
 
   function consumer(root, request = peer) {
     const flat = join(root, 'flat');
-    writeFiles(join(flat, 'node_modules/@trialkit/cases'), {
+    writeFiles(join(flat, 'node_modules/@evalmany/cases'), {
       'package.json': JSON.stringify({
         exports: {
           './write': './write.cjs',
@@ -92,8 +92,8 @@ describe('packed entry lookup without external peers', () => {
     });
     const peers = new Set([peer]);
     const entries = [
-      { specifier: '@trialkit/cases/write', peers },
-      { specifier: '@trialkit/cases/optional', peers },
+      { specifier: '@evalmany/cases/write', peers },
+      { specifier: '@evalmany/cases/optional', peers },
     ];
     return { flat, entries };
   }
@@ -113,10 +113,10 @@ describe('packed entry lookup without external peers', () => {
       const report = loadLine(flat, entries, problems);
       expect(problems).toEqual(
         ['import', 'require'].map((kind) =>
-          expect.stringContaining(`${kind} of @trialkit/cases/write: Cannot find module '${peer}'`),
+          expect.stringContaining(`${kind} of @evalmany/cases/write: Cannot find module '${peer}'`),
         ),
       );
-      expect(report).not.toContain('@trialkit/cases/optional');
+      expect(report).not.toContain('@evalmany/cases/optional');
     } finally {
       vi.unstubAllEnvs();
     }
@@ -165,9 +165,9 @@ describe('packed entry lookup without external peers', () => {
 describe('a cell of the table of compilers', () => {
   const SETTING = { name: 'node16, CommonJS app', type: 'commonjs', moduleResolution: 'node16' };
   const ENTRIES = [
-    "import { describeEval } from '@trialkit/node-test';",
-    "import { describeEval as describeEvalVitest } from '@trialkit/vitest';",
-    "import { defineEval } from '@trialkit/core';",
+    "import { describeEval } from '@evalmany/node-test';",
+    "import { describeEval as describeEvalVitest } from '@evalmany/vitest';",
+    "import { defineEval } from '@evalmany/core';",
   ].join('\n');
   const ESM_ERROR = 'entries.ts(2,1): error TS1479: Cannot load this ESM import from CommonJS.';
 
@@ -224,7 +224,7 @@ describe('a cell of the table of compilers', () => {
     'emit.ts(2,1)',
     undefined,
   ])('does not admit TS1479 at %s', (location) => {
-    const diagnostic = `${location ? `${location}: ` : ''}error TS1479: Cannot import trialkit.`;
+    const diagnostic = `${location ? `${location}: ` : ''}error TS1479: Cannot import evalmany.`;
     const { result, problems } = run(
       `console.log(${JSON.stringify(diagnostic)}); process.exit(2);`,
     );
@@ -246,7 +246,7 @@ describe('a cell of the table of compilers', () => {
 
   it('accepts real TS 5.4 diagnostics for ESM-only imports but not a dual export mutation', () => {
     const dir = scratch('install-node16-');
-    const manifest = 'node_modules/@trialkit/judge/package.json';
+    const manifest = 'node_modules/@evalmany/judge/package.json';
     const exports = {
       '.': './index.d.mts',
       './typesafe': { import: './typesafe.d.mts', require: './typesafe.d.cts' },
@@ -257,21 +257,21 @@ describe('a cell of the table of compilers', () => {
       'entries.ts': [
         'import {',
         '  cli',
-        "} from 'trialkit';",
-        "import { typesafeDecisions } from '@trialkit/judge/typesafe';",
-        "import { describeEval } from '@trialkit/vitest';",
+        "} from 'evalmany';",
+        "import { typesafeDecisions } from '@evalmany/judge/typesafe';",
+        "import { describeEval } from '@evalmany/vitest';",
         'void [cli, typesafeDecisions, describeEval];',
       ].join('\n'),
       [manifest]: JSON.stringify({ exports }),
-      'node_modules/trialkit/package.json': '{"exports":"./index.d.mts"}',
-      'node_modules/trialkit/index.d.mts': 'export declare const cli: number;',
-      'node_modules/@trialkit/judge/index.d.mts': 'export declare const judge: number;',
-      'node_modules/@trialkit/judge/typesafe.d.mts':
+      'node_modules/evalmany/package.json': '{"exports":"./index.d.mts"}',
+      'node_modules/evalmany/index.d.mts': 'export declare const cli: number;',
+      'node_modules/@evalmany/judge/index.d.mts': 'export declare const judge: number;',
+      'node_modules/@evalmany/judge/typesafe.d.mts':
         'export declare const typesafeDecisions: number;',
-      'node_modules/@trialkit/judge/typesafe.d.cts':
+      'node_modules/@evalmany/judge/typesafe.d.cts':
         'export declare const typesafeDecisions: number;',
-      'node_modules/@trialkit/vitest/package.json': '{"exports":"./index.d.mts"}',
-      'node_modules/@trialkit/vitest/index.d.mts': 'export declare const describeEval: number;',
+      'node_modules/@evalmany/vitest/package.json': '{"exports":"./index.d.mts"}',
+      'node_modules/@evalmany/vitest/index.d.mts': 'export declare const describeEval: number;',
     });
     const compiler = findCompilers().find(({ name }) => name === 'typescript-5.4');
     const problems = [];
@@ -341,15 +341,15 @@ describe('a cell of the table of compilers', () => {
 });
 
 describe('the packed manifests', () => {
-  const manifest = (name, peers = { '@trialkit/core': '^0.1.0' }) => ({
+  const manifest = (name, peers = { '@evalmany/core': '^0.1.0' }) => ({
     name,
     version: '0.1.0',
     peerDependencies: peers,
   });
   const good = () => [
-    { name: '@trialkit/core', version: '0.1.0' },
-    manifest('@trialkit/vitest'),
-    manifest('trialkit'),
+    { name: '@evalmany/core', version: '0.1.0' },
+    manifest('@evalmany/vitest'),
+    manifest('evalmany'),
   ];
 
   it('have no problem when the peers name the version of core', () => {
@@ -358,19 +358,19 @@ describe('the packed manifests', () => {
 
   it('fail for a workspace: range that pnpm pack should have replaced', () => {
     const manifests = good();
-    manifests[1] = manifest('@trialkit/vitest', { '@trialkit/core': 'workspace:^' });
+    manifests[1] = manifest('@evalmany/vitest', { '@evalmany/core': 'workspace:^' });
 
     expect(packedManifestProblems(manifests)).toEqual([
-      '@trialkit/vitest: the packed package.json has a workspace: range',
+      '@evalmany/vitest: the packed package.json has a workspace: range',
     ]);
   });
 
   it('fail for a peer range of core that is not the caret range of its version', () => {
     const manifests = good();
-    manifests[1] = manifest('@trialkit/vitest', { '@trialkit/core': '^0.0.9' });
+    manifests[1] = manifest('@evalmany/vitest', { '@evalmany/core': '^0.0.9' });
 
     expect(packedManifestProblems(manifests)).toEqual([
-      '@trialkit/vitest: the packed peer range of @trialkit/core is ^0.0.9, expected ^0.1.0',
+      '@evalmany/vitest: the packed peer range of @evalmany/core is ^0.0.9, expected ^0.1.0',
     ]);
   });
 });
@@ -525,14 +525,14 @@ describe('the events of a packed runner', () => {
 describe('the Anthropic optional peer install matrix', () => {
   function packages(root, range) {
     for (const [name, manifest] of [
-      ['core', { name: '@trialkit/core', version: '0.1.0' }],
+      ['core', { name: '@evalmany/core', version: '0.1.0' }],
       [
         'judge',
         {
-          name: '@trialkit/judge',
+          name: '@evalmany/judge',
           version: '0.1.0',
           peerDependencies: {
-            '@trialkit/core': '^0.1.0',
+            '@evalmany/core': '^0.1.0',
             '@anthropic-ai/sdk': range,
           },
           peerDependenciesMeta: { '@anthropic-ai/sdk': { optional: true } },
@@ -560,11 +560,11 @@ describe('the Anthropic optional peer install matrix', () => {
   it.each([
     [
       'npm',
-      'npm error code ERESOLVE\nnpm error Could not resolve dependency:\nnpm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @trialkit/judge@0.1.0\n',
+      'npm error code ERESOLVE\nnpm error Could not resolve dependency:\nnpm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @evalmany/judge@0.1.0\n',
     ],
     [
       'pnpm',
-      '[ERR_PNPM_PEER_DEP_ISSUES] Unmet peer dependencies\n\n✕ unmet peer @anthropic-ai/sdk\n  Installed: 0.91.0\n  Wanted:\n    "^1.0.0":\n      @trialkit/judge@0.1.0\n',
+      '[ERR_PNPM_PEER_DEP_ISSUES] Unmet peer dependencies\n\n✕ unmet peer @anthropic-ai/sdk\n  Installed: 0.91.0\n  Wanted:\n    "^1.0.0":\n      @evalmany/judge@0.1.0\n',
     ],
   ])('requires a genuine %s failure for the tested peer', (manager, stderr) => {
     expect(anthropicPeerConflict(manager, { status: 1, stderr })).toBe(true);
@@ -581,7 +581,7 @@ describe('the Anthropic optional peer install matrix', () => {
   it('does not mistake an npm peer in the context for the unresolved dependency', () => {
     const stderr = [
       'npm error code ERESOLVE',
-      'npm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @trialkit/judge@0.1.0',
+      'npm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @evalmany/judge@0.1.0',
       'npm error Could not resolve dependency:',
       'npm error peer other@"^1.0.0" from another-package@2.0.0',
     ].join('\n');

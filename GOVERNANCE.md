@@ -1,6 +1,6 @@
 # Governance
 
-trialkit is maintainer-led. [@lzehrung](https://github.com/lzehrung) merges changes and makes the final decision when contributors disagree. A maintainer states the reason for a decision on the issue or pull request.
+evalmany is maintainer-led. [@lzehrung](https://github.com/lzehrung) merges changes and makes the final decision when contributors disagree. A maintainer states the reason for a decision on the issue or pull request.
 
 ## How we decide
 

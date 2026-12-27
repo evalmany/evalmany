@@ -16,8 +16,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from python.judge.tests.support import answering, server
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     DecisionRequest,
     EvalCase,
@@ -31,9 +30,10 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.judge import openai_compatible, openai_model
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.judge.vision import VisionRequest
+from evalmany.judge import openai_compatible, openai_model
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.judge.vision import VisionRequest
+from python.judge.tests.support import answering, server
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/openai-compatible.json").read_text(

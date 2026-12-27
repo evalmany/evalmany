@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { defineEval, isInfrastructureError, runEval } from '@trialkit/core';
+import { defineEval, isInfrastructureError, runEval } from '@evalmany/core';
 import { expect, it, vi } from 'vitest';
 import { calibrate, classifierJudge, classifierV1 } from '../src/index.js';
 import { aCase, fakeContext, fakeModel, rejection } from './helpers.js';

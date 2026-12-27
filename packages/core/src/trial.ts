@@ -401,7 +401,7 @@ export function failureDetail({ scores, error }: TrialResult): string | undefine
 /**
  * The input in the attachment `run`, a snapshot as `ctx.attach` makes one. A case without an input
  * (`undefined`) records none. The task can change its input. When the task returned and made it
- * something that JSON cannot hold, that is a mistake in the use of trialkit (`misuse`). When the
+ * something that JSON cannot hold, that is a mistake in the use of evalmany (`misuse`). When the
  * task threw, its error stays the result, so the input is recorded as `not JSON: <reason>`. A value
  * that throws while core reads it (a `toJSON` that throws) has the reason `the value could not be
  * read`.
@@ -420,7 +420,7 @@ function runInput(input: unknown, taskThrew: boolean): unknown {
 /**
  * The output in the attachment `run`, a snapshot: as it is when an event can hold it, else its text.
  * A task that returns nothing records `null`, as `ctx.attach` records `undefined`. A value that
- * throws while core reads it (a getter, a `toJSON`) is a mistake in the use of trialkit (`misuse`),
+ * throws while core reads it (a getter, a `toJSON`) is a mistake in the use of evalmany (`misuse`),
  * as for the input: the quality of the answer is not in question.
  */
 function runOutput(output: unknown): unknown {

@@ -117,7 +117,7 @@ describe('shiftHeadings', () => {
 describe('renderBlock', () => {
   it('writes the command and the output, formatted as Biome formats the file', () => {
     const output = [
-      '## trialkit report',
+      '## evalmany report',
       '',
       '1 eval.',
       '',
@@ -139,9 +139,9 @@ describe('renderBlock', () => {
       [
         '<!-- Written by pnpm docs:reports from examples/support-triage/history-sample. Do not edit it: change the history. -->',
         '',
-        'The output of `trialkit report examples/support-triage/history-sample --by model,prompt --format markdown`, without its `Source JSONL` lines:',
+        'The output of `evalmany report examples/support-triage/history-sample --by model,prompt --format markdown`, without its `Source JSONL` lines:',
         '',
-        '#### trialkit report',
+        '#### evalmany report',
         '',
         '1 eval.',
         '',
@@ -159,16 +159,16 @@ describe('renderBlock', () => {
   });
 
   it('keeps a comparison comment complete and names both histories', () => {
-    const output = '## trialkit compare\n\nTotal coverage: 3 of 3 baseline cases compared.\n';
+    const output = '## evalmany compare\n\nTotal coverage: 3 of 3 baseline cases compared.\n';
     const block = renderBlock('pr-regression', 3, 'docs/x.md', output);
     expect(block).toContain(
       'from examples/history/outcomes/base and examples/history/outcomes/regression.',
     );
     expect(block).toContain(
-      'trialkit compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression',
+      'evalmany compare examples/history/outcomes/base examples/history/outcomes/regression --by model --format markdown --fail-on-regression',
     );
     expect(block).toContain(
-      '#### trialkit compare\n\nTotal coverage: 3 of 3 baseline cases compared.',
+      '#### evalmany compare\n\nTotal coverage: 3 of 3 baseline cases compared.',
     );
     expect(block).not.toContain('without its `Source JSONL` lines');
   });
@@ -250,7 +250,7 @@ describe('runReport comparisons', () => {
   const scratch = scratchFolders();
 
   const headHistory = (model) => {
-    const file = join(scratch('trialkit-doc-head-'), 'head.jsonl');
+    const file = join(scratch('evalmany-doc-head-'), 'head.jsonl');
     const events = readFileSync(
       new URL('../../examples/history/outcomes/base/pr-outcomes-base.jsonl', import.meta.url),
       'utf8',
@@ -275,7 +275,7 @@ describe('runReport comparisons', () => {
     ['pr-replay-miss', 'errors (infrastructure), coverage', 'No recording matches'],
   ])('returns the complete Markdown when %s fails the gate', (name, category, message) => {
     const markdown = runReport(name);
-    expect(markdown).toMatch(/^## trialkit compare\n\nTotal coverage:/);
+    expect(markdown).toMatch(/^## evalmany compare\n\nTotal coverage:/);
     expect(markdown).toContain(`Gate failed: ${category}.`);
     if (message) {
       expect(markdown).toContain('| case login | infrastructure:');
@@ -306,9 +306,9 @@ describe('runReport comparisons', () => {
   });
 
   it('writes a completed comparison to the requested output file', () => {
-    const out = join(scratch('trialkit-doc-comment-'), 'comparison.md');
+    const out = join(scratch('evalmany-doc-comment-'), 'comparison.md');
     expect(runReport('pr-regression', { out })).toBe('');
-    expect(readFileSync(out, 'utf8')).toMatch(/^## trialkit compare\n\nTotal coverage:/);
+    expect(readFileSync(out, 'utf8')).toMatch(/^## evalmany compare\n\nTotal coverage:/);
   });
 
   it('accepts a failed JSON comparison that compared cases', () => {
@@ -323,7 +323,7 @@ describe('runReport comparisons', () => {
     const head = headHistory('local:unmatched-model');
     try {
       report.head = head;
-      expect(() => runReport('pr-regression', { format })).toThrow('trialkit: gate failed');
+      expect(() => runReport('pr-regression', { format })).toThrow('evalmany: gate failed');
     } finally {
       report.head = originalHead;
     }
@@ -448,7 +448,7 @@ describe('refreshReports', () => {
   const scratch = scratchFolders();
   let root;
   beforeEach(() => {
-    root = scratch('trialkit-reports-');
+    root = scratch('evalmany-reports-');
   });
 
   const write = (file, text) => writeFileSync(join(root, file), text);

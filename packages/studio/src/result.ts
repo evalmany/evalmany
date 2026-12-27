@@ -1,4 +1,4 @@
-import { canonicalJson, isPlainObject } from '@trialkit/core/util';
+import { canonicalJson, isPlainObject } from '@evalmany/core/util';
 import type { JsonObject, LoadValue, RunValue } from './protocol.js';
 import { inputHashesValue } from './protocol.js';
 

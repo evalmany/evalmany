@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeCases } from '@trialkit/cases/write';
-import { fromFunction, type ModelClient } from '@trialkit/core';
-import { readCases } from '@trialkit/core/node';
-import { generateCases } from '@trialkit/judge/generate';
+import { writeCases } from '@evalmany/cases/write';
+import { fromFunction, type ModelClient } from '@evalmany/core';
+import { readCases } from '@evalmany/core/node';
+import { generateCases } from '@evalmany/judge/generate';
 
 export const SEEDS = fileURLToPath(new URL('../seeds.jsonl', import.meta.url));
 

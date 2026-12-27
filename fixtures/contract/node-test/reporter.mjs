@@ -12,7 +12,7 @@ export default async function* reporter(source) {
   const collector = new Collector();
   for await (const event of source) collector.add(event);
   const { tests, errors, output } = collector;
-  writeFileSync(process.env.TRIALKIT_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
+  writeFileSync(process.env.EVALMANY_CONTRACT_REPORT, JSON.stringify({ tests, errors, output }));
   yield `${tests.length} tests\n`;
 }
 
@@ -87,6 +87,6 @@ function original(failure) {
     message: error.message,
     stack: error.stack,
     causes: causesOf(error.cause),
-    trialkit: error.trialkit,
+    evalmany: error.evalmany,
   };
 }

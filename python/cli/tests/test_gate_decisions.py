@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import CompareOptions
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import CompareOptions
 
 
 def _case(case_id: str, outcome: str = "pass", tags: list[str] | None = None) -> dict[str, Any]:
@@ -56,7 +56,7 @@ def _history(path: Path, *runs: dict[str, Any]) -> str:
                     "earlyStop": run.get("early", False),
                     "errorRetries": 0,
                 },
-                "library": {"name": "trialkit-core", "version": "1"},
+                "library": {"name": "evalmany-core", "version": "1"},
             }
         )
         for case in records:

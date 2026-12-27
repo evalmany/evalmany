@@ -4,8 +4,8 @@
 // file carries out. The set stays manifest-only whatever the license of its source, the manifest
 // holds no source text, a conservative filter drops hazards that the repository must not process,
 // and each case keeps the human votes behind its label.
-import type { Metadata } from '@trialkit/core';
-import { describeValue } from '@trialkit/core/util';
+import type { Metadata } from '@evalmany/core';
+import { describeValue } from '@evalmany/core/util';
 import type { RecipeCase, Split } from '../recipes.ts';
 import type { FixtureSpec } from './shared/converter.ts';
 import { parseCsv } from './shared/csv.ts';

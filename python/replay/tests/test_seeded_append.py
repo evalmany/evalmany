@@ -10,8 +10,8 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse, HttpTransport
-from trialkit.replay import (
+from evalmany.judge.http import HttpRequest, HttpResponse, HttpTransport
+from evalmany.replay import (
     Cassette,
     CassetteEntry,
     CassetteResponse,
@@ -92,7 +92,7 @@ def test_seeded_append_isolates_aliases_after_reopening(
             record = recording_http(upstream, cassette, mode=mode, save=save)
         else:
             native = importlib.import_module(family)
-            integration = importlib.import_module(f"trialkit.replay.{family}")
+            integration = importlib.import_module(f"evalmany.replay.{family}")
 
             def handler(request: Any) -> Any:
                 response = upstream(

@@ -1,4 +1,4 @@
-import type { EvalCase, Span } from '@trialkit/core';
+import type { EvalCase, Span } from '@evalmany/core';
 import {
   canonicalJson,
   describeValue,
@@ -6,7 +6,7 @@ import {
   isPlainObject,
   misuseError,
   trimText,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import {
   ConversationProblem,
   type ConversationTurn,

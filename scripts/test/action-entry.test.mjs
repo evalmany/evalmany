@@ -45,7 +45,7 @@ async function start({
   comparison = 'text',
   env,
 }) {
-  const dir = scratch('trialkit-entry-');
+  const dir = scratch('evalmany-entry-');
   const server = github ? await github.serve() : undefined;
   if (server) servers.push(server);
   writeFileSync(join(dir, 'event.json'), JSON.stringify(event));
@@ -60,7 +60,7 @@ async function start({
     GITHUB_RUN_ID: '1234',
     GITHUB_OUTPUT: output,
     INPUT_FILE: join(dir, 'comparison.md'),
-    INPUT_MARKER: '<!-- trialkit-compare -->',
+    INPUT_MARKER: '<!-- evalmany-compare -->',
     INPUT_TOKEN: 'test-token',
     INPUT_AUTHOR: 'github-actions[bot]',
   };

@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -18,9 +18,9 @@ from trialkit.core import (
     from_transcription_function,
     run_eval,
 )
-from trialkit.core.internal import MeteredResponseError
-from trialkit.core.testing import trial_context
-from trialkit.scorers.audio import (
+from evalmany.core.internal import MeteredResponseError
+from evalmany.core.testing import trial_context
+from evalmany.scorers.audio import (
     AudioReply,
     Pcm16,
     Scorer,

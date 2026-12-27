@@ -7,15 +7,15 @@ import type {
   ScoreArgs,
   Scorer,
   Span,
-} from '@trialkit/core';
-import { configText, rejectUnknownKeys } from '@trialkit/core/internal';
+} from '@evalmany/core';
+import { configText, rejectUnknownKeys } from '@evalmany/core/internal';
 import {
   canonicalJson,
   describeValue,
   isPlainObject,
   misuseError,
   sha256Hex,
-} from '@trialkit/core/util';
+} from '@evalmany/core/util';
 import { askDecisions, confidenceOf, decisionClientOf, probability } from './decision-run.js';
 import { checkWellFormed } from './options.js';
 

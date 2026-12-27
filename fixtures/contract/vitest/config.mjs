@@ -10,7 +10,7 @@ export function contractConfig(configUrl) {
     resolve: {
       // The test files are outside the workspace. Resolve these packages from the workspace root,
       // so that the suite loads the workspace's copies, which load the workspace's Vitest.
-      dedupe: ['@trialkit/core', '@trialkit/vitest'],
+      dedupe: ['@evalmany/core', '@evalmany/vitest'],
     },
     test: {
       dir: fileURLToPath(new URL('.', import.meta.url)),

@@ -1,4 +1,4 @@
-import { percent } from '@trialkit/core/internal';
+import { percent } from '@evalmany/core/internal';
 import type { EvalSummary, HistorySummary, PassKCase } from '../model/types.js';
 import type { TrialRecord, TrialRecordsByRun } from '../read/types.js';
 import { firstCodePoints } from '../util.js';
@@ -24,7 +24,7 @@ export function renderMarkdown(summary: HistorySummary, trials?: TrialRecordsByR
   const evals = summary.evals;
   const lines = new ReportLines();
   appendBlocks(lines, [
-    { type: 'heading', level: 1, text: 'trialkit report' },
+    { type: 'heading', level: 1, text: 'evalmany report' },
     { type: 'paragraph', text: overviewText(summary).join(' ') },
     ...(evals.length === 0 ? [{ type: 'paragraph' as const, text: 'No runs to report.' }] : []),
   ]);

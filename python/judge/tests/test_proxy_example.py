@@ -15,8 +15,8 @@ from typing import Any
 
 import pytest
 
+from evalmany.core import InfrastructureError, ModelRequest
 from python.judge.tests.support import answering, server
-from trialkit.core import InfrastructureError, ModelRequest
 
 README = Path(__file__).resolve().parents[1] / "README.md"
 CHAT_REPLY = {"model": "m", "choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]}

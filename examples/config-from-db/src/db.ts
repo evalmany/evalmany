@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { casesFromRows } from '@trialkit/core';
+import { casesFromRows } from '@evalmany/core';
 
 /** The row that the app uses. */
 export const PRODUCTION = 'production';

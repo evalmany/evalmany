@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-import trialkit.judge as trialkit_judge
-import trialkit.judge.metrics as trialkit_metrics
-from trialkit.core import EvalCase, TrialContext
-from trialkit.core.util import canonical_json, sha256_hex
-from trialkit.judge import (
+import evalmany.judge as evalmany_judge
+import evalmany.judge.metrics as evalmany_metrics
+from evalmany.core import EvalCase, TrialContext
+from evalmany.core.util import canonical_json, sha256_hex
+from evalmany.judge import (
     JudgeTemplate,
     Metric,
     ModelReply,
@@ -27,7 +27,7 @@ from trialkit.judge import (
     rubric_judge,
     trajectory_judge,
 )
-from trialkit.judge._evidence import EVIDENCE_FIELDS
+from evalmany.judge._evidence import EVIDENCE_FIELDS
 
 ROOT = Path(__file__).resolve().parents[3]
 ROWS = [
@@ -41,14 +41,14 @@ ROWS = [
 
 def _template(path: Path) -> JudgeTemplate:
     """The built-in template of a file of spec, found by its name: a file with no constant is an
-    error. A metric (a template with `evidence`) is a constant of `trialkit.judge.metrics` and holds
-    its template. Any other template is a constant of `trialkit.judge`, and so is the template that
+    error. A metric (a template with `evidence`) is a constant of `evalmany.judge.metrics` and holds
+    its template. Any other template is a constant of `evalmany.judge`, and so is the template that
     compares two responses (it has `responseA`): it has no metric judge.
     """
     name = path.name.removesuffix(".json").replace("-", "_").replace(".v", "_v")
     evidence = json.loads(path.read_text(encoding="utf-8")).get("evidence")
     metric = evidence is not None and "responseA" not in evidence
-    constant = getattr(trialkit_metrics if metric else trialkit_judge, name)
+    constant = getattr(evalmany_metrics if metric else evalmany_judge, name)
     template: JudgeTemplate = constant.template if isinstance(constant, Metric) else constant
     return template
 
@@ -111,7 +111,7 @@ def _check_metric_prompt(row: dict[str, Any]) -> None:
     too, so no prompt may show its value. A metric that grades spans has the `spans` that its trial
     recorded, and the `transcript` that they become.
     """
-    constant = getattr(trialkit_metrics, f"{row['id'].replace('-', '_')}_v{row['version']}")
+    constant = getattr(evalmany_metrics, f"{row['id'].replace('-', '_')}_v{row['version']}")
     assert isinstance(constant, Metric)
     template = constant.template
     label = next(iter(row["choices"] or {}), None)
@@ -178,7 +178,7 @@ def _check_pairwise_prompt(row: dict[str, Any]) -> None:
     read is in it too. The two calls send `system` twice and `users` in order, each with the schema
     of the template and no temperature, and no prompt shows the value of that key.
     """
-    template = trialkit_judge.preference_v1
+    template = evalmany_judge.preference_v1
     requests: list[ModelRequest] = []
 
     def reply(request: ModelRequest) -> ModelReply:
@@ -274,7 +274,7 @@ def test_assembled_prompt(row: dict[str, Any]) -> None:
     if row.get("untrustedClosingTag"):
         guard = re.search(
             r"A literal placeholder.*?end of the part\.",
-            trialkit_metrics.faithfulness_v1.template.system,
+            evalmany_metrics.faithfulness_v1.template.system,
         )
         assert guard is not None
         assert guard.group() in requests[0].messages[0].content
@@ -314,7 +314,7 @@ def test_rejects_a_match_schema_that_permits_a_label_without_its_quote() -> None
     )
     spec["schema"]["properties"]["matches"]["items"]["required"] = ["label", "field"]
     with pytest.raises(TypeError, match=r"schema.*matches"):
-        trialkit_judge.load_template(spec)
+        evalmany_judge.load_template(spec)
 
 
 @pytest.mark.parametrize("template", METRICS, ids=lambda item: f"{item.id}@{item.version}")
@@ -362,7 +362,7 @@ def test_shipped_templates_equal_spec() -> None:
         if "pass_rule" in fields:
             fields["passRule"] = fields.pop("pass_rule")
         assert fields == json.loads(path.read_text(encoding="utf-8"))
-        packaged = ROOT / "python/judge/src/trialkit/judge" / path.name
+        packaged = ROOT / "python/judge/src/evalmany/judge" / path.name
         assert packaged.read_bytes() == path.read_bytes()
 
 

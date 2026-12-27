@@ -4,14 +4,14 @@
     "noEmit": true,
     // Typecheck runs before the build, so resolve the workspace packages to their sources.
     "paths": {
-      "@trialkit/core": ["../core/src/index.ts"],
-      "@trialkit/core/adapter": ["../core/src/adapter.ts"],
-      "@trialkit/core/internal": ["../core/src/internal.ts"],
-      "@trialkit/core/node": ["../core/src/node/index.ts"],
-      "@trialkit/core/util": ["../core/src/util.ts"],
-      "@trialkit/studio": ["./src/index.ts"],
-      "@trialkit/studio/draft": ["./src/draft.ts"],
-      "trialkit": ["../cli/src/index.ts"]
+      "@evalmany/core": ["../core/src/index.ts"],
+      "@evalmany/core/adapter": ["../core/src/adapter.ts"],
+      "@evalmany/core/internal": ["../core/src/internal.ts"],
+      "@evalmany/core/node": ["../core/src/node/index.ts"],
+      "@evalmany/core/util": ["../core/src/util.ts"],
+      "@evalmany/studio": ["./src/index.ts"],
+      "@evalmany/studio/draft": ["./src/draft.ts"],
+      "evalmany": ["../cli/src/index.ts"]
     }
   },
   "include": ["src", "test"]

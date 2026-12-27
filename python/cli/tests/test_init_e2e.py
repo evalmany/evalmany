@@ -1,9 +1,9 @@
-"""A project that `trialkit init` set up: the eval that it wrote runs under pytest with no key and
+"""A project that `evalmany init` set up: the eval that it wrote runs under pytest with no key and
 no network call to a provider, writes a run, and two runs compare.
 
 The model evals run against a server on the loopback address, which answers like the provider.
 They record once, with a key, and then replay with the server gone and no key through
-trialkit-replay, with no paid call.
+evalmany-replay, with no paid call.
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ from typing import Any
 import pytest
 from ruamel.yaml import YAML
 
-from trialkit.cli import _version, main
-from trialkit.cli._init import run_init
+from evalmany.cli import _version, main
+from evalmany.cli._init import run_init
 
 GOLDEN = Path(__file__).resolve().parent / "init"
 RUNNER_RANGES = Path(__file__).resolve().parents[3] / "spec/fixtures/init/runner-ranges.json"
@@ -100,7 +100,7 @@ def action_commit(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def environment(**extra: str) -> dict[str, str]:
     """The environment of a developer who has set no key and no record switch."""
-    drop = {"TRIALKIT_RECORD", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "PYTEST_ADDOPTS"}
+    drop = {"EVALMANY_RECORD", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "PYTEST_ADDOPTS"}
     drop |= {name for name in os.environ if name.lower().endswith("_proxy")}
     env = {name: value for name, value in os.environ.items() if name not in drop}
     return {**env, "NO_PROXY": "127.0.0.1", **extra}
@@ -242,7 +242,7 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
     provider: FakeProvider,
     model: str,
 ) -> None:
-    assert importlib.util.find_spec("trialkit.replay") is not None
+    assert importlib.util.find_spec("evalmany.replay") is not None
     project = make_project(tmp_path)
     init_project(project, capsys, "--model", model)
     point_at(project, model, provider.url)
@@ -253,7 +253,7 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
     assert missing.returncode != 0
     assert "No recording matches" in missing.stdout
     assert key_name in missing.stdout
-    assert "TRIALKIT_RECORD=auto" in missing.stdout
+    assert "EVALMANY_RECORD=auto" in missing.stdout
     assert "Real calls can cost money." in missing.stdout
     assert provider.requests == []
     assert not cassette.exists()
@@ -262,7 +262,7 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
     assert errors == ["InfrastructureError"]
 
     recorded = pytest_in(
-        project, "evals", "-v", env=environment(TRIALKIT_RECORD="1", **{key_name: KEY})
+        project, "evals", "-v", env=environment(EVALMANY_RECORD="1", **{key_name: KEY})
     )
 
     assert recorded.returncode == 0, recorded.stdout + recorded.stderr
@@ -284,7 +284,7 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
     seed = json.loads(cassette.read_bytes())
     seed["entries"][0]["responses"].pop()
     cassette.write_text(json.dumps(seed), encoding="utf-8")
-    added = pytest_in(project, "evals", env=environment(TRIALKIT_RECORD="auto", **{key_name: KEY}))
+    added = pytest_in(project, "evals", env=environment(EVALMANY_RECORD="auto", **{key_name: KEY}))
     assert added.returncode == 0, added.stdout + added.stderr
     assert len(provider.requests) == 4
     other = {
@@ -293,7 +293,7 @@ def test_a_model_eval_records_once_and_replays_with_no_provider_and_no_key(
     }
     seed["entries"].append(other)
     cassette.write_text(json.dumps(seed), encoding="utf-8")
-    refreshed = pytest_in(project, "evals", env=environment(TRIALKIT_RECORD="1", **{key_name: KEY}))
+    refreshed = pytest_in(project, "evals", env=environment(EVALMANY_RECORD="1", **{key_name: KEY}))
     assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     assert json.loads(cassette.read_bytes())["entries"][1] == other
     before = cassette.read_bytes()
@@ -337,7 +337,7 @@ def test_a_recording_needs_its_key_and_names_it(
     project = make_project(tmp_path)
     init_project(project, capsys, "--model", "openai")
 
-    result = pytest_in(project, "evals", env=environment(TRIALKIT_RECORD="1"))
+    result = pytest_in(project, "evals", env=environment(EVALMANY_RECORD="1"))
 
     assert result.returncode != 0
     assert "A recording needs OPENROUTER_API_KEY." in result.stdout + result.stderr
@@ -384,9 +384,9 @@ def test_the_lock_of_the_member_golden_is_current_and_serves_the_locked_install(
     current = run_uv(binary, "lock", "--check", "--offline", cwd=before)
     init_project(after / "apps" / "demo", capsys)
     command, folder = head_install(
-        after, "trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml"
+        after, "evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml"
     )
-    # Init adds `pytest-trialkit` to the dev group. The lock lacks it (the `uv sync` that init
+    # Init adds `pytest-evalmany` to the dev group. The lock lacks it (the `uv sync` that init
     # prints locks it) and no index serves it offline, so the install of the head runs on the
     # input, as it was before that edit.
     install = run_uv(
@@ -421,13 +421,13 @@ def test_a_project_outside_the_workspace_installs_without_the_flag_that_uv_refus
         '[project]\nname = "init-demo"\nversion = "0.1.0"\nrequires-python = ">=3.11"\n'
     )
 
-    # Both installs run before init, whose `pytest-trialkit` requirement no index serves offline.
+    # Both installs run before init, whose `pytest-evalmany` requirement no index serves offline.
     plain = run_uv(binary, "sync", "--dry-run", "--offline", cwd=project)
     locked = run_uv(binary, "sync", "--locked", "--dry-run", "--offline", cwd=project)
     init_project(project, capsys, "--pm", "uv")
     command, _folder = head_install(
         tmp_path,
-        "trialkit-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml",
+        "evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml",
     )
 
     assert lock.returncode == 0, lock.stdout + lock.stderr

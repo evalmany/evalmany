@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from trialkit.judge.http import HttpRequest, HttpResponse
-from trialkit.replay import (
+from evalmany.judge.http import HttpRequest, HttpResponse
+from evalmany.replay import (
     Cassette,
     _files,
     cassette_saver,
@@ -20,8 +20,8 @@ from trialkit.replay import (
     recording_http,
     replay_http,
 )
-from trialkit.replay._json import dumps
-from trialkit.replay._state import State
+from evalmany.replay._json import dumps
+from evalmany.replay._state import State
 
 
 @pytest.fixture(autouse=True)

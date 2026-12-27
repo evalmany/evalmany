@@ -12,41 +12,41 @@
     "eval:script": "node scripts/run-evals.ts",
     "record": "vitest run --project record",
     "calibrate": "node scripts/calibrate.ts",
-    "report": "trialkit report eval-results --by model,prompt",
-    "report:sample": "trialkit report history-sample --by model,prompt",
+    "report": "evalmany report eval-results --by model,prompt",
+    "report:sample": "evalmany report history-sample --by model,prompt",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "openai": "^7.47.0"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/judge": "workspace:*",
-    "@trialkit/replay": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
-    "@trialkit/vitest": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/judge": "workspace:*",
+    "@evalmany/replay": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
+    "@evalmany/vitest": "workspace:*",
     "@types/node": "^22.19.0",
-    "trialkit": "workspace:*",
+    "evalmany": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/judge": {
+    "@evalmany/judge": {
       "injected": true
     },
-    "@trialkit/replay": {
+    "@evalmany/replay": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     },
-    "@trialkit/vitest": {
+    "@evalmany/vitest": {
       "injected": true
     },
-    "trialkit": {
+    "evalmany": {
       "injected": true
     }
   }

@@ -1,4 +1,4 @@
-import type { Span } from '@trialkit/core';
+import type { Span } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import {
   PANEL_BYTES,

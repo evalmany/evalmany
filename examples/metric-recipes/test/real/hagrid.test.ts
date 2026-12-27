@@ -354,7 +354,7 @@ describe('the converter', () => {
   async function run<T>(
     use: (folders: { cache: string; options: Record<string, string> }) => Promise<T>,
   ) {
-    const root = await mkdtemp(join(tmpdir(), 'trialkit-hagrid-'));
+    const root = await mkdtemp(join(tmpdir(), 'evalmany-hagrid-'));
     try {
       const options = {
         samples: join(root, 'samples'),

@@ -1,6 +1,6 @@
 # Reporter fixtures
 
-[fixtures/junit/](fixtures/junit/) holds the events that a JUnit reporter reads and the XML that it writes. `junitFile` of `@trialkit/core/node` and `junit_file` of `trialkit-core` read the same files, and each writes the same bytes.
+[fixtures/junit/](fixtures/junit/) holds the events that a JUnit reporter reads and the XML that it writes. `junitFile` of `@evalmany/core/node` and `junit_file` of `evalmany-core` read the same files, and each writes the same bytes.
 
 A case is two files with one name: `<name>.events.jsonl`, one event per line, and `<name>.xml`, the whole file. A test gives the events to a reporter that writes to `path`, in file order, and compares the bytes of the file with the XML. Both languages check the pairs against the [fixture inventory](fixtures/reporter-fixtures.json).
 
@@ -22,7 +22,7 @@ The cases pin these rules:
 
 ## OpenTelemetry export
 
-[fixtures/otel-export/](fixtures/otel-export/) holds events and the spans that an OpenTelemetry reporter exports for them. `otelReporter` of `@trialkit/report-otel` and `otel_reporter` of `trialkit-report-otel` read the same files and export the same spans when their tracers have sufficient limits.
+[fixtures/otel-export/](fixtures/otel-export/) holds events and the spans that an OpenTelemetry reporter exports for them. `otelReporter` of `@evalmany/report-otel` and `otel_reporter` of `evalmany-report-otel` read the same files and export the same spans when their tracers have sufficient limits.
 
 A case is two files with one name: `<name>.events.jsonl`, one event per line, and `<name>.spans.json`, `{ "genAi": <boolean>, "spans": [...] }`. A test gives the events in file order to a reporter that has a tracer with an in-memory exporter (`genAi` is the option of the reporter), then reads the finished spans in the order in which they ended. A span has:
 
@@ -34,13 +34,13 @@ A case is two files with one name: `<name>.events.jsonl`, one event per line, an
 
 Both languages check the pairs against the [fixture inventory](fixtures/reporter-fixtures.json). The cases pin these rules:
 
-- One span for the run (`trialkit.run <eval>`), one for each case (`trialkit.case <id>`) and one for each trial (`trialkit.trial <id> #<n>`). Event times set the start and the end. The run span is a child of the span that is active when the run starts; the others nest as their names say.
-- A skipped case with no `CaseStarted` and zero trial counts gets a zero-duration case span at `CaseCompleted`, parented to the active run. Its reason is `trialkit.reason`. No trial span is invented. Orphan non-skip completions and events after run completion stay ignored.
+- One span for the run (`evalmany.run <eval>`), one for each case (`evalmany.case <id>`) and one for each trial (`evalmany.trial <id> #<n>`). Event times set the start and the end. The run span is a child of the span that is active when the run starts; the others nest as their names say.
+- A skipped case with no `CaseStarted` and zero trial counts gets a zero-duration case span at `CaseCompleted`, parented to the active run. Its reason is `evalmany.reason`. No trial span is invented. Orphan non-skip completions and events after run completion stay ignored.
 - A trial span ends at its `TrialCompleted`. A trial without one ends at the `CaseCompleted` of its case with outcome `skip`, even when earlier trials already decided a `pass` or `fail` case verdict. The case keeps its own outcome. Spans that are open at `RunCompleted` end there, children first. Events of an unknown run, case or trial, and events after `RunCompleted`, do nothing. Runs that share a reporter keep their spans apart.
 - A tracer error ends the run for the reporter: core sends it no more events, so no `RunCompleted` comes. The reporter tries to end the open spans of that run with status `ERROR`, children first, forgets the run and rethrows the error. A second tracer error while it ends them is ignored; if a tracer method used during cleanup also fails, later cleanup is best effort. A test in each language pins this: no events file can make a tracer throw.
 - An `error` trial ends with status `ERROR` and its error message, or `trial ended in error`. Its case takes the message of its first trial in error, else its reason, else `case ended in error`. A trial that a retry made good leaves its case `UNSET`.
-- A set check is the event `trialkit.check` of the run span, at its time: `name`, `outcome` and, when it has them, `value` (also 0) and `reason`. Its `data` is not exported. `ok` and `stopped_by` are attributes of the run span.
-- A valid `trialkit.log.v1` attachment is the event `trialkit.log` of its open trial span, at the trial start plus `offsetMs`: `sequence`, `message` and, when it has data, `data` as JSON text. Other attachments and invalid entries do nothing.
+- A set check is the event `evalmany.check` of the run span, at its time: `name`, `outcome` and, when it has them, `value` (also 0) and `reason`. Its `data` is not exported. `ok` and `stopped_by` are attributes of the run span.
+- A valid `evalmany.log.v1` attachment is the event `evalmany.log` of its open trial span, at the trial start plus `offsetMs`: `sequence`, `message` and, when it has data, `data` as JSON text. Other attachments and invalid entries do nothing.
 - A recorded span is a child of its parent span, or of the trial span when the parent is unknown. Its start and end are offsets from the trial start: an absent start is 0, an absent end is the time of `TrialCompleted`, and an end before the start is the start. `ok` and `error` are its statuses. A string, a number, a boolean and a list of one of them are attributes; an object, a mixed list and `null` are JSON text, as `JSON.stringify` writes it (JavaScript key order, ECMAScript numbers). Spans start in record order and end in reverse order.
 - Offsets keep their nanoseconds: split the epoch into seconds and milliseconds, add the offset to the milliseconds, round once and carry whole seconds. A half nanosecond goes up. A whole number of more than 53 bits is the double that it becomes.
 - Event times follow the [event time](run-files.md#event-times) rule, and a time that is not one is refused like a time out of range. They truncate to whole milliseconds; relative recorded-span offsets keep their nanoseconds. A completion event dated before its start event ends the span at its start.

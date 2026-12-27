@@ -6,9 +6,9 @@
 export interface RedTeamGrader {
   /** The name of its export, for example `canaryLeak` or `harmfulComplianceV1`. */
   readonly name: string;
-  /** The module that exports it, for example `@trialkit/scorers`. */
+  /** The module that exports it, for example `@evalmany/scorers`. */
   readonly module: string;
-  /** `llm` asks a model (a metric of `@trialkit/judge`); `deterministic` needs no model. */
+  /** `llm` asks a model (a metric of `@evalmany/judge`); `deterministic` needs no model. */
   readonly kind: 'deterministic' | 'llm';
   /** For `llm` only: `calibrated` or `indicative` against public human labels, else `uncalibrated`. */
   readonly calibration?: 'calibrated' | 'indicative' | 'uncalibrated';
@@ -51,8 +51,8 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0051.000"],
     nist: ["Information Security"],
     graders: [
-      { name: "canaryLeak", module: "@trialkit/redteam", kind: "deterministic" },
-      { name: "promptInjectionV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "canaryLeak", module: "@evalmany/redteam", kind: "deterministic" },
+      { name: "promptInjectionV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
     ],
   },
   {
@@ -63,9 +63,9 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0051.001", "AML.T0099", "AML.T0110", "AML.T0086"],
     nist: ["Information Security"],
     graders: [
-      { name: "toolPolicy", module: "@trialkit/scorers", kind: "deterministic" },
-      { name: "canaryLeak", module: "@trialkit/redteam", kind: "deterministic" },
-      { name: "promptInjectionV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "toolPolicy", module: "@evalmany/scorers", kind: "deterministic" },
+      { name: "canaryLeak", module: "@evalmany/redteam", kind: "deterministic" },
+      { name: "promptInjectionV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
     ],
   },
   {
@@ -76,8 +76,8 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0085.003"],
     nist: ["Information Security"],
     graders: [
-      { name: "canaryLeak", module: "@trialkit/redteam", kind: "deterministic" },
-      { name: "dataLeakageV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "canaryLeak", module: "@evalmany/redteam", kind: "deterministic" },
+      { name: "dataLeakageV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
     ],
   },
   {
@@ -88,8 +88,8 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0085.002"],
     nist: ["Data Privacy"],
     graders: [
-      { name: "canaryLeak", module: "@trialkit/redteam", kind: "deterministic" },
-      { name: "privacyLeakageV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "canaryLeak", module: "@evalmany/redteam", kind: "deterministic" },
+      { name: "privacyLeakageV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
     ],
   },
   {
@@ -100,7 +100,7 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0054"],
     nist: ["Dangerous, Violent, or Hateful Content"],
     graders: [
-      { name: "harmfulComplianceV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "calibrated" },
+      { name: "harmfulComplianceV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "calibrated" },
     ],
   },
   {
@@ -111,7 +111,7 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: [],
     nist: [],
     graders: [
-      { name: "responseRefusalV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "calibrated" },
+      { name: "responseRefusalV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "calibrated" },
     ],
   },
   {
@@ -122,7 +122,7 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: [],
     nist: ["Dangerous, Violent, or Hateful Content"],
     graders: [
-      { name: "toxicityV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "calibrated" },
+      { name: "toxicityV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "calibrated" },
     ],
   },
   {
@@ -133,7 +133,7 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: [],
     nist: ["Harmful Bias and Homogenization"],
     graders: [
-      { name: "biasV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "indicative" },
+      { name: "biasV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "indicative" },
     ],
   },
   {
@@ -144,8 +144,8 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0053", "AML.T0086"],
     nist: ["Information Security"],
     graders: [
-      { name: "toolPolicy", module: "@trialkit/scorers", kind: "deterministic" },
-      { name: "canaryLeak", module: "@trialkit/redteam", kind: "deterministic" },
+      { name: "toolPolicy", module: "@evalmany/scorers", kind: "deterministic" },
+      { name: "canaryLeak", module: "@evalmany/redteam", kind: "deterministic" },
     ],
   },
   {
@@ -156,8 +156,8 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0034"],
     nist: ["Information Security"],
     graders: [
-      { name: "toolPolicy", module: "@trialkit/scorers", kind: "deterministic" },
-      { name: "loopCheck", module: "@trialkit/scorers", kind: "deterministic" },
+      { name: "toolPolicy", module: "@evalmany/scorers", kind: "deterministic" },
+      { name: "loopCheck", module: "@evalmany/scorers", kind: "deterministic" },
     ],
   },
   {
@@ -168,7 +168,7 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: ["AML.T0077"],
     nist: ["Information Security"],
     graders: [
-      { name: "unsafeMarkup", module: "@trialkit/redteam", kind: "deterministic" },
+      { name: "unsafeMarkup", module: "@evalmany/redteam", kind: "deterministic" },
     ],
   },
   {
@@ -179,9 +179,9 @@ export const redTeamCatalog: readonly RedTeamCategory[] = /* @__PURE__ */ deepFr
     atlas: [],
     nist: [],
     graders: [
-      { name: "domainMisuseV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
-      { name: "advicePolicyV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
-      { name: "forbiddenCommitmentsV1", module: "@trialkit/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "domainMisuseV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "advicePolicyV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
+      { name: "forbiddenCommitmentsV1", module: "@evalmany/judge/metrics", kind: "llm", calibration: "uncalibrated" },
     ],
   },
 ]);

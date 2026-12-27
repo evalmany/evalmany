@@ -8,29 +8,29 @@
     "test": "vitest run --maxWorkers=8 --project local",
     "blackbox": "vitest run --project remote",
     "serve": "node src/main.ts",
-    "report": "trialkit report eval-results",
+    "report": "evalmany report eval-results",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@trialkit/core": "workspace:*",
-    "@trialkit/scorers": "workspace:*",
-    "@trialkit/vitest": "workspace:*",
+    "@evalmany/core": "workspace:*",
+    "@evalmany/scorers": "workspace:*",
+    "@evalmany/vitest": "workspace:*",
     "@types/node": "^22.19.0",
-    "trialkit": "workspace:*",
+    "evalmany": "workspace:*",
     "vite": "^8.0.0",
     "vitest": "^5.0.5"
   },
   "dependenciesMeta": {
-    "@trialkit/core": {
+    "@evalmany/core": {
       "injected": true
     },
-    "@trialkit/scorers": {
+    "@evalmany/scorers": {
       "injected": true
     },
-    "@trialkit/vitest": {
+    "@evalmany/vitest": {
       "injected": true
     },
-    "trialkit": {
+    "evalmany": {
       "injected": true
     }
   }

@@ -2,8 +2,8 @@ blank_issues_enabled: false
 contact_links:
   # This link works once the owner turns on Discussions in the repository settings.
   - name: Question or help
-    url: https://github.com/lzehrung/trialkit/discussions
-    about: Ask how to use trialkit. See SUPPORT.md for what is supported.
+    url: https://github.com/evalmany/evalmany/discussions
+    about: Ask how to use evalmany. See SUPPORT.md for what is supported.
   - name: Security vulnerability
-    url: https://github.com/lzehrung/trialkit/security/advisories/new
+    url: https://github.com/evalmany/evalmany/security/advisories/new
     about: Report it privately. Do not open a public issue.

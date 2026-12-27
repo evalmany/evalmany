@@ -25,7 +25,7 @@ import { readSpec } from './helpers.js';
  */
 const foreign = (code: string): unknown => runInNewContext(code);
 
-describe('@trialkit/core/util', () => {
+describe('@evalmany/core/util', () => {
   it('exports the documented helpers and nothing else', () => {
     expect(Object.keys(util).sort()).toEqual([
       'canonicalJson',

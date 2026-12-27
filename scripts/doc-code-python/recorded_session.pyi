@@ -1,5 +1,5 @@
-from trialkit.core import Span
-from trialkit.judge import Conversation
+from evalmany.core import Span
+from evalmany.judge import Conversation
 
 conversation: Conversation
 spans: list[Span]

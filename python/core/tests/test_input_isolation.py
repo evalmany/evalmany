@@ -9,8 +9,7 @@ from typing import Any
 
 import pytest
 
-from python.core.tests.support import asynctest, read_spec
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -19,7 +18,8 @@ from trialkit.core import (
     run_eval,
     scorer,
 )
-from trialkit.core._trial import _copy_input
+from evalmany.core._trial import _copy_input
+from python.core.tests.support import asynctest, read_spec
 
 FIXTURE = read_spec("fixtures/input-isolation.json")
 

@@ -12,12 +12,11 @@ from typing import Any, Literal, Self
 
 import pytest
 
-from python.scorers.tests.support import context, read_fixture, score_case
-from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, Scorer, run_eval
-from trialkit.core._errors import is_misuse
-from trialkit.core.internal import js_number
-from trialkit.core.util import describe_value
-from trialkit.scorers import (
+from evalmany.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, Scorer, run_eval
+from evalmany.core._errors import is_misuse
+from evalmany.core.internal import js_number
+from evalmany.core.util import describe_value
+from evalmany.scorers import (
     _tool_calls,
     bleu,
     edit_distance,
@@ -35,8 +34,8 @@ from trialkit.scorers import (
     tool_calls,
     tool_policy,
 )
-from trialkit.scorers._text import levenshtein
-from trialkit.scorers.audio import (
+from evalmany.scorers._text import levenshtein
+from evalmany.scorers.audio import (
     abrupt_cutoff,
     agent_responsiveness,
     audio_clipping,
@@ -49,6 +48,7 @@ from trialkit.scorers.audio import (
     response_latency,
     voice_reliability,
 )
+from python.scorers.tests.support import context, read_fixture, score_case
 
 FIXTURE = read_fixture("scorers.json")
 FACTORIES: dict[str, Callable[..., Scorer[Any, Any, Any]]] = {

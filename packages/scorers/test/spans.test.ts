@@ -1,4 +1,4 @@
-import { defineEval, runEval, type Scorer, type Span, type SpanAttributes } from '@trialkit/core';
+import { defineEval, runEval, type Scorer, type Span, type SpanAttributes } from '@evalmany/core';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
 import { toolCalls } from '../src/index.js';

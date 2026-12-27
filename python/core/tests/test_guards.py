@@ -7,8 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from python.core.tests.support import MemoryReporter, equals
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -17,7 +16,8 @@ from trialkit.core import (
     rate,
     run_eval,
 )
-from trialkit.core import _run as run_module
+from evalmany.core import _run as run_module
+from python.core.tests.support import MemoryReporter, equals
 
 
 def test_max_errors_counts_retries_and_skips_partial_checks() -> None:

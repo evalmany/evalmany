@@ -1,4 +1,4 @@
-import { studio } from '@trialkit/studio';
+import { studio } from '@evalmany/studio';
 
 // The run limit that a mode asks for. Other modes use the default of 10 minutes.
 const limits = new Map<unknown, number>([

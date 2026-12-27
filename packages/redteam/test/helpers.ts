@@ -6,7 +6,7 @@ import {
   type Scorer,
   type Span,
   type TrialResult,
-} from '@trialkit/core';
+} from '@evalmany/core';
 
 /** The shared fixture `spec/fixtures/redteam/<name>`, parsed. The caller states its shape. */
 export function readFixture<T>(name: string): T {

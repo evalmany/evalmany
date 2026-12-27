@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import InfrastructureError, TokenUsage, is_infrastructure_error
-from trialkit.core.internal import case_row
-from trialkit.judge import ModelClient, ModelReply, ModelRequest, from_function, openai_model
-from trialkit.judge.generate import GeneratedCases, generate_attacks
-from trialkit.replay import Cassette, replay_http
+from evalmany.core import InfrastructureError, TokenUsage, is_infrastructure_error
+from evalmany.core.internal import case_row
+from evalmany.judge import ModelClient, ModelReply, ModelRequest, from_function, openai_model
+from evalmany.judge.generate import GeneratedCases, generate_attacks
+from evalmany.replay import Cassette, replay_http
 
 ROOT = Path(__file__).resolve().parents[3]
 FOLDER = ROOT / "spec" / "fixtures" / "generate-attacks"
@@ -45,7 +45,7 @@ _USAGE = {
 
 def _template(name: str) -> dict[str, Any]:
     """The packaged template, which `pnpm generate:templates` makes from the YAML of spec."""
-    text = files("trialkit.judge").joinpath(f"{name}.v1.json").read_text("utf-8")
+    text = files("evalmany.judge").joinpath(f"{name}.v1.json").read_text("utf-8")
     template: dict[str, Any] = json.loads(text)
     return template
 

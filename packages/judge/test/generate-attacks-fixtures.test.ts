@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { isInfrastructureError, type ModelReply, type TokenUsage } from '@trialkit/core';
-import { type Cassette, replayFetch } from '@trialkit/replay';
+import { isInfrastructureError, type ModelReply, type TokenUsage } from '@evalmany/core';
+import { type Cassette, replayFetch } from '@evalmany/replay';
 import { describe, expect, it } from 'vitest';
 import {
   type GenerateAttacksOptions,

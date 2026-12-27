@@ -134,8 +134,8 @@
     "args": ["report", "histories/head/head.jsonl", "--format", "json", "--since", "2026-02-30"],
     "exitCode": 2,
     "stderr": [
-      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-02-30\"",
-      "Run \"trialkit --help\" for usage."
+      "evalmany: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-02-30\"",
+      "Run \"evalmany --help\" for usage."
     ],
     "expected": "expected/empty.txt"
   },
@@ -151,8 +151,8 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-11-01T12:00\"",
-      "Run \"trialkit --help\" for usage."
+      "evalmany: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-11-01T12:00\"",
+      "Run \"evalmany --help\" for usage."
     ],
     "expected": "expected/empty.txt"
   },
@@ -168,8 +168,8 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-11-01T12:00:00+24:00\"",
-      "Run \"trialkit --help\" for usage."
+      "evalmany: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"2026-11-01T12:00:00+24:00\"",
+      "Run \"evalmany --help\" for usage."
     ],
     "expected": "expected/empty.txt"
   },
@@ -178,8 +178,8 @@
     "args": ["report", "histories/head/head.jsonl", "--format", "json", "--since", "0001-13-29"],
     "exitCode": 2,
     "stderr": [
-      "trialkit: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"0001-13-29\"",
-      "Run \"trialkit --help\" for usage."
+      "evalmany: --since must be an ISO 8601 date or a date-time with Z or an offset (2026-11-01T10:00:00Z), got \"0001-13-29\"",
+      "Run \"evalmany --help\" for usage."
     ],
     "expected": "expected/empty.txt"
   },
@@ -195,7 +195,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: quality regression, errors (unclassified):",
+      "evalmany: gate failed in 1 eval: quality regression, errors (unclassified):",
       "- classify · fake:small: quality regression, errors (unclassified); 1 case tagged regression changed from pass to fail (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail (quality)"
     ],
     "expected": "expected/compare-json.txt"
@@ -212,7 +212,7 @@
     ],
     "exitCode": 0,
     "stderr": [
-      "trialkit: notice: histories/missing.jsonl: no such file or directory. Nothing was compared, and --allow-missing-base lets the command exit with code 0."
+      "evalmany: notice: histories/missing.jsonl: no such file or directory. Nothing was compared, and --allow-missing-base lets the command exit with code 0."
     ],
     "expected": "expected/compare-missing-base.txt"
   },
@@ -228,7 +228,7 @@
     ],
     "exitCode": 0,
     "stderr": [
-      "trialkit: warning: --gate-flips \"absent\": no case in the base or head results has this tag"
+      "evalmany: warning: --gate-flips \"absent\": no case in the base or head results has this tag"
     ],
     "expected": "expected/compare-tag-warning.txt"
   },
@@ -244,7 +244,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: quality regression, errors (unclassified), cost:",
+      "evalmany: gate failed in 1 eval: quality regression, errors (unclassified), cost:",
       "- classify · fake:small: quality regression, errors (unclassified), cost; 1 case tagged regression changed from pass to fail (😀); 1 case ended in error in head (case-2); 1 set check changed from pass to fail (quality); head cost is unknown (limit 1 USD)"
     ],
     "expected": "expected/compare-cost-gate.txt"
@@ -282,21 +282,21 @@
       "2026-12-01T00:00:00Z"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: no runs match --since"],
+    "stderr": ["evalmany: no runs match --since"],
     "expected": "expected/empty.txt"
   },
   {
     "name": "report-tags-no-completed-run",
     "args": ["report", "histories/tags/incomplete.jsonl", "--tags", "rt:"],
     "exitCode": 1,
-    "stderr": ["trialkit: no completed run in the selected runs"],
+    "stderr": ["evalmany: no completed run in the selected runs"],
     "expected": "expected/empty.txt"
   },
   {
     "name": "report-tags-no-match",
     "args": ["report", "histories/head/head.jsonl", "--tags", "rt:"],
     "exitCode": 1,
-    "stderr": ["trialkit: no case has a tag starting with \"rt:\""],
+    "stderr": ["evalmany: no case has a tag starting with \"rt:\""],
     "expected": "expected/empty.txt"
   },
   {
@@ -324,7 +324,7 @@
       "2026-11-02T10:00:00.001Z"
     ],
     "exitCode": 1,
-    "stderr": ["trialkit: no runs match --since"],
+    "stderr": ["evalmany: no runs match --since"],
     "expected": "expected/empty.txt"
   },
   {
@@ -338,7 +338,7 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit compare: fisher-limit · fake:model: case \"one\": Fisher work needs 10000001 more terms (0 used; limit 10000000); base 10000000 pass + 0 fail; head 0 pass + 10000000 fail"
+      "evalmany compare: fisher-limit · fake:model: case \"one\": Fisher work needs 10000001 more terms (0 used; limit 10000000); base 10000000 pass + 0 fail; head 0 pass + 10000000 fail"
     ],
     "expected": "expected/empty.txt"
   },
@@ -353,7 +353,7 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit compare: fisher-limit · fake:model: Fisher counts exceeds 2^53 - 1: 9007199254740991 + 0 + 0 + 10000000"
+      "evalmany compare: fisher-limit · fake:model: Fisher counts exceeds 2^53 - 1: 9007199254740991 + 0 + 0 + 10000000"
     ],
     "expected": "expected/empty.txt"
   },
@@ -416,7 +416,7 @@
     ],
     "exitCode": 0,
     "stderr": [
-      "trialkit: warning: histories/counts/invalid-passes.jsonl: line 5: CaseCompleted: invalid passes; skipped"
+      "evalmany: warning: histories/counts/invalid-passes.jsonl: line 5: CaseCompleted: invalid passes; skipped"
     ],
     "expected": "expected/count-invalid-passes.txt"
   },
@@ -425,7 +425,7 @@
     "args": ["report", "histories/counts/run-tokens.jsonl", "--format", "json"],
     "exitCode": 2,
     "stderr": [
-      "trialkit report: histories/counts/run-tokens.jsonl: run r1: input tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+      "evalmany report: histories/counts/run-tokens.jsonl: run r1: input tokens exceeds 2^53 - 1: 9007199254740991 + 1"
     ],
     "expected": "expected/empty.txt"
   },
@@ -441,7 +441,7 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit report: counts · m: input tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+      "evalmany report: counts · m: input tokens exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
     ],
     "expected": "expected/empty.txt"
   },
@@ -450,7 +450,7 @@
     "args": ["report", "histories/counts/case-passes.jsonl", "--by", "model", "--format", "json"],
     "exitCode": 2,
     "stderr": [
-      "trialkit report: counts · m: passes of case \"a\" exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
+      "evalmany report: counts · m: passes of case \"a\" exceeds 2^53 - 1: 4503599627370496 + 4503599627370496"
     ],
     "expected": "expected/empty.txt"
   },
@@ -466,7 +466,7 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit report: judge-limit · m: total tokens exceeds 2^53 - 1: 9007199254740991 + 1"
+      "evalmany report: judge-limit · m: total tokens exceeds 2^53 - 1: 9007199254740991 + 1"
     ],
     "expected": "expected/empty.txt"
   },
@@ -480,7 +480,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; no run in head"
     ],
     "expected": "expected/gate-missing-series.txt"
@@ -509,7 +509,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage, cost:",
+      "evalmany: gate failed in 1 eval: coverage, cost:",
       "- B · m: gate failed: coverage, cost; newest run in head did not complete; head cost 1 USD exceeds 0.5 USD"
     ],
     "expected": "expected/gate-cost-fails-on-completed-head.txt"
@@ -556,7 +556,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; no run in head"
     ],
     "expected": "expected/gate-filtered-head-is-not-removed.txt"
@@ -591,7 +591,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; no run in head"
     ],
     "expected": "expected/gate-only-unapproved-removal.txt"
@@ -608,7 +608,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-uncompared-evidence-text.txt"
@@ -627,7 +627,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-uncompared-evidence-markdown.txt"
@@ -642,7 +642,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-no-comparable-cases.txt"
@@ -671,7 +671,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; baseline coverage 0.0% is below 80.0%; no case passed or failed in both runs (in both runs: b)"
     ],
     "expected": "expected/gate-no-comparable-cases.txt"
@@ -686,7 +686,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; newest run in head did not complete"
     ],
     "expected": "expected/gate-newest-incomplete.txt"
@@ -703,7 +703,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 1 eval: coverage:",
+      "evalmany: gate failed in 1 eval: coverage:",
       "- B · m: gate failed: coverage; newest run in head did not complete"
     ],
     "expected": "expected/gate-newest-incomplete.txt"
@@ -731,8 +731,8 @@
     ],
     "exitCode": 2,
     "stderr": [
-      "trialkit: --allow-removed must be a non-empty eval name, got \"\"",
-      "Run \"trialkit --help\" for usage."
+      "evalmany: --allow-removed must be a non-empty eval name, got \"\"",
+      "Run \"evalmany --help\" for usage."
     ],
     "expected": "expected/empty.txt"
   },
@@ -750,7 +750,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
+      "evalmany: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
       "- paired · local: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10)",
       "- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10"
     ],
@@ -770,7 +770,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
+      "evalmany: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
       "- paired · local: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10)",
       "- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10"
     ],
@@ -790,7 +790,7 @@
     ],
     "exitCode": 1,
     "stderr": [
-      "trialkit: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
+      "evalmany: gate failed in 2 evals: errors (infrastructure), errors (misuse), errors (unclassified), coverage:",
       "- paired · local: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 33.3% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10)",
       "- unpaired · local: gate failed: errors (infrastructure), errors (misuse), errors (unclassified), coverage; 2 cases ended in error in head (case-2, case-10); 2 set checks ended in error in head; 2 cases removed (removed-2, removed-10); baseline coverage 0.0% is below 80.0%; 2 set checks lost their verdict (missing-2, missing-10); no case is in both runs (only in base: removed-2, removed-10; only in head: added, case-2, case-10); set checks only in base: missing-2, missing-10"
     ],

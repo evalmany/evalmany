@@ -1,5 +1,5 @@
-import type { Span } from '@trialkit/core';
-import type { Conversation } from '@trialkit/judge';
+import type { Span } from '@evalmany/core';
+import type { Conversation } from '@evalmany/judge';
 
 export declare const conversation: Conversation;
 export declare const spans: Span[];

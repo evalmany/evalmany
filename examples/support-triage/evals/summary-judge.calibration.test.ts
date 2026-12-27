@@ -1,5 +1,5 @@
 // The judge must agree with the human labels in `summary-labels.json`.
-import { calibrate } from '@trialkit/judge';
+import { calibrate } from '@evalmany/judge';
 import { expect, test } from 'vitest';
 import { describeDisagreements, labeledSummaries, MIN_AGREEMENT } from './calibration.ts';
 import { calibrationJudge } from './setup.ts';

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import type { ModelClient } from '@trialkit/core';
-import { type Cassette, recordingFetch, replayFetch } from '@trialkit/replay';
-import { readCassette } from '@trialkit/replay/node';
+import type { ModelClient } from '@evalmany/core';
+import { type Cassette, recordingFetch, replayFetch } from '@evalmany/replay';
+import { readCassette } from '@evalmany/replay/node';
 import { attackCases } from './attacks.ts';
 import { DEFENSES, supportBot } from './bot.ts';
 import { botModel, fakeBackend } from './fakes.ts';

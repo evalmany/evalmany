@@ -30,8 +30,8 @@ describe('pythonDocs', () => {
   it('lists the guide and the migration notes, then the contracts of spec/, then the README of each Python package and each example', () => {
     const root = scratch('check-doc-code-python-docs-');
     writeFiles(root, {
-      'python/scorers/README.md': '# trialkit-scorers\n',
-      'python/core/README.md': '# trialkit-core\n',
+      'python/scorers/README.md': '# evalmany-scorers\n',
+      'python/core/README.md': '# evalmany-core\n',
       'python/AGENTS.md': 'Rules.\n',
       'spec/values.md': '# Values\n',
       'spec/CLAUDE.md': '@AGENTS.md\n',
@@ -87,7 +87,7 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
 
   it('checks a block against the packages of this repository', () => {
     const code = [
-      'from trialkit.core import EvalCase',
+      'from evalmany.core import EvalCase',
       '',
       'fine = EvalCase(id="a", input="x")',
       'wrong = EvalCase(id=1, input="x")',
@@ -107,7 +107,7 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
       'wrong = OpenAI(http_client=1)',
     ].join('\n');
 
-    const workspaceEnv = join(scratch('trialkit-doc-project-'), '.venv');
+    const workspaceEnv = join(scratch('evalmany-doc-project-'), '.venv');
     vi.stubEnv('UV_PROJECT_ENVIRONMENT', workspaceEnv);
     try {
       const problems = problemsOf({ 'docs/a.md': doc(code) }, { mypy: undefined });
@@ -178,9 +178,9 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
     expect(problems[1]).toMatch(/^docs\/a\.md:9: assignment: /);
   });
 
-  it('type-checks a test that takes the fixtures with the types of trialkit.pytest', () => {
+  it('type-checks a test that takes the fixtures with the types of evalmany.pytest', () => {
     const code = [
-      'from trialkit.pytest import AsyncRunFixture, RunFixture',
+      'from evalmany.pytest import AsyncRunFixture, RunFixture',
       '',
       '',
       'def test_sync(eval_run: RunFixture) -> None:',
@@ -196,7 +196,7 @@ describe('pythonDocCodeProblems', { timeout: 300_000 + 120_000 }, () => {
 
   it('reports a call of an async fixture that the test does not await', () => {
     const code = [
-      'from trialkit.pytest import AsyncRunFixture',
+      'from evalmany.pytest import AsyncRunFixture',
       '',
       '',
       'async def test_async(eval_run: AsyncRunFixture) -> None:',
@@ -318,7 +318,7 @@ describe('pythonDocCodeProblems with a mypy that is not mypy', {
   });
 
   it('does not pass when the command is missing', () => {
-    const missing = { label: 'fake', command: 'trialkit-no-such-command', args: [] };
+    const missing = { label: 'fake', command: 'evalmany-no-such-command', args: [] };
 
     const problems = problemsOf(source, { mypy: missing });
 

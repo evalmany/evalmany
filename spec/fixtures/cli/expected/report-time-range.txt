@@ -1,4 +1,4 @@
-## trialkit report
+## evalmany report
 
 1 eval, 2 runs, from 0000-01-01 23:59 to 9999-12-31 00:00 UTC. Series by model.
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { runEval, type Span } from '@trialkit/core';
-import { createSuiteScopes, createTestSuite } from '@trialkit/core/adapter';
+import { runEval, type Span } from '@evalmany/core';
+import { createSuiteScopes, createTestSuite } from '@evalmany/core/adapter';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type Conversation,

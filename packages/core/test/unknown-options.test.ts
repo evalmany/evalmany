@@ -105,7 +105,7 @@ describe('a key that is not an option', () => {
 
 describe('a file reporter whose file exists', () => {
   it('rejects with an Error whose cause is the error of the file system', async () => {
-    const path = join(mkdtempSync(join(tmpdir(), 'trialkit-exists-')), 'run.jsonl');
+    const path = join(mkdtempSync(join(tmpdir(), 'evalmany-exists-')), 'run.jsonl');
     writeFileSync(path, '');
     const open = runFileOpener({ path }, 'jsonlFile', 'jsonl');
     const error = await open({ evalName: 'e', runId: 'r' }).then(
@@ -212,7 +212,7 @@ describe('trialContext', () => {
     expect(ctx.traceId).toBe('trace');
     expect(ctx.spans).toMatchObject([{ name: 'chat', spanId: 'span' }]);
     expect(ctx.attachments).toMatchObject([
-      { name: 'trialkit.log.v1', value: { message: 'started', data: { step: 1 } } },
+      { name: 'evalmany.log.v1', value: { message: 'started', data: { step: 1 } } },
     ]);
     controller.abort();
     expect(ctx.signal.aborted).toBe(true);

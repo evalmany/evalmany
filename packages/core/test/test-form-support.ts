@@ -5,7 +5,7 @@ import {
   type TestReport,
   type TrialHooks,
 } from '../src/adapter.js';
-import type { TrialContext, TrialkitEvent } from '../src/index.js';
+import type { EvalmanyEvent, TrialContext } from '../src/index.js';
 import { isolatedTests } from './adapter-support.js';
 
 // The test form (`describeEval` in the adapters). The shared fixtures (trial-outcomes.json,
@@ -57,7 +57,7 @@ export function errorOfReport(report: TestReport): Error {
   return report.error;
 }
 
-export function eventsOf(events: TrialkitEvent[], type: TrialkitEvent['type']): TrialkitEvent[] {
+export function eventsOf(events: EvalmanyEvent[], type: EvalmanyEvent['type']): EvalmanyEvent[] {
   return events.filter((event) => event.type === type);
 }
 

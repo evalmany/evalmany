@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     EvalCase,
     InfrastructureError,
     ScoreValue,
@@ -21,8 +21,8 @@ from trialkit.core import (
     scorer,
     wilson,
 )
-from trialkit.core import _run as run_module
-from trialkit.judge import LabeledOutput, ModelReply, calibrate, classifier_judge, from_function
+from evalmany.core import _run as run_module
+from evalmany.judge import LabeledOutput, ModelReply, calibrate, classifier_judge, from_function
 
 
 @pytest.mark.parametrize(

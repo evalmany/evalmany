@@ -1,5 +1,5 @@
-import { plural } from '@trialkit/core/internal';
-import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@trialkit/core/util';
+import { plural } from '@evalmany/core/internal';
+import { canonicalJson, describeValue, errorMessage, isPlainObject } from '@evalmany/core/util';
 import { SHORT_HASH } from '../format.js';
 import type { HistoryRun } from '../read/types.js';
 import type { Difference } from './types.js';

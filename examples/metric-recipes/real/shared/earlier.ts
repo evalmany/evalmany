@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeValue, isPlainObject } from '@trialkit/core/util';
+import { describeValue, isPlainObject } from '@evalmany/core/util';
 
 const MANIFESTS = fileURLToPath(new URL('../manifests/', import.meta.url));
 

@@ -12,10 +12,10 @@ from typing import Any
 import httpx
 import pytest
 
+from evalmany.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval
+from evalmany.replay import Cassette, write_cassette
+from evalmany.replay.httpx import recording_transport, replay_transport
 from python.core.tests.support import equals
-from trialkit.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, run_eval
-from trialkit.replay import Cassette, write_cassette
-from trialkit.replay.httpx import recording_transport, replay_transport
 
 URL = "https://model.test/v1/chat/completions"
 CREDENTIAL_NAMES = json.loads(

@@ -3,8 +3,8 @@
   <testsuite name="label order" tests="0" failures="0" errors="0" skipped="0" time="0.010" timestamp="2026-10-31T12:00:00.000Z">
     <properties>
       <property name="dataset.hash" value="sha256:1111111111111111111111111111111111111111111111111111111111111111"/>
-      <property name="trialkit.run_id" value="run-label-order"/>
-      <property name="trialkit.ok" value="true"/>
+      <property name="evalmany.run_id" value="run-label-order"/>
+      <property name="evalmany.ok" value="true"/>
       <property name="label.1" value="one"/>
       <property name="label.2" value="two"/>
       <property name="label.tail" value="ordinary"/>

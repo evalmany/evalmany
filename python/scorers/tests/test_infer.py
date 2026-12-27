@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 
-from trialkit.core import Dataset, EvalCase, EvalDefinition, run_eval
-from trialkit.judge import ModelReply, from_function, rubric_judge
-from trialkit.scorers import exact
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.judge import ModelReply, from_function, rubric_judge
+from evalmany.scorers import exact
 
 
 def test_factories_fit_an_inferred_definition() -> None:

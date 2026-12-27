@@ -11,7 +11,7 @@
         "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
         "size": 1
       },
-      "library": { "name": "@trialkit/core", "version": "0.1.0" },
+      "library": { "name": "@evalmany/core", "version": "0.1.0" },
       "policy": { "trials": 1, "verdict": "all", "earlyStop": true, "errorRetries": 0 },
       "labels": { "wire": "label \ude00 😀", "😀": "label scalar", "�": "label replacement" }
     },
@@ -38,7 +38,7 @@
       "type": "AttachmentAdded",
       "caseId": "case \ud83d 😀",
       "trial": 1,
-      "name": "trialkit.log.v1",
+      "name": "evalmany.log.v1",
       "value": {
         "sequence": 1,
         "offsetMs": 1,
@@ -209,15 +209,15 @@
     }
   ],
   "spans": {
-    "trialkit.run wire � 😀": {
+    "evalmany.run wire � 😀": {
       "attributes": {
-        "trialkit.eval": "wire � 😀",
-        "trialkit.run_id": "wire-text",
-        "trialkit.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-        "trialkit.label.wire": "label � 😀",
-        "trialkit.label.😀": "label scalar",
-        "trialkit.label.�": "label replacement",
-        "trialkit.ok": false
+        "evalmany.eval": "wire � 😀",
+        "evalmany.run_id": "wire-text",
+        "evalmany.dataset.hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "evalmany.label.wire": "label � 😀",
+        "evalmany.label.😀": "label scalar",
+        "evalmany.label.�": "label replacement",
+        "evalmany.ok": false
       },
       "genAiAttributes": {
         "gen_ai.operation.name": "unknown",
@@ -226,17 +226,17 @@
       "status": { "code": "UNSET" },
       "events": [
         {
-          "name": "trialkit.check",
+          "name": "evalmany.check",
           "attributes": {
-            "trialkit.check.name": "check � 😀",
-            "trialkit.check.outcome": "fail",
-            "trialkit.check.reason": "check-reason � 😀"
+            "evalmany.check.name": "check � 😀",
+            "evalmany.check.outcome": "fail",
+            "evalmany.check.reason": "check-reason � 😀"
           }
         }
       ]
     },
-    "trialkit.case case � 😀": {
-      "attributes": { "trialkit.case_id": "case � 😀", "trialkit.outcome": "error" },
+    "evalmany.case case � 😀": {
+      "attributes": { "evalmany.case_id": "case � 😀", "evalmany.outcome": "error" },
       "genAiAttributes": {
         "gen_ai.operation.name": "unknown",
         "_dd.ml_obs.metadata": "{\"eval\":\"wire \\ud83d 😀\",\"run_id\":\"wire-text\",\"labels\":{\"wire\":\"label \\ude00 😀\",\"😀\":\"label scalar\",\"�\":\"label replacement\"},\"case_id\":\"case \\ud83d 😀\",\"outcome\":\"error\"}"
@@ -244,16 +244,16 @@
       "status": { "code": "ERROR", "message": "status � 😀" },
       "events": []
     },
-    "trialkit.trial case � 😀 #1": {
+    "evalmany.trial case � 😀 #1": {
       "attributes": {
-        "trialkit.case_id": "case � 😀",
-        "trialkit.trial": 1,
-        "trialkit.outcome": "error",
-        "trialkit.score.😀.value": 0,
-        "trialkit.score.😀.pass": false,
-        "trialkit.score.�.value": 1,
-        "trialkit.score.�.pass": true,
-        "trialkit.task_trace_id": "trace � 😀"
+        "evalmany.case_id": "case � 😀",
+        "evalmany.trial": 1,
+        "evalmany.outcome": "error",
+        "evalmany.score.😀.value": 0,
+        "evalmany.score.😀.pass": false,
+        "evalmany.score.�.value": 1,
+        "evalmany.score.�.pass": true,
+        "evalmany.task_trace_id": "trace � 😀"
       },
       "genAiAttributes": {
         "gen_ai.operation.name": "invoke_agent",
@@ -263,11 +263,11 @@
       "status": { "code": "ERROR", "message": "status � 😀" },
       "events": [
         {
-          "name": "trialkit.log",
+          "name": "evalmany.log",
           "attributes": {
-            "trialkit.log.sequence": 1,
-            "trialkit.log.message": "event � 😀",
-            "trialkit.log.data": "{\"text\":\"log-json \\ud83d 😀\"}"
+            "evalmany.log.sequence": 1,
+            "evalmany.log.message": "event � 😀",
+            "evalmany.log.data": "{\"text\":\"log-json \\ud83d 😀\"}"
           }
         }
       ]

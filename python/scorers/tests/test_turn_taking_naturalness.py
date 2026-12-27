@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from trialkit.core import (
+from evalmany.core import (
     Dataset,
     EvalCase,
     EvalDefinition,
@@ -21,7 +21,7 @@ from trialkit.core import (
     from_transcription_function,
     run_eval,
 )
-from trialkit.scorers.audio import VoiceEvidence, VoiceTurn, turn_taking_naturalness
+from evalmany.scorers.audio import VoiceEvidence, VoiceTurn, turn_taking_naturalness
 
 from .support import read_fixture, score
 

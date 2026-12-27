@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from trialkit.cli import main
-from trialkit.cli._history.read import read_history
-from trialkit.cli._model.compare import compare_runs
-from trialkit.cli._model.types import CompareOptions
-from trialkit.cli._render.comparison import render_comparison
+from evalmany.cli import main
+from evalmany.cli._history.read import read_history
+from evalmany.cli._model.compare import compare_runs
+from evalmany.cli._model.types import CompareOptions
+from evalmany.cli._render.comparison import render_comparison
 
 ROOT = Path(__file__).resolve().parents[3] / "spec/fixtures/cli/histories/gate"
 

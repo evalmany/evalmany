@@ -7,9 +7,9 @@ import inspect
 import re
 from typing import Any
 
-from trialkit.core import EvalCase, TrialContext
-from trialkit.core._errors import is_misuse
-from trialkit.scorers import (
+from evalmany.core import EvalCase, TrialContext
+from evalmany.core._errors import is_misuse
+from evalmany.scorers import (
     audio,
     bleu,
     edit_distance,
