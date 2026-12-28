@@ -22,6 +22,7 @@
 ## Task, scorer and check capture
 
 - Both languages capture and validate the task and the ordered scorer and set-check lists at launch, or at declaration for a definition suite.
+- Python passes `(input, ctx)` when the task signature accepts both arguments. If Python cannot inspect the signature, it passes only `input`.
 - Lazy suite launch uses this plan, not later edits to the definition or its lists.
 - Registration keeps the scorer and check objects themselves.
 - The `execution` rows in `fixtures/registered-case.json` pin the case and check outcomes after separate edits.

@@ -86,7 +86,7 @@ def _aliased_file(root: Path, *, usable: bool) -> tuple[Path, Path]:
         if usable
         else b""
     )
-    base.write_bytes(runs + b"not JSON\n")
+    base.write_bytes(b"not JSON\n" + runs)
     os.link(base, head)
     (root / "parent").mkdir()
     return root / "parent/../base.jsonl", head
@@ -191,3 +191,69 @@ def test_input_preparation(
     if row.get("preserveOut"):
         assert output.out == ""
         assert output_path.read_bytes() == b"keep this exact output\n"
+
+
+@pytest.mark.parametrize(
+    "row",
+    json.loads((ROOT / "gate-evidence.json").read_text(encoding="utf-8")),
+    ids=lambda row: row["name"],
+)
+def test_gate_evidence(
+    row: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def lines(run_id: str, summary: dict[str, Any] | None = None) -> list[str]:
+        return [
+            json.dumps(
+                {
+                    **event,
+                    "runId": run_id,
+                    **(
+                        {"time": "2026-10-31T10:00:00Z"}
+                        if run_id == "other" and row.get("extra") == "worker"
+                        else {}
+                    ),
+                    **(
+                        {"summary": {"ok": True, **(summary or {})}}
+                        if event["type"] == "RunCompleted"
+                        else {}
+                    ),
+                }
+            )
+            for event in SEED
+        ]
+
+    base = tmp_path / "base.jsonl"
+    head_dir = tmp_path / "head"
+    head_dir.mkdir()
+    run = lines("head", row.get("headSummary"))
+    extra = lines("other")
+    if row.get("extra") == "interleaved":
+        run = [line for pair in zip(run, extra, strict=True) for line in pair]
+    elif row.get("extra") == "serial":
+        run += extra
+    elif row.get("extra") == "orphan":
+        run += ['{"type":"RunStarted",', extra[-1]]
+    base.write_text("\n".join(lines("base", row.get("baseSummary"))) + "\n", encoding="utf-8")
+    (head_dir / "head.jsonl").write_text(
+        "\n".join(filter(None, [row.get("prefix"), *run, row.get("tail")])) + "\n",
+        encoding="utf-8",
+    )
+    if row.get("extra") == "worker":
+        (head_dir / "worker.jsonl").write_text(
+            "\n".join([*extra[:-1], '{"type":']), encoding="utf-8"
+        )
+    if row.get("empty"):
+        (head_dir / "empty.jsonl").touch()
+    compare = ["compare", str(base), str(head_dir), "--by="]
+    code = main([*compare, "--fail-on-regression"])
+    captured = capsys.readouterr()
+    assert code == (1 if row.get("diagnostic") else 0), captured.err
+    if row.get("diagnostic"):
+        assert row["diagnostic"] in captured.err
+        assert captured.out == ""
+    for argv in (compare, ["report", str(head_dir)]):
+        assert main(argv) == 0
+        informational = capsys.readouterr()
+        if row.get("warning"):
+            assert row["warning"] in informational.err
+    assert main(["report", str(base)]) == 0

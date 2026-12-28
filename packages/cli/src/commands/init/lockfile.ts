@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
+import { relative } from '@evalmany/core/internal/node';
 import { object, type Project, readJsonFile } from './detect.js';
 import type { PackageManager } from './options.js';
 

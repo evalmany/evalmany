@@ -1,0 +1,70 @@
+[
+  {
+    "name": "torn tail",
+    "tail": "{\"type\":",
+    "warning": "head.jsonl: line 5: invalid JSON (the line is cut off, or the file is not JSON Lines); skipped",
+    "diagnostic": "head.jsonl: line 5: input is unusable"
+  },
+  {
+    "name": "orphan completion after a torn start",
+    "extra": "orphan",
+    "warning": "head.jsonl: line 5: invalid JSON; skipped",
+    "diagnostic": "head.jsonl: line 5: input is unusable"
+  },
+  {
+    "name": "torn worker without an accepted completion",
+    "extra": "worker",
+    "warning": "worker.jsonl: line 4: invalid JSON (the line is cut off, or the file is not JSON Lines); skipped",
+    "diagnostic": "worker.jsonl: line 4: input is unusable"
+  },
+  {
+    "name": "future schema tail",
+    "tail": "{\"type\":\"RunStarted\",\"schemaVersion\":2}",
+    "warning": "head.jsonl: line 5: schemaVersion 2 is not supported; skipped",
+    "diagnostic": "head.jsonl: line 5: input is unusable"
+  },
+  {
+    "name": "empty head worker file",
+    "empty": true,
+    "warning": "empty.jsonl: the file is empty; skipped",
+    "diagnostic": "empty.jsonl: input is unusable; delete the empty file or rerun"
+  },
+  {
+    "name": "lost head set check",
+    "headSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 1, "skip": 0 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost base set check",
+    "baseSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 1, "skip": 0 } },
+    "diagnostic": "base: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost head case",
+    "headSummary": {
+      "cases": { "pass": 2, "fail": 0, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 }
+    },
+    "diagnostic": "head: coverage: RunCompleted.summary.cases does not match"
+  },
+  {
+    "name": "false ok alone is allowed",
+    "headSummary": { "ok": false, "cases": { "pass": 1 }, "checks": {} }
+  },
+  {
+    "name": "unknown zero counts are ignored",
+    "headSummary": { "cases": { "pass": 1, "future": 0 }, "checks": { "future": 0 } }
+  },
+  {
+    "name": "unknown nonzero counts remain lost evidence",
+    "headSummary": { "checks": { "future": 1 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
+  },
+  { "name": "several complete runs", "extra": "serial" },
+  {
+    "name": "older torn run followed by completion",
+    "extra": "serial",
+    "prefix": "{\"type\":",
+    "warning": "head.jsonl: line 1: invalid JSON; skipped"
+  },
+  { "name": "interleaved worker history", "extra": "interleaved" }
+]

@@ -41,6 +41,7 @@ from evalmany.core import FileRuns as FileRuns, ReadEvent as ReadEvent
 from typing import Any, Literal
 
 JUDGE_FIELDS: Incomplete
+CHECK_OUTCOMES: Incomplete
 
 class InvalidEvent(Exception): ...
 
@@ -108,6 +109,7 @@ class CompletedEvent:
     scorer_usage: DecodedUsage | None
     stopped_by: str | None
     error_class: Literal['infrastructure', 'misuse'] | None
+    summary: Mapping[str, object]
 DecodedEvent = StartedEvent | TrialEvent | CaseStartedEvent | CaseCompletedEvent | CheckCompletedEvent | CompletedEvent
 
 def decode_event(event: Mapping[str, object]) -> DecodedEvent | None: ...
@@ -165,12 +167,13 @@ def valid_spans(value: object) -> tuple[Any, ...] | None: ...
 === cli/_history/types.pyi ===
 from _typeshed import Incomplete
 from evalmany.cli._history.decode import TrialScore as TrialScore
+from evalmany.core import ReadProblem as ReadProblem
 from evalmany.core.adapter import RunnerTest as RunnerTest
 from typing import Any, Literal, NotRequired, TypedDict
 
-CaseOutcome: Incomplete
-CheckOutcome: Incomplete
-TrialOutcome: Incomplete
+CaseOutcome = Literal['pass', 'fail', 'error', 'skip', 'xfail', 'xpass']
+CheckOutcome = Literal['pass', 'fail', 'error', 'skip']
+TrialOutcome = Literal['pass', 'fail', 'error']
 CASE_OUTCOMES: tuple[CaseOutcome, ...]
 
 class AtLeast(TypedDict):
@@ -298,6 +301,7 @@ class HistoryRun(TypedDict):
     sample: NotRequired[SampleRecord]
     policy: RunPolicy
     completed: bool
+    missingEvidence: NotRequired[Literal['cases', 'checks']]
     ok: bool | None
     stoppedBy: NotRequired[str]
     errorClass: NotRequired[Literal['infrastructure', 'misuse']]
@@ -323,6 +327,7 @@ class HistoryRun(TypedDict):
 class HistoryFile(TypedDict):
     file: str
     status: Literal['unreadable', 'empty', 'unusable'] | None
+    unreadTail: NotRequired[ReadProblem]
 
 class History(TypedDict):
     runs: list[HistoryRun]
@@ -348,7 +353,7 @@ TrialRecordsByRun = dict[str, dict[str, list[TrialRecord]]]
 === cli/_main.pyi ===
 from collections.abc import Sequence
 from evalmany.cli._args import Arguments as Arguments
-from evalmany.cli._history.types import History as History, HistoryRun as HistoryRun
+from evalmany.cli._history.types import History as History, HistoryFile as HistoryFile, HistoryRun as HistoryRun
 from evalmany.cli._model.config import RunSelection as RunSelection
 from evalmany.cli._model.types import Comparison as Comparison, HistorySummary as HistorySummary
 
@@ -530,7 +535,7 @@ class GateReasons(TypedDict):
     cost: NotRequired[dict[str, Any]]
     missingChecks: NotRequired[list[str]]
 
-FailureCategory: Incomplete
+FailureCategory = Literal['quality-regression', 'errors-infrastructure', 'errors-misuse', 'errors-unclassified', 'coverage', 'cost']
 
 class ErrorEvidence(TypedDict):
     kind: Literal['case', 'check']

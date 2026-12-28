@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<!-- Robot and clipboard after Fluent Emoji (https://github.com/microsoft/fluentui-emoji), MIT, Copyright (c) Microsoft Corporation. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
   <title>evalmany</title>
-  <rect width="32" height="32" rx="8" fill="#0b8a72"/>
-  <path d="M9 16.5l4.5 4.5L23 11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="fav-head">
+    <rect x="1" y="15" width="7.5" height="23" rx="3.75" fill="#F8312F"/>
+    <rect x="45.5" y="15" width="7.5" height="17" rx="3.75" fill="#F8312F"/>
+    <rect x="15.5" y="1" width="23" height="7.5" rx="3.75" fill="#FFB02E"/>
+    <rect x="6.5" y="6.5" width="41" height="42" rx="10.5" fill="#CDC4D6" stroke="#9B90AD" stroke-width="2"/>
+    <rect x="9.5" y="13" width="35" height="17" rx="8.5" fill="#212121"/>
+    <rect x="16" y="16.75" width="7" height="9.5" rx="3.5" fill="#00A6ED"/>
+    <rect x="31" y="16.75" width="7" height="9.5" rx="3.5" fill="#00A6ED"/>
+    <path d="M17 36.5C19.2 40.6 26.8 40.6 29 36.5" stroke="#212121" stroke-width="4.2" stroke-linecap="round"/>
+  </g>
+  <g id="fav-clipboard">
+    <rect x="34" y="33" width="29" height="30" rx="5.5" fill="#E19747"/>
+    <rect x="38" y="37" width="21" height="22" rx="2.5" fill="#F3EEF8"/>
+    <rect x="42.5" y="29.5" width="12" height="6.5" rx="2.75" fill="#9B9B9B"/>
+    <path d="M42 49L46.5 53.5L55.5 43" stroke="#19A085" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>

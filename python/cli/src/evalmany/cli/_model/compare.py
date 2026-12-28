@@ -183,7 +183,11 @@ def compare_runs(
 
 
 def compare_selected(
-    base: RunSelection, head: RunSelection, options: ComparisonSettings
+    base: RunSelection,
+    head: RunSelection,
+    options: ComparisonSettings,
+    *,
+    require_complete_evidence: bool = False,
 ) -> Comparison:
     """CLI and model share pairing over prepared sides."""
     _reject_run_errors(base.selected, "base")
@@ -202,7 +206,12 @@ def compare_selected(
     fisher: set[int] = set()
     for pairing in pairings:
         try:
-            result = _compare_series(pairing, rule, options.k, budget, fisher)
+            result = _compare_series(
+                pairing,
+                rule,
+                (options.k, budget, fisher),
+                require_complete_evidence=require_complete_evidence,
+            )
         except (UnsafeCountError, FisherLimitError, PassKLimitError) as error:
             if error.context is None:
                 error.context = eval_text(pairing.name, pairing.key)
@@ -328,24 +337,36 @@ def _ambiguous_runs_message(
     )
 
 
+def _reject_missing_evidence(side: str, run: HistoryRun) -> None:
+    if "missingEvidence" in run:
+        raise CompareError(
+            f"{side}: coverage: RunCompleted.summary.{run['missingEvidence']} does not "
+            f"match the retained outcomes in {run['file']} (run {run['runId']}); "
+            "fix the result file and run compare again"
+        )
+
+
 def _compare_series(
     pairing: _Pairing,
     rule: GateRule,
-    k: Sequence[int] | None,
-    budget: PassKBudget,
-    fisher: set[int],
+    stats: tuple[Sequence[int] | None, PassKBudget, set[int]],
+    *,
+    require_complete_evidence: bool,
 ) -> dict[str, Any]:
     """The comparison of one series, or why it cannot be compared."""
     base_latest = _latest_completed(pairing.base)
     head_latest = _latest_head(pairing.head)
     if base_latest is None or head_latest is None:
-        return _unpaired_series(pairing, base_latest, head_latest, rule, k)
+        return _unpaired_series(pairing, base_latest, head_latest, rule, stats[0])
     if base_latest.run["runId"] == head_latest.run["runId"]:
         raise CompareError(
             f'cannot compare eval "{pairing.name}": base and head chose the same run id '
             f"{base_latest.run['runId']}; choose two different runs"
         )
-    result = _compare_eval(pairing, base_latest, head_latest, rule, (k, budget, fisher))
+    if require_complete_evidence:
+        _reject_missing_evidence("base", base_latest.run)
+        _reject_missing_evidence("head", head_latest.run)
+    result = _compare_eval(pairing, base_latest, head_latest, rule, stats)
     cases = result["cases"]
     # Each pair that both runs have is counted, or it is not: a series with no counted pair has
     # nothing to compare.

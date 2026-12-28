@@ -207,6 +207,8 @@ export interface HistoryRun {
   policy: RunPolicy;
   /** True when the run has `RunCompleted`. A run without it stopped before the end. */
   completed: boolean;
+  /** Recorded outcome counts that disagree with the retained results. */
+  missingEvidence?: 'cases' | 'checks';
   /**
    * `summary.ok` of `RunCompleted`: false when a case or a set check failed or errored, or the run
    * stopped early. Null for a run without `RunCompleted`.
@@ -259,5 +261,5 @@ export interface History {
   /** The files and lines that were skipped, and why. */
   warnings: string[];
   /** Input files and their preparation status, before run deduplication. */
-  files?: Pick<FileRuns, 'file' | 'status'>[];
+  files?: Pick<FileRuns, 'file' | 'status' | 'unreadTail'>[];
 }

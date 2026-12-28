@@ -82,6 +82,8 @@ export interface CompletedEvent {
   runId: string;
   /** `summary.ok`. */
   ok: boolean;
+  summaryCases?: unknown;
+  summaryChecks?: unknown;
   usage?: DecodedUsage | null;
   scorerUsage?: DecodedUsage | null;
   /** `summary.stoppedBy`, when the run stopped early. */
@@ -440,7 +442,7 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { summary: summaryValue } = event;
   const summary = object(summaryValue, 'summary');
   const ok = field(summary, 'ok', isBoolean, 'summary.ok');
-  const { stoppedBy, usage: summaryUsage, usageBy } = summary;
+  const { cases, checks, stoppedBy, usage: summaryUsage, usageBy } = summary;
   if (stoppedBy !== undefined && !isStoppedBy(stoppedBy))
     throw new InvalidEvent('invalid summary.stoppedBy');
   const runError = summary['error'];
@@ -449,6 +451,8 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { scorers } = by ?? {};
   return {
     ok,
+    ...(cases !== undefined && { summaryCases: cases }),
+    ...(checks !== undefined && { summaryChecks: checks }),
     ...(stoppedBy !== undefined && { stoppedBy: stoppedBy as StoppedBy }),
     ...(errorClass !== undefined && { errorClass }),
     ...(summaryUsage !== undefined && { usage: usage(summaryUsage) }),

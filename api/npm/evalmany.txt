@@ -19,7 +19,7 @@ import type { CompareOptions, Comparison } from './types.js';
 import { type HistoryRun } from '../read/types.js';
 import { type RunSelection } from './config.js';
 export declare function compareRuns(base: readonly HistoryRun[], head: readonly HistoryRun[], options?: CompareOptions, ...extra: []): Comparison;
-export declare function compareSelected(base: RunSelection, head: RunSelection, options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>): Comparison;
+export declare function compareSelected(base: RunSelection, head: RunSelection, options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>, requireCompleteEvidence?: boolean): Comparison;
 
 === dist/esm/model/config.d.ts ===
 export {};
@@ -428,7 +428,7 @@ export interface CheckRecord {
 export interface History {
     runs: HistoryRun[];
     warnings: string[];
-    files?: Pick<FileRuns, 'file' | 'status'>[];
+    files?: Pick<FileRuns, 'file' | 'status' | 'unreadTail'>[];
 }
 export interface HistoryRun {
     runId: string;
@@ -445,6 +445,7 @@ export interface HistoryRun {
     sample?: NonNullable<RunStarted['sample']>;
     policy: RunPolicy;
     completed: boolean;
+    missingEvidence?: 'cases' | 'checks';
     ok: boolean | null;
     stoppedBy?: StoppedBy;
     errorClass?: NonNullable<RecordedError['errorClass']>;

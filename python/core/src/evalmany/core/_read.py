@@ -95,6 +95,8 @@ class FileRuns:
     problems: list[ReadProblem]
     # Why this file has no usable run, before cross-file deduplication.
     status: Literal["unreadable", "empty", "unusable"] | None = None
+    # First JSON or schema rejection after the last accepted completion in this file.
+    unread_tail: ReadProblem | None = None
 
 
 @dataclass(slots=True)
@@ -219,7 +221,7 @@ def _read(
                 fresh.append(run)
             else:
                 problems.append(ReadProblem(f"run {run.run_id} is also in {first}"))
-        yield FileRuns(file, fresh, problems, found.status)
+        yield FileRuns(file, fresh, problems, found.status, found.unread_tail)
 
 
 def _read_file_runs(
@@ -232,12 +234,19 @@ def _read_file_runs(
     collected: dict[str, _Collected] = {}
     problems: list[ReadProblem] = []
     last = 0
+    unread_tail = None
     try:
         for number, text in content_lines(file):
             last = number
-            reason = _add_line(collected, text, attachments, run_ids, check)
-            if reason is not None:
-                problems.append(ReadProblem(reason, number))
+            result = _add_line(collected, text, attachments, run_ids, check)
+            if result is True:
+                unread_tail = None
+            elif result is not None:
+                reason = result.reason if isinstance(result, ReadProblem) else result
+                problem = ReadProblem(reason, number)
+                problems.append(problem)
+                if isinstance(result, ReadProblem) and unread_tail is None:
+                    unread_tail = problem
     except Unreadable as error:
         return FileRuns(file, [], [ReadProblem(f"cannot read the file ({error})")], "unreadable")
     if last == 0:
@@ -245,7 +254,10 @@ def _read_file_runs(
 
     # A writer that stops in the middle of a line leaves the last line cut off.
     if problems and problems[-1].line == last and problems[-1].reason == INVALID_JSON:
-        problems[-1] = ReadProblem(CUT_OFF, last)
+        replacement = ReadProblem(CUT_OFF, last)
+        if unread_tail is problems[-1]:
+            unread_tail = replacement
+        problems[-1] = replacement
 
     runs: list[ReadRun] = []
     for run_id, run in collected.items():
@@ -253,7 +265,8 @@ def _read_file_runs(
             runs.append(ReadRun(run_id, run.events, run.attachments, run.complete))
         else:
             problems.append(ReadProblem(f"run {run_id} has no RunStarted event"))
-    return FileRuns(file, runs, problems, "unusable" if not runs and problems else None)
+    status: Literal["unusable"] | None = "unusable" if not runs and problems else None
+    return FileRuns(file, runs, problems, status, unread_tail)
 
 
 def _add_line(
@@ -262,17 +275,17 @@ def _add_line(
     attachments: _AttachmentFilter,
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
-) -> str | None:
-    """Adds the event on the line to its run. Returns why the line cannot be used, or `None`."""
+) -> str | ReadProblem | Literal[True] | None:
+    """Adds the event on the line to its run. Returns a rejection reason or marks a completion."""
     value, problem = parse_json_line(text)
     if problem is not None:
-        return problem
+        return ReadProblem(problem)
     if run_ids is not None and isinstance(value, dict):
         run_id = value.get("runId")
         if isinstance(run_id, str) and run_id != "" and run_id not in run_ids:
             return None
     event = _event_of(value)
-    if isinstance(event, str):
+    if isinstance(event, (str, ReadProblem)):
         return event
     if event["type"] == "AttachmentAdded":
         _keep_attachment(runs, event, attachments)
@@ -315,7 +328,7 @@ def _keep_attachment(
         )
 
 
-def _event_of(value: object) -> ReadEvent | str:
+def _event_of(value: object) -> ReadEvent | str | ReadProblem:
     """The parsed line as an event, or why it is not an event that this reader supports."""
     if not is_plain_object(value) or not isinstance(value.get("type"), str):
         return "not an evalmany event"
@@ -326,7 +339,7 @@ def _event_of(value: object) -> ReadEvent | str:
         or version != SCHEMA_VERSION
     ):
         shown = "undefined" if version is _MISSING else describe_value(version)
-        return f"schemaVersion {shown} is not supported"
+        return ReadProblem(f"schemaVersion {shown} is not supported")
     run_id = value.get("runId")
     if not isinstance(run_id, str) or run_id == "":
         return "no run id"
@@ -338,8 +351,8 @@ def _event_of(value: object) -> ReadEvent | str:
     return cast("ReadEvent", value)
 
 
-def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:
-    """Adds the event to its run. Returns why it cannot be added, or `None`."""
+def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | Literal[True] | None:
+    """Adds the event to its run. Signals a completion only if the file keeps the run."""
     run_id = event["runId"]
     run = runs.get(run_id)
     if run is None:
@@ -351,4 +364,4 @@ def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:
         return f"RunStarted is not the first event of run {run_id}"
     run.events.append(event)
     run.complete = event["type"] == "RunCompleted"
-    return None
+    return True if run.complete and run.events[0]["type"] == "RunStarted" else None

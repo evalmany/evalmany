@@ -253,9 +253,10 @@ describe('docCodeProblems', { timeout: 2 * 300_000 + 120_000 }, () => {
     const repository = join(import.meta.dirname, '../..');
     mkdirSync(join(root, 'packages'));
     mkdirSync(join(root, 'node_modules/@jest'), { recursive: true });
+    mkdirSync(join(root, 'node_modules/@types'));
     const dependencies = {
       '@jest/globals': 'packages/jest/node_modules/@jest/globals',
-      '@types': 'node_modules/@types',
+      '@types/node': 'node_modules/@types/node',
       openai: 'packages/replay/node_modules/openai',
     };
     for (const [name, path] of Object.entries(dependencies)) {

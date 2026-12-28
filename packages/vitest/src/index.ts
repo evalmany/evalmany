@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
-import { relative, sep } from 'node:path';
+import { sep } from 'node:path';
 import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
 import {
   bindSuiteDefaults,
@@ -16,6 +16,7 @@ import {
   type TestReport,
   type TrialHooks,
 } from '@evalmany/core/adapter';
+import { relative } from '@evalmany/core/internal/node';
 import { createEvalMatchers, withDefaultReporters } from '@evalmany/core/node';
 import { afterAll, describe, expect, type RunnerTask, type RunnerTestSuite, test } from 'vitest';
 
