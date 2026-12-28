@@ -1,0 +1,45 @@
+<!-- Robot and clipboard after Fluent Emoji (https://github.com/microsoft/fluentui-emoji), MIT, Copyright (c) Microsoft Corporation. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <title>evalmany: a robot with a clipboard of check marks</title>
+  <g id="orig-body">
+    <rect x="55" y="54" width="18" height="10" rx="3.5" fill="#8E83A0"/>
+    <path d="M34 73.5C21 76.5 18 84.5 19 93C20 100.5 25 103.5 33 103.5" stroke="#B9AEC8" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M94 73.5C107 76.5 110 84.5 109 93C108 100.5 103 103.5 95 103.5" stroke="#B9AEC8" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="29" y="61" width="70" height="57" rx="16" fill="#B9AEC8"/>
+    <rect x="35.5" y="68" width="57" height="43" rx="11" fill="#A69AB8"/>
+  </g>
+  <g id="orig-head">
+    <rect x="33.5" y="9" width="3.8" height="16" rx="1.9" fill="#F8312F"/>
+    <circle cx="35.4" cy="7.5" r="4" fill="#F8312F"/>
+    <rect x="31.5" y="22.5" width="9" height="22" rx="4.5" fill="#F8312F"/>
+    <rect x="90.7" y="9" width="3.8" height="16" rx="1.9" fill="#F8312F"/>
+    <circle cx="92.6" cy="7.5" r="4" fill="#F8312F"/>
+    <rect x="87.5" y="22.5" width="9" height="22" rx="4.5" fill="#F8312F"/>
+    <rect x="51" y="4.5" width="26" height="9.5" rx="4.75" fill="#FFB02E"/>
+    <rect x="38.5" y="11.5" width="51" height="45" rx="12" fill="#CDC4D6"/>
+    <rect x="42.5" y="19" width="43" height="17" rx="8.5" fill="#212121"/>
+    <rect x="51" y="22.5" width="6.5" height="10" rx="3.25" fill="#00A6ED"/>
+    <rect x="70.5" y="22.5" width="6.5" height="10" rx="3.25" fill="#00A6ED"/>
+    <path d="M56.5 44C59.2 47.8 68.8 47.8 71.5 44" stroke="#212121" stroke-width="4.4" stroke-linecap="round"/>
+  </g>
+  <g id="orig-clipboard">
+    <rect x="34" y="70" width="60" height="54" rx="8" fill="#E19747"/>
+    <rect x="40" y="76" width="48" height="42" rx="4" fill="#F3EEF8"/>
+    <path d="M51 69C51 66.5147 53.0147 64.5 55.5 64.5H72.5C74.9853 64.5 77 66.5147 77 69V74C77 75.6569 75.6569 77 74 77H54C52.3431 77 51 75.6569 51 74V69Z" fill="#9B9B9B"/>
+    <rect x="59" y="67.5" width="10" height="3.5" rx="1.75" fill="#727272"/>
+    <path d="M46 86L49.5 89.5L56.5 82" stroke="#19A085" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="61.5" y="84" width="21" height="4.2" rx="2.1" fill="#9B9B9B"/>
+    <path d="M46 97.5L49.5 101L56.5 93.5" stroke="#19A085" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="61.5" y="95.5" width="17" height="4.2" rx="2.1" fill="#9B9B9B"/>
+    <path d="M46 109L49.5 112.5L56.5 105" stroke="#19A085" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="61.5" y="107" width="19.5" height="4.2" rx="2.1" fill="#9B9B9B"/>
+  </g>
+  <g id="orig-hands">
+    <rect x="34" y="98.5" width="6" height="13.5" rx="3" fill="#BA7228" opacity="0.45"/>
+    <rect x="88" y="98.5" width="6" height="13.5" rx="3" fill="#BA7228" opacity="0.45"/>
+    <rect x="26.5" y="97.5" width="6" height="12.5" rx="3" fill="#8E83A0"/>
+    <path d="M30 97C30 95.067 31.567 93.5 33.5 93.5H35C36.933 93.5 38.5 95.067 38.5 97V97.5C40.2 98.1 41.2 99.6 41.2 101.5V106C41.2 108.761 38.9614 111 36.2 111H32.5C31.1193 111 30 109.881 30 108.5V97Z" fill="#CDC4D6"/>
+    <rect x="95.5" y="97.5" width="6" height="12.5" rx="3" fill="#8E83A0"/>
+    <path d="M98 97C98 95.067 96.433 93.5 94.5 93.5H93C91.067 93.5 89.5 95.067 89.5 97V97.5C87.8 98.1 86.8 99.6 86.8 101.5V106C86.8 108.761 89.0386 111 91.8 111H95.5C96.8807 111 98 109.881 98 108.5V97Z" fill="#CDC4D6"/>
+  </g>
+</svg>

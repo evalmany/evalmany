@@ -1,3 +1,5 @@
+<p align="center"><img src="site/public/logo.svg" width="160" alt="A robot holding a clipboard of check marks"></p>
+
 # evalmany
 
 **Run LLM evals as regression tests in the Vitest or pytest suite you already run. No extra dependencies.**
