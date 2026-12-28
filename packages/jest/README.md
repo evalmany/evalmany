@@ -61,6 +61,8 @@ TypeScript needs Node's declarations as well. Install `@types/node` and include 
 
 `describeEval` runs tests serially. It refuses `concurrent: true` because Jest shares `expect` state across concurrent tests. Omit the option or set it to `false` (the default).
 
+A body that calls neither `run` nor `score` passes if its assertions pass and it returns normally.
+
 ### Shared trial policy
 
 A `describeEval` call already shares its options with every test in that block. For several blocks or definition suites, export bound functions from a module such as `evals/evalmany.ts` and import them in your eval files:

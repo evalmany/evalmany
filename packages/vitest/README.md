@@ -208,7 +208,7 @@ Jest uses its own `expect` module augmentation; see the [Jest matcher declaratio
 
 ### How a trial ends
 
-- A returning body passes. Any throw is a `fail`, except an infrastructure error (an SDK HTTP error status, a timeout, a network error, or `infrastructureError(message)`), which ends the trial in `error` ([outcomes](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#outcomes), [errors](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#errors)).
+- A returning body passes, including an assertion-only body that calls neither `run` nor `score`. A thrown error fails the trial unless it is an infrastructure error (for example a timeout or network error), which ends the trial in `error` ([outcomes](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#outcomes), [errors](https://github.com/evalmany/evalmany/blob/main/packages/core/README.md#errors)).
 - A body can catch a task error to assert a refusal, but rethrow infrastructure errors (`if (isInfrastructureError(error)) throw error`) so outages do not pass.
 - A scorer's infrastructure error or misuse ends the trial in `error` even when caught. `ctx.skip(reason)` skips unless a verdict is already decided.
 - Each pass or fail records `assert@1`, and each case records its input hash for comparison. Priority on conflict: refused runner feature, unawaited call, rejected core call, then body error.

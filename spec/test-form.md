@@ -93,12 +93,14 @@ A step is one of these:
 
 ### Harness rules
 
+- A body that returns normally without calling `run` or `score` passes: the runner's own assertions decide an assertion-only body.
 - A body that throws a quality failure ends the trial in `fail`; its message is the `assert` score's reason, including for a task error passed through `run`.
 - Core reads a scorer's `name`, `version` and `score` once: when it validates the definition, or when it accepts a `score` call. It records and calls that snapshot, so a scorer that changes itself while it scores cannot rename or merge its score. `score` still runs with the original scorer as its receiver.
 - A refusal of the `run` attachment (an input that the task made invalid, an output that core cannot read) is a `run` call that core refused: it ends the trial in `error` even when the body caught it.
 - A scorer that throws a quality failure records a failing score and `score` throws as for any failed score; a body that catches it can pass.
 - An infrastructure error from a scorer ends the trial in `error` even when caught.
 - An unawaited or unsettled `run` or `score` ends the trial in `error` with `TypeError: run() was not awaited` or `TypeError: score() was not awaited`, even if the body threw afterward.
+- In TypeScript, `.then()` counts as consuming the original promise. Core still refuses an unsettled call at body return, but cannot tell whether the body waited for a discarded downstream chain. Return or await the chain.
 - Both forms use the [same retry policy](scenarios.md).
 - In Python, only a scorer that finishes with a score and no outstanding cancellation supplies a score.
 - A cancelled scorer ends the trial in `error` even if its waiter times out or the body shields the await or catches cancellation. The first sticky problem remains the trial error, and unfinished scorer siblings stop without waiting for the trial timeout.
