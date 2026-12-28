@@ -115,7 +115,7 @@ def _implicit_alias(value: ast.expr) -> bool:
 
 
 def _restore_aliases(stub: str, source: Path) -> str:
-    elided = {name: annotation for name, annotation in ELIDED.findall(stub)}
+    elided = dict(ELIDED.findall(stub))
     if not elided:
         return stub
     restored = {}
@@ -141,12 +141,11 @@ def _snapshots(root: Path) -> dict[str, str]:
         name = data["project"]["name"]
         stubs = _stubs(source, folders)
         sources = {Path(folder).name: source / Path(folder).parent for folder in folders}
-        body = "".join(
-            f"=== {path} ===\n"
-            f"{_restore_aliases(stubs[path], (sources[path.split('/', 1)[0]] / path).with_suffix('.py'))}\n"
-            for path in _public_stubs(stubs)
-        )
-        snapshots[name] = f"# {name}\n\n{body}"
+        parts = []
+        for path in _public_stubs(stubs):
+            original = (sources[path.split("/", 1)[0]] / path).with_suffix(".py")
+            parts.append(f"=== {path} ===\n{_restore_aliases(stubs[path], original)}\n")
+        snapshots[name] = f"# {name}\n\n{''.join(parts)}"
     return snapshots
 
 
