@@ -9,7 +9,8 @@ import {
   rename,
   unlink,
 } from 'node:fs/promises';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
+import { relative } from '@evalmany/core/internal/node';
 import { errorMessage } from '@evalmany/core/util';
 import { NODE_TEST_TAP_FLAGS } from '../node-test-report.js';
 import { BRAND } from './branding.js';

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { link, mkdir, stat, symlink, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { readRuns } from '../src/node/index.js';
+import { relative } from '../src/node/internal.js';
 import { readSpec, tempDir } from './helpers.js';
 
 // spec/fixtures/read-folders.json lists folders and what `readRuns` finds in them. The Python

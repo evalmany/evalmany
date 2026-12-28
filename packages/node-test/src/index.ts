@@ -1,4 +1,4 @@
-import { relative, sep } from 'node:path';
+import { sep } from 'node:path';
 import { after, describe, type TestContext, test } from 'node:test';
 import type { EvalDefinition, TrialPolicy } from '@evalmany/core';
 import {
@@ -15,6 +15,7 @@ import {
   type SuiteTest,
   type TestReport,
 } from '@evalmany/core/adapter';
+import { relative } from '@evalmany/core/internal/node';
 import { withDefaultReporters } from '@evalmany/core/node';
 
 export type { EvalIt, EvalOptions, EvalTestContext, SuiteOptions } from '@evalmany/core/adapter';

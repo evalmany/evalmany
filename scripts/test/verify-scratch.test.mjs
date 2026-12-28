@@ -220,6 +220,19 @@ it('rejects a repeated run ID from two complete consumer controls', () => {
 });
 
 it.skipIf(process.platform !== 'win32')(
+  'keeps runner and planned files relative across Windows 8.3 aliases',
+  async (context) => {
+    const paths = shortPathFixture(context);
+    if (paths === undefined) return;
+    const { relative } = await import('@evalmany/core/internal/node');
+    const folder = actualFs.realpathSync.native(paths.long);
+    const file = join('evals', 'case.test.js');
+    expect(relative(paths.alias, join(folder, file))).toBe(file);
+    expect(relative(folder, join(paths.alias, file))).toBe(file);
+  },
+);
+
+it.skipIf(process.platform !== 'win32')(
   'runs the packed Jest consumer from an actual Windows 8.3 scratch alias',
   async (context) => {
     const paths = shortPathFixture(context);
