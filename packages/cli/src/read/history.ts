@@ -8,6 +8,7 @@ import {
   validateSpans,
 } from '@evalmany/core/internal';
 import type { ReadEvent, ReadRun } from '@evalmany/core/node';
+import { isPlainObject } from '@evalmany/core/util';
 import { addCounts, inContext, sumCounts } from '../model/counts.js';
 import { pairwiseSummary } from '../model/pairwise.js';
 import { estimates, stopsEarly } from '../rates.js';
@@ -15,6 +16,7 @@ import { compareNames } from '../util.js';
 import { InvalidCaseEvidence, validateCaseEvidence } from './case-evidence.js';
 import {
   CASE_OUTCOMES,
+  CHECK_OUTCOMES,
   type CompletedEvent,
   type DecodedEvent,
   decodeRunAttachment,
@@ -92,7 +94,10 @@ async function loadHistory(
   const files: NonNullable<History['files']> = [];
   const replay = mode === 'replay';
   const results = readProjected(paths, { rejectInvalidSample: mode === 'compare' });
-  for await (const [{ file, runs: read, problems, status: fileStatus }, projected] of results) {
+  for await (const [
+    { file, runs: read, problems, status: fileStatus, unreadTail },
+    projected,
+  ] of results) {
     if (replay && problems.length > 0)
       throw new Error('eval recording contains unreadable files or invalid records');
     warnings.push(...fileWarnings(file, problems));
@@ -109,7 +114,11 @@ async function loadHistory(
       if (history !== undefined) runs.push(history);
     }
     const status = read.length > 0 && runs.length === before ? 'unusable' : fileStatus;
-    files.push({ file, ...(status !== undefined && { status }) });
+    files.push({
+      file,
+      ...(status !== undefined && { status }),
+      ...(mode === 'compare' && unreadTail !== undefined && { unreadTail }),
+    });
   }
   return { runs, warnings, files };
 }
@@ -336,13 +345,47 @@ function readRun(
     warnings.push(`${file}: ${error.message}; skipped`);
     return undefined;
   }
-  const checks = new Map(builder.checks.map((item) => [item.name, item]));
-  if (checks.size !== builder.checks.length) {
-    if (mode === 'replay') throw new Error('eval recording contains duplicate set-check results');
-    warnings.push(`${file}: run ${first.runId}: duplicate set check name; last result kept`);
-    builder.checks = [...checks.values()];
+  builder.checks = uniqueChecks(builder.checks, file, first.runId, warnings, mode === 'replay');
+  const history = buildRun(started, builder, file);
+  const completion = builder.completion;
+  if (mode === 'compare' && completion !== undefined) recordMissingEvidence(history, completion);
+  return history;
+}
+
+function uniqueChecks(
+  checks: CheckRecord[],
+  file: string,
+  runId: string,
+  warnings: string[],
+  replay: boolean,
+): CheckRecord[] {
+  if (checks.length < 2) return checks;
+  const byName = new Map(checks.map((item) => [item.name, item]));
+  if (byName.size === checks.length) return checks;
+  if (replay) throw new Error('eval recording contains duplicate set-check results');
+  warnings.push(`${file}: run ${runId}: duplicate set check name; last result kept`);
+  return [...byName.values()];
+}
+
+function recordMissingEvidence(
+  history: HistoryRun,
+  { summaryCases, summaryChecks }: CompletedEvent,
+): void {
+  if (summaryCases !== undefined && !matchesCounts(summaryCases, CASE_OUTCOMES, history.outcomes)) {
+    history.missingEvidence = 'cases';
+  } else if (summaryChecks !== undefined) {
+    const counts = { pass: 0, fail: 0, error: 0, skip: 0 };
+    for (const { outcome } of history.checks) counts[outcome]++;
+    if (!matchesCounts(summaryChecks, CHECK_OUTCOMES, counts)) history.missingEvidence = 'checks';
   }
-  return buildRun(started, builder, file);
+}
+
+function matchesCounts<K extends string>(
+  recorded: unknown,
+  outcomes: readonly K[],
+  counts: Record<K, number>,
+): boolean {
+  return isPlainObject(recorded) && outcomes.every((key) => recorded[key] === counts[key]);
 }
 
 function addEvent(run: RunBuilder, event: DecodedEvent): void {

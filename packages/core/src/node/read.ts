@@ -46,6 +46,8 @@ export interface FileRuns {
   problems: ReadProblem[];
   /** Why a file has no usable run, before cross-file deduplication. Absent for usable files. */
   status?: 'unreadable' | 'empty' | 'unusable';
+  /** First JSON or schema rejection after the last accepted completion in this file. */
+  unreadTail?: ReadProblem;
 }
 
 /** Options of `readRuns`. */
@@ -181,7 +183,7 @@ async function* read(
 ): AsyncGenerator<FileRuns> {
   const firstFileOf = new Map<string, string>();
   for (const file of await discoverJsonlFiles(paths)) {
-    const { runs, problems, status } = await readFileRuns(file, options, runIds);
+    const { runs, ...found } = await readFileRuns(file, options, runIds);
     const fresh: ReadRun[] = [];
     for (const run of runs) {
       const first = firstFileOf.get(run.runId);
@@ -189,10 +191,10 @@ async function* read(
         firstFileOf.set(run.runId, file);
         fresh.push(run);
       } else {
-        problems.push({ reason: `run ${run.runId} is also in ${first}` });
+        found.problems.push({ reason: `run ${run.runId} is also in ${first}` });
       }
     }
-    yield { file, runs: fresh, problems, ...(status !== undefined && { status }) };
+    yield { file, runs: fresh, ...found };
   }
 }
 
@@ -205,11 +207,13 @@ async function readFileRuns(
   const collected = new Map<string, Collected>();
   const problems: ReadProblem[] = [];
   let last = 0;
+  let lastCompletion = 0;
   try {
     for await (const { number, text } of contentLines(file)) {
       last = number;
-      const reason = addLine(collected, text, options, runIds);
-      if (reason !== undefined) problems.push({ line: number, reason });
+      const result = addLine(collected, text, options, runIds);
+      if (result === COMPLETED) lastCompletion = number;
+      else if (result !== undefined) problems.push({ line: number, reason: result });
     }
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
@@ -219,12 +223,28 @@ async function readFileRuns(
       status: 'unreadable',
     };
   }
+  return finishFile(collected, problems, last, lastCompletion);
+}
+
+function finishFile(
+  collected: Map<string, Collected>,
+  problems: ReadProblem[],
+  last: number,
+  lastCompletion: number,
+): Omit<FileRuns, 'file'> {
   if (last === 0) return { runs: [], problems: [{ reason: 'the file is empty' }], status: 'empty' };
 
   // A writer that stops in the middle of a line leaves the last line cut off.
   const lastProblem = problems.at(-1);
   if (lastProblem?.line === last && lastProblem.reason === INVALID_JSON)
     lastProblem.reason = CUT_OFF;
+
+  const unreadTail = problems.find(
+    ({ line, reason }) =>
+      line !== undefined &&
+      line > lastCompletion &&
+      (reason.startsWith(INVALID_JSON) || reason.startsWith('schemaVersion ')),
+  );
 
   const runs: ReadRun[] = [];
   for (const [runId, { events, attachments, complete }] of collected) {
@@ -234,6 +254,7 @@ async function readFileRuns(
   return {
     runs,
     problems,
+    ...(unreadTail !== undefined && { unreadTail }),
     ...(runs.length === 0 && problems.length > 0 && { status: 'unusable' as const }),
   };
 }
@@ -293,13 +314,15 @@ export async function* contentLines(
   }
 }
 
-/** Adds the event on the line to its run. Returns why the line cannot be used, or undefined. */
+const COMPLETED = Symbol('accepted completion');
+
+/** Adds the event on the line to its run. Returns a rejection reason or marks a completion. */
 function addLine(
   runs: Map<string, Collected>,
   text: string,
   { check, attachments, attachmentNamesForCase }: ReadRunsOptions,
   runIds: ReadonlySet<string> | undefined,
-): string | undefined {
+): string | typeof COMPLETED | undefined {
   const parsed = parseJsonLine(text);
   if (parsed.reason !== undefined) return parsed.reason;
   const { value } = parsed;
@@ -326,7 +349,8 @@ function addLine(
       ),
     );
   }
-  return reason ?? addEvent(runs, event);
+  const result = reason ?? addEvent(runs, event);
+  return result === undefined && event.type === 'RunCompleted' ? COMPLETED : result;
 }
 
 /** Keeps the attachment of a run that has started and not completed, when its name was asked for. */

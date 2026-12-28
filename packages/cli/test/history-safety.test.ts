@@ -91,7 +91,7 @@ function aliasedFile(folder: string, usable: boolean): [string, string] {
   const runs = usable
     ? configuredRun('resolved-base', 'baseline') + configuredRun('actual-head', 'candidate', true)
     : '';
-  writeFileSync(base, `${runs}not JSON\n`);
+  writeFileSync(base, `not JSON\n${runs}`);
   linkSync(base, head);
   mkdirSync(join(folder, 'parent'));
   return [`${folder}/parent/../base.jsonl`, head];
@@ -211,4 +211,64 @@ it.for(rows)('$name', async (row, { skip }) => {
     expect(stdout).toBe('');
     expect(readFileSync(output, 'utf8')).toBe('keep this exact output\n');
   }
+});
+
+const evidence = JSON.parse(readFileSync(new URL('gate-evidence.json', root), 'utf8')) as {
+  name: string;
+  tail?: string;
+  prefix?: string;
+  extra?: 'serial' | 'interleaved';
+  empty?: boolean;
+  baseSummary?: object;
+  headSummary?: object;
+  diagnostic?: string;
+}[];
+
+it.for(evidence)('gate evidence: $name', async (row) => {
+  const folder = mkdtempSync(join(tmpdir(), 'evalmany-gate-evidence-'));
+  folders.push(folder);
+  const base = join(folder, 'base.jsonl');
+  const headDir = join(folder, 'head');
+  const head = join(headDir, 'head.jsonl');
+  const lines = (runId: string, summary?: object) =>
+    seed.map((event) =>
+      JSON.stringify({
+        ...event,
+        runId,
+        ...(event['type'] === 'RunCompleted' && { summary: { ok: true, ...summary } }),
+      }),
+    );
+  const run = lines('head', row.headSummary);
+  const extra = lines('other');
+  const merged =
+    row.extra === 'interleaved'
+      ? run.flatMap((line, index) => [line, extra[index]])
+      : [...run, ...(row.extra ? extra : [])];
+  mkdirSync(headDir);
+  writeFileSync(base, `${lines('base', row.baseSummary).join('\n')}\n`);
+  writeFileSync(head, `${[row.prefix, ...merged, row.tail].filter(Boolean).join('\n')}\n`);
+  if (row.empty) writeFileSync(join(headDir, 'empty.jsonl'), '');
+  const capture = async (args: string[]) => {
+    let stderr = '';
+    let stdout = '';
+    const code = await main(args, {
+      stderr: (text) => {
+        stderr += text;
+      },
+      stdout: (text) => {
+        stdout += text;
+      },
+    });
+    return { code, stderr, stdout };
+  };
+  const compare = ['compare', base, headDir, '--by='];
+  const gated = await capture([...compare, '--fail-on-regression']);
+  expect(gated.code, gated.stderr).toBe(row.diagnostic ? 1 : 0);
+  if (row.diagnostic) {
+    expect(gated.stderr).toContain(row.diagnostic);
+    expect(gated.stdout).toBe('');
+  }
+  expect((await capture(compare)).code).toBe(0);
+  expect((await capture(['report', headDir])).code).toBe(0);
+  expect((await capture(['report', base])).code).toBe(0);
 });

@@ -86,7 +86,7 @@ def _aliased_file(root: Path, *, usable: bool) -> tuple[Path, Path]:
         if usable
         else b""
     )
-    base.write_bytes(runs + b"not JSON\n")
+    base.write_bytes(b"not JSON\n" + runs)
     os.link(base, head)
     (root / "parent").mkdir()
     return root / "parent/../base.jsonl", head
@@ -191,3 +191,55 @@ def test_input_preparation(
     if row.get("preserveOut"):
         assert output.out == ""
         assert output_path.read_bytes() == b"keep this exact output\n"
+
+
+@pytest.mark.parametrize(
+    "row",
+    json.loads((ROOT / "gate-evidence.json").read_text(encoding="utf-8")),
+    ids=lambda row: row["name"],
+)
+def test_gate_evidence(
+    row: dict[str, Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def lines(run_id: str, summary: dict[str, Any] | None = None) -> list[str]:
+        return [
+            json.dumps(
+                {
+                    **event,
+                    "runId": run_id,
+                    **(
+                        {"summary": {"ok": True, **(summary or {})}}
+                        if event["type"] == "RunCompleted"
+                        else {}
+                    ),
+                }
+            )
+            for event in SEED
+        ]
+
+    base = tmp_path / "base.jsonl"
+    head_dir = tmp_path / "head"
+    head_dir.mkdir()
+    run = lines("head", row.get("headSummary"))
+    extra = lines("other")
+    if row.get("extra") == "interleaved":
+        run = [line for pair in zip(run, extra, strict=True) for line in pair]
+    elif row.get("extra"):
+        run += extra
+    base.write_text("\n".join(lines("base", row.get("baseSummary"))) + "\n", encoding="utf-8")
+    (head_dir / "head.jsonl").write_text(
+        "\n".join(filter(None, [row.get("prefix"), *run, row.get("tail")])) + "\n",
+        encoding="utf-8",
+    )
+    if row.get("empty"):
+        (head_dir / "empty.jsonl").touch()
+    compare = ["compare", str(base), str(head_dir), "--by="]
+    code = main([*compare, "--fail-on-regression"])
+    captured = capsys.readouterr()
+    assert code == (1 if row.get("diagnostic") else 0), captured.err
+    if row.get("diagnostic"):
+        assert row["diagnostic"] in captured.err
+        assert captured.out == ""
+    assert main(compare) == 0
+    assert main(["report", str(head_dir)]) == 0
+    assert main(["report", str(base)]) == 0

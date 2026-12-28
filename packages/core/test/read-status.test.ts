@@ -9,6 +9,7 @@ const rows = readSpec('fixtures/read-status.json') as {
   text?: string;
   file?: string;
   status: string | null;
+  unreadTail?: { line: number; reason: string };
 }[];
 it.each(rows)('retains file status: $name', async (row) => {
   const path = join(await tempDir(), 'events.jsonl');
@@ -21,4 +22,5 @@ it.each(rows)('retains file status: $name', async (row) => {
   for await (const file of readRuns([path])) files.push(file);
   const found = files[0];
   expect(found && 'status' in found ? found.status : null).toBe(row.status);
+  expect(found?.unreadTail).toEqual(row.unreadTail);
 });

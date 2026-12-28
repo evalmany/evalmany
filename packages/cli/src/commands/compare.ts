@@ -36,7 +36,12 @@ export async function compare(
     for (const problem of problems) io.stderr(`evalmany: ${problem}\n`);
     return 1;
   }
-  const comparison = compareSelected(before, after, options);
+  const comparison = compareSelected(
+    before,
+    after,
+    options,
+    failOnRegression || options.maxCost !== undefined,
+  );
   if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, failOnRegression, io);
   warnAboutGateTags(options, [before.selected, after.selected], io);
   const text = format === 'json' ? toJson(comparison) : renderComparison(comparison, format);
@@ -188,7 +193,9 @@ async function readSides(
   const lacks = [noBase === undefined ? baseLack : undefined, missingHead];
   const required = failOnRegression ? files : headHistory.files;
   const problems =
-    failOnRegression || options.maxCost !== undefined ? preparationProblems(required ?? []) : [];
+    failOnRegression || options.maxCost !== undefined
+      ? preparationProblems(required ?? [], new Set(headHistory.files))
+      : [];
   const inputFiles = files.map(({ file }) => file);
   if (!baseExists) inputFiles.push(base);
   return {
@@ -200,13 +207,25 @@ async function readSides(
   };
 }
 
-function preparationProblems(files: NonNullable<History['files']>): string[] {
-  return files
-    .filter(({ status }) => status === 'unreadable' || status === 'unusable')
-    .map(
-      ({ file, status }) =>
-        `${file}: input is ${status}; fix the result file and run compare again`,
-    );
+function preparationProblems(
+  files: NonNullable<History['files']>,
+  headFiles: ReadonlySet<NonNullable<History['files']>[number]>,
+): string[] {
+  const problems: string[] = [];
+  for (const item of files) {
+    const { file, status, unreadTail } = item;
+    if (status === 'unreadable' || status === 'unusable')
+      problems.push(`${file}: input is ${status}; fix the result file and run compare again`);
+    else if (headFiles.has(item)) {
+      if (status === 'empty')
+        problems.push(`${file}: input is unusable; delete the empty file or rerun`);
+      else if (unreadTail !== undefined)
+        problems.push(
+          `${file}: line ${unreadTail.line}: input is unusable; ${unreadTail.reason}; fix the result file and run compare again`,
+        );
+    }
+  }
+  return problems;
 }
 
 /** Gate failures, with categories and one line of reasons for each series. */

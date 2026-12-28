@@ -21,3 +21,10 @@ def test_file_status(row: dict[str, Any], tmp_path: Path) -> None:
     path.write_bytes(text.encode("utf-8"))
     found = next(read_runs([path]))
     assert found.status == row["status"]
+    expected = row.get("unreadTail")
+    tail = found.unread_tail
+    if expected is None:
+        assert tail is None
+    else:
+        assert tail is not None
+        assert (tail.line, tail.reason) == (expected["line"], expected["reason"])

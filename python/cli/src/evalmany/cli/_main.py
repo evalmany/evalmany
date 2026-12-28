@@ -11,7 +11,7 @@ from pathlib import Path
 from evalmany.cli._args import Arguments, UsageError, parse
 from evalmany.cli._format import eval_text, plural
 from evalmany.cli._history.read import read_comparison_history, read_history
-from evalmany.cli._history.types import History, HistoryRun
+from evalmany.cli._history.types import History, HistoryFile, HistoryRun
 from evalmany.cli._json import to_json
 from evalmany.cli._model._counts import UnsafeCountError
 from evalmany.cli._model.compare import compare_selected
@@ -259,11 +259,8 @@ def _read_sides(
         if args.compare.max_cost is not None
         else []
     )
-    problems[:0] = [
-        f"{item['file']}: input is {item['status']}; fix the result file and run compare again"
-        for item in required
-        if item["status"] in ("unreadable", "unusable")
-    ]
+    head_files = {id(item) for item in second.get("files", [])}
+    problems[:0] = _preparation_problems(required, head_files)
     input_files = [item["file"] for item in files]
     if not exists:
         input_files.append(base)
@@ -274,6 +271,24 @@ def _read_sides(
         no_base,
         input_files,
     )
+
+
+def _preparation_problems(files: list[HistoryFile], head_files: set[int]) -> list[str]:
+    problems: list[str] = []
+    for item in files:
+        file, status = item["file"], item["status"]
+        if status in ("unreadable", "unusable"):
+            problems.append(f"{file}: input is {status}; fix the result file and run compare again")
+        elif id(item) in head_files:
+            if status == "empty":
+                problems.append(f"{file}: input is unusable; delete the empty file or rerun")
+            elif "unreadTail" in item:
+                tail = item["unreadTail"]
+                problems.append(
+                    f"{file}: line {tail.line}: input is unusable; {tail.reason}; "
+                    "fix the result file and run compare again"
+                )
+    return problems
 
 
 def _notices(
@@ -351,7 +366,12 @@ def _compare(args: Arguments, *, report_completion: bool = False) -> int:
             _stderr(f"evalmany: {problem}\n")
         return 1
     assert args.compare is not None
-    comparison = compare_selected(before, after, args.compare)
+    comparison = compare_selected(
+        before,
+        after,
+        args.compare,
+        require_complete_evidence=args.fail_on_regression or args.compare.max_cost is not None,
+    )
     _notices(args, comparison, before.selected, after.selected, no_base)
     from evalmany.cli._render.comparison import render_comparison
 

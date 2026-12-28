@@ -29,12 +29,7 @@ const CASE_OUTCOME_SET: Record<CaseOutcome, true> = {
 /** The case outcomes, in the order that the reports count them. */
 export const CASE_OUTCOMES = Object.keys(CASE_OUTCOME_SET) as CaseOutcome[];
 
-const CHECK_OUTCOMES: readonly unknown[] = [
-  'pass',
-  'fail',
-  'error',
-  'skip',
-] satisfies CheckOutcome[];
+export const CHECK_OUTCOMES: readonly CheckOutcome[] = ['pass', 'fail', 'error', 'skip'];
 
 const TRIAL_OUTCOMES: readonly unknown[] = ['pass', 'fail', 'error'] satisfies TrialOutcome[];
 
@@ -82,6 +77,8 @@ export interface CompletedEvent {
   runId: string;
   /** `summary.ok`. */
   ok: boolean;
+  summaryCases?: unknown;
+  summaryChecks?: unknown;
   usage?: DecodedUsage | null;
   scorerUsage?: DecodedUsage | null;
   /** `summary.stoppedBy`, when the run stopped early. */
@@ -449,6 +446,8 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { scorers } = by ?? {};
   return {
     ok,
+    summaryCases: summary['cases'],
+    summaryChecks: summary['checks'],
     ...(stoppedBy !== undefined && { stoppedBy: stoppedBy as StoppedBy }),
     ...(errorClass !== undefined && { errorClass }),
     ...(summaryUsage !== undefined && { usage: usage(summaryUsage) }),
@@ -487,7 +486,8 @@ const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
 const isCaseOutcome = (value: unknown): value is CaseOutcome =>
   isString(value) && Object.hasOwn(CASE_OUTCOME_SET, value);
-const isCheckOutcome = (value: unknown): value is CheckOutcome => CHECK_OUTCOMES.includes(value);
+const isCheckOutcome = (value: unknown): value is CheckOutcome =>
+  CHECK_OUTCOMES.some((outcome) => outcome === value);
 const isTrialOutcome = (value: unknown): value is TrialOutcome => TRIAL_OUTCOMES.includes(value);
 // Any non-empty string: a newer writer may add a reason, and the report only shows it.
 const isStoppedBy = (value: unknown): value is StoppedBy =>

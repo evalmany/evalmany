@@ -7,12 +7,13 @@ from the projection validated during the read.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
 from evalmany.cli._history.case_evidence import InvalidCaseEvidence, validate_case_evidence
 from evalmany.cli._history.decode import (
+    CHECK_OUTCOMES,
     JUDGE_FIELDS,
     CaseCompletedEvent,
     CaseStartedEvent,
@@ -129,7 +130,10 @@ def _load_history(paths: Sequence[str], mode: Literal["report", "replay", "compa
                 if history is not None:
                     runs.append(history)
         status = "unusable" if found.runs and len(runs) == before else found.status
-        files.append({"file": found.file, "status": status})
+        item: HistoryFile = {"file": found.file, "status": status}
+        if mode == "compare" and found.unread_tail is not None:
+            item["unreadTail"] = found.unread_tail
+        files.append(item)
     return {"runs": runs, "warnings": warnings, "files": files}
 
 
@@ -206,7 +210,31 @@ def _read_run(
             raise ValueError("eval recording contains duplicate set-check results")
         warnings.append(f"{file}: run {run.run_id}: duplicate set check name; last result kept")
         builder.checks = list(checks.values())
-    return _build_run(started, builder, file)
+    history = _build_run(started, builder, file)
+    if mode == "compare" and builder.completion is not None:
+        _record_missing_evidence(history, builder.completion.summary)
+    return history
+
+
+def _record_missing_evidence(history: HistoryRun, summary: Mapping[str, object]) -> None:
+    if "cases" in summary and not _matching_counts(summary["cases"], history["outcomes"]):
+        history["missingEvidence"] = "cases"
+    elif "checks" in summary:
+        counts = dict.fromkeys(CHECK_OUTCOMES, 0)
+        for check in history["checks"]:
+            counts[check["outcome"]] += 1
+        if not _matching_counts(summary["checks"], counts):
+            history["missingEvidence"] = "checks"
+
+
+def _matching_counts(recorded: object, actual: Mapping[str, int]) -> bool:
+    if not isinstance(recorded, dict):
+        return False
+    for name, count in actual.items():
+        value = recorded.get(name)
+        if isinstance(value, bool) or value != count:
+            return False
+    return True
 
 
 def _add_event(run: _Builder, event: DecodedEvent) -> None:

@@ -833,6 +833,7 @@ class FileRuns:
     runs: list[ReadRun]
     problems: list[ReadProblem]
     status: Literal['unreadable', 'empty', 'unusable'] | None = ...
+    unread_tail: ReadProblem | None = ...
 
 @dataclass(slots=True)
 class _Collected:

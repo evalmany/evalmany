@@ -222,6 +222,7 @@ export function compareSelected(
   base: RunSelection,
   head: RunSelection,
   options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>,
+  requireCompleteEvidence = false,
 ): Comparison {
   rejectRunErrors(base.selected, 'base');
   rejectRunErrors(head.selected, 'head');
@@ -242,7 +243,7 @@ export function compareSelected(
   const fisher = new WeakSet<CaseFlip>();
   for (const pairing of pairings) {
     try {
-      const result = compareSeries(pairing, gate, k, budget, fisher);
+      const result = compareSeries(pairing, gate, k, budget, fisher, requireCompleteEvidence);
       if ('failure' in result) evals.push(result);
       else {
         if (removalAllowed(result, allowedNames, headNames)) {
@@ -390,6 +391,13 @@ function ambiguousRunsMessage(found: readonly AmbiguousRuns[], by: readonly stri
   ].join('\n');
 }
 
+function rejectMissingEvidence(side: 'base' | 'head', run: HistoryRun): void {
+  if (run.missingEvidence !== undefined)
+    throw new Error(
+      `${side}: coverage: RunCompleted.summary.${run.missingEvidence} does not match the retained outcomes in ${run.file} (run ${run.runId}); fix the result file and run compare again`,
+    );
+}
+
 /** The comparison of one series, or why it cannot be compared. */
 function compareSeries(
   pairing: Pairing,
@@ -397,6 +405,7 @@ function compareSeries(
   k: readonly number[] | undefined,
   budget: PassKBudget,
   fisher: WeakSet<CaseFlip>,
+  requireCompleteEvidence: boolean,
 ): EvalComparison | NotCompared {
   const { name, key, base, head } = pairing;
   const baseLatest = latestCompleted(base);
@@ -406,6 +415,10 @@ function compareSeries(
     throw new Error(
       `cannot compare eval "${name}": base and head chose the same run id ${baseLatest.run.runId}; choose two different runs`,
     );
+  }
+  if (requireCompleteEvidence) {
+    rejectMissingEvidence('base', baseLatest.run);
+    rejectMissingEvidence('head', headLatest.run);
   }
   const result = compareEval(name, key, baseLatest, headLatest, gate, k, budget, fisher);
   const { compared, uncounted, inputChanged, onlyBase, onlyHead } = result.cases;

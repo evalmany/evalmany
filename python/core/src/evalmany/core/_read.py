@@ -95,6 +95,8 @@ class FileRuns:
     problems: list[ReadProblem]
     # Why this file has no usable run, before cross-file deduplication.
     status: Literal["unreadable", "empty", "unusable"] | None = None
+    # First JSON or schema rejection after the last accepted completion in this file.
+    unread_tail: ReadProblem | None = None
 
 
 @dataclass(slots=True)
@@ -219,7 +221,7 @@ def _read(
                 fresh.append(run)
             else:
                 problems.append(ReadProblem(f"run {run.run_id} is also in {first}"))
-        yield FileRuns(file, fresh, problems, found.status)
+        yield FileRuns(file, fresh, problems, found.status, found.unread_tail)
 
 
 def _read_file_runs(
@@ -232,12 +234,18 @@ def _read_file_runs(
     collected: dict[str, _Collected] = {}
     problems: list[ReadProblem] = []
     last = 0
+    unread_tail = None
     try:
         for number, text in content_lines(file):
             last = number
-            reason = _add_line(collected, text, attachments, run_ids, check)
-            if reason is not None:
-                problems.append(ReadProblem(reason, number))
+            result = _add_line(collected, text, attachments, run_ids, check)
+            if result is True:
+                unread_tail = None
+            elif result is not None:
+                problem = ReadProblem(result, number)
+                problems.append(problem)
+                if unread_tail is None and result.startswith((INVALID_JSON, "schemaVersion ")):
+                    unread_tail = problem
     except Unreadable as error:
         return FileRuns(file, [], [ReadProblem(f"cannot read the file ({error})")], "unreadable")
     if last == 0:
@@ -245,7 +253,10 @@ def _read_file_runs(
 
     # A writer that stops in the middle of a line leaves the last line cut off.
     if problems and problems[-1].line == last and problems[-1].reason == INVALID_JSON:
-        problems[-1] = ReadProblem(CUT_OFF, last)
+        replacement = ReadProblem(CUT_OFF, last)
+        if unread_tail is problems[-1]:
+            unread_tail = replacement
+        problems[-1] = replacement
 
     runs: list[ReadRun] = []
     for run_id, run in collected.items():
@@ -253,7 +264,8 @@ def _read_file_runs(
             runs.append(ReadRun(run_id, run.events, run.attachments, run.complete))
         else:
             problems.append(ReadProblem(f"run {run_id} has no RunStarted event"))
-    return FileRuns(file, runs, problems, "unusable" if not runs and problems else None)
+    status: Literal["unusable"] | None = "unusable" if not runs and problems else None
+    return FileRuns(file, runs, problems, status, unread_tail)
 
 
 def _add_line(
@@ -262,8 +274,8 @@ def _add_line(
     attachments: _AttachmentFilter,
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
-) -> str | None:
-    """Adds the event on the line to its run. Returns why the line cannot be used, or `None`."""
+) -> str | Literal[True] | None:
+    """Adds the event on the line to its run. Returns a rejection reason or marks a completion."""
     value, problem = parse_json_line(text)
     if problem is not None:
         return problem
@@ -285,7 +297,8 @@ def _add_line(
                 f"got {describe_value(reason)}"
             )
         )
-    return reason if reason is not None else _add_event(runs, event)
+    result = reason if reason is not None else _add_event(runs, event)
+    return True if result is None and event["type"] == "RunCompleted" else result
 
 
 def _keep_attachment(

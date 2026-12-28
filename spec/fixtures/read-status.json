@@ -1,6 +1,25 @@
 [
   { "name": "empty file", "text": "", "status": "empty" },
   { "name": "blank file", "text": " \t\n", "status": "empty" },
-  { "name": "invalid nonempty file", "text": "not JSON\n", "status": "unusable" },
+  {
+    "name": "invalid nonempty file",
+    "text": "not JSON\n",
+    "status": "unusable",
+    "unreadTail": {
+      "line": 1,
+      "reason": "invalid JSON (the line is cut off, or the file is not JSON Lines)"
+    }
+  },
+  {
+    "name": "accepted completion clears an older unread line",
+    "text": "not JSON\n{\"type\":\"RunStarted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"evalName\":\"a\",\"dataset\":{},\"library\":{},\"policy\":{},\"labels\":{}}\n{\"type\":\"RunCompleted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"summary\":{}}\n",
+    "status": null
+  },
+  {
+    "name": "unsupported schema after an accepted completion",
+    "text": "{\"type\":\"RunStarted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"evalName\":\"a\",\"dataset\":{},\"library\":{},\"policy\":{},\"labels\":{}}\n{\"type\":\"RunCompleted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"summary\":{}}\n{\"type\":\"RunStarted\",\"schemaVersion\":2}\nnot JSON",
+    "status": null,
+    "unreadTail": { "line": 3, "reason": "schemaVersion 2 is not supported" }
+  },
   { "name": "usable run", "file": "read-runs/clean.jsonl", "status": null }
 ]

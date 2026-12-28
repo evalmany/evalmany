@@ -1,0 +1,41 @@
+[
+  {
+    "name": "torn tail",
+    "tail": "{\"type\":",
+    "diagnostic": "head.jsonl: line 5: input is unusable"
+  },
+  {
+    "name": "future schema tail",
+    "tail": "{\"type\":\"RunStarted\",\"schemaVersion\":2}",
+    "diagnostic": "head.jsonl: line 5: input is unusable"
+  },
+  {
+    "name": "empty head worker file",
+    "empty": true,
+    "diagnostic": "empty.jsonl: input is unusable; delete the empty file or rerun"
+  },
+  {
+    "name": "lost head set check",
+    "headSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 1, "skip": 0 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost base set check",
+    "baseSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 1, "skip": 0 } },
+    "diagnostic": "base: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost head case",
+    "headSummary": {
+      "cases": { "pass": 2, "fail": 0, "error": 0, "skip": 0, "xfail": 0, "xpass": 0 }
+    },
+    "diagnostic": "head: coverage: RunCompleted.summary.cases does not match"
+  },
+  {
+    "name": "false ok alone is allowed",
+    "headSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 } }
+  },
+  { "name": "several complete runs", "extra": "serial" },
+  { "name": "older torn run followed by completion", "extra": "serial", "prefix": "{\"type\":" },
+  { "name": "interleaved worker history", "extra": "interleaved" }
+]
