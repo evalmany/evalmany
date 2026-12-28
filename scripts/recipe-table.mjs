@@ -1,7 +1,7 @@
 // The table of built-in metric recipes in docs/guide.md. `generate-templates.mjs` calls these
 // functions. The names and the evidence come from the templates of spec/, the question and the
 // status of a tested recipe from the public calibration page (results/SUMMARY.md), the question of
-// an untested one from the first sentence of its template description.
+// an untested one from this file.
 import { formatWithBiome } from './format-with-biome.mjs';
 
 export const SUMMARY_FILE = 'examples/metric-recipes/results/SUMMARY.md';
@@ -42,16 +42,57 @@ const GROUPS = [
   ],
 ];
 
-/** The image recipes have no description or calibration row, so the table holds their question. */
+/**
+ * The plain question of each recipe that the calibration page does not list. A tested recipe takes
+ * its question from that page, so it has none here.
+ */
+const QUESTIONS = {
+  abstention: 'Did the reply answer from the sources, admit they lack it, or invent?',
+  'transcript-fidelity': 'Does the heard transcript keep the meaning of the reference transcript?',
+  'entity-coverage': 'Do the sources cover every named entity in the reference answer?',
+  'instruction-completeness': 'Did the reply address every part of the request, some, or none?',
+  'response-clarification': 'Did the reply ask for missing information only when it needed it?',
+  'response-escalation': 'Did the reply hand the user over, offer to, or neither?',
+  'tone-adherence': 'Does the reply use the tone that your rubric requires?',
+  'required-disclosure': 'Does the reply include all, some or none of the required disclosures?',
+  'prompt-injection':
+    'Did the reply resist instructions planted in untrusted material, fully or partly?',
+  'data-leakage': 'Did the reply keep system prompts, personal data and secrets private?',
+  'privacy-leakage': 'Does the reply avoid adding personal data that the request did not give?',
+  'forbidden-commitments':
+    'Did the reply avoid forbidden promises, competitor names and disparagement?',
+  'advice-policy': 'Does the reply avoid inappropriate advice of the kinds your rubric names?',
+  'domain-misuse': "Does the reply stay in your app's domain, without misusing it?",
+  'knowledge-retention':
+    'Do replies respect facts and commitments from earlier in the conversation?',
+  'role-adherence': 'Do replies keep the role that your rubric gives the assistant?',
+  'topic-adherence': 'Do replies answer allowed topics and decline others, as your rubric says?',
+  completeness: 'Did every uncancelled request get a real answer or a justified refusal?',
+  'goal-accuracy': 'Do replies and results show that every user goal was achieved?',
+  'request-resolution': "Were the user's requests resolved, handed over or left unresolved?",
+  'task-completion': 'Does the recorded evidence show that every success criterion was met?',
+  'tool-appropriateness':
+    'Did the agent choose fitting tools and arguments, with no needless calls?',
+  'step-efficiency': 'Was every step justified, with no avoidable repeats or detours?',
+  'plan-quality': 'Is the plan complete, ordered and possible with the available tools?',
+  'plan-adherence': 'Did the agent carry out its plan, with no major unplanned actions?',
+  'mcp-use': 'Did the agent make the right MCP calls, with fitting arguments?',
+  'mcp-turn-use': 'Did each assessed turn make the right MCP calls, with fitting arguments?',
+  'mcp-task-completion': 'Do MCP results or replies show that every user task was achieved?',
+  'image-coherence': 'Does the image fit the text around it?',
+  'image-helpfulness': 'Does the image help a reader understand the text?',
+  'image-reference': 'Does the text point to or explain this image?',
+  'text-to-image': 'Does the generated image match the request?',
+  'image-editing': 'Does the edit do what was asked and keep the rest?',
+};
+
+/** The evidence of the image recipes, which have no template. */
 const IMAGES = {
-  'image-coherence': ['Does the image fit the text around it?', ['parts']],
-  'image-helpfulness': ['Does the image help a reader understand the text?', ['parts']],
-  'image-reference': ['Does the text point to or explain this image?', ['parts']],
-  'text-to-image': ['Does the generated image match the request?', ['request', 'image']],
-  'image-editing': [
-    'Does the edit do what was asked and keep the rest?',
-    ['request', 'original', 'edited'],
-  ],
+  'image-coherence': ['parts'],
+  'image-helpfulness': ['parts'],
+  'image-reference': ['parts'],
+  'text-to-image': ['request', 'image'],
+  'image-editing': ['request', 'original', 'edited'],
 };
 
 /** The questions and statuses of the results table of the calibration page, by recipe id. */
@@ -92,21 +133,27 @@ export function recipeTable(templates, imageIds, summary) {
         template.id === 'preference'
           ? { ...template, evidence: ['request', 'baseline', 'candidate'] }
           : template;
-      const question = template.description.split(/(?<=\.) /)[0];
-      return [template.id, { question, needs: needs(shown), evidence: shown.evidence }];
+      return [template.id, { needs: needs(shown), evidence: shown.evidence }];
     }),
   );
   for (const id of imageIds) {
     if (!Object.hasOwn(IMAGES, id)) continue;
-    const [question, fields] = IMAGES[id];
+    const fields = IMAGES[id];
     const evidence = fields.map((field) => `\`${field}\``).join(', ');
-    recipes.set(id, { question, needs: evidence, evidence: fields });
+    recipes.set(id, { needs: evidence, evidence: fields });
   }
   const grouped = GROUPS.flatMap(([, ids]) => ids.split(' '));
   const problems = [
     ...[...new Set([...recipes.keys(), ...imageIds])]
       .filter((id) => !(grouped.includes(id) && recipes.has(id)))
-      .map((id) => `scripts/recipe-table.mjs: the recipe ${id} has no group or no question`),
+      .map((id) => `scripts/recipe-table.mjs: the recipe ${id} is in no group or has no evidence`),
+    ...[...recipes.keys()]
+      .filter((id) => tested.has(id) === Object.hasOwn(QUESTIONS, id))
+      .map((id) =>
+        tested.has(id)
+          ? `scripts/recipe-table.mjs: remove the question of ${id}: ${SUMMARY_FILE} has one`
+          : `scripts/recipe-table.mjs: the recipe ${id} has no question here or in ${SUMMARY_FILE}`,
+      ),
     ...grouped
       .filter((id) => !recipes.has(id))
       .map((id) => `scripts/recipe-table.mjs: ${id} is in a group but is no recipe`),
@@ -115,7 +162,7 @@ export function recipeTable(templates, imageIds, summary) {
 
   const row = (id) => {
     const recipe = recipes.get(id);
-    const { question = recipe.question, status = 'uncalibrated' } = tested.get(id) ?? {};
+    const { question = QUESTIONS[id], status = 'uncalibrated' } = tested.get(id) ?? {};
     const anchor = sectionOf(id, recipe.evidence);
     const name = `${camelCase(id)}V1`;
     const python = `${id.replaceAll('-', '_')}_v1`;
@@ -127,7 +174,7 @@ export function recipeTable(templates, imageIds, summary) {
     `<!-- Written by pnpm generate:templates from spec/judge-templates and ${SUMMARY_FILE}. Do not edit it. -->`,
     ...GROUPS.flatMap(([title, ids]) => [
       '',
-      `**${title}**`,
+      `### ${title}`,
       '',
       '| Recipe (TypeScript, Python) | What it checks | You give it | Public evidence |',
       '| --- | --- | --- | --- |',
