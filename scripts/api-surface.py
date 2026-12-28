@@ -108,8 +108,10 @@ def _implicit_alias(value: ast.expr) -> bool:
     if isinstance(value, ast.Subscript):
         return isinstance(value.value, ast.Name) and value.value.id in TYPE_FORMS
     if isinstance(value, ast.BinOp) and isinstance(value.op, ast.BitOr):
-        return _implicit_alias(value.left) or _implicit_alias(value.right) or (
-            isinstance(value.left, ast.Name) and isinstance(value.right, ast.Name)
+        return (
+            _implicit_alias(value.left)
+            or _implicit_alias(value.right)
+            or (isinstance(value.left, ast.Name) and isinstance(value.right, ast.Name))
         )
     return False
 
