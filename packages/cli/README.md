@@ -169,7 +169,7 @@ The gate separates four reasons for failure:
 | `--ci <name>`             | `github`                | `github` or `none`.                                                                                                                                                 |
 | `--install`               | Off                     | Run the dependency install command that init prints.                                                                                                                |
 | `--dry-run`               | Off                     | Show plan and diffs without writing or installing.                                                                                                                  |
-| `--force`                 | Off                     | Replace eligible conflicts. An example eval that exists is kept.                                                                                                                                         |
+| `--force`                 | Off                     | Replace eligible conflicts. An example eval that exists is kept.                                                                                                    |
 | `--yes`                   | Off                     | Skip interactive questions.                                                                                                                                         |
 
 - **Run:** With npm, run `npm run eval` and `npm run eval:report` after installing dependencies. Init refuses unsupported runner ranges before writing files, even if the runner is not installed. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md) for runner selection and conflicts.

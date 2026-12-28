@@ -61,7 +61,7 @@ Init builds the text of each file, reads the file on disk and gives it one actio
 | `create`    | The file does not exist. Init writes it                                                                                |
 | `unchanged` | The file holds the text that init would write                                                                          |
 | `update`    | The file differs. Init writes the new text                                                                             |
-| `kept`      | The example eval exists with another text. It is the user's, so init leaves it                                          |
+| `kept`      | The example eval exists with another text. It is the user's, so init leaves it                                         |
 | `conflict`  | The file differs, and init does not replace it                                                                         |
 | `remove`    | With `--force`, remove an intact owned workflow that init no longer needs, or a recognized obsolete TypeScript example |
 
@@ -293,7 +293,7 @@ Python's replay template keeps its `evalmany.judge` client.
 | Detection       | `packageManager`, lockfiles, the launcher; the runner; its installed version; the syntax | `uv.lock`, `[tool.uv]`, the launcher                              |
 | Eval file       | `evals/example.eval.test.<ext>`                                                          | `evals/test_example_eval.py`                                      |
 | Manifest        | `package.json`: `scripts.eval` and `scripts.eval:report`                                 | `pyproject.toml`: the requirements in `[dependency-groups]` `dev` |
-| Install row     | See [Install commands](#install-commands).                                               | `uv sync`, or `pip install` with the named requirements          |
+| Install row     | See [Install commands](#install-commands).                                               | `uv sync`, or `pip install` with the named requirements           |
 | Replay          | `@evalmany/replay`, the cassette `evals/cassette.json`                                   | `evalmany-replay`, the same file format at `evals/cassette.json`  |
 | Workflow tools  | `<pm>` and Node.js, with the versions of the adapter                                     | `uv`                                                              |
 | Compare command | The installed CLI (`<pm> exec evalmany compare`)                                         | `uvx evalmany@<version> compare`                                  |

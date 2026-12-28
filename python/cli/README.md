@@ -150,17 +150,17 @@ A covered baseline verdict fails coverage if head omits the case or records `ski
 
 `evalmany init --yes --dry-run` previews a pytest eval, a `pyproject.toml` dev group, an `eval-results/` ignore rule, and a GitHub PR workflow. Omit `--dry-run` to write files. The default fake model runs offline after dependencies are installed.
 
-| Option                    | Default              | Meaning                                                         |
-| ------------------------- | -------------------- | --------------------------------------------------------------- |
-| `--dir <path>`            | Current folder       | Project to initialize.                                          |
-| `--model <name>`          | `fake`               | `fake`, `openai` (OpenRouter), or `anthropic`.                  |
-| `--replay`, `--no-replay` | Replay               | Control replay for a real model.                                |
-| `--pm <name>`             | Detected, else `pip` | `uv` or `pip`. A `uv.lock`, `[tool.uv]`, or `uvx` selects `uv`. |
-| `--ci <name>`             | `github`             | `github` or `none`.                                             |
-| `--install`               | Off                  | Run the dependency install command that init prints.            |
-| `--dry-run`               | Off                  | Show plan and diffs without writing or installing.              |
-| `--force`                 | Off                  | Replace eligible conflicts. An example eval that exists is kept.                                     |
-| `--yes`                   | Off                  | Skip interactive questions.                                     |
+| Option                    | Default              | Meaning                                                          |
+| ------------------------- | -------------------- | ---------------------------------------------------------------- |
+| `--dir <path>`            | Current folder       | Project to initialize.                                           |
+| `--model <name>`          | `fake`               | `fake`, `openai` (OpenRouter), or `anthropic`.                   |
+| `--replay`, `--no-replay` | Replay               | Control replay for a real model.                                 |
+| `--pm <name>`             | Detected, else `pip` | `uv` or `pip`. A `uv.lock`, `[tool.uv]`, or `uvx` selects `uv`.  |
+| `--ci <name>`             | `github`             | `github` or `none`.                                              |
+| `--install`               | Off                  | Run the dependency install command that init prints.             |
+| `--dry-run`               | Off                  | Show plan and diffs without writing or installing.               |
+| `--force`                 | Off                  | Replace eligible conflicts. An example eval that exists is kept. |
+| `--yes`                   | Off                  | Skip interactive questions.                                      |
 
 - **Run:** Init adds `pytest-evalmany`, `evalmany` and the model or replay dependencies. It refuses unsupported declared pytest ranges (needs 9.0.3 through 9.x). After installing dependencies, run `uv run pytest evals` with uv, else `pytest evals`. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md).
 - **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `ANTHROPIC_API_KEY` for `anthropic`. Use `EVALMANY_RECORD=auto` to add missing replies (only misses can cost money) or `EVALMANY_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/evalmany/evalmany/blob/main/python/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
