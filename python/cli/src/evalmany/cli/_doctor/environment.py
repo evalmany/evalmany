@@ -9,8 +9,11 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from importlib import metadata
+from pathlib import Path
 
+from evalmany.cli._args import UsageError
 from evalmany.cli._doctor.check import Check, listed, passed, problem
+from evalmany.cli._init.detect import Project, package_manager, project_folders
 
 _PLUGIN = "pytest-evalmany"
 
@@ -195,6 +198,41 @@ def check_packages(
             "install a release of each requirement, or check its range by hand",
         )
     return passed("packages", f"{len(found)} installed, all {next(iter(versions))}")
+
+
+def check_environment(
+    p: Project, directory: str, found: Sequence[Distribution], *, under_uv: bool, configured: str
+) -> Check | None:
+    """One warning when doctor does not run in the project's environment, as with
+    `uvx evalmany doctor`: the installed distributions are then not the project's. The
+    environment is the nearest `.venv` (or `configured`, the `UV_PROJECT_ENVIRONMENT`) from the
+    project folder up to the Git root. Without one, `uv` without the pytest plugin means that
+    doctor runs before the first `uv sync`."""
+    folders = (p.dir / configured,) if configured else (f / ".venv" for f in project_folders(p))
+    environment = next((f for f in folders if (f / "pyvenv.cfg").is_file()), None)
+    if environment is None:
+        if not under_uv or any(item.name == _PLUGIN for item in found):
+            return None
+    elif any(Path(entry).resolve().is_relative_to(environment.resolve()) for entry in sys.path):
+        return None
+    try:
+        uv = package_manager(p, None, None if environment else "uv").value == "uv"
+    except UsageError:
+        uv = False
+    where = "" if directory == "." else f' --dir "{directory}"'
+    if uv:
+        fix = "run uv run evalmany doctor"
+        if where:
+            fix = f'run uv run --directory "{directory}" evalmany doctor'
+    else:
+        fix = f"activate {environment or '.venv'}, then run evalmany doctor{where}"
+    return problem(
+        "warn",
+        "packages",
+        "doctor runs outside the project's environment, so it does not check the packages and "
+        "the adapter",
+        fix,
+    )
 
 
 def check_adapter(found: Sequence[Distribution]) -> Check:
