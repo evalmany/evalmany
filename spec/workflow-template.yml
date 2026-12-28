@@ -96,7 +96,7 @@ jobs:
           }
           reason=''
           if [ -z "$HEAD_EXIT" ] || [ -L eval-results ] || {{invalid_head_results}}; then
-            reason='the head replay did not produce fresh eval results'
+            reason="the head replay did not produce fresh eval results (runner exit code: ${HEAD_EXIT:-none}); open the step 'Replay the head evals'"
           elif [ "$BASE" != success ]; then
             reason='the base did not install'
           elif [ "$FIRST" != true ] && { [ -z "$BASE_EXIT" ] || [ -L "$BASE_RESULTS" ]; }; then

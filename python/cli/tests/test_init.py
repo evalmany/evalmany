@@ -842,6 +842,41 @@ def test_the_workflow_continues_after_failed_evals_and_lets_compare_decide(
     assert installs(read(tmp_path, WORKFLOW), tmp_path)[0] == "uv sync"
 
 
+@pytest.mark.parametrize(("exit_code", "shown"), [("127", "127"), ("", "none")])
+def test_the_comment_for_a_head_without_results_gives_the_exit_code_and_the_step(
+    tmp_path: Path, exit_code: str, shown: str
+) -> None:
+    assert run(tmp_path, "--yes").code == 0
+    compare = steps(load_workflow(read(tmp_path, WORKFLOW)), "compare")
+    step = next(step for step in compare if step.get("name") == "Compare with the base")
+    output = tmp_path / "output"
+    env = {
+        **os.environ,
+        "BASE": "success",
+        "HEAD_EXIT": exit_code,
+        "RUNNER_TEMP": tmp_path.as_posix(),
+        "GITHUB_OUTPUT": output.as_posix(),
+        "GITHUB_STEP_SUMMARY": (tmp_path / "summary").as_posix(),
+    }
+
+    bash = shutil.which("bash")
+    assert bash is not None
+    result = subprocess.run(
+        [bash, "--noprofile", "--norc", "-c", "uvx() { :; }\n" + step["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 1, result.stderr
+    comment = Path(output.read_text(encoding="utf-8").strip().partition("=")[2])
+    assert comment.read_text(encoding="utf-8").endswith(
+        "Not compared: the head replay did not produce fresh eval results "
+        f"(runner exit code: {shown}); open the step 'Replay the head evals'.\n"
+    )
+
+
 @pytest.mark.parametrize("stale_side", [None, "head", "base"])
 def test_generated_pytest_replays_override_fail_fast_and_require_fresh_history(
     tmp_path: Path, stale_side: str | None
