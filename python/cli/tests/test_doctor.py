@@ -132,6 +132,27 @@ def test_packages_warn_for_a_prerelease_and_do_not_judge_its_range() -> None:
     assert worse.status == "fail"
 
 
+@pytest.mark.parametrize(
+    ("version", "specifiers", "status"),
+    [
+        ("0.1.0a1", ">=0.1.0a1,<0.2", "ok"),
+        ("0.1.0", ">=0.1.0a1,<0.2", "ok"),
+        ("0.1.0a10", ">=0.1.0a9,<0.2", "ok"),
+        ("0.1.0a1", ">=0.1.0a2,<0.2", "fail"),
+        ("0.1.0a1", ">=0.1.0,<0.2", "fail"),
+        ("0.2.0a1", ">=0.1.0a1,<0.2", "fail"),
+    ],
+)
+def test_packages_judge_the_prereleases_of_this_repository(
+    version: str, specifiers: str, status: str
+) -> None:
+    found = [
+        _dist("evalmany-core", version),
+        _dist("pytest-evalmany", version, f"evalmany-core{specifiers}"),
+    ]
+    assert check_packages(found, lambda _: version).status == status
+
+
 def test_packages_fail_without_any_distribution_and_adapter_without_the_plugin() -> None:
     assert check_packages([]).status == "fail"
     missing = check_adapter([_dist("evalmany-core", "0.1.0")])

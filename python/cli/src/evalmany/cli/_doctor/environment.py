@@ -47,24 +47,45 @@ def _compare(a: tuple[int, ...], b: tuple[int, ...]) -> int:
     return (left > right) - (left < right)
 
 
-def satisfies(version: str, specifiers: str) -> bool:
-    """Whether a release meets comma-separated specifiers (`>=0.1.0,<0.2`, `~=1.4`). Raises
-    `ValueError` for a prerelease and for any other specifier, because a wrong answer would hide a
-    real problem."""
-    if is_prerelease(version):
+def _is_own(name: str) -> bool:
+    """Whether a normalized name is a distribution of this repository."""
+    return name == "evalmany" or name.startswith("evalmany-") or name == _PLUGIN
+
+
+# The order of the prerelease letters; a release sorts above all of them.
+_STAGES = {"a": 0, "b": 1, "rc": 2}
+
+
+def _version(text: str, *, prereleases: bool) -> tuple[tuple[int, ...], tuple[int, int]]:
+    """The release numbers and the place of a prerelease below them."""
+    match = re.fullmatch(r"(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?", text) if prereleases else None
+    if match is None or match.group(2) is None:
+        return _release(text), (len(_STAGES), 0)
+    return _release(match.group(1)), (_STAGES[match.group(2)], int(match.group(3)))
+
+
+def satisfies(version: str, specifiers: str, *, prereleases: bool = False) -> bool:
+    """Whether a version meets comma-separated specifiers (`>=0.1.0,<0.2`, `~=1.4`). A
+    prerelease (`0.1.0a1`) is judged by its place below its release only with `prereleases`,
+    which is for the distributions of this repository. Raises `ValueError` for any other
+    prerelease and for any other specifier, because a wrong answer would hide a real problem."""
+    if is_prerelease(version) and not prereleases:
         raise ValueError(f"unsupported version {version!r}")
-    installed = _release(version)
+    installed, stage = _version(version, prereleases=prereleases)
     for text in filter(None, (part.strip() for part in specifiers.split(","))):
-        match = re.fullmatch(r"(>=|<=|==|!=|~=|>|<)\s*(\d+(?:\.\d+)*)", text)
-        if match is None:
+        match = re.fullmatch(r"(>=|<=|==|!=|~=|>|<)\s*(\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?)", text)
+        if match is None or (is_prerelease(match.group(2)) and not prereleases):
             raise ValueError(f"unsupported version specifier {text!r}")
-        operator, bound = match.group(1), _release(match.group(2))
-        order = _compare(installed, bound)
+        operator = match.group(1)
+        bound, bound_stage = _version(match.group(2), prereleases=prereleases)
+        release_order = _compare(installed, bound)
+        order = release_order or (stage > bound_stage) - (stage < bound_stage)
         held = {
             ">=": order >= 0,
             "<=": order <= 0,
             ">": order > 0,
-            "<": order < 0,
+            # `<0.2` leaves out the prereleases of 0.2 too.
+            "<": order < 0 and (release_order != 0 or bound_stage[0] < len(_STAGES)),
             "==": order == 0,
             "!=": order != 0,
             "~=": order >= 0 and _compare(installed[: len(bound) - 1], bound[:-1]) == 0,
@@ -79,7 +100,7 @@ def installed_distributions() -> list[Distribution]:
     found: dict[str, Distribution] = {}
     for item in metadata.distributions():
         name = _normalize(item.metadata["Name"])
-        if name == "evalmany" or name.startswith("evalmany-") or name == _PLUGIN:
+        if _is_own(name):
             found.setdefault(name, Distribution(name, item.version, tuple(item.requires or ())))
     return sorted(found.values(), key=lambda item: item.name)
 
@@ -133,9 +154,11 @@ def _peer_problems(
             if version is None:
                 if marker is None:
                     problems.append(f"{item.name} needs {name}{specifiers}, which is not installed")
-            elif is_prerelease(version):
+            elif is_prerelease(version) and not _is_own(_normalize(name)):
                 unchecked.append(f"{name} {version} is a prerelease; range not checked")
-            elif not satisfies(version, specifiers.strip("()")):
+            elif not satisfies(
+                version, specifiers.strip("()"), prereleases=_is_own(_normalize(name))
+            ):
                 problems.append(f"{item.name} needs {name}{specifiers}, found {version}")
     return problems, unchecked
 
