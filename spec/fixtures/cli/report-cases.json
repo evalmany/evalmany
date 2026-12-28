@@ -1057,5 +1057,61 @@
     ],
     "stderr": [],
     "expected": "expected/report-tags-json.txt"
+  },
+  {
+    "name": "report-coverage-markdown",
+    "args": ["--format", "markdown", "--by", "model"],
+    "runs": [
+      {
+        "size": 4,
+        "labels": { "model": "filtered" },
+        "cases": [{ "id": "c1", "tags": ["rt:injection"] }]
+      },
+      {
+        "size": 4,
+        "sample": { "cases": 2, "seed": "pr-1", "ids": ["c1", "c2"], "total": 4 },
+        "labels": { "model": "sampled" },
+        "cases": [
+          { "id": "c1", "tags": ["rt:injection"] },
+          { "id": "c2", "tags": ["rt:injection"] }
+        ]
+      },
+      {
+        "size": 4,
+        "sample": { "cases": 2, "seed": "pr-1", "ids": ["c1", "c2"], "total": 4 },
+        "labels": { "model": "stopped" },
+        "cases": [{ "id": "c1", "tags": ["rt:injection"] }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-coverage-markdown.txt"
+  },
+  {
+    "name": "report-coverage-tags",
+    "args": ["--format", "text", "--tags", "rt:", "--by", "model"],
+    "runs": [
+      {
+        "size": 4,
+        "labels": { "model": "filtered" },
+        "cases": [{ "id": "c1", "tags": ["rt:injection"] }]
+      },
+      {
+        "size": 4,
+        "sample": { "cases": 2, "seed": "pr-1", "ids": ["c1", "c2"], "total": 4 },
+        "labels": { "model": "sampled" },
+        "cases": [
+          { "id": "c1", "tags": ["rt:injection"] },
+          { "id": "c2", "tags": ["rt:injection"] }
+        ]
+      },
+      {
+        "size": 4,
+        "sample": { "cases": 2, "seed": "pr-1", "ids": ["c1", "c2"], "total": 4 },
+        "labels": { "model": "stopped" },
+        "cases": [{ "id": "c1", "tags": ["rt:injection"] }]
+      }
+    ],
+    "stderr": [],
+    "expected": "expected/report-coverage-tags.txt"
   }
 ]

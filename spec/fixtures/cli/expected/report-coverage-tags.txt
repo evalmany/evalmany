@@ -1,0 +1,31 @@
+Tags starting with "rt:"
+========================
+
+classify · filtered
+-------------------
+
+Latest completed run: 2026-11-01 10:00 UTC, 00000000-0000-4000-8000-000000000001 · 1 of 4 cases ran
+
+Tag           Cases  Decided  Errors    Pass rate (95% CI)  Fail rate (95% CI)
+------------  -----  -------  ------  --------------------  ------------------
+rt:injection      1        1       0  100.0% (20.7–100.0%)    0.0% (0.0–79.3%)
+
+classify · sampled
+------------------
+
+Latest completed run: 2026-11-01 10:00 UTC, 00000000-0000-4000-8000-000000000002 · sample of 2 of 4 cases
+
+Tag           Cases  Decided  Errors    Pass rate (95% CI)  Fail rate (95% CI)
+------------  -----  -------  ------  --------------------  ------------------
+rt:injection      2        2       0  100.0% (34.2–100.0%)    0.0% (0.0–65.8%)
+
+classify · stopped
+------------------
+
+Latest completed run: 2026-11-01 10:00 UTC, 00000000-0000-4000-8000-000000000003 · 1 of 2 cases ran, sample of 2 of 4 cases
+
+Tag           Cases  Decided  Errors    Pass rate (95% CI)  Fail rate (95% CI)
+------------  -----  -------  ------  --------------------  ------------------
+rt:injection      1        1       0  100.0% (20.7–100.0%)    0.0% (0.0–79.3%)
+
+Fail rate: the share of decided cases that failed.

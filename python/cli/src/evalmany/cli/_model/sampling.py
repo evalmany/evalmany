@@ -3,8 +3,35 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypedDict
 
 from evalmany.cli._history.types import CaseRecord, HistoryRun, SampleRecord
+
+
+class CaseCoverage(TypedDict):
+    """The case results of a run that does not cover its dataset: a sample, a filter or a stop."""
+
+    ran: int  # the case results in the run
+    planned: int  # the cases that the run planned: its sample, or else the dataset
+    total: int  # the cases of the dataset
+
+
+def case_coverage(run: HistoryRun) -> CaseCoverage | None:
+    ran, total = len(run["cases"]), run["dataset"]["size"]
+    if ran >= total:
+        return None
+    sample = run.get("sample")
+    return {"ran": ran, "planned": total if sample is None else len(sample["ids"]), "total": total}
+
+
+def coverage_text(coverage: CaseCoverage) -> str:
+    """`1 of 4 cases ran`; for a sample, `sample of 2 of 4 cases`, and what of it ran when not all
+    did."""
+    ran, planned, total = coverage["ran"], coverage["planned"], coverage["total"]
+    if planned == total:
+        return f"{ran} of {total} cases ran"
+    sample = f"sample of {planned} of {total} cases"
+    return f"{ran} of {planned} cases ran, {sample}" if ran < planned else sample
 
 
 class CaseSampleError(Exception):

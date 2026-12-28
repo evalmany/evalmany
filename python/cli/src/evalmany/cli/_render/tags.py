@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from evalmany.cli._format import eval_text, rate_text
+from evalmany.cli._model.sampling import coverage_text
 from evalmany.cli._model.tags import TagReport
 from evalmany.cli._render.document import (
     Align,
@@ -44,9 +45,13 @@ def render_tags(report: TagReport, fmt: str) -> str:
         if trials:
             header.append("Trial fail rate (95% CI)")
             align.append("right")
+        coverage = series.get("coverage")
+        note = f" · {coverage_text(coverage)}" if coverage else ""
         blocks += [
             Heading(2, eval_text(series["eval"], series["key"])),
-            Paragraph(f"Latest completed run: {time_text(series['time'])} UTC, {series['runId']}"),
+            Paragraph(
+                f"Latest completed run: {time_text(series['time'])} UTC, {series['runId']}{note}"
+            ),
             Table(header, align, rows),
         ]
     blocks.append(Paragraph(_FAIL_NOTE + (_TRIAL_NOTE if any_trials else "")))

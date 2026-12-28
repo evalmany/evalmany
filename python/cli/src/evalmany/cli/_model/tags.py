@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TypedDict, cast
+from typing import NotRequired, TypedDict, cast
 
 from evalmany.cli._format import eval_text
 from evalmany.cli._history.types import CaseRecord, FailEstimate, RateEstimate
 from evalmany.cli._model._counts import in_context
+from evalmany.cli._model.sampling import CaseCoverage, case_coverage
 from evalmany.cli._model.types import HistorySummary, SeriesRun
 from evalmany.cli._rates import estimate, estimates, stops_early
 from evalmany.cli._util import names_order
@@ -30,6 +31,8 @@ class TagSeries(TypedDict):
     key: list[str]
     runId: str
     time: str
+    # Present when the run holds fewer case results than its dataset has cases.
+    coverage: NotRequired[CaseCoverage]
     tags: list[TagRow]
 
 
@@ -49,16 +52,19 @@ def summarize_tags(summary: HistorySummary, prefix: str) -> TagReport:
                 continue
             with in_context(eval_text(item["name"], entry["key"])):
                 tags = _tag_rows(latest, prefix)
-            if tags:
-                series.append(
-                    {
-                        "eval": item["name"],
-                        "key": entry["key"],
-                        "runId": latest["runId"],
-                        "time": latest["time"],
-                        "tags": tags,
-                    }
-                )
+            if not tags:
+                continue
+            coverage = case_coverage(latest)
+            series.append(
+                {
+                    "eval": item["name"],
+                    "key": entry["key"],
+                    "runId": latest["runId"],
+                    "time": latest["time"],
+                    **({"coverage": coverage} if coverage else {}),
+                    "tags": tags,
+                }
+            )
     return {"prefix": prefix, "by": summary["by"], "series": series}
 
 
