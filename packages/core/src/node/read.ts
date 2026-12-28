@@ -351,8 +351,7 @@ function addLine(
       ),
     );
   }
-  const result = reason ?? addEvent(runs, event);
-  return result === undefined && event.type === 'RunCompleted' ? COMPLETED : result;
+  return reason ?? addEvent(runs, event);
 }
 
 /** Keeps the attachment of a run that has started and not completed, when its name was asked for. */
@@ -399,8 +398,11 @@ function missingFields(event: Record<string, unknown>, type: string): string[] {
   return REQUIRED_FIELDS[type as KnownType].filter((field) => event[field] == null);
 }
 
-/** Adds the event to its run. Returns why it cannot be added, or undefined. */
-function addEvent(runs: Map<string, Collected>, event: ReadEvent): string | undefined {
+/** Adds the event to its run. Signals a completion only if the file keeps the run. */
+function addEvent(
+  runs: Map<string, Collected>,
+  event: ReadEvent,
+): string | typeof COMPLETED | undefined {
   let run = runs.get(event.runId);
   if (run === undefined) {
     run = { events: [], attachments: [], complete: false };
@@ -413,7 +415,7 @@ function addEvent(runs: Map<string, Collected>, event: ReadEvent): string | unde
   }
   run.events.push(event);
   run.complete = event.type === 'RunCompleted';
-  return undefined;
+  return run.complete && startsRun(run.events) ? COMPLETED : undefined;
 }
 
 function startsRun(events: ReadEvent[]): events is ReadRun['events'] {

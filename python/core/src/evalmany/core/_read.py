@@ -298,8 +298,7 @@ def _add_line(
                 f"got {describe_value(reason)}"
             )
         )
-    result = reason if reason is not None else _add_event(runs, event)
-    return True if result is None and event["type"] == "RunCompleted" else result
+    return reason if reason is not None else _add_event(runs, event)
 
 
 def _keep_attachment(
@@ -352,8 +351,8 @@ def _event_of(value: object) -> ReadEvent | str | ReadProblem:
     return cast("ReadEvent", value)
 
 
-def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:
-    """Adds the event to its run. Returns why it cannot be added, or `None`."""
+def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | Literal[True] | None:
+    """Adds the event to its run. Signals a completion only if the file keeps the run."""
     run_id = event["runId"]
     run = runs.get(run_id)
     if run is None:
@@ -365,4 +364,4 @@ def _add_event(runs: dict[str, _Collected], event: ReadEvent) -> str | None:
         return f"RunStarted is not the first event of run {run_id}"
     run.events.append(event)
     run.complete = event["type"] == "RunCompleted"
-    return None
+    return True if run.complete and run.events[0]["type"] == "RunStarted" else None

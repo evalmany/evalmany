@@ -155,8 +155,8 @@ async function readHistories(base: string, head: string, allowMissingBase: boole
   for (const { warnings } of histories) {
     for (const warning of warnings) warn(io, warning);
   }
-  const files = histories.flatMap(({ files: found = [] }) => found);
-  return { baseExists, baseHistory, headHistory, files };
+  const baseFiles = baseHistory === headHistory ? [] : (baseHistory.files ?? []);
+  return { baseExists, baseHistory, headHistory, baseFiles, headFiles: headHistory.files ?? [] };
 }
 
 async function readSides(
@@ -172,7 +172,7 @@ async function readSides(
   }: CompareArgs,
   io: Io,
 ): Promise<Sides> {
-  const { baseExists, baseHistory, headHistory, files } = await readHistories(
+  const { baseExists, baseHistory, headHistory, baseFiles, headFiles } = await readHistories(
     base,
     head,
     allowMissingBase,
@@ -191,12 +191,10 @@ async function readSides(
   // A base without a run is the first run of a history: `--allow-missing-base` lets it be.
   const noBase = allowMissingBase && baseLack?.noRuns ? baseLack.text : undefined;
   const lacks = [noBase === undefined ? baseLack : undefined, missingHead];
-  const required = failOnRegression ? files : headHistory.files;
-  const problems =
-    failOnRegression || options.maxCost !== undefined
-      ? preparationProblems(required ?? [], new Set(headHistory.files))
-      : [];
-  const inputFiles = files.map(({ file }) => file);
+  const problems = failOnRegression ? preparationProblems(baseFiles, 'base') : [];
+  if (failOnRegression || options.maxCost !== undefined)
+    problems.push(...preparationProblems(headFiles, 'head'));
+  const inputFiles = [...baseFiles, ...headFiles].map(({ file }) => file);
   if (!baseExists) inputFiles.push(base);
   return {
     before,
@@ -209,17 +207,16 @@ async function readSides(
 
 function preparationProblems(
   files: NonNullable<History['files']>,
-  headFiles: ReadonlySet<NonNullable<History['files']>[number]>,
+  side: 'base' | 'head',
 ): string[] {
   const problems: string[] = [];
   for (const item of files) {
     const { file, status, unreadTail } = item;
-    const head = headFiles.has(item);
-    if (head && unreadTail !== undefined)
+    if (side === 'head' && unreadTail !== undefined)
       problems.push(
         `${file}: line ${unreadTail.line}: input is unusable; ${unreadTail.reason}; fix the result file and run compare again`,
       );
-    else if (head && status === 'empty')
+    else if (side === 'head' && status === 'empty')
       problems.push(`${file}: input is unusable; delete the empty file or rerun`);
     else if (status === 'unreadable' || status === 'unusable')
       problems.push(`${file}: input is ${status}; fix the result file and run compare again`);

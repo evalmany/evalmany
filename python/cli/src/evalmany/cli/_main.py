@@ -251,17 +251,13 @@ def _read_sides(
     no_base = base_lack[0] if args.allow_missing_base and base_lack and base_lack[1] else None
     lacks = (None if no_base is not None else base_lack, head_lack)
     problems = [lack[0] for lack in lacks if lack is not None]
-    files = [item for history in histories for item in history.get("files", [])]
-    required = (
-        files
-        if args.fail_on_regression
-        else second.get("files", [])
-        if args.compare.max_cost is not None
-        else []
-    )
-    head_files = {id(item) for item in second.get("files", [])}
-    problems[:0] = _preparation_problems(required, head_files)
-    input_files = [item["file"] for item in files]
+    base_files = [] if first is second else first.get("files", [])
+    head_files = second.get("files", [])
+    preparation = _preparation_problems(base_files, "base") if args.fail_on_regression else []
+    if args.fail_on_regression or args.compare.max_cost is not None:
+        preparation.extend(_preparation_problems(head_files, "head"))
+    problems[:0] = preparation
+    input_files = [item["file"] for item in (*base_files, *head_files)]
     if not exists:
         input_files.append(base)
     return (
@@ -273,18 +269,17 @@ def _read_sides(
     )
 
 
-def _preparation_problems(files: list[HistoryFile], head_files: set[int]) -> list[str]:
+def _preparation_problems(files: list[HistoryFile], side: str) -> list[str]:
     problems: list[str] = []
     for item in files:
         file, status = item["file"], item["status"]
-        head = id(item) in head_files
-        if head and "unreadTail" in item:
+        if side == "head" and "unreadTail" in item:
             tail = item["unreadTail"]
             problems.append(
                 f"{file}: line {tail.line}: input is unusable; {tail.reason}; "
                 "fix the result file and run compare again"
             )
-        elif head and status == "empty":
+        elif side == "head" and status == "empty":
             problems.append(f"{file}: input is unusable; delete the empty file or rerun")
         elif status in ("unreadable", "unusable"):
             problems.append(f"{file}: input is {status}; fix the result file and run compare again")

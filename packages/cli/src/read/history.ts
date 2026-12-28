@@ -381,7 +381,7 @@ function recordMissingEvidence(
 
 function matchesCounts(recorded: unknown, counts: Record<string, number>): boolean {
   if (!isPlainObject(recorded)) return false;
-  for (const key in recorded) if (!Object.hasOwn(counts, key)) return false;
+  for (const key in recorded) if (!Object.hasOwn(counts, key) && recorded[key] !== 0) return false;
   for (const key in counts) {
     const value = Object.hasOwn(recorded, key) ? recorded[key] : 0;
     if (value !== counts[key]) return false;

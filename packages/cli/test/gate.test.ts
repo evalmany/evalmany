@@ -17,7 +17,7 @@ import { gateFailure, trialRatesApart } from '../src/model/gate.js';
 import type { CaseRecord, CheckRecord } from '../src/read/types.js';
 import { writeGate } from './compare-history.js';
 import { runOfEval, useFixtures } from './helpers.js';
-import { COMPLETED_SUMMARY } from './history.js';
+import { completedSummary } from './history.js';
 
 let dir: string;
 let base: History;
@@ -799,9 +799,9 @@ describe('set checks in a history', () => {
       { ...event, type: 'CheckCompleted', name: 'outcome', outcome: 'maybe' },
       { ...event, type: 'CheckCompleted', name: 7, outcome: 'pass' },
       { ...event, type: 'CheckCompleted', name: 'reason', outcome: 'pass', reason: 5 },
-      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
     ];
-    await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
+    const finished = { ...event, type: 'RunCompleted', summary: completedSummary(lines) };
+    await writeFile(file, [...lines, finished].map((line) => JSON.stringify(line)).join('\n'));
     const { runs, warnings } = await readHistory([file]);
     expect(warnings).toEqual([
       `${file}: line 4: CheckCompleted: invalid outcome; skipped`,

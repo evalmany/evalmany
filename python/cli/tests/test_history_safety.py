@@ -208,6 +208,11 @@ def test_gate_evidence(
                     **event,
                     "runId": run_id,
                     **(
+                        {"time": "2026-10-31T10:00:00Z"}
+                        if run_id == "other" and row.get("extra") == "worker"
+                        else {}
+                    ),
+                    **(
                         {"summary": {"ok": True, **(summary or {})}}
                         if event["type"] == "RunCompleted"
                         else {}
@@ -224,13 +229,19 @@ def test_gate_evidence(
     extra = lines("other")
     if row.get("extra") == "interleaved":
         run = [line for pair in zip(run, extra, strict=True) for line in pair]
-    elif row.get("extra"):
+    elif row.get("extra") == "serial":
         run += extra
+    elif row.get("extra") == "orphan":
+        run += ['{"type":"RunStarted",', extra[-1]]
     base.write_text("\n".join(lines("base", row.get("baseSummary"))) + "\n", encoding="utf-8")
     (head_dir / "head.jsonl").write_text(
         "\n".join(filter(None, [row.get("prefix"), *run, row.get("tail")])) + "\n",
         encoding="utf-8",
     )
+    if row.get("extra") == "worker":
+        (head_dir / "worker.jsonl").write_text(
+            "\n".join([*extra[:-1], '{"type":']), encoding="utf-8"
+        )
     if row.get("empty"):
         (head_dir / "empty.jsonl").touch()
     compare = ["compare", str(base), str(head_dir), "--by="]

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -124,11 +125,13 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
                 ),
             }
         )
+    cases = Counter(e["outcome"] for e in events if e["type"] == "CaseCompleted")
+    checks = Counter(e["outcome"] for e in events if e["type"] == "CheckCompleted")
     events.append(
         {
             **common,
             "type": "RunCompleted",
-            "summary": {"ok": True, "durationMs": 0},
+            "summary": {"ok": True, "durationMs": 0, "cases": dict(cases), "checks": dict(checks)},
         }
     )
     path.write_bytes(("\n".join(json.dumps(event) for event in events) + "\n").encode("utf-8"))

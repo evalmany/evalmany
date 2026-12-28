@@ -129,7 +129,7 @@ describe('readHistory', () => {
       completed('number', 5),
       completed('empty', ''),
       completed('good', 'sha256:abc'),
-      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+      { ...event, type: 'RunCompleted', summary: { ...COMPLETED_SUMMARY, cases: { pass: 3 } } },
     ];
     await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
     const { runs, warnings } = await readHistory([file]);
@@ -213,7 +213,7 @@ describe('readHistory', () => {
         failures: 0,
         errors: 0,
       },
-      { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
+      { ...event, type: 'RunCompleted', summary: { ...COMPLETED_SUMMARY, cases: { pass: 1 } } },
     ];
     await writeFile(file, lines.map((line) => JSON.stringify(line)).join('\n'));
     const { runs, warnings } = await readHistory([file]);

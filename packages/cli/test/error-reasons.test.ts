@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compareRuns, readHistory, renderComparison } from '../src/index.js';
 import { escapeMarkdown } from '../src/render/document.js';
 import { cli, useFixtures } from './helpers.js';
-import { COMPLETED_SUMMARY } from './history.js';
+import { completedSummary } from './history.js';
 
 interface ErrorRow {
   name: string;
@@ -163,7 +163,7 @@ async function history(
   ];
   for (const caseId of ids) records.push(...caseEvents(common, row, caseId, side, kind, mode));
   records.push(...checkEvents(common, row, side, kind, mode));
-  records.push({ ...common, type: 'RunCompleted', summary: COMPLETED_SUMMARY });
+  records.push({ ...common, type: 'RunCompleted', summary: completedSummary(records) });
   const file = join(dir, `${runId}.jsonl`);
   await writeFile(file, `${records.map((event) => JSON.stringify(event)).join('\n')}\n`);
   return file;

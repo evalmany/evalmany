@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +54,12 @@ def history(path: Path, records: list[dict[str, Any]]) -> str:
         {
             **common,
             "type": "RunCompleted",
-            "summary": {"ok": True, "durationMs": 0},
+            "summary": {
+                "ok": True,
+                "durationMs": 0,
+                "cases": dict(Counter(record["outcome"] for record in records)),
+                "checks": {},
+            },
         }
     )
     path.write_text("\n".join(json.dumps(event) for event in events) + "\n", encoding="utf-8")

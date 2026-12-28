@@ -50,8 +50,21 @@ export interface RunIds {
 
 export const OTHER_EVAL = '<other & "eval">';
 
-/** The `summary` of a valid `RunCompleted` event. */
-export const COMPLETED_SUMMARY = { ok: true, durationMs: 0 };
+/** A terminal summary for a fixture that writes no case or set-check results. */
+export const COMPLETED_SUMMARY = { cases: {}, checks: {}, ok: true, durationMs: 0 };
+
+/** Derive fixture counts from the records that the file contains. */
+export function completedSummary(events: readonly { type?: unknown; outcome?: unknown }[]) {
+  const cases: Record<string, number> = Object.create(null);
+  const checks: Record<string, number> = Object.create(null);
+  for (const { type, outcome } of events) {
+    if (typeof outcome !== 'string' || (type !== 'CaseCompleted' && type !== 'CheckCompleted'))
+      continue;
+    const counts = type === 'CaseCompleted' ? cases : checks;
+    counts[outcome] = (counts[outcome] ?? 0) + 1;
+  }
+  return { ...COMPLETED_SUMMARY, cases, checks };
+}
 
 export const exact: Scorer<string, string, string> = {
   name: 'exact',

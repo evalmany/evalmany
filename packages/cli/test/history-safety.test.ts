@@ -217,7 +217,7 @@ const evidence = JSON.parse(readFileSync(new URL('gate-evidence.json', root), 'u
   name: string;
   tail?: string;
   prefix?: string;
-  extra?: 'serial' | 'interleaved';
+  extra?: 'serial' | 'interleaved' | 'orphan' | 'worker';
   empty?: boolean;
   baseSummary?: object;
   headSummary?: object;
@@ -235,19 +235,26 @@ it.for(evidence)('gate evidence: $name', async (row) => {
     seed.map((event) =>
       JSON.stringify({
         ...event,
+        ...(runId === 'other' && row.extra === 'worker' && { time: '2026-10-31T10:00:00Z' }),
         runId,
         ...(event['type'] === 'RunCompleted' && { summary: { ok: true, ...summary } }),
       }),
     );
-  const run = lines('head', row.headSummary);
+  let run = lines('head', row.headSummary);
   const extra = lines('other');
-  const merged =
-    row.extra === 'interleaved'
-      ? run.flatMap((line, index) => [line, extra[index]])
-      : [...run, ...(row.extra ? extra : [])];
+  if (row.extra === 'interleaved') {
+    run = run.flatMap((line, index) => {
+      const other = extra[index];
+      if (other === undefined) throw new Error('worker fixture has no matching event');
+      return [line, other];
+    });
+  } else if (row.extra === 'serial') run.push(...extra);
+  else if (row.extra === 'orphan') run.push('{"type":"RunStarted",', ...extra.slice(-1));
   mkdirSync(headDir);
   writeFileSync(base, `${lines('base', row.baseSummary).join('\n')}\n`);
-  writeFileSync(head, `${[row.prefix, ...merged, row.tail].filter(Boolean).join('\n')}\n`);
+  writeFileSync(head, `${[row.prefix, ...run, row.tail].filter(Boolean).join('\n')}\n`);
+  if (row.extra === 'worker')
+    writeFileSync(join(headDir, 'worker.jsonl'), [...extra.slice(0, -1), '{"type":'].join('\n'));
   if (row.empty) writeFileSync(join(headDir, 'empty.jsonl'), '');
   const capture = async (args: string[]) => {
     let stderr = '';

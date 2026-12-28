@@ -23,6 +23,12 @@
     "unreadTail": { "line": 3, "reason": "schemaVersion 2 is not supported" }
   },
   {
+    "name": "orphan completion cannot clear an unread start",
+    "text": "{\"type\":\"RunStarted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"evalName\":\"a\",\"dataset\":{},\"library\":{},\"policy\":{},\"labels\":{}}\n{\"type\":\"RunCompleted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"summary\":{}}\n{\"type\":\"RunStarted\",\n{\"type\":\"RunCompleted\",\"runId\":\"b\",\"schemaVersion\":1,\"time\":\"t\",\"summary\":{}}\n",
+    "status": null,
+    "unreadTail": { "line": 3, "reason": "invalid JSON" }
+  },
+  {
     "name": "a check can reject a completion without a JSON or schema failure",
     "file": "read-runs/clean.jsonl",
     "rejectCompletion": "schemaVersion rejected by consumer",
