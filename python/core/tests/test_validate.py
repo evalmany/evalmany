@@ -53,6 +53,20 @@ def definition(**overrides: Any) -> Any:
     return single_case_eval(overrides.pop("task", task), **overrides)
 
 
+def test_task_without_a_signature_receives_only_the_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    lookup = {"in": RIGHT}.__getitem__
+    signature = inspect.signature
+
+    def inspect_task(function: Any) -> inspect.Signature:
+        if function is lookup:
+            raise ValueError("no signature for builtin")
+        return signature(function)
+
+    monkeypatch.setattr(inspect, "signature", inspect_task)
+    result = asyncio.run(run_eval(single_case_eval(lookup)))
+    assert result.summary.cases["pass"] == 1
+
+
 @dataclass
 class Ticket:
     text: str
