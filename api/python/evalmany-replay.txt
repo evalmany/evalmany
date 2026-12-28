@@ -128,7 +128,7 @@ MAX_RAW_STREAM_BYTES: Incomplete
 
 def check_response_bytes(size: int, *, raw: bool = False) -> None: ...
 
-ResponseKind: Incomplete
+ResponseKind = Literal['json', 'stream']
 
 def response_kind(method: str, status: int, fields: Iterable[str]) -> tuple[ResponseKind, str] | None: ...
 def json_response(status: int, text: str) -> CassetteResponse | None: ...
@@ -263,7 +263,7 @@ class _StreamResponse(TypedDict):
     headers: dict[str, str]
     chunks: list[str]
 
-CassetteResponse: TypeAlias
+CassetteResponse: TypeAlias = _JsonResponse | _StreamResponse
 
 class CassetteEntry(TypedDict):
     request: CassetteRequest

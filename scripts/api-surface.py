@@ -7,6 +7,7 @@ the source of each module of the distribution: it keeps `__all__`, signatures, d
 does not change it.
 """
 
+import ast
 import json
 import os
 import re
@@ -98,17 +99,53 @@ def _public_stubs(stubs: dict[str, str]) -> list[str]:
     return sorted(selected)
 
 
+# Stubgen emits these declarations without their right-hand sides.
+ELIDED = re.compile(r"^(\w+): (TypeAlias|Incomplete)$", re.MULTILINE)
+TYPE_FORMS = {"Callable", "Literal"}
+
+
+def _implicit_alias(value: ast.expr) -> bool:
+    if isinstance(value, ast.Subscript):
+        return isinstance(value.value, ast.Name) and value.value.id in TYPE_FORMS
+    if isinstance(value, ast.BinOp) and isinstance(value.op, ast.BitOr):
+        return _implicit_alias(value.left) or _implicit_alias(value.right) or (
+            isinstance(value.left, ast.Name) and isinstance(value.right, ast.Name)
+        )
+    return False
+
+
+def _restore_aliases(stub: str, source: Path) -> str:
+    elided = {name: annotation for name, annotation in ELIDED.findall(stub)}
+    if not elided:
+        return stub
+    restored = {}
+    for node in ast.parse(source.read_text("utf-8")).body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            name = node.target.id
+            if node.value is not None and elided.get(name) == "TypeAlias":
+                restored[name] = f"{name}: TypeAlias = {ast.unparse(node.value)}"
+        elif isinstance(node, ast.Assign) and _implicit_alias(node.value):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and elided.get(target.id) == "Incomplete":
+                    restored[target.id] = f"{target.id} = {ast.unparse(node.value)}"
+    return ELIDED.sub(lambda match: restored.get(match[1], match[0]), stub)
+
+
 def _snapshots(root: Path) -> dict[str, str]:
     snapshots = {}
     for pyproject in sorted(root.glob("python/*/pyproject.toml")):
         data = tomllib.loads(pyproject.read_text("utf-8"))
         modules = data["tool"]["uv"]["build-backend"]["module-name"]
-        folders = _module_folders(
-            pyproject.parent / "src", [modules] if isinstance(modules, str) else modules
-        )
+        source = pyproject.parent / "src"
+        folders = _module_folders(source, [modules] if isinstance(modules, str) else modules)
         name = data["project"]["name"]
-        stubs = _stubs(pyproject.parent / "src", folders)
-        body = "".join(f"=== {path} ===\n{stubs[path]}\n" for path in _public_stubs(stubs))
+        stubs = _stubs(source, folders)
+        sources = {Path(folder).name: source / Path(folder).parent for folder in folders}
+        body = "".join(
+            f"=== {path} ===\n"
+            f"{_restore_aliases(stubs[path], (sources[path.split('/', 1)[0]] / path).with_suffix('.py'))}\n"
+            for path in _public_stubs(stubs)
+        )
         snapshots[name] = f"# {name}\n\n{body}"
     return snapshots
 

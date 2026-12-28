@@ -168,9 +168,9 @@ from evalmany.cli._history.decode import TrialScore as TrialScore
 from evalmany.core.adapter import RunnerTest as RunnerTest
 from typing import Any, Literal, NotRequired, TypedDict
 
-CaseOutcome: Incomplete
-CheckOutcome: Incomplete
-TrialOutcome: Incomplete
+CaseOutcome = Literal['pass', 'fail', 'error', 'skip', 'xfail', 'xpass']
+CheckOutcome = Literal['pass', 'fail', 'error', 'skip']
+TrialOutcome = Literal['pass', 'fail', 'error']
 CASE_OUTCOMES: tuple[CaseOutcome, ...]
 
 class AtLeast(TypedDict):
@@ -530,7 +530,7 @@ class GateReasons(TypedDict):
     cost: NotRequired[dict[str, Any]]
     missingChecks: NotRequired[list[str]]
 
-FailureCategory: Incomplete
+FailureCategory = Literal['quality-regression', 'errors-infrastructure', 'errors-misuse', 'errors-unclassified', 'coverage', 'cost']
 
 class ErrorEvidence(TypedDict):
     kind: Literal['case', 'check']
