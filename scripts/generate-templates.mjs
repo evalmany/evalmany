@@ -2,6 +2,7 @@
 // adapter of evalmany-replay from its httpx adapter, the substitution tables of both redteam
 // packages from spec/redteam/substitutions.json, their catalog and the table of docs/guide.md
 // from spec/redteam/catalog.json, and the tags that both judge packages take from that catalog.
+// The recipe table of docs/guide.md comes from the templates and the public calibration page.
 // Validate template data and render prompt fixtures before writing. Replacements are atomic.
 // `--check` lists stale files without writing.
 // Run `pnpm build` first: validation and prompt rendering use the built judge.
@@ -22,6 +23,7 @@ import {
   metricPromptRows,
   nameOf,
 } from './prompt-rows.mjs';
+import { SUMMARY_FILE, withRecipeBlock } from './recipe-table.mjs';
 import {
   catalogProblems,
   pythonCatalog,
@@ -49,6 +51,7 @@ function layout(root) {
     catalog: join(root, 'spec', 'redteam', 'catalog.json'),
     catalogSchema: join(root, 'spec', 'schemas', 'redteam-catalog.schema.json'),
     guide: join(root, 'docs', 'guide.md'),
+    calibrationSummary: join(root, SUMMARY_FILE),
     redteamSource: join(root, 'packages', 'redteam', 'src'),
     redteamPython: join(root, 'python', 'redteam', 'src', 'evalmany', 'redteam'),
     source: join(root, 'packages', 'judge', 'src'),
@@ -129,6 +132,7 @@ export async function generateTemplates({ root = repoRoot, check = false } = {})
     httpx2Output(where, root),
     ...substitutionOutputs(where),
     ...catalogOutputs(where),
+    guideOutput(where, judge),
     ...decisionOutputs(where, decisions),
     ...visionOutputs(where),
     hashesOutput(where, judge),
@@ -665,19 +669,11 @@ function substitutionOutputs({ substitutions, redteamSource, redteamPython }) {
 }
 
 /**
- * `catalog.ts` and `_catalog.py` of the redteam packages, the tags of the judge packages
- * (`attack-categories.ts` and `_attack_categories.py`), and the guide with its table of the
- * catalog. `scripts/redteam-catalog.mjs` checks the catalog and makes all of them.
+ * `catalog.ts` and `_catalog.py` of the redteam packages and the tags of the judge packages
+ * (`attack-categories.ts` and `_attack_categories.py`). `scripts/redteam-catalog.mjs` checks the
+ * catalog and makes all of them.
  */
-function catalogOutputs({
-  catalog,
-  catalogSchema,
-  guide,
-  redteamSource,
-  redteamPython,
-  source,
-  python,
-}) {
+function catalogOutputs({ catalog, catalogSchema, redteamSource, redteamPython, source, python }) {
   const data = JSON.parse(readFileSync(catalog, 'utf8'));
   const problems = catalogProblems(data, JSON.parse(readFileSync(catalogSchema, 'utf8')));
   if (problems.length > 0) throw new Error(problems.join('\n'));
@@ -686,8 +682,28 @@ function catalogOutputs({
     { path: join(redteamPython, '_catalog.py'), text: pythonCatalog(data) },
     { path: join(source, 'attack-categories.ts'), text: typeScriptCategories(data) },
     { path: join(python, '_attack_categories.py'), text: pythonCategories(data) },
-    { path: guide, text: withCatalogBlock(readFileSync(guide, 'utf8'), data) },
   ];
+}
+
+/** The guide with its two tables: the red-team catalog and the metric recipes. */
+function guideOutput({ guide, catalog, visionSpec, calibrationSummary }, judge) {
+  const withCatalog = withCatalogBlock(
+    readFileSync(guide, 'utf8'),
+    JSON.parse(readFileSync(catalog, 'utf8')),
+  );
+  const recipes = judge.filter((template) => isMetric(template) || isPairwise(template.data));
+  const imageIds = Object.keys(JSON.parse(readFileSync(visionSpec, 'utf8'))).map(
+    (name) => name.split('@')[0],
+  );
+  return {
+    path: guide,
+    text: withRecipeBlock(
+      withCatalog,
+      recipes.map(({ data }) => data),
+      imageIds,
+      readFileSync(calibrationSummary, 'utf8'),
+    ),
+  };
 }
 
 /** The template copies in the Python folder that no template of spec has. */
