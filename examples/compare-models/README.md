@@ -67,7 +67,7 @@ No flips since the previous completed run of each series.
 
 <!-- report:end -->
 
-**Live run costs (November 2).** The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/evalmany/evalmany/tree/239ddc8/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
+**Live run costs (November 2).** The table and observations below describe the November 2 live runs. Costs come from `usage.cost` in the [recordings for the second run](https://github.com/evalmany/evalmany/tree/389bc1f37c884301c486485ea32a286bbac2d0d9/examples/compare-models/cassettes/compare-classify): 36 task replies and 36 judge replies per model. The November 23 `replay:` rows use newer recordings; their durations measure local replay, not model latency.
 
 | Model                        | Cost of the run | Task calls | Judge calls | Cases that failed            | Cases with trials that disagreed              |
 | ---------------------------- | --------------- | ---------- | ----------- | ---------------------------- | --------------------------------------------- |

@@ -1,7 +1,7 @@
 {
   "description": "Long-form (FActScore) holdout test of the removed hybrid mode: the statistics of each run and the paired differences, with no case text. The data is manifest-only (FActScore labels, Wikipedia articles), so only statistics are committed. The libraries no longer have the hybrid runs, and the converter, the page list and the analysis exist only in the local commit 91604c6a (branches calib/longform-factscore and calib/longform-run), not in the history of main. `population`, `baselines` and `secondary` were computed after the runs from the same saved reports; the decision rule did not use them. Source: examples/metric-recipes/results/README.md#long-form-factscore-test-of-hybrid-removed.",
   "dataset": "FActScore human-labeled biographies (InstructGPT, ChatGPT, PerplexityAI), 120 holdout answers",
-  "hybridScore": "A claims run scores an answer as the share of its claims that did not get the verdict no: a yes probability of at least 0.35 supports a claim (https://github.com/lzehrung/trialkit/blob/52b050f3f8b4dc414f81a78578212a359ed9c6c8/spec/decisions.md#claims).",
+  "hybridScore": "A claims run scores an answer as the share of its claims that did not get the verdict no: a yes probability of at least 0.35 supports a claim (https://github.com/evalmany/evalmany/blob/07e81cfd67077c348b5fc63542c021da8fd14e8c/spec/decisions.md#claims).",
   "split": "holdout",
   "cases": 120,
   "runs": [

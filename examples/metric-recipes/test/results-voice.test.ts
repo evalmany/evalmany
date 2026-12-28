@@ -1356,7 +1356,7 @@ describe('the voice results of the README', () => {
         part('Voice reproduction'),
         `It used to refuse a reply whose last segment ends after the clip: it rejected ${shippedClient.pilot.unmeasured} of the ${shippedClient.pilot.n} pilot cases`,
         `a probe of ${shippedClient.probe.clips} clips of ${shippedClient.probe.clipMs / 1000} s found ${over.length} whose last segment ends ${(Math.min(...over) / 1000).toFixed(1)} s to ${(Math.max(...over) / 1000).toFixed(1)} s after the clip`,
-        '[#345](https://github.com/evalmany/evalmany/pull/345) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end',
+        '[Commit 3be26fea](https://github.com/evalmany/evalmany/commit/3be26fea9b93786319d8d6b937dc0dccd0992381) fixed that: the client now cuts segment ends to the clip and drops a segment that starts at or after the clip end',
         'The `allsstar` runs used the shipped client after that fix, with a small speller that turns the digits that remain into words',
       );
       const contract = await read('../../../spec/model-clients.md');

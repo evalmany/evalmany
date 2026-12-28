@@ -2779,7 +2779,7 @@
         "feature": "Voice Naturalness",
         "group": "Images and voice",
         "status": "gap",
-        "plan": "https://github.com/evalmany/evalmany/issues/218",
+        "plan": "https://github.com/evalmany/evalmany/issues/1",
         "tool": {
           "value": "Python 4.3.7: a composite of seven single-issue checks on each agent reply (audio clipping, audio dropout, audio loop, pauses, background noise, speaking rate and pitch variation). The score is the share of replies that no check flags. TypeScript 0.9.26 has no equivalent",
           "source": "https://deepeval.com/docs/metrics-voice-naturalness",
@@ -2807,7 +2807,7 @@
         "feature": "Speech Intelligibility",
         "group": "Images and voice",
         "status": "gap",
-        "plan": "https://github.com/evalmany/evalmany/issues/218",
+        "plan": "https://github.com/evalmany/evalmany/issues/1",
         "tool": {
           "value": "Python 4.3.7: a composite of four checks on each agent reply (background noise, loudness, audio clipping and audio dropout). The score is the share of replies that no check flags. TypeScript 0.9.26 has no equivalent",
           "source": "https://deepeval.com/docs/metrics-speech-intelligibility",
