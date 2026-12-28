@@ -95,7 +95,7 @@ function changes(root, projects, version, packages = publishedPackages(root)) {
  * that the package is not released; the root README and the site say that.
  */
 const UNRELEASED =
-  /\b(?:until|before|after)\s+(?:the\s+)?(?:first\s+)?release\b|\bnot\s+(?:yet\s+)?(?:released|published)\b|\bpre-release:/i;
+  /\b(?:until|before|after)\s+(?:(?:the\s+)?(?:first\s+)?release|publication)\b|#before-the-first-release\b|\bnot\s+(?:yet\s+)?(?:released|published)\b|\bpre-release:/i;
 
 function checkReadmes(dirs) {
   const said = dirs.filter((dir) => {

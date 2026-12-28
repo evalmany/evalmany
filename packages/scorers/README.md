@@ -8,7 +8,7 @@ Check outputs, tool calls, and recordings without model calls.
 npm install --save-dev @evalmany/scorers @evalmany/core
 ```
 
-Requires Node.js 22.23.4+ and TypeScript 5.4+. `@evalmany/core` is the only peer. Before publication, [install from a clone](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release).
+Requires Node.js 22.23.4+ and TypeScript 5.4+. `@evalmany/core` is the only peer.
 
 ## Example
 

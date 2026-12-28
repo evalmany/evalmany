@@ -8,7 +8,7 @@ Load eval cases from YAML or TOML at test declaration. Write case drafts or deri
 pip install 'evalmany-cases[yaml]'
 ```
 
-Requires Python 3.11+ and `evalmany-core`. The `yaml` extra adds `ruamel.yaml>=0.17.11,<0.20`. Install `evalmany-cases` without the extra for TOML, JSON Lines drafts, or trace imports. Before publication, [install from a clone](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release).
+Requires Python 3.11+ and `evalmany-core`. The `yaml` extra adds `ruamel.yaml>=0.17.11,<0.20`. Install `evalmany-cases` without the extra for TOML, JSON Lines drafts, or trace imports.
 
 ## Example
 
