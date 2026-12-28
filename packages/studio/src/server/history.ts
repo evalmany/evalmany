@@ -1,6 +1,7 @@
-import { isAbsolute, relative, sep } from 'node:path';
+import { isAbsolute, sep } from 'node:path';
 import type { CaseOutcome, Span } from '@evalmany/core';
 import { validateSpans } from '@evalmany/core/internal';
+import { relative } from '@evalmany/core/internal/node';
 import { type ReadEvent, type ReadRun, readRuns } from '@evalmany/core/node';
 import { isPlainObject } from '@evalmany/core/util';
 import { type HistoryRun, readHistory } from 'evalmany';

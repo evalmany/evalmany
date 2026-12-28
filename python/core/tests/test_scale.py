@@ -72,7 +72,7 @@ def run_of(size: int, *, skip: str | None) -> Callable[[], None]:
 def test_run_eval_costs_the_same_for_a_case_that_runs_in_a_large_dataset() -> None:
     ratio = growth(lambda size: run_of(size, skip=None), small=400, large=3_200)
 
-    assert ratio < 1.75
+    assert ratio < LIMIT
 
 
 # A skipped case costs so little that the loop over the cases is most of the work.
@@ -128,4 +128,4 @@ def test_create_suite_costs_the_same_for_a_case_in_a_large_dataset() -> None:
 
         return create
 
-    assert growth(suite_of, small=750, large=6_000) < 1.75
+    assert growth(suite_of, small=750, large=6_000) < LIMIT

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join, sep } from 'node:path';
+import { relative } from '@evalmany/core/internal/node';
 import { VERSION } from '../../version.js';
 import { NODE_TEST_REPORT } from '../node-test-report.js';
 import { ACTION_REPOSITORY, BRAND } from './branding.js';
