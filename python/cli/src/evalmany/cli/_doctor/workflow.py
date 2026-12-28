@@ -38,5 +38,5 @@ def check_workflow(p: Project, dir_option: str) -> Check | None:
         "workflow",
         f"{display} differs from what evalmany init writes now",
         f"evalmany init --dry-run{where} shows the change; evalmany init --force{where} applies "
-        "it and also replaces other changed init files",
+        "it and keeps your eval file",
     )

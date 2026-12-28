@@ -39,7 +39,7 @@ GOLDEN = HERE / "init"
 ROOT = HERE.parents[2]
 SHA = "0123456789abcdef0123456789abcdef01234567"
 ATTRIBUTES = "* -text\n"
-ACTIONS = {"create", "update", "unchanged", "conflict", "remove"}
+ACTIONS = {"create", "update", "unchanged", "kept", "conflict", "remove"}
 # The cases that write no workflow: no CI, a live model, and a conflict, which writes nothing.
 NO_WORKFLOW = {"uv-openai-live", "uv-fake-ci-none", "uv-fake-conflict"}
 
@@ -129,7 +129,7 @@ CASES = (
     Case(
         "uv-fake-conflict",
         ("--yes", "--pm", "uv"),
-        {**PYPROJECT_ONLY, "evals/test_example_eval.py": "# my own eval\n"},
+        {"pyproject.toml": f'dependency-groups = {{ dev = ["ruff"] }}\n{PYPROJECT}'},
     ),
 )
 

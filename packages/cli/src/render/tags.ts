@@ -1,4 +1,5 @@
 import { evalText, rateText, timeText } from '../format.js';
+import { coverageText } from '../model/sampling.js';
 import type { TagReport, TagSeries } from '../model/tags.js';
 import { type Block, writeMarkdown, writeText } from './document.js';
 
@@ -16,7 +17,7 @@ export function renderTags(report: TagReport, format: 'text' | 'markdown'): stri
         { type: 'heading', level: 2, text: evalText(series.eval, series.key) },
         {
           type: 'paragraph',
-          text: `Latest completed run: ${timeText(series.time)} UTC, ${series.runId}`,
+          text: `Latest completed run: ${timeText(series.time)} UTC, ${series.runId}${series.coverage ? ` · ${coverageText(series.coverage)}` : ''}`,
         },
         {
           type: 'table',

@@ -1,0 +1,21 @@
+## evalmany report
+
+1 eval, 3 runs, from 2026-11-01 10:00 to 2026-11-01 10:00 UTC. Series by model.
+
+### classify
+
+| Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
+| :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
+| filtered | - | 1 | 1 pass · 1 of 4 cases ran | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
+| sampled | - | 1 | 2 pass · sample of 2 of 4 cases | 100.0% (34.2–100.0%) (2 cases, 2 trials) | 100.0% (34.2–100.0%) (2 cases, 2 trials) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
+| stopped | - | 1 | 1 pass · 1 of 2 cases ran, sample of 2 of 4 cases | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 100 ms | 2026-11-01 10:00 |
+
+_Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
+
+No series has two completed runs to compare.
+
+Source JSONL for run 00000000-0000-4000-8000-000000000001: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000002: hist/a.jsonl
+
+Source JSONL for run 00000000-0000-4000-8000-000000000003: hist/a.jsonl

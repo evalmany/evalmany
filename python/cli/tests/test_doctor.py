@@ -19,12 +19,14 @@ from evalmany.cli import _version, main
 from evalmany.cli._doctor.environment import (
     Distribution,
     check_adapter,
+    check_environment,
     check_packages,
     check_runtime,
     installed_distributions,
     is_prerelease,
     satisfies,
 )
+from evalmany.cli._init.detect import project
 
 _FIXTURE = json.loads(
     (Path(__file__).resolve().parents[3] / "spec/fixtures/cli/doctor.json").read_text("utf-8")
@@ -130,6 +132,27 @@ def test_packages_warn_for_a_prerelease_and_do_not_judge_its_range() -> None:
     assert check.fix
     worse = check_packages([*found, _dist("evalmany-core", "0.2.0")], {"pytest": "9.0.3rc1"}.get)
     assert worse.status == "fail"
+
+
+@pytest.mark.parametrize(
+    ("version", "specifiers", "status"),
+    [
+        ("0.1.0a1", ">=0.1.0a1,<0.2", "ok"),
+        ("0.1.0", ">=0.1.0a1,<0.2", "ok"),
+        ("0.1.0a10", ">=0.1.0a9,<0.2", "ok"),
+        ("0.1.0a1", ">=0.1.0a2,<0.2", "fail"),
+        ("0.1.0a1", ">=0.1.0,<0.2", "fail"),
+        ("0.2.0a1", ">=0.1.0a1,<0.2", "fail"),
+    ],
+)
+def test_packages_judge_the_prereleases_of_this_repository(
+    version: str, specifiers: str, status: str
+) -> None:
+    found = [
+        _dist("evalmany-core", version),
+        _dist("pytest-evalmany", version, f"evalmany-core{specifiers}"),
+    ]
+    assert check_packages(found, lambda _: version).status == status
 
 
 def test_packages_fail_without_any_distribution_and_adapter_without_the_plugin() -> None:
@@ -333,3 +356,39 @@ def test_gitignore_warns_when_git_is_missing(
 def test_help_exits_0(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["doctor", "--help"]) == 0
     assert "--cassettes" in capsys.readouterr().out
+
+
+def _environment(root: Path) -> Path:
+    _write(root, {".venv/pyvenv.cfg": "home = x\n", ".venv/Lib/site-packages/.keep": ""})
+    return root / ".venv" / "Lib" / "site-packages"
+
+
+def test_doctor_outside_the_project_environment_gives_the_command_and_does_not_fail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, {"uv.lock": ""})
+    site = _environment(tmp_path)
+
+    code, checks, _ = _doctor(capsys, tmp_path)
+
+    assert code == 0
+    assert checks["packages"]["status"] == "warn"
+    assert "outside the project's environment" in checks["packages"]["message"]
+    assert checks["packages"]["fix"].startswith("run uv run ")
+    assert "adapter" not in checks
+    monkeypatch.syspath_prepend(str(site))
+    assert _doctor(capsys, tmp_path)[1]["adapter"]["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    ("under_uv", "plugin", "outside"),
+    [(True, False, True), (True, True, False), (False, False, False)],
+)
+def test_doctor_before_the_first_sync_is_outside_only_under_uv_without_the_plugin(
+    tmp_path: Path, *, under_uv: bool, plugin: bool, outside: bool
+) -> None:
+    found = [_dist("pytest-evalmany", "0.1.0")] if plugin else []
+
+    check = check_environment(project(str(tmp_path)), ".", found, under_uv=under_uv, configured="")
+
+    assert (check is not None) is outside

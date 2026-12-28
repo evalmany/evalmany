@@ -6,7 +6,7 @@ import { VERSION } from '../../version.js';
 import { NODE_TEST_REPORT } from '../node-test-report.js';
 import { ACTION_REPOSITORY, BRAND } from './branding.js';
 import { object, type Project, readJsonFile } from './detect.js';
-import { usesLockfile } from './lockfile.js';
+import { lockfilePaths } from './lockfile.js';
 import type { PackageManager, Runner } from './options.js';
 
 const expression = (value: string): string => `\${{ ${value} }}`;
@@ -89,43 +89,25 @@ function setup(pm: PackageManager, p: Project): string[] {
 
 /**
  * The commands of the package manager. The head installs from the lockfile when the manager reads
- * one for the project. The base always installs without the flag: its checkout may lack the
- * lockfile, or the workspace membership, that the head has, and a plain install follows a
+ * one for the project, which the runner decides, so that the text of the workflow is the same
+ * before and after the first install. The base always installs without the flag: its checkout may
+ * lack the lockfile, or the workspace membership, that the head has, and a plain install follows a
  * lockfile that applies and does not fail when there is none.
  */
 function commands(
   pm: PackageManager,
   p: Project,
 ): { install: string; plain: string; eval: string; compare: string } {
-  const frozen = usesLockfile(p, pm);
   const plain = `${pm} install`;
-  if (pm === 'pnpm')
-    return {
-      install: frozen ? 'pnpm install --frozen-lockfile' : plain,
-      plain,
-      eval: 'pnpm run eval',
-      compare: 'pnpm exec',
-    };
-  if (pm === 'yarn')
-    return {
-      install: frozen ? 'yarn install --frozen-lockfile' : plain,
-      plain,
-      eval: 'yarn eval',
-      compare: 'yarn exec',
-    };
-  if (pm === 'bun')
-    return {
-      install: frozen ? 'bun install --frozen-lockfile' : plain,
-      plain,
-      eval: 'bun run eval',
-      compare: 'bun run',
-    };
-  return {
-    install: frozen ? 'npm ci' : plain,
-    plain,
-    eval: 'npm run eval',
-    compare: 'npm exec --',
-  };
+  const frozen = pm === 'npm' ? 'npm ci' : `${plain} --frozen-lockfile`;
+  const found = lockfilePaths(p, pm)
+    .map((path) => `[ -f ${path} ]`)
+    .join(' || ');
+  const install = `if ${found}; then ${frozen}; else ${plain}; fi`;
+  if (pm === 'pnpm') return { install, plain, eval: 'pnpm run eval', compare: 'pnpm exec' };
+  if (pm === 'yarn') return { install, plain, eval: 'yarn eval', compare: 'yarn exec' };
+  if (pm === 'bun') return { install, plain, eval: 'bun run eval', compare: 'bun run' };
+  return { install, plain, eval: 'npm run eval', compare: 'npm exec --' };
 }
 
 export function workflow(

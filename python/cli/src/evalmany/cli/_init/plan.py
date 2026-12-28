@@ -23,7 +23,7 @@ from evalmany.cli._version import VERSION
 
 EVAL_FILE = Path("evals") / "test_example_eval.py"
 
-Action = Literal["create", "update", "unchanged", "conflict", "remove"]
+Action = Literal["create", "update", "unchanged", "kept", "conflict", "remove"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +66,7 @@ def release_range(version: str) -> str:
 def requirements(model: Model, *, replay: bool) -> list[str]:
     """What the example eval needs besides pytest, which `pytest-evalmany` brings."""
     span = release_range(VERSION)
-    result = [f"pytest-evalmany{span}"]
+    result = [f"pytest-evalmany{span}", f"evalmany{span}"]
     if model != "fake":
         result.append(f"evalmany-judge{span}")
         if replay:
@@ -103,6 +103,17 @@ def _planned(target: _Target, after: str, *, update: bool, force: bool) -> FileP
     return FilePlan(target.path, target.display, action, target.before, after)
 
 
+def _example_eval(p: Project, text: str) -> FilePlan:
+    """The example eval. An existing one is the user's: init never replaces it, also with
+    `--force`."""
+    path = p.dir / EVAL_FILE
+    row = _planned(_target(p, path, read_text(path)), text, update=False, force=False)
+    if row.action != "conflict":
+        return row
+    detail = "your file; delete it and run init again for a new example"
+    return replace(row, action="kept", after=row.before or "", detail=detail)
+
+
 def _omitted_workflow(p: Project, settings: Settings) -> FilePlan | None:
     """The row for a workflow on disk that init does not write (CI is off, or the model is live).
 
@@ -137,7 +148,7 @@ def _omitted_workflow(p: Project, settings: Settings) -> FilePlan | None:
 def _workflow_row(p: Project, settings: Settings) -> FilePlan | None:
     if settings.ci == "github" and (settings.model == "fake" or settings.replay):
         path = workflow_path(p)
-        text = workflow(p, settings.pm, path, settings.sha)
+        text = workflow(p, path, settings.sha)
         target = _target(p, path, read_text(path))
         if target.before is not None and not owns_workflow(target.before, p):
             return FilePlan(
@@ -167,10 +178,7 @@ def _manifest_row(p: Project, settings: Settings) -> FilePlan:
 
 def file_plan(p: Project, settings: Settings) -> list[FilePlan]:
     """The rows in the order of the spec: eval, workflow, `.gitignore`, `pyproject.toml`."""
-    eval_path = p.dir / EVAL_FILE
-    text = eval_template(settings.model, replay=settings.replay)
-    eval_target = _target(p, eval_path, read_text(eval_path))
-    files = [_planned(eval_target, text, update=False, force=settings.force)]
+    files = [_example_eval(p, eval_template(settings.model, replay=settings.replay))]
     workflow_row = _workflow_row(p, settings)
     if workflow_row is not None:
         files.append(workflow_row)
@@ -234,7 +242,7 @@ def _stage_files(
     files: Sequence[FilePlan], staged: list[_Staged], removals: list[FilePlan], progress: _Progress
 ) -> None:
     for file in files:
-        if file.action == "unchanged":
+        if file.action in ("unchanged", "kept"):
             continue
         progress.current = file.display
         if file.action == "conflict":

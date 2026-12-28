@@ -21,6 +21,7 @@ yaml = ["evalmany-cases[yaml]>=0.1.0,<0.2"]
 
 [project.urls]
 Homepage = "https://github.com/evalmany/evalmany"
+Documentation = "https://evalmany.com"
 Repository = "https://github.com/evalmany/evalmany"
 Issues = "https://github.com/evalmany/evalmany/issues"
 

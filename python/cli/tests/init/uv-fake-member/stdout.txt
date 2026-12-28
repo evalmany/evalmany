@@ -5,3 +5,4 @@ create    apps/demo/.gitignore
 update    apps/demo/pyproject.toml
 install   uv sync
 Docs for coding agents: https://evalmany.com/llms.txt
+Next: run the install command above, then uv run pytest evals

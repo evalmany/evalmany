@@ -18,7 +18,6 @@ from typing import Literal
 
 from evalmany.cli._init.branding import ACTION_REPOSITORY, BRAND
 from evalmany.cli._init.detect import Project, read_text
-from evalmany.cli._init.options import PackageManager
 from evalmany.cli._version import VERSION
 
 # The actions of the shared template are pinned by full commit SHA; this one is pinned here, with
@@ -174,17 +173,17 @@ def _is_member(p: Project, workspace: Path) -> bool:
     )
 
 
-def _locked(p: Project) -> bool:
-    """True when `uv sync --locked` finds a lockfile: the one of the project, or the one of the uv
-    workspace that has the project as a member. A lockfile above a project that no workspace holds
-    is not used by uv."""
-    if (p.dir / "uv.lock").exists():
-        return True
+def _lockfiles(p: Project) -> list[str]:
+    """The `uv.lock` files that `uv sync --locked` would read for the project, as paths from the
+    project folder, whether they exist or not: the one of the project, and the one of each folder
+    above it whose uv workspace has the project as a member. A lockfile above a project that no
+    workspace holds is not used by uv."""
     chain = (p.dir, *p.dir.parents)
-    return any(
-        (folder / "uv.lock").exists() and _is_member(p, folder)
+    return ["uv.lock"] + [
+        _slash(os.path.relpath(folder / "uv.lock", p.dir))
         for folder in chain[1 : chain.index(p.root) + 1]
-    )
+        if _is_member(p, folder)
+    ]
 
 
 # The base checkout may lack the lockfile, or the workspace membership, that the head has. A plain
@@ -192,12 +191,14 @@ def _locked(p: Project) -> bool:
 _PLAIN_INSTALL = "uv sync"
 
 
-def _install(pm: PackageManager, p: Project) -> str:
-    """The head install: from the lockfile when uv uses one for the project."""
-    return "uv sync --locked" if pm == "uv" and _locked(p) else _PLAIN_INSTALL
+def _install(p: Project) -> str:
+    """The head install: from the lockfile when uv uses one for the project. The runner decides, so
+    that the text of the workflow is the same before and after the first install."""
+    found = " || ".join(f"[ -f {path} ]" for path in _lockfiles(p))
+    return f"if {found}; then uv sync --locked; else {_PLAIN_INSTALL}; fi"
 
 
-def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
+def workflow(p: Project, path: Path, sha: str) -> str:
     """The text of the workflow at `path`, with its marker line. `sha` is the action's commit."""
     if not re.fullmatch(r"[a-f0-9]{40}", sha):
         raise ValueError("the CLI build has no valid action commit")
@@ -206,7 +207,7 @@ def workflow(p: Project, pm: PackageManager, path: Path, sha: str) -> str:
     base_results = _slash(os.path.relpath(p.root / base_dir / "eval-results", p.dir))
     workflow_file = _slash(os.path.relpath(path, p.root))
     identity = workflow_file.rsplit("/", 1)[-1].removesuffix(".yml")
-    install = _install(pm, p)
+    install = _install(p)
     evalmany = f"uvx {BRAND}@{VERSION}"
 
     def evals(side: str) -> str:

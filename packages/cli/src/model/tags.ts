@@ -3,6 +3,7 @@ import { estimate, estimates, stopsEarly } from '../rates.js';
 import type { CaseRecord, RateEstimate } from '../read/types.js';
 import { compareNames } from '../util.js';
 import { inContext } from './counts.js';
+import { type CaseCoverage, caseCoverage } from './sampling.js';
 import type { HistorySummary, SeriesRun } from './types.js';
 
 /** A fail rate: a `RateEstimate` that counts the failures, as `fails`. */
@@ -31,6 +32,8 @@ export interface TagSeries {
   key: string[];
   runId: string;
   time: string;
+  /** Present when the run holds fewer case results than its dataset has cases. */
+  coverage?: CaseCoverage;
   /** Sorted by tag. */
   tags: TagRow[];
 }
@@ -52,9 +55,18 @@ export function summarizeTags({ by, evals }: HistorySummary, prefix: string): Ta
         const latest = runs.findLast((run) => run.completed);
         if (!latest) return [];
         const tags = inContext(evalText(name, key), () => tagRows(latest, prefix));
-        return tags.length === 0
-          ? []
-          : [{ eval: name, key, runId: latest.runId, time: latest.time, tags }];
+        if (tags.length === 0) return [];
+        const coverage = caseCoverage(latest);
+        return [
+          {
+            eval: name,
+            key,
+            runId: latest.runId,
+            time: latest.time,
+            ...(coverage && { coverage }),
+            tags,
+          },
+        ];
       }),
     ),
   };

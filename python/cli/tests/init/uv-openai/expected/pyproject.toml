@@ -6,6 +6,7 @@ requires-python = ">=3.11"
 [dependency-groups]
 dev = [
     "pytest-evalmany>=0.1.0,<0.2",
+    "evalmany>=0.1.0,<0.2",
     "evalmany-judge>=0.1.0,<0.2",
     "evalmany-replay>=0.1.0,<0.2",
 ]

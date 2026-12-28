@@ -1,6 +1,7 @@
 import { sep } from 'node:path';
 import { percent, plural, requireTime } from '@evalmany/core/internal';
 import { caseText, commitText, evalText, policyValueText, rateText, timeText } from '../format.js';
+import { caseCoverage, coverageText } from '../model/sampling.js';
 import type {
   EvalSummary,
   HistorySummary,
@@ -162,7 +163,7 @@ function latestCells(
     seriesSpan(name),
     ...mark.map((labelName) => label(latest.labels, labelName) || '-'),
     count,
-    outcomesText(latest),
+    casesText(latest),
     rateSpan(
       latest.casePassRate,
       'cases',
@@ -213,6 +214,13 @@ function rateSpan(
         mark: { rate, unit, cases, trials },
       }
     : rateText(rate);
+}
+
+/** The outcomes of a run, and how much of its dataset it covers when that is not all. */
+function casesText(run: HistoryRun): Inline {
+  const coverage = caseCoverage(run);
+  const outcomes = outcomesText(run);
+  return coverage ? [outcomes, ` · ${coverageText(coverage)}`].flat() : outcomes;
 }
 
 /** `3 pass, 1 error`: the number of cases of each outcome, or `no cases`. */

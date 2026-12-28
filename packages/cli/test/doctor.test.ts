@@ -226,6 +226,22 @@ describe('evalmany doctor packages: prereleases and where peers are found', () =
     expect(found?.fix).toBeTruthy();
   });
 
+  it.each([
+    ['0.1.0-alpha.1', '^0.1.0-alpha.1', 'ok'],
+    ['0.1.0', '^0.1.0-alpha.1', 'ok'],
+    ['0.1.0-alpha.10', '^0.1.0-alpha.9', 'ok'],
+    ['0.1.0-alpha.1', '^0.1.0-alpha.2', 'fail'],
+    ['0.1.0-alpha.1', '^0.1.0', 'fail'],
+    ['0.2.0-alpha.1', '^0.1.0-alpha.1', 'fail'],
+  ])('judges a peer of this repository at %s against %s', async (version, range, status) => {
+    const root = scratch({ 'package.json': '{}' });
+    install(root, [
+      ['@evalmany/core', version],
+      ['@evalmany/vitest', version, { peerDependencies: { '@evalmany/core': range } }],
+    ]);
+    expect((await checks(root)).byName.get('packages')).toMatchObject({ status });
+  });
+
   it('still fails a real problem beside a prerelease', async () => {
     const root = scratch({ 'package.json': '{}' });
     install(root, [

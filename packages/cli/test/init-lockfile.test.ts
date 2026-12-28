@@ -2,7 +2,15 @@
 // only when the package manager reads one for the project, and the base never does. The Python CLI
 // applies the same rule to uv (python/cli/tests/test_init.py), and reads the glob rows of
 // spec/fixtures/init/workspace-globs.json. Only this CLI reads pnpm-workspace.json.
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -49,6 +57,15 @@ function defineWorkspace(root: string, pm: Manager, patterns: string[]): void {
     );
   else put(root, 'package.json', JSON.stringify({ private: true, workspaces: patterns }));
 }
+/** The command that the head install step runs in a project folder with the files that it has now. */
+function decided(script: string, project: string): string {
+  const [, tests = '', frozen = '', plain = ''] =
+    /^if (.+); then (.+); else (.+); fi$/.exec(script) ?? [];
+  const found = [...tests.matchAll(/\[ -f (\S+) \]/g)].some(([, path = '']) =>
+    existsSync(join(project, path)),
+  );
+  return found ? frozen : plain;
+}
 /** Initializes the project, and returns the command of the head install and that of the base. */
 async function install(root: string, pm: string, dir: string, workflow: string) {
   const errors: string[] = [];
@@ -67,7 +84,7 @@ async function install(root: string, pm: string, dir: string, workflow: string) 
     .compare.steps as { name?: string; run?: string }[];
   const run = (name: string) => steps.find((step) => step.name === name)?.run ?? '';
   return {
-    head: run('Install the head'),
+    head: decided(run('Install the head'), join(root, dir)),
     base: run('Install the base').trim().split('\n').at(-1),
   };
 }
@@ -142,7 +159,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
     ).toBe(plain);
   });
 
-  it('not for a project that has no package.json yet', async () => {
+  it('for a project whose package.json init creates, as for the next run', async () => {
     const root = scratch();
     put(root, lock, '');
     defineWorkspace(root, pm, ['apps/*']);
@@ -156,7 +173,7 @@ describe.each(Object.keys(MANAGERS) as Manager[])('%s installs from a lockfile',
           'evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml',
         )
       ).head,
-    ).toBe(plain);
+    ).toBe(frozen);
   });
 
   it('at the head, of the project folder, below a root that lists nothing', async () => {

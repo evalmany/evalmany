@@ -31,7 +31,7 @@
   },
   "uv-fake-locked": {
     "path": ".github/workflows/evalmany.yml",
-    "representative": "uv-fake-locked"
+    "representative": "pip-anthropic"
   },
   "uv-fake-member": {
     "path": ".github/workflows/evalmany-demo-98ab58245c533038976c3242180390db524466873d10636aaa87b64812fee5fd.yml",

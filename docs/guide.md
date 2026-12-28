@@ -940,7 +940,7 @@ The TAP report is new in the workflow that `evalmany init` writes:
 
 ### Sample cases on pull requests
 
-Sample cases in the PR job and run the full set on `main`. Set `CI_EVENT` to `pull_request` in the head job and leave it unset for a full local run:
+Sample cases in the PR job and run the full set on `main`. Set `CI_EVENT` to `pull_request` in the head job and leave it unset for a full local run. The script is an ES module: in a project that `npm init -y` made, run `npm pkg set type=module` first.
 
 ```ts
 import { defineEval, runEval } from '@evalmany/core';

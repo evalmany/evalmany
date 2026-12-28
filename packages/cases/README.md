@@ -8,7 +8,7 @@ Load eval cases from YAML or TOML at test declaration. Write case drafts or deri
 npm install --save-dev @evalmany/cases @evalmany/core yaml
 ```
 
-Requires Node.js 22.23.4+ and TypeScript 5.4+. Install the `yaml` peer (`^2.8.3`) for YAML and `smol-toml` (`^1.9.0`) for TOML. JSON Lines drafts and trace imports need neither parser. Before publication, [install from a clone](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release).
+Requires Node.js 22.23.4+ and TypeScript 5.4+. Install the `yaml` peer (`^2.8.3`) for YAML and `smol-toml` (`^1.9.0`) for TOML. JSON Lines drafts and trace imports need neither parser.
 
 ## Example
 

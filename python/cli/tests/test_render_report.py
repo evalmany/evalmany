@@ -128,6 +128,7 @@ def _run_events(run: dict[str, Any], position: int) -> list[dict[str, Any]]:
         "type": "RunStarted",
         "evalName": run.get("evalName", "classify"),
         "dataset": {"id": "tickets", "hash": dataset_hash, "size": run.get("size", 3)},
+        **({"sample": run["sample"]} if "sample" in run else {}),
         "library": {"name": "@evalmany/core", "version": "0.1.0"},
         "policy": {
             "trials": run.get("trials", 1),
