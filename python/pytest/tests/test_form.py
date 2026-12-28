@@ -93,6 +93,49 @@ PASSING = """
 """
 
 
+def test_async_fixtures_report_missing_await_without_a_coroutine_warning(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_form(
+        pytester,
+        """
+        pytestmark = describe_eval("missing await", task=classify, reporters=[RECORD])
+
+        async def test_run_bare(eval_run):
+            eval_run("charged")
+
+        async def test_run_assigned(eval_run):
+            pending = eval_run("charged")
+
+        async def test_score_bare(eval_score):
+            eval_score(exact, "billing", "billing")
+
+        async def test_score_assigned(eval_score):
+            pending = eval_score(exact, "billing", "billing")
+
+        async def test_assertion_only():
+            assert classify("charged") == "billing"
+        """,
+        "-W",
+        "error::RuntimeWarning",
+    )
+    result.assert_outcomes(passed=1, failed=4, warnings=0)
+    trials = read_run(pytester).of_type("TrialCompleted")
+    assert [(trial["outcome"], trial.get("errorClass")) for trial in trials] == [
+        ("error", "misuse"),
+        ("error", "misuse"),
+        ("error", "misuse"),
+        ("error", "misuse"),
+        ("pass", None),
+    ]
+    assert [trial["error"]["message"] for trial in trials[:4]] == [
+        "run() was not awaited",
+        "run() was not awaited",
+        "score() was not awaited",
+        "score() was not awaited",
+    ]
+
+
 def test_blocking_eval_fixtures_called_inside_asyncio_run_fail_even_when_caught(
     pytester: pytest.Pytester,
 ) -> None:

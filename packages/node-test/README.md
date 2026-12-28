@@ -59,6 +59,8 @@ npx evalmany report eval-results --out eval-results/report.html
 
 Set `concurrent: true` on `describeEval` to run its case tests together (default: `false`). They appear under a `cases` child suite. The `set checks` test runs after the child suite finishes. Do not use shared mutable fixtures in concurrent case tests.
 
+A body that calls neither `run` nor `score` passes if its assertions pass and it returns normally.
+
 ### Shared trial policy
 
 A `describeEval` call already shares its options with every test in that block. For several blocks or definition suites, export bound functions from a module such as `evals/evalmany.ts` and import them in your eval files:

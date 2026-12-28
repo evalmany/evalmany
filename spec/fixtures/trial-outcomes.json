@@ -18,6 +18,22 @@
       }
     },
     {
+      "why": "a body that returns without a run or score passes on its assertions",
+      "trials": [[]],
+      "expected": {
+        "trials": [
+          {
+            "outcome": "pass",
+            "scores": [{ "name": "assert", "version": "1", "value": 1, "pass": true }]
+          }
+        ],
+        "case": { "outcome": "pass", "passes": 1, "failures": 0, "errors": 0 },
+        "counts": "1/1 trials passed",
+        "report": { "status": "pass" },
+        "runOk": true
+      }
+    },
+    {
       "why": "a body that throws an assertion error fails, and its message is the reason of the score assert",
       "trials": [[{ "run": "x" }, { "assert": "expected billing, got x" }]],
       "expected": {
@@ -553,7 +569,12 @@
       ],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "TypeError: score() was not awaited" }
+          {
+            "outcome": "error",
+            "scores": [],
+            "error": "TypeError: score() was not awaited",
+            "errorClass": "misuse"
+          }
         ],
         "case": {
           "outcome": "error",
@@ -575,7 +596,12 @@
       "trials": [[{ "run": "x", "await": false }]],
       "expected": {
         "trials": [
-          { "outcome": "error", "scores": [], "error": "TypeError: run() was not awaited" }
+          {
+            "outcome": "error",
+            "scores": [],
+            "error": "TypeError: run() was not awaited",
+            "errorClass": "misuse"
+          }
         ],
         "case": {
           "outcome": "error",

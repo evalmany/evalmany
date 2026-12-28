@@ -38,6 +38,13 @@ describe('createTestSuite: a run or score call that the body did not await', () 
         void run('I was charged twice.');
       },
     ],
+    [
+      'a promise assigned but not consumed',
+      ({ run }) => {
+        const pending = run('I was charged twice.');
+        void pending;
+      },
+    ],
   ])('ends the trial in error for %s, with the frames of the call', async (_, body) => {
     const error = await errorOfBody(body);
     expect(error).toBeInstanceOf(TypeError);
@@ -77,6 +84,30 @@ describe('createTestSuite: a run or score call that the body did not await', () 
       expect(await execute(suite, name)).toMatchObject({ status: 'pass' });
     }
   });
+
+  it.each(['run', 'score'] as const)(
+    'does not track work downstream of a settled %s promise',
+    async (name) => {
+      const exact: Scorer<string, string> = {
+        name: 'exact',
+        version: '1',
+        score: () => ({ value: 1, pass: true }),
+      };
+      const suite = suiteOf((evalIt) => {
+        evalIt('case', async ({ run, score }) => {
+          const entered = Promise.withResolvers<void>();
+          const downstream = Promise.withResolvers<void>();
+          const call = name === 'run' ? run('a') : score(exact, 'a');
+          void call.then(() => {
+            entered.resolve();
+            return downstream.promise;
+          });
+          await entered.promise;
+        });
+      });
+      expect(await execute(suite, 'case')).toMatchObject({ status: 'pass' });
+    },
+  );
 
   it('leaves no unhandled rejection for a call that the body did not await and that failed', async () => {
     const unhandled: unknown[] = [];
