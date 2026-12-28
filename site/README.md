@@ -98,17 +98,11 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 
 ## Publish the site
 
-The live site is <https://evalmany.com/>: a Cloudflare Pages project (`evalmany`) that serves a local build, because the hosted `site.yml` workflow is disabled to avoid runner charges. `SITE_URL` and `BASE` in `scripts/repo.mjs` hold the address.
+The live site is <https://evalmany.com/>: a Cloudflare Pages project (`evalmany`) that serves a local build. `SITE_URL` and `BASE` in `scripts/repo.mjs` hold the address.
 
 1. At the root of the repository, run `pnpm install && pnpm build`, then `pnpm --filter site build`.
 2. Run `npx wrangler pages deploy site/dist --project-name evalmany --branch main`.
 
-To publish with GitHub Pages instead, set the address before the first build, because the build writes it into every page:
-
-1. In `scripts/repo.mjs`, set `SITE_URL` and `BASE` to the address that GitHub Pages gives the site, take that address out of `RETIRED_ADDRESSES` if it is there, and commit.
-2. Make the repository public.
-3. Turn on Pages with Actions as the source: `gh api -X POST repos/evalmany/evalmany/pages -f build_type=workflow`.
-4. Enable `site.yml` only when hosted builds are intended. While enabled, it builds each pull request and each push to `main`.
-5. Start the `site` workflow on `main`. The deploy job requires a public repository.
+Hosted `site.yml` builds each pull request and each push to `main`. It does not deploy.
 
 To move the site to another address, change `SITE_URL` and `BASE` in `scripts/repo.mjs`, add the old address to `RETIRED_ADDRESSES`, and run `pnpm docs:comparison`. The build then fails for each link to the old address in the Markdown of the repository, with its file and line: replace each one.
