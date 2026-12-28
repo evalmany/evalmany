@@ -26,6 +26,7 @@ import { nextBreaking, readPythonProjects, versionReport } from './release-versi
 const requireHere = createRequire(import.meta.url);
 
 const REPOSITORY = 'https://github.com/evalmany/evalmany';
+const SITE = 'https://evalmany.com';
 const FORBIDDEN_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 const EVALMANY_PACKAGE = /^(?:@evalmany\/|evalmany$)/;
 const NODE_FLOOR = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -217,7 +218,7 @@ export const pythonRules = [
     }
     return problems;
   },
-  // The page of the distribution on PyPI links to the code and to the issues.
+  // The page of the distribution on PyPI links to the code, the issues and the documentation.
   (project) => {
     const urls = project.urls ?? {};
     const problems = [];
@@ -225,6 +226,7 @@ export const pythonRules = [
     if (urls.Issues !== `${REPOSITORY}/issues`)
       problems.push(`urls.Issues is not ${REPOSITORY}/issues`);
     if (!urls.Homepage) problems.push('has no urls.Homepage');
+    if (urls.Documentation !== SITE) problems.push(`urls.Documentation is not ${SITE}`);
     if (!project.keywords?.includes('evalmany'))
       problems.push('keywords do not include "evalmany"');
     return problems;
@@ -349,7 +351,7 @@ function metadataProblems(pkg, dir) {
   const directory = `packages/${basename(dir)}`;
   const wanted = {
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory },
-    homepage: `${REPOSITORY}/tree/main/${directory}#readme`,
+    homepage: SITE,
     bugs: { url: `${REPOSITORY}/issues` },
     license: pkg.name === '@evalmany/scorers' ? 'MIT AND Unicode-3.0' : 'MIT',
   };

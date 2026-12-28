@@ -21,6 +21,7 @@ yaml = ["ruamel.yaml>=0.17.11,<0.20"]
 
 [project.urls]
 Homepage = "https://github.com/evalmany/evalmany"
+Documentation = "https://evalmany.com"
 Repository = "https://github.com/evalmany/evalmany"
 Issues = "https://github.com/evalmany/evalmany/issues"
 
