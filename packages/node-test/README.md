@@ -14,7 +14,13 @@ npm install --save-dev @evalmany/node-test @evalmany/core
 
 ## Example
 
-Add an eval file such as `evals/classify.eval.test.ts`:
+The example is an ES module, and `npm init -y` can make a CommonJS project. Set the module type first:
+
+```sh
+npm pkg set type=module
+```
+
+Then add an eval file such as `evals/classify.eval.test.ts`:
 
 ```ts
 // evals/classify.eval.test.ts
