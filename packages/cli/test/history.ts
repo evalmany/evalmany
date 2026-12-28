@@ -51,7 +51,7 @@ export interface RunIds {
 export const OTHER_EVAL = '<other & "eval">';
 
 /** The `summary` of a valid `RunCompleted` event. */
-export const COMPLETED_SUMMARY = { cases: {}, checks: {}, ok: true, durationMs: 0 };
+export const COMPLETED_SUMMARY = { ok: true, durationMs: 0 };
 
 export const exact: Scorer<string, string, string> = {
   name: 'exact',
@@ -197,11 +197,15 @@ export async function writeHistory(dir: string): Promise<RunIds> {
       script: { only: ['pass', 'pass', 'pass'] },
       evalName: OTHER_EVAL,
     });
-    const b3 = await recordCutOff(dir, {
-      time: '2026-10-04T11:00:00.000Z',
-      labels: B,
-      script: { a: ['pass', 'pass', 'pass'], b: ['pass', 'pass', 'pass'] },
-    });
+    const b3 = await recordCutOff(
+      dir,
+      {
+        time: '2026-10-04T11:00:00.000Z',
+        labels: B,
+        script: { a: ['pass', 'pass', 'pass'], b: ['pass', 'pass', 'pass'] },
+      },
+      { torn: true },
+    );
     const c1 = await record(dir, {
       time: '2026-10-01T12:00:00.000Z',
       labels: C,
@@ -243,14 +247,19 @@ export async function writeHistory(dir: string): Promise<RunIds> {
   }
 }
 
-/** Records a run in another directory, then writes its file cut off after the first case. */
-export function recordCutOff(dir: string, recording: Recording): Promise<string> {
+/** Records a run in another directory, then writes only its first case. */
+export function recordCutOff(
+  dir: string,
+  recording: Recording,
+  { torn = false } = {},
+): Promise<string> {
   return withTempDir('evalmany-cli-scratch-', async (scratch) => {
     const runId = await record(scratch, recording);
     const name = `${recording.evalName ?? 'classify'}.${runId}.jsonl`;
     const lines = (await readFile(join(scratch, name), 'utf8')).split('\n');
     const firstCase = lines.findIndex((line) => line.includes('"type":"CaseCompleted"'));
-    const kept = [...lines.slice(0, firstCase + 1), lines[firstCase + 1]?.slice(0, 25) ?? ''];
+    const kept = lines.slice(0, firstCase + 1);
+    kept.push(torn ? (lines[firstCase + 1]?.slice(0, 25) ?? '') : '');
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, name), kept.join('\n'));
     return runId;

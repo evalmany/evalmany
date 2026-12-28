@@ -53,7 +53,7 @@ def history(path: Path, records: list[dict[str, Any]]) -> str:
         {
             **common,
             "type": "RunCompleted",
-            "summary": {"ok": True, "cases": {}, "checks": {}, "durationMs": 0},
+            "summary": {"ok": True, "durationMs": 0},
         }
     )
     path.write_text("\n".join(json.dumps(event) for event in events) + "\n", encoding="utf-8")

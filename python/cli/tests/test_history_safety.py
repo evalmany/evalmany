@@ -240,6 +240,9 @@ def test_gate_evidence(
     if row.get("diagnostic"):
         assert row["diagnostic"] in captured.err
         assert captured.out == ""
-    assert main(compare) == 0
-    assert main(["report", str(head_dir)]) == 0
+    for argv in (compare, ["report", str(head_dir)]):
+        assert main(argv) == 0
+        informational = capsys.readouterr()
+        if row.get("warning"):
+            assert row["warning"] in informational.err
     assert main(["report", str(base)]) == 0

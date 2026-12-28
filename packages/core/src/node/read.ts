@@ -207,13 +207,20 @@ async function readFileRuns(
   const collected = new Map<string, Collected>();
   const problems: ReadProblem[] = [];
   let last = 0;
-  let lastCompletion = 0;
+  let unreadTail: ReadProblem | undefined;
   try {
     for await (const { number, text } of contentLines(file)) {
       last = number;
       const result = addLine(collected, text, options, runIds);
-      if (result === COMPLETED) lastCompletion = number;
-      else if (result !== undefined) problems.push({ line: number, reason: result });
+      if (result === COMPLETED) unreadTail = undefined;
+      else if (result !== undefined) {
+        const problem = {
+          line: number,
+          reason: typeof result === 'string' ? result : result[UNREAD],
+        };
+        problems.push(problem);
+        if (typeof result !== 'string') unreadTail ??= problem;
+      }
     }
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
@@ -223,14 +230,14 @@ async function readFileRuns(
       status: 'unreadable',
     };
   }
-  return finishFile(collected, problems, last, lastCompletion);
+  return finishFile(collected, problems, last, unreadTail);
 }
 
 function finishFile(
   collected: Map<string, Collected>,
   problems: ReadProblem[],
   last: number,
-  lastCompletion: number,
+  unreadTail: ReadProblem | undefined,
 ): Omit<FileRuns, 'file'> {
   if (last === 0) return { runs: [], problems: [{ reason: 'the file is empty' }], status: 'empty' };
 
@@ -238,13 +245,6 @@ function finishFile(
   const lastProblem = problems.at(-1);
   if (lastProblem?.line === last && lastProblem.reason === INVALID_JSON)
     lastProblem.reason = CUT_OFF;
-
-  const unreadTail = problems.find(
-    ({ line, reason }) =>
-      line !== undefined &&
-      line > lastCompletion &&
-      (reason.startsWith(INVALID_JSON) || reason.startsWith('schemaVersion ')),
-  );
 
   const runs: ReadRun[] = [];
   for (const [runId, { events, attachments, complete }] of collected) {
@@ -315,6 +315,8 @@ export async function* contentLines(
 }
 
 const COMPLETED = Symbol('accepted completion');
+const UNREAD = Symbol('JSON or schema rejection');
+type UnreadLine = { [UNREAD]: string };
 
 /** Adds the event on the line to its run. Returns a rejection reason or marks a completion. */
 function addLine(
@@ -322,16 +324,16 @@ function addLine(
   text: string,
   { check, attachments, attachmentNamesForCase }: ReadRunsOptions,
   runIds: ReadonlySet<string> | undefined,
-): string | typeof COMPLETED | undefined {
+): string | typeof COMPLETED | UnreadLine | undefined {
   const parsed = parseJsonLine(text);
-  if (parsed.reason !== undefined) return parsed.reason;
+  if (parsed.reason !== undefined) return { [UNREAD]: parsed.reason };
   const { value } = parsed;
   if (runIds !== undefined && isPlainObject(value)) {
     const { runId } = value;
     if (typeof runId === 'string' && runId !== '' && !runIds.has(runId)) return undefined;
   }
   const event = eventOf(value);
-  if (typeof event === 'string') return event;
+  if (typeof event === 'string' || UNREAD in event) return event;
   if (event.type === 'AttachmentAdded') {
     keepAttachment(runs, event, attachments, attachmentNamesForCase);
     return undefined;
@@ -378,12 +380,12 @@ function keepAttachment(
 }
 
 /** The event on the line, or why the line is not an event that this reader supports. */
-function eventOf(value: unknown): ReadEvent | string {
+function eventOf(value: unknown): ReadEvent | string | UnreadLine {
   if (!isPlainObject(value)) return NOT_AN_EVENT;
   const { type, schemaVersion, runId } = value;
   if (typeof type !== 'string') return NOT_AN_EVENT;
   if (schemaVersion !== SCHEMA_VERSION) {
-    return `schemaVersion ${describeValue(schemaVersion)} is not supported`;
+    return { [UNREAD]: `schemaVersion ${describeValue(schemaVersion)} is not supported` };
   }
   if (typeof runId !== 'string' || runId === '') return 'no run id';
   const missing = missingFields(value, type);

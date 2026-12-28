@@ -172,6 +172,7 @@ describe('usage reports and cost gate', () => {
     const kept = lines.filter((line) => !(line.type === 'TrialCompleted' && line.caseId === 'c1'));
     const skipped = kept.find((line) => line.type === 'CaseCompleted' && line.caseId === 'c1');
     Object.assign(skipped, { outcome: 'skip', passes: 0 });
+    kept.at(-1).summary.cases = { pass: 1, skip: 1 };
     kept.at(-1).summary.usage = {
       inputTokens: 200,
       outputTokens: 40,

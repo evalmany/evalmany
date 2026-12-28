@@ -29,7 +29,12 @@ const CASE_OUTCOME_SET: Record<CaseOutcome, true> = {
 /** The case outcomes, in the order that the reports count them. */
 export const CASE_OUTCOMES = Object.keys(CASE_OUTCOME_SET) as CaseOutcome[];
 
-export const CHECK_OUTCOMES: readonly CheckOutcome[] = ['pass', 'fail', 'error', 'skip'];
+const CHECK_OUTCOMES: readonly unknown[] = [
+  'pass',
+  'fail',
+  'error',
+  'skip',
+] satisfies CheckOutcome[];
 
 const TRIAL_OUTCOMES: readonly unknown[] = ['pass', 'fail', 'error'] satisfies TrialOutcome[];
 
@@ -437,7 +442,7 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { summary: summaryValue } = event;
   const summary = object(summaryValue, 'summary');
   const ok = field(summary, 'ok', isBoolean, 'summary.ok');
-  const { stoppedBy, usage: summaryUsage, usageBy } = summary;
+  const { cases, checks, stoppedBy, usage: summaryUsage, usageBy } = summary;
   if (stoppedBy !== undefined && !isStoppedBy(stoppedBy))
     throw new InvalidEvent('invalid summary.stoppedBy');
   const runError = summary['error'];
@@ -446,8 +451,8 @@ function runCompleted(event: Json): Omit<CompletedEvent, 'type' | 'runId'> {
   const { scorers } = by ?? {};
   return {
     ok,
-    summaryCases: summary['cases'],
-    summaryChecks: summary['checks'],
+    ...(cases !== undefined && { summaryCases: cases }),
+    ...(checks !== undefined && { summaryChecks: checks }),
     ...(stoppedBy !== undefined && { stoppedBy: stoppedBy as StoppedBy }),
     ...(errorClass !== undefined && { errorClass }),
     ...(summaryUsage !== undefined && { usage: usage(summaryUsage) }),
@@ -486,8 +491,7 @@ const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isString);
 const isCaseOutcome = (value: unknown): value is CaseOutcome =>
   isString(value) && Object.hasOwn(CASE_OUTCOME_SET, value);
-const isCheckOutcome = (value: unknown): value is CheckOutcome =>
-  CHECK_OUTCOMES.some((outcome) => outcome === value);
+const isCheckOutcome = (value: unknown): value is CheckOutcome => CHECK_OUTCOMES.includes(value);
 const isTrialOutcome = (value: unknown): value is TrialOutcome => TRIAL_OUTCOMES.includes(value);
 // Any non-empty string: a newer writer may add a reason, and the report only shows it.
 const isStoppedBy = (value: unknown): value is StoppedBy =>

@@ -214,16 +214,15 @@ function preparationProblems(
   const problems: string[] = [];
   for (const item of files) {
     const { file, status, unreadTail } = item;
-    if (status === 'unreadable' || status === 'unusable')
+    const head = headFiles.has(item);
+    if (head && unreadTail !== undefined)
+      problems.push(
+        `${file}: line ${unreadTail.line}: input is unusable; ${unreadTail.reason}; fix the result file and run compare again`,
+      );
+    else if (head && status === 'empty')
+      problems.push(`${file}: input is unusable; delete the empty file or rerun`);
+    else if (status === 'unreadable' || status === 'unusable')
       problems.push(`${file}: input is ${status}; fix the result file and run compare again`);
-    else if (headFiles.has(item)) {
-      if (status === 'empty')
-        problems.push(`${file}: input is unusable; delete the empty file or rerun`);
-      else if (unreadTail !== undefined)
-        problems.push(
-          `${file}: line ${unreadTail.line}: input is unusable; ${unreadTail.reason}; fix the result file and run compare again`,
-        );
-    }
   }
   return problems;
 }

@@ -277,17 +277,17 @@ def _preparation_problems(files: list[HistoryFile], head_files: set[int]) -> lis
     problems: list[str] = []
     for item in files:
         file, status = item["file"], item["status"]
-        if status in ("unreadable", "unusable"):
+        head = id(item) in head_files
+        if head and "unreadTail" in item:
+            tail = item["unreadTail"]
+            problems.append(
+                f"{file}: line {tail.line}: input is unusable; {tail.reason}; "
+                "fix the result file and run compare again"
+            )
+        elif head and status == "empty":
+            problems.append(f"{file}: input is unusable; delete the empty file or rerun")
+        elif status in ("unreadable", "unusable"):
             problems.append(f"{file}: input is {status}; fix the result file and run compare again")
-        elif id(item) in head_files:
-            if status == "empty":
-                problems.append(f"{file}: input is unusable; delete the empty file or rerun")
-            elif "unreadTail" in item:
-                tail = item["unreadTail"]
-                problems.append(
-                    f"{file}: line {tail.line}: input is unusable; {tail.reason}; "
-                    "fix the result file and run compare again"
-                )
     return problems
 
 

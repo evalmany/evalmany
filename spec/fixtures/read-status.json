@@ -11,7 +11,8 @@
     }
   },
   {
-    "name": "accepted completion clears an older unread line",
+    "name": "accepted duplicate completion clears an older unread line",
+    "duplicate": true,
     "text": "not JSON\n{\"type\":\"RunStarted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"evalName\":\"a\",\"dataset\":{},\"library\":{},\"policy\":{},\"labels\":{}}\n{\"type\":\"RunCompleted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"summary\":{}}\n",
     "status": null
   },
@@ -20,6 +21,12 @@
     "text": "{\"type\":\"RunStarted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"evalName\":\"a\",\"dataset\":{},\"library\":{},\"policy\":{},\"labels\":{}}\n{\"type\":\"RunCompleted\",\"runId\":\"a\",\"schemaVersion\":1,\"time\":\"t\",\"summary\":{}}\n{\"type\":\"RunStarted\",\"schemaVersion\":2}\nnot JSON",
     "status": null,
     "unreadTail": { "line": 3, "reason": "schemaVersion 2 is not supported" }
+  },
+  {
+    "name": "a check can reject a completion without a JSON or schema failure",
+    "file": "read-runs/clean.jsonl",
+    "rejectCompletion": "schemaVersion rejected by consumer",
+    "status": null
   },
   { "name": "usable run", "file": "read-runs/clean.jsonl", "status": null }
 ]

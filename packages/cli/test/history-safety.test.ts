@@ -222,6 +222,7 @@ const evidence = JSON.parse(readFileSync(new URL('gate-evidence.json', root), 'u
   baseSummary?: object;
   headSummary?: object;
   diagnostic?: string;
+  warning?: string;
 }[];
 
 it.for(evidence)('gate evidence: $name', async (row) => {
@@ -268,7 +269,10 @@ it.for(evidence)('gate evidence: $name', async (row) => {
     expect(gated.stderr).toContain(row.diagnostic);
     expect(gated.stdout).toBe('');
   }
-  expect((await capture(compare)).code).toBe(0);
-  expect((await capture(['report', headDir])).code).toBe(0);
+  for (const argv of [compare, ['report', headDir]]) {
+    const informational = await capture(argv);
+    expect(informational.code, informational.stderr).toBe(0);
+    if (row.warning) expect(informational.stderr).toContain(row.warning);
+  }
   expect((await capture(['report', base])).code).toBe(0);
 });

@@ -228,10 +228,10 @@ def _record_missing_evidence(history: HistoryRun, summary: Mapping[str, object])
 
 
 def _matching_counts(recorded: object, actual: Mapping[str, int]) -> bool:
-    if not isinstance(recorded, dict):
+    if not isinstance(recorded, dict) or any(key not in actual for key in recorded):
         return False
     for name, count in actual.items():
-        value = recorded.get(name)
+        value = recorded.get(name, 0)
         if isinstance(value, bool) or value != count:
             return False
     return True

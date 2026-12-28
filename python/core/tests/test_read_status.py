@@ -19,7 +19,21 @@ def test_file_status(row: dict[str, Any], tmp_path: Path) -> None:
     path = tmp_path / "events.jsonl"
     text = row["text"] if "text" in row else (SPEC / row["file"]).read_text(encoding="utf-8")
     path.write_bytes(text.encode("utf-8"))
-    found = next(read_runs([path]))
+    paths = [path]
+    if row.get("duplicate"):
+        first = tmp_path / "before.jsonl"
+        first.write_bytes(text.encode("utf-8"))
+        paths.insert(0, first)
+    found = list(
+        read_runs(
+            paths,
+            check=lambda event: (
+                row.get("rejectCompletion") if event["type"] == "RunCompleted" else None
+            ),
+        )
+    )[-1]
+    if row.get("duplicate"):
+        assert not found.runs
     assert found.status == row["status"]
     expected = row.get("unreadTail")
     tail = found.unread_tail

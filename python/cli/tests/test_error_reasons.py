@@ -128,7 +128,7 @@ def history(path: Path, row: dict[str, Any], side: str, kind: str, mode: str) ->
         {
             **common,
             "type": "RunCompleted",
-            "summary": {"ok": True, "cases": {}, "checks": {}, "durationMs": 0},
+            "summary": {"ok": True, "durationMs": 0},
         }
     )
     path.write_bytes(("\n".join(json.dumps(event) for event in events) + "\n").encode("utf-8"))

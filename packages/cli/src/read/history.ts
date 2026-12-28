@@ -16,7 +16,6 @@ import { compareNames } from '../util.js';
 import { InvalidCaseEvidence, validateCaseEvidence } from './case-evidence.js';
 import {
   CASE_OUTCOMES,
-  CHECK_OUTCOMES,
   type CompletedEvent,
   type DecodedEvent,
   decodeRunAttachment,
@@ -371,21 +370,23 @@ function recordMissingEvidence(
   history: HistoryRun,
   { summaryCases, summaryChecks }: CompletedEvent,
 ): void {
-  if (summaryCases !== undefined && !matchesCounts(summaryCases, CASE_OUTCOMES, history.outcomes)) {
+  if (summaryCases !== undefined && !matchesCounts(summaryCases, history.outcomes)) {
     history.missingEvidence = 'cases';
   } else if (summaryChecks !== undefined) {
     const counts = { pass: 0, fail: 0, error: 0, skip: 0 };
     for (const { outcome } of history.checks) counts[outcome]++;
-    if (!matchesCounts(summaryChecks, CHECK_OUTCOMES, counts)) history.missingEvidence = 'checks';
+    if (!matchesCounts(summaryChecks, counts)) history.missingEvidence = 'checks';
   }
 }
 
-function matchesCounts<K extends string>(
-  recorded: unknown,
-  outcomes: readonly K[],
-  counts: Record<K, number>,
-): boolean {
-  return isPlainObject(recorded) && outcomes.every((key) => recorded[key] === counts[key]);
+function matchesCounts(recorded: unknown, counts: Record<string, number>): boolean {
+  if (!isPlainObject(recorded)) return false;
+  for (const key in recorded) if (!Object.hasOwn(counts, key)) return false;
+  for (const key in counts) {
+    const value = Object.hasOwn(recorded, key) ? recorded[key] : 0;
+    if (value !== counts[key]) return false;
+  }
+  return true;
 }
 
 function addEvent(run: RunBuilder, event: DecodedEvent): void {

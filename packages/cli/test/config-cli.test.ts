@@ -537,13 +537,17 @@ describe('evalmany compare: candidate against production in one history', () => 
     it('says that no run completed when only runs that did not complete have the config', async () => {
       const cutOff = join(dir, 'cut-off');
       await withClock(() =>
-        recordCutOff(cutOff, {
-          time: '2026-10-05T10:00:00.000Z',
-          labels: {},
-          evalName: 'triage',
-          script: { a: ['pass', 'pass', 'pass'], b: ['pass', 'pass', 'pass'] },
-          config: { model: 'gpt-6' },
-        }),
+        recordCutOff(
+          cutOff,
+          {
+            time: '2026-10-05T10:00:00.000Z',
+            labels: {},
+            evalName: 'triage',
+            script: { a: ['pass', 'pass', 'pass'], b: ['pass', 'pass', 'pass'] },
+            config: { model: 'gpt-6' },
+          },
+          { torn: true },
+        ),
       );
       const run = await cli('compare', historyDir, cutOff, '--head-config', 'model=gpt-6', '--by=');
       expect(run.code).toBe(1);

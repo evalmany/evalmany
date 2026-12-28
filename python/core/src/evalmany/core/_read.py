@@ -242,9 +242,10 @@ def _read_file_runs(
             if result is True:
                 unread_tail = None
             elif result is not None:
-                problem = ReadProblem(result, number)
+                reason = result.reason if isinstance(result, ReadProblem) else result
+                problem = ReadProblem(reason, number)
                 problems.append(problem)
-                if unread_tail is None and result.startswith((INVALID_JSON, "schemaVersion ")):
+                if isinstance(result, ReadProblem) and unread_tail is None:
                     unread_tail = problem
     except Unreadable as error:
         return FileRuns(file, [], [ReadProblem(f"cannot read the file ({error})")], "unreadable")
@@ -274,17 +275,17 @@ def _add_line(
     attachments: _AttachmentFilter,
     run_ids: frozenset[str] | None,
     check: Callable[[ReadEvent], str | None] | None,
-) -> str | Literal[True] | None:
+) -> str | ReadProblem | Literal[True] | None:
     """Adds the event on the line to its run. Returns a rejection reason or marks a completion."""
     value, problem = parse_json_line(text)
     if problem is not None:
-        return problem
+        return ReadProblem(problem)
     if run_ids is not None and isinstance(value, dict):
         run_id = value.get("runId")
         if isinstance(run_id, str) and run_id != "" and run_id not in run_ids:
             return None
     event = _event_of(value)
-    if isinstance(event, str):
+    if isinstance(event, (str, ReadProblem)):
         return event
     if event["type"] == "AttachmentAdded":
         _keep_attachment(runs, event, attachments)
@@ -328,7 +329,7 @@ def _keep_attachment(
         )
 
 
-def _event_of(value: object) -> ReadEvent | str:
+def _event_of(value: object) -> ReadEvent | str | ReadProblem:
     """The parsed line as an event, or why it is not an event that this reader supports."""
     if not is_plain_object(value) or not isinstance(value.get("type"), str):
         return "not an evalmany event"
@@ -339,7 +340,7 @@ def _event_of(value: object) -> ReadEvent | str:
         or version != SCHEMA_VERSION
     ):
         shown = "undefined" if version is _MISSING else describe_value(version)
-        return f"schemaVersion {shown} is not supported"
+        return ReadProblem(f"schemaVersion {shown} is not supported")
     run_id = value.get("runId")
     if not isinstance(run_id, str) or run_id == "":
         return "no run id"

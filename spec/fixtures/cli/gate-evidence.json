@@ -2,16 +2,19 @@
   {
     "name": "torn tail",
     "tail": "{\"type\":",
+    "warning": "head.jsonl: line 5: invalid JSON (the line is cut off, or the file is not JSON Lines); skipped",
     "diagnostic": "head.jsonl: line 5: input is unusable"
   },
   {
     "name": "future schema tail",
     "tail": "{\"type\":\"RunStarted\",\"schemaVersion\":2}",
+    "warning": "head.jsonl: line 5: schemaVersion 2 is not supported; skipped",
     "diagnostic": "head.jsonl: line 5: input is unusable"
   },
   {
     "name": "empty head worker file",
     "empty": true,
+    "warning": "empty.jsonl: the file is empty; skipped",
     "diagnostic": "empty.jsonl: input is unusable; delete the empty file or rerun"
   },
   {
@@ -33,9 +36,14 @@
   },
   {
     "name": "false ok alone is allowed",
-    "headSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 0, "skip": 0 } }
+    "headSummary": { "ok": false, "cases": { "pass": 1 }, "checks": {} }
   },
   { "name": "several complete runs", "extra": "serial" },
-  { "name": "older torn run followed by completion", "extra": "serial", "prefix": "{\"type\":" },
+  {
+    "name": "older torn run followed by completion",
+    "extra": "serial",
+    "prefix": "{\"type\":",
+    "warning": "head.jsonl: line 1: invalid JSON; skipped"
+  },
   { "name": "interleaved worker history", "extra": "interleaved" }
 ]
