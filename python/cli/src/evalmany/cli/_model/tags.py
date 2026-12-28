@@ -55,16 +55,15 @@ def summarize_tags(summary: HistorySummary, prefix: str) -> TagReport:
             if not tags:
                 continue
             coverage = case_coverage(latest)
-            series.append(
-                {
-                    "eval": item["name"],
-                    "key": entry["key"],
-                    "runId": latest["runId"],
-                    "time": latest["time"],
-                    **({"coverage": coverage} if coverage else {}),
-                    "tags": tags,
-                }
-            )
+            row = {
+                "eval": item["name"],
+                "key": entry["key"],
+                "runId": latest["runId"],
+                "time": latest["time"],
+                **({"coverage": coverage} if coverage else {}),
+                "tags": tags,
+            }
+            series.append(cast("TagSeries", row))
     return {"prefix": prefix, "by": summary["by"], "series": series}
 
 

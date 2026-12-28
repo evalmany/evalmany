@@ -1091,7 +1091,9 @@ def test_generated_compare_step_fails_incomplete_baseline_after_partial_replay(
 
 def decided(script: str, folder: Path) -> str:
     """The command that the head install step runs in a project folder, with its files now."""
-    tests, frozen, plain = re.fullmatch(r"if (.+); then (.+); else (.+); fi", script).groups()
+    match = re.fullmatch(r"if (.+); then (.+); else (.+); fi", script)
+    assert match is not None
+    tests, frozen, plain = match.groups()
     found = any((folder / path).exists() for path in re.findall(r"\[ -f (\S+) \]", tests))
     return frozen if found else plain
 
