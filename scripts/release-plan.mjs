@@ -68,6 +68,17 @@ async function get(url, missing = false) {
   return response;
 }
 
+function pypiFiles(data, name, version) {
+  if (data.info?.yanked === true)
+    throw new Error(`PyPI release ${name} ${version} is yanked; stop recovery`);
+  const { urls } = data;
+  assert(Array.isArray(urls) && urls.length, `Missing published files for ${name}`);
+  for (const { filename, yanked } of urls) {
+    if (yanked === true) throw new Error(`PyPI file ${filename} is yanked; stop recovery`);
+  }
+  return urls;
+}
+
 /** No default registry and no write operations. Only metadata 404 means absent. */
 export async function registryState({ packages }, bases) {
   const state = new Map();
