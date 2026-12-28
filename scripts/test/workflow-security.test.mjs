@@ -24,7 +24,6 @@ import {
 const WRITES = {
   'check.yml': { comment: ['pull-requests'] },
   'evals.yml': { publish: ['contents'] },
-  'site.yml': { deploy: ['pages', 'id-token'] },
 };
 // The only job that keeps the token in `.git/config`: it pushes to the `eval-history` branch.
 const PUSHING = { 'evals.yml': ['publish'] };

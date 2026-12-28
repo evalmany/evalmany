@@ -73,7 +73,7 @@ Release inputs:
 - Shared contracts, docs inputs or possible exports: build the affected packages before the docs, parity and API checks.
 - Changes under `spec/`: also run the runner contracts.
 
-Site changes also run the site's `node:test` suite (`pnpm test` includes it, and it needs the built `evalmany`). Run `pnpm --filter site build` too: it checks links and builds the pages. The hosted `site.yml` workflow stays disabled.
+Site changes also run the site's `node:test` suite (`pnpm test` includes it, and it needs the built `evalmany`). Run `pnpm --filter site build` too: it checks links and builds the pages. Hosted [`site`](.github/workflows/site.yml) runs both on each pull request.
 
 ### Derived files
 
@@ -109,7 +109,7 @@ Hosted [`check`](.github/workflows/check.yml) runs only on pushes to `main`, on 
 
 Hosted `check` runs `verify:packages` and `test:contract` when it selects TypeScript, even if the local merge gate skipped them. When it selects only Python, neither hosted step runs unless someone starts the manual matrix.
 
-[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows. Hosted `check` does not block merges on this repository's plan.
+[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows. Hosted `check` does not block a merge: it runs after it.
 
 Platform regressions to check:
 
