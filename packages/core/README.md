@@ -366,6 +366,8 @@ Import these from `@evalmany/core/util`:
 
 `@evalmany/core/internal` and `/internal/node` have no compatibility guarantee. The Node entry's `discoverJsonlFiles(paths, onEmptyDirectory?)` shares history and trace discovery; its optional callback sees empty directories before real-path deduplication.
 
+`relative(from, to)` on the Node entry returns `node:path`'s relative path. On Windows, if that path starts with a parent segment, it expands 8.3 aliases before computing the path again.
+
 ## Runner adapters
 
 Use `@evalmany/core/adapter` to map a runner's tests to eval cases. Declare cases in order; put `set checks` last. Disable runner retries and timeouts for evals. Stock adapters write `eval-results/` unless you supply reporters; `reporters: []` disables recording.

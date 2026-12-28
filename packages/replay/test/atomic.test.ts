@@ -1,5 +1,5 @@
 import type * as Fs from 'node:fs';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { type Cassette, recordingFetch, replayFetch } from '../src/index.js';
@@ -115,7 +115,7 @@ it('keeps the atomic write error and cleanup path when a file-backed close fails
   const original = error.cause instanceof Error ? error.cause : error;
   const leftover = readdirSync(folder).find((name) => name !== 'cassette.json');
   expect(leftover).toBeDefined();
-  expect(original.message).toContain(join(folder, leftover as string));
+  expect(original.message).toContain(join(realpathSync.native(folder), leftover as string));
   expect((original.cause as Error).message).toBe('injected rename failure');
   expect(readCassette(path)).toEqual([]);
   await expect(record.close()).rejects.toBe(failure);

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, extname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { relative } from '@evalmany/core/internal/node';
 import { errorMessage, isPlainObject } from '@evalmany/core/util';
 import { UsageError } from '../args.js';
 import { BRAND } from './branding.js';
