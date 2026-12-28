@@ -77,9 +77,13 @@ export async function registryState({ packages }, bases) {
     const response = await get(new URL(path, bases[registry]), true);
     if (!response) continue;
     const data = await response.json();
+    if (!npm && data.info?.yanked === true)
+      throw new Error(`PyPI release ${name} ${version} is yanked; stop recovery`);
     const urls = npm ? [{ filename: files[0].file, url: data.dist.tarball }] : data.urls;
     assert(Array.isArray(urls) && urls.length, `Missing published files for ${name}`);
-    for (const { filename, url } of urls) {
+    for (const { filename, url, yanked } of urls) {
+      if (!npm && yanked === true)
+        throw new Error(`PyPI file ${filename} is yanked; stop recovery`);
       assert(
         files.some((f) => f.file === filename) && !state.has(filename),
         `Unexpected registry file ${filename}`,

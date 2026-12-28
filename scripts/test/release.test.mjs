@@ -129,3 +129,24 @@ it('reads only GETs, resumes one missing wheel, and stops on differing bytes or 
     server.close();
   }
 });
+
+it.each([
+  ['release', { yanked: true }, false, /demo 1\.0\.0.*yanked/],
+  ['file', {}, true, /demo\.tar\.gz.*yanked/],
+])('refuses a yanked PyPI %s even when the bytes match', async (_, info, yanked, message) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/pypi/demo/1.0.0/json') {
+      const url = `http://${req.headers.host}/demo.tar.gz`;
+      return res.end(JSON.stringify({ info, urls: [{ filename: 'demo.tar.gz', url, yanked }] }));
+    }
+    res.end('packed');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const pypi = `http://127.0.0.1:${server.address().port}`;
+    await expect(registryState({ packages: [py] }, { pypi })).rejects.toThrow(message);
+  } finally {
+    server.close();
+  }
+});
