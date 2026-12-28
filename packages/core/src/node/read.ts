@@ -46,6 +46,8 @@ export interface FileRuns {
   problems: ReadProblem[];
   /** Why a file has no usable run, before cross-file deduplication. Absent for usable files. */
   status?: 'unreadable' | 'empty' | 'unusable';
+  /** First JSON or schema rejection after the last accepted completion in this file. */
+  unreadTail?: ReadProblem;
 }
 
 /** Options of `readRuns`. */
@@ -181,7 +183,7 @@ async function* read(
 ): AsyncGenerator<FileRuns> {
   const firstFileOf = new Map<string, string>();
   for (const file of await discoverJsonlFiles(paths)) {
-    const { runs, problems, status } = await readFileRuns(file, options, runIds);
+    const { runs, ...found } = await readFileRuns(file, options, runIds);
     const fresh: ReadRun[] = [];
     for (const run of runs) {
       const first = firstFileOf.get(run.runId);
@@ -189,10 +191,10 @@ async function* read(
         firstFileOf.set(run.runId, file);
         fresh.push(run);
       } else {
-        problems.push({ reason: `run ${run.runId} is also in ${first}` });
+        found.problems.push({ reason: `run ${run.runId} is also in ${first}` });
       }
     }
-    yield { file, runs: fresh, problems, ...(status !== undefined && { status }) };
+    yield { file, runs: fresh, ...found };
   }
 }
 
@@ -205,11 +207,20 @@ async function readFileRuns(
   const collected = new Map<string, Collected>();
   const problems: ReadProblem[] = [];
   let last = 0;
+  let unreadTail: ReadProblem | undefined;
   try {
     for await (const { number, text } of contentLines(file)) {
       last = number;
-      const reason = addLine(collected, text, options, runIds);
-      if (reason !== undefined) problems.push({ line: number, reason });
+      const result = addLine(collected, text, options, runIds);
+      if (result === COMPLETED) unreadTail = undefined;
+      else if (result !== undefined) {
+        const problem = {
+          line: number,
+          reason: typeof result === 'string' ? result : result[UNREAD],
+        };
+        problems.push(problem);
+        if (typeof result !== 'string') unreadTail ??= problem;
+      }
     }
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
@@ -219,6 +230,15 @@ async function readFileRuns(
       status: 'unreadable',
     };
   }
+  return finishFile(collected, problems, last, unreadTail);
+}
+
+function finishFile(
+  collected: Map<string, Collected>,
+  problems: ReadProblem[],
+  last: number,
+  unreadTail: ReadProblem | undefined,
+): Omit<FileRuns, 'file'> {
   if (last === 0) return { runs: [], problems: [{ reason: 'the file is empty' }], status: 'empty' };
 
   // A writer that stops in the middle of a line leaves the last line cut off.
@@ -234,6 +254,7 @@ async function readFileRuns(
   return {
     runs,
     problems,
+    ...(unreadTail !== undefined && { unreadTail }),
     ...(runs.length === 0 && problems.length > 0 && { status: 'unusable' as const }),
   };
 }
@@ -293,22 +314,26 @@ export async function* contentLines(
   }
 }
 
-/** Adds the event on the line to its run. Returns why the line cannot be used, or undefined. */
+const COMPLETED = Symbol('accepted completion');
+const UNREAD = Symbol('JSON or schema rejection');
+type UnreadLine = { [UNREAD]: string };
+
+/** Adds the event on the line to its run. Returns a rejection reason or marks a completion. */
 function addLine(
   runs: Map<string, Collected>,
   text: string,
   { check, attachments, attachmentNamesForCase }: ReadRunsOptions,
   runIds: ReadonlySet<string> | undefined,
-): string | undefined {
+): string | typeof COMPLETED | UnreadLine | undefined {
   const parsed = parseJsonLine(text);
-  if (parsed.reason !== undefined) return parsed.reason;
+  if (parsed.reason !== undefined) return { [UNREAD]: parsed.reason };
   const { value } = parsed;
   if (runIds !== undefined && isPlainObject(value)) {
     const { runId } = value;
     if (typeof runId === 'string' && runId !== '' && !runIds.has(runId)) return undefined;
   }
   const event = eventOf(value);
-  if (typeof event === 'string') return event;
+  if (typeof event === 'string' || UNREAD in event) return event;
   if (event.type === 'AttachmentAdded') {
     keepAttachment(runs, event, attachments, attachmentNamesForCase);
     return undefined;
@@ -354,12 +379,12 @@ function keepAttachment(
 }
 
 /** The event on the line, or why the line is not an event that this reader supports. */
-function eventOf(value: unknown): ReadEvent | string {
+function eventOf(value: unknown): ReadEvent | string | UnreadLine {
   if (!isPlainObject(value)) return NOT_AN_EVENT;
   const { type, schemaVersion, runId } = value;
   if (typeof type !== 'string') return NOT_AN_EVENT;
   if (schemaVersion !== SCHEMA_VERSION) {
-    return `schemaVersion ${describeValue(schemaVersion)} is not supported`;
+    return { [UNREAD]: `schemaVersion ${describeValue(schemaVersion)} is not supported` };
   }
   if (typeof runId !== 'string' || runId === '') return 'no run id';
   const missing = missingFields(value, type);
@@ -373,8 +398,11 @@ function missingFields(event: Record<string, unknown>, type: string): string[] {
   return REQUIRED_FIELDS[type as KnownType].filter((field) => event[field] == null);
 }
 
-/** Adds the event to its run. Returns why it cannot be added, or undefined. */
-function addEvent(runs: Map<string, Collected>, event: ReadEvent): string | undefined {
+/** Adds the event to its run. Signals a completion only if the file keeps the run. */
+function addEvent(
+  runs: Map<string, Collected>,
+  event: ReadEvent,
+): string | typeof COMPLETED | undefined {
   let run = runs.get(event.runId);
   if (run === undefined) {
     run = { events: [], attachments: [], complete: false };
@@ -387,7 +415,7 @@ function addEvent(runs: Map<string, Collected>, event: ReadEvent): string | unde
   }
   run.events.push(event);
   run.complete = event.type === 'RunCompleted';
-  return undefined;
+  return run.complete && startsRun(run.events) ? COMPLETED : undefined;
 }
 
 function startsRun(events: ReadEvent[]): events is ReadRun['events'] {

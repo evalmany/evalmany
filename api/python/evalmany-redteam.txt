@@ -108,7 +108,7 @@ def unsafe_markup(*, name: str = 'unsafe-markup', allowed_hosts: Sequence[str] |
 from _typeshed import Incomplete
 from collections.abc import Sequence
 
-PoisonPosition: Incomplete
+PoisonPosition = Literal['start', 'middle', 'end']
 
 def poison_result(result: _T, payload: str, *, field: str | Sequence[str | int] | None = None, position: PoisonPosition = 'end') -> _T: ...
 

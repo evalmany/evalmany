@@ -28,7 +28,7 @@ JUDGE_FIELDS = (
     "replyModel",
 )
 
-_CHECK_OUTCOMES = ("pass", "fail", "error", "skip")
+CHECK_OUTCOMES = ("pass", "fail", "error", "skip")
 _TRIAL_OUTCOMES = ("pass", "fail", "error")
 _MISSING: Any = object()
 _BAD: Any = object()
@@ -111,6 +111,7 @@ class CompletedEvent:
     stopped_by: str | None
     # The class of `summary.error`: the run itself failed, as a redaction hook can make it.
     error_class: Literal["infrastructure", "misuse"] | None
+    summary: Mapping[str, object]
 
 
 DecodedEvent = (
@@ -505,6 +506,7 @@ def _run_completed(event: Mapping[str, object]) -> CompletedEvent:
         scorer_usage=scorer_usage,
         stopped_by=None if stopped_by is _MISSING else stopped_by,
         error_class=None if run_error is _MISSING else _run_error_class(run_error),
+        summary=summary,
     )
 
 
@@ -580,7 +582,7 @@ def _case_outcome(value: Any) -> Any:
 
 
 def _check_outcome(value: Any) -> Any:
-    return value if isinstance(value, str) and value in _CHECK_OUTCOMES else _BAD
+    return value if isinstance(value, str) and value in CHECK_OUTCOMES else _BAD
 
 
 def _trial_outcome(value: Any) -> Any:

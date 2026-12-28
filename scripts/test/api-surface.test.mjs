@@ -400,7 +400,10 @@ describe('the diff of a snapshot', () => {
 });
 
 describe('the snapshot of a Python distribution', () => {
-  const IMPL = `from typing import Literal, TypedDict
+  const IMPL = `from typing import Literal, TypeAlias, TypedDict
+
+Choice: TypeAlias = Literal["all", "majority"]
+Outcome = str | int
 
 
 class Options(TypedDict):
@@ -447,7 +450,7 @@ def tool(mode: Mode, x: int = 1) -> int:
         '',
       ].join('\n'),
       'python/thing/src/fixturemod/__init__.py':
-        'from ._impl import greet as hello\n\n__all__ = ["hello"]\n',
+        'from ._impl import Choice, Outcome, greet as hello\n\n__all__ = ["Choice", "Outcome", "hello"]\n',
       'python/thing/src/fixturemod/_impl.py': impl,
       // No public stub imports this one.
       'python/thing/src/fixturemod/_other.py': 'def hidden() -> None: ...\n',
@@ -509,6 +512,14 @@ def tool(mode: Mode, x: int = 1) -> int:
     expect(text(distribution(renamed))).not.toBe(before);
     expect(text(distribution(IMPL, retyped))).not.toBe(before);
     expect(before).toContain('def greet(name: str');
+  });
+
+  it('detects a narrowed public alias and records inferred alias contents', () => {
+    const before = text(distribution());
+    const narrowed = IMPL.replace('Literal["all", "majority"]', 'Literal["all"]');
+    expect(text(distribution(narrowed))).not.toBe(before);
+    expect(before).toContain("Choice: TypeAlias = Literal['all', 'majority']");
+    expect(before).toContain('Outcome = str | int');
   });
 
   it('does not detect a comment or a changed body', () => {

@@ -11,6 +11,7 @@ from evalmany.core.adapter import RunnerTest
 
 if TYPE_CHECKING:
     from evalmany.cli._history.decode import TrialScore
+    from evalmany.core import ReadProblem
 
 CaseOutcome = Literal["pass", "fail", "error", "skip", "xfail", "xpass"]
 CheckOutcome = Literal["pass", "fail", "error", "skip"]
@@ -187,6 +188,7 @@ class HistoryRun(TypedDict):
     policy: RunPolicy
     # True when the run has `RunCompleted`.
     completed: bool
+    missingEvidence: NotRequired[Literal["cases", "checks"]]
     # `summary.ok` of `RunCompleted`, or `None` for a run without it.
     ok: bool | None
     stoppedBy: NotRequired[str]
@@ -217,6 +219,7 @@ class HistoryRun(TypedDict):
 class HistoryFile(TypedDict):
     file: str
     status: Literal["unreadable", "empty", "unusable"] | None
+    unreadTail: NotRequired[ReadProblem]
 
 
 class History(TypedDict):

@@ -531,11 +531,13 @@ A selected run with a `RunCompleted.summary.error` cannot be comparison evidence
 - With `--fail-on-regression`, check every discovered file on both sides.
 - With `--max-cost` alone, including a cap of zero, check every head file.
 - An `unreadable` or `unusable` required file fails preparation with exit 1, even beside usable runs. No verdict is written, and an existing `--out` file stays unchanged.
-- Informational reports remain tolerant; empty files, duplicate runs and omitted optional evidence do not trigger this rule.
+- A required head file also fails preparation as `unusable` if it is empty or has an invalid JSON line or an unsupported `schemaVersion` after the last `RunCompleted` accepted in that file. If no completion was accepted, check the whole file. Delete an empty file or rerun. A later accepted completion leaves an older bad line as a warning.
+- For a gated comparison, when a compared run's `RunCompleted.summary.cases` or `summary.checks` is present, its outcome counts must match the case or set-check results kept by the reader. An omitted outcome count is zero. Ignore an unknown outcome only if its count is zero. A mismatch on either side fails for coverage with exit 1 before writing a verdict. `summary.ok: false` alone does not fail this check.
+- Informational commands remain tolerant. Empty base files, duplicate runs and omitted optional evidence do not trigger a preparation failure.
 - Ambiguous selectors still fail first with exit 2.
 - With a standalone cost cap, `--allow-missing-base` can also accept a base that was read but yielded no usable runs. No quality comparison is made; the head cost cap still applies.
 - Use `--fail-on-regression` to check baseline integrity.
-- [Input preparation fixtures](fixtures/cli/input-preparation.json) pin the distinction.
+- The [input preparation](fixtures/cli/input-preparation.json) and [gate evidence](fixtures/cli/gate-evidence.json) fixtures pin these distinctions.
 - For an absent path, inspect the final directory entry without following it.
 - A dangling `.jsonl` link, whether named directly or discovered in a directory, is unreadable input, not an absent path.
 - Other access errors propagate.

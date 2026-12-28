@@ -7,7 +7,7 @@ import { compareRuns, readHistory, renderComparison } from '../src/index.js';
 import type { CompareOptions, Coverage } from '../src/model/types.js';
 import type { CaseRecord, HistoryRun } from '../src/read/types.js';
 import { cli, useFixtures } from './helpers.js';
-import { COMPLETED_SUMMARY } from './history.js';
+import { completedSummary } from './history.js';
 
 const rows = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/cli/coverage.json', import.meta.url), 'utf8'),
@@ -43,9 +43,12 @@ async function history(id: string, records: CaseRecord[]): Promise<string> {
       { ...common, type: 'CaseStarted', caseId: record.caseId, tags },
       { ...common, type: 'CaseCompleted', ...record },
     ]),
-    { ...common, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
   ];
-  await writeFile(file, `${events.map((event) => JSON.stringify(event)).join('\n')}\n`);
+  const finished = { ...common, type: 'RunCompleted', summary: completedSummary(events) };
+  await writeFile(
+    file,
+    `${[...events, finished].map((event) => JSON.stringify(event)).join('\n')}\n`,
+  );
   return file;
 }
 

@@ -12,7 +12,7 @@ import {
 } from '../src/index.js';
 import type { CaseRecord, HistoryRun, RunPolicy } from '../src/read/types.js';
 import { cli, useFixtures } from './helpers.js';
-import { COMPLETED_SUMMARY } from './history.js';
+import { completedSummary } from './history.js';
 
 let dir: string;
 useFixtures('evalmany-gate-honesty-', async (made) => {
@@ -52,9 +52,9 @@ async function history(
       { ...event, type: 'CaseStarted', caseId: record.caseId, tags },
       { ...event, type: 'CaseCompleted', ...record },
     ]),
-    { ...event, type: 'RunCompleted', summary: COMPLETED_SUMMARY },
   ];
-  await writeFile(file, events.map((value) => JSON.stringify(value)).join('\n'));
+  const finished = { ...event, type: 'RunCompleted', summary: completedSummary(events) };
+  await writeFile(file, [...events, finished].map((value) => JSON.stringify(value)).join('\n'));
   return file;
 }
 
@@ -234,8 +234,14 @@ describe('gate honesty', () => {
     const base = await history('checks-base', [passing('a')]);
     const head = await history('checks-head', [passing('a')]);
     const rewrite = async (path: string, update: (events: EvalmanyEvent[]) => void) => {
-      const events = (await readFile(path, 'utf8')).split('\n').map((line) => JSON.parse(line));
+      const events: EvalmanyEvent[] = (await readFile(path, 'utf8'))
+        .split('\n')
+        .map((line) => JSON.parse(line));
       update(events);
+      const completion = events.find((event) => event.type === 'RunCompleted');
+      if (completion === undefined) throw new Error('run incomplete');
+      const { cases, checks } = completedSummary(events);
+      Object.assign(completion.summary, { cases, checks });
       await writeFile(path, events.map((event) => JSON.stringify(event)).join('\n'));
     };
     await rewrite(base, (events) => {

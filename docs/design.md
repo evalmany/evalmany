@@ -353,7 +353,7 @@ A history in Git grows with the output that `run` records for every task call. O
 
 ### Reading histories
 
-One reader contract lets each language open the other's files. Consumers make different decisions about damaged evidence. An informational report can show valid records with warnings. A gate refuses unreadable or unusable required inputs instead of issuing a verdict from the surviving runs. MLflow upload checks a completed run before creating backend state. See [Run files](../spec/run-files.md), [gate inputs](../spec/cli.md#baseline-coverage) and [MLflow upload](../spec/mlflow.md#run-upload).
+One reader contract lets each language open the other's files. An informational report can show valid records with warnings. A gate refuses unreadable or unusable required inputs, including an empty head file or an unreadable head tail. It does not issue a verdict from the surviving records. MLflow upload checks a completed run before creating backend state. See [Run files](../spec/run-files.md), [gate inputs](../spec/cli.md#input-preparation) and [MLflow upload](../spec/mlflow.md#run-upload).
 
 ### Reports and history
 

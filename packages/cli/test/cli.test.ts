@@ -336,13 +336,12 @@ describe('evalmany compare', () => {
     expect(USAGE).toContain('evalmany compare <base> <head>');
   });
 
-  it('writes text to stdout, and the warnings about both sides to stderr, and exits 0', async () => {
+  it('writes text to stdout and exits 0 for an informational comparison', async () => {
     const { code, stdout, stderr } = await compare();
     expect(code).toBe(0);
     expect(stdout).toBe(renderComparison(await expected()));
     expect(stdout.startsWith('evalmany compare\n')).toBe(true);
-    // Two files in head are cut off. The comparison still runs on the completed runs.
-    expect(stderr.match(/evalmany: warning: .*the line is cut off/g)).toHaveLength(2);
+    expect(stderr).toBe('');
   });
 
   it('writes Markdown and JSON', async () => {
@@ -519,7 +518,6 @@ describe('evalmany compare', () => {
         'Nothing was compared: no eval has a completed run in both base and head with a case that passed or failed in both runs.',
       );
       for (const line of lines) expect(stdout).toContain(`${line}\n`);
-      // The cut-off file of head also gets a warning on stderr.
       expect(stderr).toContain(reason);
     }
     const json = await cli('compare', base, head, '--format=json');

@@ -631,6 +631,7 @@ export interface FileRuns {
     runs: ReadRun[];
     problems: ReadProblem[];
     status?: 'unreadable' | 'empty' | 'unusable';
+    unreadTail?: ReadProblem;
 }
 type KnownType = Exclude<EvalmanyEvent['type'], 'AttachmentAdded'>;
 export declare const REQUIRED_FIELDS: Readonly<Record<KnownType, readonly string[]>>;
@@ -2159,6 +2160,7 @@ export interface FileRuns {
     runs: ReadRun[];
     problems: ReadProblem[];
     status?: 'unreadable' | 'empty' | 'unusable';
+    unreadTail?: ReadProblem;
 }
 type KnownType = Exclude<EvalmanyEvent['type'], 'AttachmentAdded'>;
 export declare const REQUIRED_FIELDS: Readonly<Record<KnownType, readonly string[]>>;

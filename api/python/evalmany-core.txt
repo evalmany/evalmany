@@ -346,9 +346,9 @@ def pin_scorer(name: str, version: str, score: Callable[[EvalCase[Any, Any], Any
 class AtLeast:
     n: int
 
-Verdict: TypeAlias
+Verdict: TypeAlias = Literal['all', 'majority'] | AtLeast
 CasePredicate: TypeAlias = Callable[[EvalCase[Any, Any]], object]
-PartialChecks: TypeAlias
+PartialChecks: TypeAlias = Literal['skip', 'fail']
 
 class SetCheck(Protocol):
     @property
@@ -608,7 +608,7 @@ def hashed_cases(dataset: Dataset[Any, Any]) -> list[dict[str, Any]]: ...
 === core/_json_syntax.pyi ===
 from _typeshed import Incomplete
 
-Expected: Incomplete
+Expected = Literal['value', 'key', 'colon', 'array_first', 'array_rest', 'object_first', 'object_rest', 'end']
 
 def valid_json_syntax(text: str) -> bool: ...
 
@@ -833,6 +833,7 @@ class FileRuns:
     runs: list[ReadRun]
     problems: list[ReadProblem]
     status: Literal['unreadable', 'empty', 'unusable'] | None = ...
+    unread_tail: ReadProblem | None = ...
 
 @dataclass(slots=True)
 class _Collected:
@@ -912,10 +913,10 @@ from dataclasses import dataclass, field
 from evalmany.core._spans import Span as Span
 from typing import Any, Literal
 
-TrialOutcome: Incomplete
-CaseOutcome: Incomplete
-CheckOutcome: Incomplete
-StoppedBy: Incomplete
+TrialOutcome = Literal['pass', 'fail', 'error']
+CaseOutcome = Literal['pass', 'fail', 'error', 'skip', 'xfail', 'xpass']
+CheckOutcome = Literal['pass', 'fail', 'error', 'skip']
+StoppedBy = Literal['tokenBudget', 'runTimeout', 'maxErrors', 'signal', 'error']
 
 @dataclass(frozen=True, slots=True)
 class TokenUsage:
@@ -1105,7 +1106,7 @@ def parse_score(result: object, rule: Literal['unit', 'finite']) -> ScoreValue |
 from collections.abc import Mapping, Sequence, Set as Set
 from typing import Literal, NamedTuple, NotRequired, TypeAlias, TypedDict
 
-Json: TypeAlias
+Json: TypeAlias = bool | int | float | str | list['Json'] | dict[str, 'Json'] | None
 SpanAttributes: TypeAlias = Mapping[str, Json]
 
 class Span(TypedDict):
@@ -1185,7 +1186,7 @@ from typing import Any, Literal, NamedTuple, NoReturn
 
 ASSERT_SCORE: str
 ASSERT_VERSION: str
-Body: Incomplete
+Body = Callable[['EvalTestContext'], Any]
 
 @dataclass(frozen=True, slots=True)
 class CaseMarks:

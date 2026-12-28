@@ -309,7 +309,7 @@ class _CheckedRows(NamedTuple):
     reply_model: str
     questions_hash: str
 
-RunDecision: Incomplete
+RunDecision = Callable[[EvalCase[Any, Any], Any, TrialContext], Awaitable[_CheckedRows]]
 
 def prepare_decision(*, decisions: DecisionClient, questions: Sequence[DecisionJudgeQuestion], name: str, version: str, state: Callable[[EvalCase[Any, Any], Any, Sequence[Span]], Any] | None, threshold: float, strict: bool, preserve_mcp: bool = False) -> RunDecision: ...
 def grade_decision_rows(rows: Sequence[dict[str, Any]], *, strict: bool, threshold: float) -> tuple[float, bool]: ...
@@ -323,7 +323,7 @@ from _typeshed import Incomplete
 from dataclasses import dataclass
 from evalmany.core import DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, DecisionReply, DecisionRequest as DecisionRequest, TokenUsage as TokenUsage
 
-Provider: Incomplete
+Provider = Literal['typesafe', 'openai']
 
 @dataclass(frozen=True, slots=True)
 class _DecisionHttp:
@@ -444,7 +444,7 @@ class _JsonPart(NamedTuple):
 
 class _CheckedJson(str): ...
 
-EvidenceSelector: Incomplete
+EvidenceSelector = Callable[[EvalCase[Any, Any], Any, Sequence[Span]], dict[str, _Part]]
 EVIDENCE_FIELDS: tuple[str, ...]
 
 def prepare_evidence(version: str, fields: tuple[str, ...], pick: Callable[[EvalCase[Any, Any], Any], Mapping[str, object]] | None) -> EvidenceSelector: ...
@@ -522,7 +522,7 @@ from dataclasses import dataclass
 from evalmany.core import EvalCase as EvalCase, Scorer as Scorer, Span as Span, TrialContext as TrialContext
 from typing import Any, Literal, TypeGuard
 
-PromptSource: Incomplete
+PromptSource = Literal['built-in', 'override']
 PROMPT_SOURCES: tuple[PromptSource, ...]
 
 def is_prompt_source(value: object) -> TypeGuard[PromptSource]: ...
@@ -868,7 +868,7 @@ from dataclasses import dataclass
 from evalmany.core import EvalCase as EvalCase, Scorer as Scorer, TrialContext as TrialContext
 from typing import Any, TypedDict
 
-PairwiseLabel: Incomplete
+PairwiseLabel = Literal['candidate', 'baseline', 'tie']
 
 class PairwiseEvidence(TypedDict):
     request: str
