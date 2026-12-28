@@ -33,7 +33,7 @@ export interface Settings {
 export interface FilePlan {
   path: string;
   display: string;
-  action: 'create' | 'update' | 'unchanged' | 'conflict' | 'remove';
+  action: 'create' | 'update' | 'unchanged' | 'kept' | 'conflict' | 'remove';
   before: string | undefined;
   after: string;
   detail?: string;
@@ -54,6 +54,18 @@ function planned(
   else if (before === after) action = 'unchanged';
   else if (update || force) action = 'update';
   return { path, display: relative(p.root, path).split(sep).join('/'), action, before, after };
+}
+
+/** The example eval. An existing one is the user's: init never replaces it, also with `--force`. */
+function exampleEval(p: Project, path: string, text: string): FilePlan {
+  const row = planned(p, path, readInitText(path), text, false, false);
+  if (row.action !== 'conflict') return row;
+  return {
+    ...row,
+    action: 'kept',
+    after: row.before ?? '',
+    detail: 'your file; delete it and run init again for a new example',
+  };
 }
 
 function omittedWorkflow(p: Project, settings: Settings): FilePlan | undefined {
@@ -140,13 +152,10 @@ function oldExamples(p: Project, settings: Settings): FilePlan[] {
 
 export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const evalPath = join(p.dir, 'evals', `example.eval.test.${settings.syntax}`);
-  const evalFile = planned(
+  const evalFile = exampleEval(
     p,
     evalPath,
-    readInitText(evalPath),
     evalTemplate({ ...settings, moduleType: p.packageJson['type'] }),
-    false,
-    settings.force,
   );
   const files = [evalFile, ...oldExamples(p, settings)];
   if (settings.ci === 'github' && (settings.model === 'fake' || settings.replay)) {
@@ -286,7 +295,7 @@ async function stageFiles(
   progress: WriteProgress,
 ) {
   for (const file of files) {
-    if (file.action === 'unchanged') continue;
+    if (file.action === 'unchanged' || file.action === 'kept') continue;
     progress.current = file.display;
     if (file.action === 'conflict') throw new Error(`cannot write conflict ${file.display}`);
     if (file.action === 'remove') {

@@ -6,3 +6,4 @@ update    package.json
 install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/vitest@^0.1.0 evalmany@^0.1.0 vitest@^5.0.3 @evalmany/replay@^0.1.0 openai@^7.0.0
 Replay is offline. With OPENROUTER_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).
 Docs for coding agents: https://evalmany.com/llms.txt
+Next: run the install command above, then npm run eval

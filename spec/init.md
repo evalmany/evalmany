@@ -61,12 +61,14 @@ Init builds the text of each file, reads the file on disk and gives it one actio
 | `create`    | The file does not exist. Init writes it                                                                                |
 | `unchanged` | The file holds the text that init would write                                                                          |
 | `update`    | The file differs. Init writes the new text                                                                             |
+| `kept`      | The example eval exists with another text. It is the user's, so init leaves it                                          |
 | `conflict`  | The file differs, and init does not replace it                                                                         |
 | `remove`    | With `--force`, remove an intact owned workflow that init no longer needs, or a recognized obsolete TypeScript example |
 
 There are two kinds of file:
 
-- A **generated** file is written whole: the example eval and the workflow. A text that differs is a `conflict`. With `--force` it is an `update`.
+- The **example eval** is written only when no file is at its path. A file with another text is `kept`, with or without `--force`: it can hold the user's evals. The row says to delete it and run init again for a new example. Init writes no cassette.
+- The **workflow** is a generated file, written whole. A text that differs is a `conflict`. With `--force` it is an `update`.
 - An **additive** file is edited: `.gitignore` and the manifest. Init adds what is missing and keeps everything else. A file that lacks an addition is an `update`, with or without `--force`. A manifest that holds a different value where init wants to put one is a `conflict`, which `--force` replaces (for example `scripts.eval` in `package.json`). [Per ecosystem](#per-ecosystem) says which manifest structures init cannot edit.
 
 A row has a path, an action and, for a conflict, a detail that says why.
@@ -77,7 +79,7 @@ A row has a path, an action and, for a conflict, a detail that says why.
 
 One conflict stops everything: nothing is written, nothing is removed, and the exit code is 1.
 
-- A second run after a successful run gives `unchanged` for every row and exit code 0.
+- A second run after a successful run, and after its install, gives `unchanged` for every row and exit code 0.
 - [plan-states.json](fixtures/init/plan-states.json) pins the actions.
 
 ### Retiring example variants
@@ -99,6 +101,7 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 6. `Docs for coding agents: https://evalmany.com/llms.txt`, the same text in both CLIs ([agent-docs.json](fixtures/init/agent-docs.json)).
 7. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
 8. After the files are written: `removed   <path>` for each removed file.
+9. When the run wrote nothing to install (no `--install`, and no answer `yes`): `Next: run the install command above, then ` and the command that runs the evals (`<pm> run eval`; Python: `uv run pytest evals` with uv, else `pytest evals`). A dry run and a conflict do not print it.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
@@ -229,7 +232,7 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 - [exit-evidence.json](fixtures/cli/replay-reports/exit-evidence.json) pins that a completed all-passed JavaScript report permits exit 0, not exit 1.
 - [quality-exits.json](fixtures/cli/replay-reports/quality-exits.json) distinguishes terminal errors, a quality failure and recovered trial errors.
 - A fatal baseline replay fails even when a completed baseline eval compares and another head eval has no baseline. [fatal-base-replay.json](fixtures/init/fatal-base-replay.json) checks final publication in both generated comparison steps.
-- The step that installs the head uses the frozen form (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`, `bun install --frozen-lockfile`, `uv sync --locked`) only when the package manager reads a lockfile for the project. That is a lockfile in the project folder, or a lockfile in a folder above it, up to the Git root, whose workspace lists the project. Otherwise it installs without the flag. A workspace lists a project that has a manifest when a pattern selects the project folder and no exclusion does. The patterns are `packages` in `pnpm-workspace.yaml` (a `!` pattern excludes); `workspaces` in the `package.json` for Yarn and Bun (an array, or an object with `packages`; a `!` pattern excludes); and `members` and `exclude` in `[tool.uv.workspace]` of the `pyproject.toml` for uv, where the project needs a `[project]` table. npm looks in the project folder only. A pattern is a path from the workspace folder with `*`, `**` (any number of folders, also none), `?` and `[...]`; a leading `./` and a trailing `/` do not count. [workspace-globs.json](fixtures/init/workspace-globs.json) pins the patterns. The step that installs the base always installs without the flag (`npm install`, `pnpm install`, `yarn install`, `bun install`, `uv sync`): the base checkout may lack the lockfile, or the membership, that the head has, and a plain install follows a lockfile that applies and does not fail when there is none.
+- The step that installs the head uses the frozen form (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --frozen-lockfile`, `bun install --frozen-lockfile`, `uv sync --locked`) only when the package manager reads a lockfile for the project. That is a lockfile in the project folder, or a lockfile in a folder above it, up to the Git root, whose workspace lists the project. Otherwise it installs without the flag. The step decides this when it runs, so the text of the workflow is the same before and after the first install creates a lockfile. A workspace lists a project that has a manifest when a pattern selects the project folder and no exclusion does. The patterns are `packages` in `pnpm-workspace.yaml` (a `!` pattern excludes); `workspaces` in the `package.json` for Yarn and Bun (an array, or an object with `packages`; a `!` pattern excludes); and `members` and `exclude` in `[tool.uv.workspace]` of the `pyproject.toml` for uv, where the project needs a `[project]` table. npm looks in the project folder only. A pattern is a path from the workspace folder with `*`, `**` (any number of folders, also none), `?` and `[...]`; a leading `./` and a trailing `/` do not count. [workspace-globs.json](fixtures/init/workspace-globs.json) pins the patterns. The step that installs the base always installs without the flag (`npm install`, `pnpm install`, `yarn install`, `bun install`, `uv sync`): the base checkout may lack the lockfile, or the membership, that the head has, and a plain install follows a lockfile that applies and does not fail when there is none.
 - The comparison adds `--allow-dataset-change` only when the pull request has the label `dataset-change`. It reads the label with `contains(github.event.pull_request.labels.*.name, 'dataset-change')` through a boolean environment variable, never event text in a script. A reviewer adds the label after reading the coverage line to accept deliberate input changes or removals. Adding or removing the label reruns the workflow. Coverage stays visible and the report says when the dataset change was accepted. The label never waives lost verdicts or the other comparison gates.
 - The job `comment` needs `compare`, runs unless the run was cancelled and only for a pull request of the same repository, has no checkout, has the one right `pull-requests: write`, downloads the artifact and runs the comment action with the marker `<!-- <identity>-compare -->`.
 - The comment action reads the artifact's comparison only when download succeeded. A skipped or failed download leaves no usable comparison, even if it extracted a file. The action checks the current PR head through the GitHub API before posting or updating. If the event head is no longer current, the existing comment stays untouched.
@@ -290,7 +293,7 @@ Python's replay template keeps its `evalmany.judge` client.
 | Detection       | `packageManager`, lockfiles, the launcher; the runner; its installed version; the syntax | `uv.lock`, `[tool.uv]`, the launcher                              |
 | Eval file       | `evals/example.eval.test.<ext>`                                                          | `evals/test_example_eval.py`                                      |
 | Manifest        | `package.json`: `scripts.eval` and `scripts.eval:report`                                 | `pyproject.toml`: the requirements in `[dependency-groups]` `dev` |
-| Install row     | See [Install commands](#install-commands).                                               | `uv sync`, or `pip install --group dev`                           |
+| Install row     | See [Install commands](#install-commands).                                               | `uv sync`, or `pip install` with the named requirements          |
 | Replay          | `@evalmany/replay`, the cassette `evals/cassette.json`                                   | `evalmany-replay`, the same file format at `evals/cassette.json`  |
 | Workflow tools  | `<pm>` and Node.js, with the versions of the adapter                                     | `uv`                                                              |
 | Compare command | The installed CLI (`<pm> exec evalmany compare`)                                         | `uvx evalmany@<version> compare`                                  |
@@ -299,10 +302,12 @@ The manifest rows differ in what an addition is and in what init cannot edit:
 
 - TypeScript adds two scripts. A script that exists with another text is a conflict that `--force` replaces, and so is a `scripts` value that is not an object. A duplicate key in `package.json` is an error (exit 1): init cannot tell which value counts.
 - An alpha CLI keeps the alpha in the dependency floor (`^0.1.0-alpha.1` or `>=0.1.0a1,<0.2`). A stable floor would exclude the CLI's own release.
-- Python adds the requirements that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the [release range](../docs/design.md#versions-and-metadata) of `evalmany`. A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
+- Python adds the requirements (`pytest-evalmany`, `evalmany`, and for a real model its client and replay) that `[dependency-groups]` `dev` and `project.dependencies` lack, each with the [release range](../docs/design.md#versions-and-metadata) of `evalmany`. A requirement with the same name in any other form stays as it is. These are conflicts that `--force` cannot replace: `dependency-groups` or its `dev` has another type, or one of them is written as an inline table or as dotted keys. The user edits `pyproject.toml`.
 - A manifest that is not valid JSON or TOML is an error (exit 1), not a conflict. The message names the file by its path (the TypeScript CLI uses an absolute path in every read error). A `package.json` may start with a byte order mark, as npm allows; `init` keeps it.
 
 ### Install commands
+
+For Python with pip, the `install` row is `pip install` and each requirement that init manages, not `--group dev`: the pip of a new virtual environment can be older than 25.1. A part with `<` or `>` prints in double quotes.
 
 For TypeScript, the `install` row uses the detected or selected package manager:
 

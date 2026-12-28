@@ -1,7 +1,7 @@
 Detected: uv (--pm)
-conflict  evals/test_example_eval.py
+create    evals/test_example_eval.py
 create    .github/workflows/evalmany.yml
 create    .gitignore
-update    pyproject.toml
+conflict  pyproject.toml  dependency-groups is written in a form that init cannot edit
 install   uv sync
 Docs for coding agents: https://evalmany.com/llms.txt

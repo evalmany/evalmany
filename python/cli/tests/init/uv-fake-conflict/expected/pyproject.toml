@@ -1,3 +1,4 @@
+dependency-groups = { dev = ["ruff"] }
 [project]
 name = "init-example"
 version = "0.1.0"

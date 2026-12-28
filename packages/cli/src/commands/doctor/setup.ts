@@ -66,6 +66,6 @@ export async function checkWorkflow(p: Project, dir: string, io: Io): Promise<Ch
     'warn',
     'workflow',
     `${row?.display ?? path} differs from what evalmany init writes now`,
-    `evalmany init --dry-run${where} shows the change; evalmany init --force${where} applies it and also replaces other changed init files`,
+    `evalmany init --dry-run${where} shows the change; evalmany init --force${where} applies it, replaces changed package.json scripts and keeps your eval file`,
   );
 }
