@@ -6,7 +6,7 @@
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) | Changes in the window |
 | :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- | :-- |
-| m | - | 9 | 1 skip | – | – | `▁▂▃▄▅▆██·` | 0 | – | 2026-11-01 11:40 · ⚠ policy changed: trials 14 → 1 | policy changed: trials 14 → 1 at 2026-11-01 11:40 |
+| m | - | 9 | 1 skip · 1 of 3 cases ran | – | – | `▁▂▃▄▅▆██·` | 0 | – | 2026-11-01 11:40 · ⚠ policy changed: trials 14 → 1 | policy changed: trials 14 → 1 at 2026-11-01 11:40 |
 
 _Trend: the trial pass rate of each completed run in the window, oldest first, on a fixed scale from ▁ 0% to █ 100%, so rows compare._
 

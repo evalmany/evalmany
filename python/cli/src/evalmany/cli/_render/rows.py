@@ -17,6 +17,7 @@ from evalmany.cli._format import (
     rate_text,
 )
 from evalmany.cli._history.types import CASE_OUTCOMES, CaseRecord, HistoryRun
+from evalmany.cli._model.sampling import case_coverage, coverage_text
 from evalmany.cli._model.types import EvalSummary, HistorySummary, SeriesRun, SeriesSummary
 from evalmany.cli._model.usage import judge_share_text, metric_means, series_usage
 from evalmany.cli._rates import series_early_stop_warning
@@ -182,7 +183,7 @@ def _latest_cells(item: SeriesSummary, mark: Sequence[str], k: Sequence[int]) ->
         Span(item["name"], "series"),
         *[label(latest["labels"], name) or MISSING for name in mark],
         count,
-        outcomes_text(latest),
+        _cases_text(latest),
         _counted_rate(latest, "casePassRate"),
         _counted_rate(latest, "trialPassRate"),
         *[
@@ -224,6 +225,16 @@ def _pass_k_cells(estimate: dict[str, Any] | None) -> list[str]:
         reason = (estimate or {}).get("reason", "no completed run")
         return [f"not computed: {reason}{counts}"] * 2
     return [f"{percent(estimate['passAtK'])}{counts}", f"{percent(estimate['passHatK'])}{counts}"]
+
+
+def _cases_text(run: HistoryRun) -> Inline:
+    """The outcomes of a run, and how much of its dataset it covers when that is not all."""
+    coverage = case_coverage(run)
+    outcomes = outcomes_text(run)
+    if coverage is None:
+        return outcomes
+    parts = [outcomes] if isinstance(outcomes, str | Span) else list(outcomes)
+    return [*parts, f" · {coverage_text(coverage)}"]
 
 
 def outcomes_text(run: HistoryRun) -> Inline:

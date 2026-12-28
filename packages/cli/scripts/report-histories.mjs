@@ -102,6 +102,7 @@ function runEvents(run, position) {
       type: 'RunStarted',
       evalName,
       dataset: { id: 'tickets', hash: `sha256:${dataset.repeat(64)}`, size },
+      ...(run.sample !== undefined && { sample: run.sample }),
       library: { name: '@evalmany/core', version: '0.1.0' },
       policy: { trials, verdict, earlyStop, errorRetries: 0 },
       labels,

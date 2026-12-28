@@ -158,30 +158,25 @@ describe('evalmany init', () => {
     expect(files(root)).toEqual(before);
     const dryConflict = await run(root, ['--yes', '--dry-run']);
     expect(dryConflict.code).toBe(1);
-    expect(dryConflict.stdout).toContain('--- a/evals/example.eval.test.mjs');
+    expect(dryConflict.stdout).not.toContain('--- a/evals/');
     expect(dryConflict.stdout).toContain('Dry run: nothing written.');
     expect(files(root)).toEqual(before);
     const forced = await run(root, ['--yes', '--force']);
     expect(forced.code).toBe(0);
     expect(JSON.parse(files(root)['package.json'] ?? '{}').scripts.test).toBe('existing');
-    expect(files(root)['evals/example.eval.test.mjs']).toContain('describeEval');
+    expect(files(root)['evals/example.eval.test.mjs']).toBe('mine\n');
   });
 
-  it.each(['evals/example.eval.test.mjs', '.github/workflows/evalmany.yml'])(
-    'refuses an isolated generated-file conflict in %s',
-    async (path) => {
-      const root = scratch();
-      put(root, path, 'user content\n');
-      const before = files(root);
-      const conflict = await run(root, ['--yes']);
-      expect(conflict.code).toBe(1);
-      expect(conflict.stdout).toContain(`conflict  ${path}`);
-      expect(files(root)).toEqual(before);
-      expect((await run(root, ['--yes', '--force'])).code).toBe(path.includes('workflows') ? 1 : 0);
-      if (path.includes('workflows')) expect(files(root)).toEqual(before);
-      else expect((await run(root, ['--yes'])).stdout.match(/^unchanged/gm)).toHaveLength(4);
-    },
-  );
+  it('never replaces a workflow that it does not own', async () => {
+    const root = scratch();
+    put(root, '.github/workflows/evalmany.yml', 'user content\n');
+    const before = files(root);
+    const conflict = await run(root, ['--yes']);
+    expect(conflict.code).toBe(1);
+    expect(conflict.stdout).toContain('conflict  .github/workflows/evalmany.yml');
+    expect((await run(root, ['--yes', '--force'])).code).toBe(1);
+    expect(files(root)).toEqual(before);
+  });
 
   it('refuses an isolated script conflict and replaces it only with --force', async () => {
     const root = scratch();
@@ -1046,3 +1041,63 @@ it.each([false, true])(
     }
   },
 );
+
+describe('what a new project does after init', () => {
+  it.each(['npm', 'pnpm', 'yarn', 'bun'] as const)(
+    'gives unchanged for every row after the install of %s wrote a lockfile, and still installs',
+    async (pm) => {
+      const lock = {
+        npm: 'package-lock.json',
+        pnpm: 'pnpm-lock.yaml',
+        yarn: 'yarn.lock',
+        bun: 'bun.lock',
+      };
+      const root = scratch();
+      mkdirSync(join(root, '.git'));
+      put(root, 'package.json', '{"name":"x","private":true}\n');
+      const install = vi.fn(async () => put(root, lock[pm], '{}\n'));
+      const args = ['--yes', '--pm', pm, '--runner', 'vitest', '--install'];
+      expect((await run(root, args, { install })).code).toBe(0);
+      const after = files(root);
+
+      const again = await run(root, args, { install });
+
+      expect(again.code).toBe(0);
+      expect(again.stdout.match(/^(create|update|conflict|kept|remove) /gm)).toBeNull();
+      expect(files(root)).toEqual(after);
+      expect(install).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it.each([[[]], [['--force']]])('keeps an eval that the user edited, with %j', async (force) => {
+    const root = scratch();
+    put(root, 'package.json', '{"name":"x","private":true}\n');
+    const args = ['--yes', '--pm', 'npm', '--runner', 'vitest'];
+    expect((await run(root, args)).code).toBe(0);
+    const path = 'evals/example.eval.test.mjs';
+    const edited = `${readFileSync(join(root, path), 'utf8')}// mine\n`;
+    put(root, path, edited);
+
+    const again = await run(root, [...args, ...force]);
+
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain(
+      `kept      ${path}  your file; delete it and run init again for a new example\n`,
+    );
+    expect(readFileSync(join(root, path), 'utf8')).toBe(edited);
+  });
+
+  it('ends with the next command when it installed nothing', async () => {
+    const root = scratch();
+    const args = ['--yes', '--pm', 'pnpm', '--runner', 'vitest'];
+    expect((await run(root, [...args, '--dry-run'])).stdout).not.toContain('Next:');
+
+    const plain = await run(root, args);
+    const installed = await run(root, [...args, '--install'], { install: async () => {} });
+
+    expect(plain.stdout.endsWith('Next: run the install command above, then pnpm run eval\n')).toBe(
+      true,
+    );
+    expect(installed.stdout).not.toContain('Next:');
+  });
+});

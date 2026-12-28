@@ -93,9 +93,10 @@ async function run(root: string, args: string[]) {
 /** The action that the plan shows for a path. */
 function action(stdout: string, path: string): string | undefined {
   const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^(create|update|unchanged|conflict|remove) +${escaped}(?:  |$)`, 'm').exec(
-    stdout,
-  )?.[1];
+  return new RegExp(
+    `^(create|update|unchanged|kept|conflict|remove) +${escaped}(?:  |$)`,
+    'm',
+  ).exec(stdout)?.[1];
 }
 
 describe('the shared rules of evalmany init', () => {

@@ -4,8 +4,6 @@ Record HTTP replies once and replay them without a network or model fees. Give t
 
 ## Install
 
-Until the first release, [install the tarballs](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release). After release:
-
 ```sh
 npm install --save-dev @evalmany/replay @evalmany/core
 ```

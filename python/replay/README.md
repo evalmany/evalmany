@@ -4,7 +4,7 @@ Record HTTP replies once and replay them without a network or model fees. Give t
 
 ## Install
 
-Requires Python 3.11 or later. The distribution installs `evalmany-core`. Until the first release, [install the wheels](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release). After release, choose the extra for your client:
+Requires Python 3.11 or later. The distribution installs `evalmany-core`. Choose the extra for your client:
 
 ```sh
 # Classic httpx, used in the offline example:

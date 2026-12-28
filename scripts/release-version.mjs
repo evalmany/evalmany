@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
@@ -90,8 +90,27 @@ function changes(root, projects, version, packages = publishedPackages(root)) {
   if (unlocked.length) throw new Error(`Missing from uv.lock: ${unlocked.join(', ')}`);
   return edits;
 }
+/**
+ * A package README is the page on npm or PyPI, and a published version keeps it. So it must not say
+ * that the package is not released; the root README and the site say that.
+ */
+const UNRELEASED =
+  /\b(?:until|before|after)\s+(?:(?:the\s+)?(?:first\s+)?release|publication)\b|#before-the-first-release\b|\bnot\s+(?:yet\s+)?(?:released|published)\b|\bpre-release:/i;
+
+function checkReadmes(dirs) {
+  const said = dirs.filter((dir) => {
+    const readme = join(dir, 'README.md');
+    return existsSync(readme) && UNRELEASED.test(readFileSync(readme, 'utf8'));
+  });
+  if (said.length)
+    throw new Error(
+      `A package README says that the package is not released: ${said.map((dir) => join(dir, 'README.md')).join(', ')}`,
+    );
+}
+
 export function checkVersion(root, projects = readPythonProjects(root)) {
   const packages = publishedPackages(root);
+  checkReadmes([...packages, ...projects].map(({ dir }) => dir));
   if (packages.some((p) => p.dir === join(root, 'packages/studio')))
     throw new Error('Studio must remain private');
   const version = packages[0].pkg.version;

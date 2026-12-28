@@ -104,10 +104,11 @@ function peerFinding(
       unchecked: `${peer} is found only outside the node_modules folders above ${name}, which ES modules do not search; range not checked`,
     };
   const { version } = readManifest(found.file);
-  // A prerelease sorts below its release, so its range cannot be judged.
-  if (isPrerelease(version))
+  // A prerelease of another package sorts below its release, so its range cannot be judged.
+  const own = peer === 'evalmany' || peer.startsWith('@evalmany/');
+  if (isPrerelease(version) && !own)
     return { unchecked: `${peer} ${version} is a prerelease; range not checked` };
-  return satisfies(version, range)
+  return satisfies(version, range, own)
     ? {}
     : { problem: `${name} needs ${peer}@${range}, found ${version}` };
 }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { relative } from '@evalmany/core/internal/node';
 import { object, type Project, readJsonFile } from './detect.js';
@@ -10,9 +10,6 @@ const LOCKFILES: Record<PackageManager, readonly string[]> = {
   yarn: ['yarn.lock'],
   bun: ['bun.lock', 'bun.lockb'],
 };
-
-const hasLockfile = (folder: string, pm: PackageManager): boolean =>
-  LOCKFILES[pm].some((name) => existsSync(join(folder, name)));
 
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -215,7 +212,6 @@ function workspacePatterns(folder: string, pm: PackageManager): string[] {
 
 /** True when the workspace of `folder` lists the project: a pattern selects it, and no `!` pattern does. */
 function listsProject(folder: string, p: Project, pm: PackageManager): boolean {
-  if (p.packageText === undefined) return false;
   const path = relative(folder, p.dir).split(sep).join('/');
   const patterns = workspacePatterns(folder, pm);
   const excluded = patterns.filter((pattern) => pattern.startsWith('!'));
@@ -227,17 +223,20 @@ function listsProject(folder: string, p: Project, pm: PackageManager): boolean {
 }
 
 /**
- * True when `install --frozen-lockfile` (`npm ci`) finds a lockfile for the project: the lockfile
- * of the project folder, or, for pnpm, Yarn and Bun, the lockfile of a folder above it (up to the
- * Git root) whose workspace lists the project. npm looks in the project folder only.
+ * The lockfiles that `install --frozen-lockfile` (`npm ci`) would read for the project, as paths
+ * from the project folder, whether they exist or not: those of the project folder, and, for pnpm,
+ * Yarn and Bun, those of each folder above it (up to the Git root) whose workspace lists the
+ * project. npm looks in the project folder only.
  */
-export function usesLockfile(p: Project, pm: PackageManager): boolean {
-  if (hasLockfile(p.dir, pm)) return true;
-  if (pm === 'npm') return false;
+export function lockfilePaths(p: Project, pm: PackageManager): string[] {
+  const paths = [...LOCKFILES[pm]];
+  if (pm === 'npm') return paths;
   let folder = p.dir;
   while (folder !== p.root && dirname(folder) !== folder) {
     folder = dirname(folder);
-    if (hasLockfile(folder, pm) && listsProject(folder, p, pm)) return true;
+    if (!listsProject(folder, p, pm)) continue;
+    const up = relative(p.dir, folder).split(sep).join('/');
+    paths.push(...LOCKFILES[pm].map((name) => `${up}/${name}`));
   }
-  return false;
+  return paths;
 }

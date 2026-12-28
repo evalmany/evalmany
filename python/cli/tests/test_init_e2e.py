@@ -364,7 +364,16 @@ def head_install(root: Path, workflow: str) -> tuple[str, Path]:
     text = (root / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
     steps = YAML(typ="safe").load(text)["jobs"]["compare"]["steps"]
     step = next(step for step in steps if step.get("name") == "Install the head")
-    return step["run"], root / step["working-directory"]
+    folder = root / step["working-directory"]
+    script = 'uv() { printf "uv %s\\n" "$*"; }\n' + step["run"]
+    command = subprocess.run(
+        [shutil.which("bash") or "bash", "-c", script],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    return command, folder
 
 
 def copy_input(case: str, destination: Path) -> Path:

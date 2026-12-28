@@ -80,7 +80,7 @@ def run(root: Path, *args: str) -> tuple[int, str, str]:
 def action_of(stdout: str, path: str) -> str | None:
     """The action that the plan shows for a path."""
     match = re.search(
-        rf"^(create|update|unchanged|conflict|remove) +{re.escape(path)}(?:  |$)", stdout, re.M
+        rf"^(create|update|unchanged|kept|conflict|remove) +{re.escape(path)}(?:  |$)", stdout, re.M
     )
     return match.group(1) if match else None
 

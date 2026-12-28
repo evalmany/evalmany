@@ -8,7 +8,7 @@ Check outputs, tool calls, and recordings without model calls.
 pip install evalmany-scorers
 ```
 
-Requires Python 3.11+ and `evalmany-core`. Before publication, [install from a clone](https://github.com/evalmany/evalmany/blob/main/README.md#before-the-first-release).
+Requires Python 3.11+ and `evalmany-core`.
 
 ## Example
 

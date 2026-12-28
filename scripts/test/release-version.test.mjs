@@ -68,6 +68,20 @@ it('changes a clean checkout together, including internal extras, and refuses pa
     writeFileSync(studio, hidden.replace('"private": true', '"private": false'));
     expect(() => checkVersion(root)).toThrow(/private/);
     writeFileSync(studio, hidden);
+    for (const [readme, note] of [
+      ['packages/replay/README.md', 'Until the first release, install the tarballs.'],
+      ['python/cli/README.md', 'Before publication, install from a clone.'],
+      [
+        'packages/core/README.md',
+        '[Build it](https://example.com/README.md#before-the-first-release).',
+      ],
+    ]) {
+      const file = join(root, readme);
+      const published = readFileSync(file, 'utf8');
+      writeFileSync(file, `${published}\n${note}\n`);
+      expect(() => checkVersion(root)).toThrow(/not released: .*README\.md/);
+      writeFileSync(file, published);
+    }
     const files = git(
       'ls-files',
       '-z',

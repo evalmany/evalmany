@@ -97,7 +97,7 @@ function validPackage() {
     name: '@evalmany/thing',
     version: '0.1.0',
     repository: { type: 'git', url: `git+${REPOSITORY}.git`, directory: 'packages/thing' },
-    homepage: `${REPOSITORY}/tree/main/packages/thing#readme`,
+    homepage: 'https://evalmany.com',
     bugs: { url: `${REPOSITORY}/issues` },
     license: 'MIT',
     publishConfig: { access: 'public' },
@@ -679,7 +679,12 @@ describe('the rules for a Python distribution', () => {
     version: '0.1.0',
     dir: 'python/thing',
     dependencies: ['evalmany-core>=0.1.0,<0.2'],
-    urls: { Repository: REPOSITORY, Issues: `${REPOSITORY}/issues`, Homepage: 'https://x.test' },
+    urls: {
+      Repository: REPOSITORY,
+      Issues: `${REPOSITORY}/issues`,
+      Homepage: 'https://x.test',
+      Documentation: 'https://evalmany.com',
+    },
     keywords: ['evalmany'],
     ...change,
   });

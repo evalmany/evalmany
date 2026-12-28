@@ -124,8 +124,7 @@ def test_a_conflict_returns_one_and_writes_its_message_to_stderr(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / ".git").mkdir()
-    (tmp_path / "evals").mkdir()
-    (tmp_path / "evals" / "test_example_eval.py").write_text("mine\n")
+    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev = "pytest"\n')
 
     code = run_init(["--dir", str(tmp_path), "--yes"])
 

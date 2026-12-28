@@ -241,6 +241,7 @@ async function init(args: InitArgs, io: Io): Promise<number> {
     if (file.action === 'remove') io.stdout(`removed   ${file.display}\n`);
   }
   if (choice.shouldInstall) await install(io, choice.pm.value, commandArgs, p.dir);
+  else io.stdout(`Next: run the install command above, then ${choice.pm.value} run eval\n`);
   return 0;
 }
 

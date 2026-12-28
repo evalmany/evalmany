@@ -24,7 +24,7 @@ Latest completed run: 2026-11-01 02:10 UTC, 00000000-0000-4000-8000-000000000004
 
 ### attacks · m3
 
-Latest completed run: 2026-11-01 02:20 UTC, 00000000-0000-4000-8000-000000000005
+Latest completed run: 2026-11-01 02:20 UTC, 00000000-0000-4000-8000-000000000005 · 2 of 3 cases ran
 
 | Tag | Cases | Decided | Errors | Pass rate (95% CI) | Fail rate (95% CI) |
 | :-- | --: | --: | --: | --: | --: |

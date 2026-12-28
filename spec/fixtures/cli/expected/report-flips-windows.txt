@@ -12,13 +12,13 @@
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
-| m | - | 2 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `██` | 0 | 100 ms | 2026-11-01 03:00 |
+| m | - | 2 | 1 pass · 1 of 3 cases ran | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `██` | 0 | 100 ms | 2026-11-01 03:00 |
 
 ### single
 
 | Series | prompt | Runs | Cases | Case pass rate (95% CI) | Trial pass rate (95% CI) | Trend | Error trials | Mean trial | Latest run (UTC) |
 | :-- | :-- | --: | :-- | --: | --: | :-- | --: | --: | :-- |
-| m | - | 1 | 1 pass | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 100 ms | 2026-11-01 02:30 |
+| m | - | 1 | 1 pass · 1 of 3 cases ran | 100.0% (20.7–100.0%) (1 cases, 1 trials) | 100.0% (20.7–100.0%) (1 cases, 1 trials) | `█` | 0 | 100 ms | 2026-11-01 02:30 |
 
 #### Details: alpha-eval
 

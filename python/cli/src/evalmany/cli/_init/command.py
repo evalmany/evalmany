@@ -25,7 +25,14 @@ from evalmany.cli._init.options import (
     Model,
     PackageManager,
 )
-from evalmany.cli._init.plan import FilePlan, Settings, diff, file_plan, write_plan
+from evalmany.cli._init.plan import (
+    FilePlan,
+    Settings,
+    diff,
+    file_plan,
+    requirements,
+    write_plan,
+)
 
 _T = TypeVar("_T", bound=str)
 _YES_NO = ("yes", "no")
@@ -92,9 +99,15 @@ def _selections(p: Project, args: InitArgs, io: Io) -> _Selections:
     return _Selections(model, replay, pm, ci, should_install)
 
 
-def install_command(pm: PackageManager) -> list[str]:
-    """The command that installs what `pyproject.toml` now declares."""
-    return ["uv", "sync"] if pm == "uv" else ["pip", "install", "--group", "dev"]
+def install_command(pm: PackageManager, wanted: Sequence[str]) -> list[str]:
+    """The command that installs what `pyproject.toml` now declares. pip gets the requirements
+    themselves: the pip of a new virtual environment can lack `--group` (pip 24)."""
+    return ["uv", "sync"] if pm == "uv" else ["pip", "install", *wanted]
+
+
+def _shown(command: Sequence[str]) -> str:
+    """The command as a person types it: a range is quoted, or a shell reads `>` as a redirect."""
+    return " ".join(f'"{part}"' if ">" in part or "<" in part else part for part in command)
 
 
 def _hint(conflicts: Sequence[FilePlan]) -> str:
@@ -119,7 +132,7 @@ def _print_plan(
     for file in files:
         detail = f"  {file.detail}" if file.detail else ""
         io.stdout(f"{file.action:<9} {file.display}{detail}\n")
-    io.stdout(f"{'install':<9} {' '.join(command)}\n")
+    io.stdout(f"{'install':<9} {_shown(command)}\n")
     if choice.model != "fake":
         io.stdout(f"{cost_notice(choice.model, replay=choice.replay)}\n")
     io.stdout("Docs for coding agents: https://evalmany.com/llms.txt\n")
@@ -161,7 +174,8 @@ def plan_init(p: Project, args: InitArgs, supplied: Io) -> Plan:
             else _version.ACTION_COMMIT
         ),
     )
-    return Plan(choice, file_plan(p, settings), install_command(choice.pm.value))
+    wanted = requirements(choice.model, replay=choice.replay)
+    return Plan(choice, file_plan(p, settings), install_command(choice.pm.value, wanted))
 
 
 def init(args: InitArgs, io: Io) -> int:
@@ -177,4 +191,7 @@ def init(args: InitArgs, io: Io) -> int:
             io.stdout(f"{'removed':<9} {file.display}\n")
     if choice.should_install:
         io.install(command, p.dir)
+    else:
+        evals = "uv run pytest evals" if choice.pm.value == "uv" else "pytest evals"
+        io.stdout(f"Next: run the install command above, then {evals}\n")
     return 0

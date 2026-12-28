@@ -13,6 +13,7 @@ from evalmany.cli._doctor.cassettes import check_cassettes
 from evalmany.cli._doctor.check import Check, checks_json, render_checks, worst
 from evalmany.cli._doctor.environment import (
     check_adapter,
+    check_environment,
     check_packages,
     check_runtime,
     installed_distributions,
@@ -39,10 +40,16 @@ def _doctor(args: DoctorArgs) -> int:
     cassettes = None if args.cassettes is None else _require_folder("--cassettes", args.cassettes)
     p = project(args.dir)
     distributions = installed_distributions()
+    outside = check_environment(
+        p,
+        args.dir,
+        distributions,
+        under_uv=bool(os.environ.get("UV")),
+        configured=os.environ.get("UV_PROJECT_ENVIRONMENT", ""),
+    )
     found: list[Check | None] = [
         check_runtime(),
-        check_packages(distributions),
-        check_adapter(distributions),
+        *((outside,) if outside else (check_packages(distributions), check_adapter(distributions))),
         check_results(p),
         check_gitignore(p),
         None if cassettes is None else check_cassettes(cassettes),
