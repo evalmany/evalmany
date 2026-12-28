@@ -7,6 +7,7 @@
       "@evalmany/core": ["../core/src/index.ts"],
       "@evalmany/core/adapter": ["../core/src/adapter.ts"],
       "@evalmany/core/internal": ["../core/src/internal.ts"],
+      "@evalmany/core/internal/node": ["../core/src/node/internal.ts"],
       "@evalmany/core/node": ["../core/src/node/index.ts"],
       "@evalmany/core/util": ["../core/src/util.ts"],
       "@evalmany/studio": ["./src/index.ts"],

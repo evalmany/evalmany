@@ -602,6 +602,7 @@ export declare function withDefaultReporters<T>(options: T): T;
 
 === dist/cjs/node/internal.d.ts ===
 export { discoverJsonlFiles } from './discover.js';
+export declare function relative(from: string, to: string): string;
 
 === dist/cjs/node/junit/index.d.ts ===
 import type { Reporter } from '../../events.js';
@@ -2130,6 +2131,7 @@ export declare function withDefaultReporters<T>(options: T): T;
 
 === dist/esm/node/internal.d.ts ===
 export { discoverJsonlFiles } from './discover.js';
+export declare function relative(from: string, to: string): string;
 
 === dist/esm/node/junit/index.d.ts ===
 import type { Reporter } from '../../events.js';

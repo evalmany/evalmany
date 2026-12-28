@@ -76,6 +76,8 @@ Requires Python 3.11+. Core uses only the standard library.
 
 Core captures case IDs, marks, task, and scorer and check lists at registration (suite declaration for adapters). Use built-in strings, numbers and booleans for IDs and marks. Core copies built-in `dict`, `list`, and `tuple` containers in case input for each definition-form trial; container subclasses stay shared. See [registration and evidence rules](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#case-registration) before using mutable inputs.
 
+Core calls `task(input, ctx)` if the signature accepts both arguments. If Python cannot inspect the signature, as with some built-ins, core calls `task(input)`.
+
 #### Trial policy
 
 | Field           | Default | Meaning                                                                                    |

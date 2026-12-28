@@ -7,6 +7,7 @@
     "resolveJsonModule": true,
     "paths": {
       "@evalmany/core": ["../../packages/core/src/index.ts"],
+      "@evalmany/core/internal/node": ["../../packages/core/src/node/internal.ts"],
       "@evalmany/core/node": ["../../packages/core/src/node/index.ts"],
       "@evalmany/core/util": ["../../packages/core/src/util.ts"],
       "@evalmany/core/internal": ["../../packages/core/src/internal.ts"],

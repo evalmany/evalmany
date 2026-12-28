@@ -591,8 +591,7 @@ def _token_budget(value: object) -> int | None:
 def takes_context(task: object) -> bool:
     """True when the task takes `(input, ctx)`, and False when it takes only `(input)`.
 
-    A function that can take two arguments gets two. A function that can take only one gets one.
-    A callable with no signature (some built-in functions) gets two.
+    Pass context only when the signature is known to accept it.
     """
     __tracebackhide__ = True
     if not callable(task):
@@ -600,7 +599,7 @@ def takes_context(task: object) -> bool:
     try:
         signature = inspect.signature(task)
     except (TypeError, ValueError):
-        return True
+        return False
     if _accepts(signature, 2):
         return True
     if _accepts(signature, 1):
