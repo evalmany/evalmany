@@ -229,6 +229,7 @@ it.skipIf(process.platform !== 'win32')(
     const file = join('evals', 'case.test.js');
     expect(relative(paths.alias, join(folder, file))).toBe(file);
     expect(relative(folder, join(paths.alias, file))).toBe(file);
+    expect(relative(folder, join(paths.alias, 'notes~.jsonl'))).toBe('notes~.jsonl');
   },
 );
 

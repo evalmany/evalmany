@@ -54,7 +54,12 @@ def definition(**overrides: Any) -> Any:
 
 
 def test_task_without_a_signature_receives_only_the_input(monkeypatch: pytest.MonkeyPatch) -> None:
-    lookup = {"in": RIGHT}.__getitem__
+    calls: list[tuple[object, ...]] = []
+
+    def lookup(key: str, *args: object) -> str:
+        calls.append((key, *args))
+        return {"in": RIGHT}[key]
+
     signature = inspect.signature
 
     def inspect_task(function: Any) -> inspect.Signature:
@@ -65,6 +70,7 @@ def test_task_without_a_signature_receives_only_the_input(monkeypatch: pytest.Mo
     monkeypatch.setattr(inspect, "signature", inspect_task)
     result = asyncio.run(run_eval(single_case_eval(lookup)))
     assert result.summary.cases["pass"] == 1
+    assert calls == [("in",)]
 
 
 @dataclass

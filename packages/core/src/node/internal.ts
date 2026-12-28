@@ -1,6 +1,6 @@
 /** Node-only helpers for evalmany packages using the same release of core. */
-import { realpathSync } from 'node:fs';
-import { relative as lexicalRelative, resolve, sep } from 'node:path';
+import { lstatSync, realpathSync } from 'node:fs';
+import { basename, relative as lexicalRelative, resolve, sep } from 'node:path';
 
 export { discoverJsonlFiles } from './discover.js';
 
@@ -12,15 +12,20 @@ export function relative(from: string, to: string): string {
 }
 
 function expandAlias(path: string): string {
-  if (!path.includes('~')) return path;
+  // A parent segment can cancel a short name, or a relative path can inherit one.
   const absolute = resolve(path);
-  // Resolve through the last short component only. A planned file need not exist yet.
-  const end = absolute.indexOf(sep, absolute.lastIndexOf('~'));
-  const prefix = end < 0 ? absolute : absolute.slice(0, end);
-  try {
-    return realpathSync.native(prefix) + absolute.slice(prefix.length);
-  } catch {
-    // A literal tilde can also occur in a path that does not exist.
-    return path;
-  }
+  if (!/~\d/.test(absolute)) return absolute;
+  // Expand only the component in question, not a link on the way to it.
+  return absolute.replace(/[^\\]+/g, (name: string, offset: number) => {
+    if (!/~\d/.test(name)) return name;
+    const prefix = absolute.slice(0, offset + name.length);
+    try {
+      if (lstatSync(prefix).isSymbolicLink()) return name;
+      const expanded = basename(realpathSync.native(prefix));
+      return expanded.toLowerCase() === name.toLowerCase() ? name : expanded;
+    } catch {
+      // A planned file or a missing directory has no short name to expand.
+      return name;
+    }
+  });
 }
