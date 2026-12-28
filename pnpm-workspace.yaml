@@ -18,6 +18,10 @@ syncInjectedDepsAfterScripts:
 # Jest 29 uses caret ranges internally. Keep the 29.0.0 fixture's complete Jest dependency
 # graph at the floor without changing the separate 29.7.0 fixture.
 overrides:
+  # svgo (Astro, docs site only) still asks for majors with advisories: css-what < 8.1, domutils < 4.1.
+  # Remove both when svgo asks for css-select 7.
+  "svgo>css-select": ^7.0.0
+  "svgo>css-what": ^8.1.0
   "jest@29.0.0>jest-cli": 29.0.0
   "jest@29.0.0>@jest/core": 29.0.0
   "jest@29.0.0>@jest/types": 29.0.0
