@@ -70,7 +70,7 @@ def test_redirected_dry_run_is_utf8_with_a_legacy_stream_encoding(
     (project / ".git").mkdir()
     manifest = project / "pyproject.toml"
     manifest.write_text(
-        "# café 漢\n[project]\nname = 'example'\nversion = '0.0.0'\n", encoding="utf-8"
+        "[project]\nname = 'example'\nversion = '0.0.0'\n# café 漢\n", encoding="utf-8"
     )
     command = [
         sys.executable,
@@ -89,8 +89,7 @@ def test_redirected_dry_run_is_utf8_with_a_legacy_stream_encoding(
     env = {**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "utf-8"}
     expected = subprocess.run(command, env=env, capture_output=True, check=False)
     assert expected.returncode == 0, expected.stderr
-    assert b"-# caf\xc3\xa9 \xe6\xbc\xa2" in expected.stdout
-    assert b"+# caf\xc3\xa9 \xe6\xbc\xa2" in expected.stdout
+    assert b"\n # caf\xc3\xa9 \xe6\xbc\xa2" in expected.stdout
 
     actual = subprocess.run(
         command, env={**env, "PYTHONIOENCODING": encoding}, capture_output=True, check=False
@@ -99,7 +98,7 @@ def test_redirected_dry_run_is_utf8_with_a_legacy_stream_encoding(
     assert actual.returncode == 0, actual.stderr
     assert actual.stdout == expected.stdout
     assert actual.stderr == b""
-    assert manifest.read_text(encoding="utf-8").startswith("# café 漢\n")
+    assert manifest.read_text(encoding="utf-8").endswith("# café 漢\n")
 
 
 def test_dry_run_writes_exact_utf8_bytes_to_an_ascii_text_wrapper(

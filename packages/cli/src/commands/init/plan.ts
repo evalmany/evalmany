@@ -204,7 +204,32 @@ export function diff(file: FilePlan): string {
   const removing = file.action === 'remove' || file.workflowRemoval !== undefined;
   const newLines = removing ? [] : file.after.replace(/\n$/, '').split('\n');
   const target = removing ? '/dev/null' : `b/${file.display}`;
-  return `--- ${file.before === undefined ? '/dev/null' : `a/${file.display}`}\n+++ ${target}\n@@ -1,${oldLines.length} +${removing ? 0 : 1},${newLines.length} @@\n${oldLines.map((line) => `-${line}\n`).join('')}${newLines.map((line) => `+${line}\n`).join('')}`;
+  const source = file.before === undefined ? '/dev/null' : `a/${file.display}`;
+  const limit = Math.min(oldLines.length, newLines.length);
+  let prefix = 0;
+  while (prefix < limit && oldLines[prefix] === newLines[prefix]) prefix++;
+  if (prefix === oldLines.length && prefix === newLines.length) return '';
+
+  let suffix = 0;
+  while (
+    suffix < limit - prefix &&
+    oldLines[oldLines.length - suffix - 1] === newLines[newLines.length - suffix - 1]
+  )
+    suffix++;
+  const start = Math.max(0, prefix - 3);
+  const oldEnd = oldLines.length - suffix;
+  const newEnd = newLines.length - suffix;
+  const trailing = Math.min(3, suffix);
+  const range = (count: number) => `${start + Number(count > 0)},${count}`;
+  const lines = [
+    `--- ${source}\n+++ ${target}\n`,
+    `@@ -${range(oldEnd - start + trailing)} +${range(newEnd - start + trailing)} @@\n`,
+  ];
+  for (let i = start; i < prefix; i++) lines.push(` ${oldLines[i]}\n`);
+  for (let i = prefix; i < oldEnd; i++) lines.push(`-${oldLines[i]}\n`);
+  for (let i = prefix; i < newEnd; i++) lines.push(`+${newLines[i]}\n`);
+  for (let i = oldEnd; i < oldEnd + trailing; i++) lines.push(` ${oldLines[i]}\n`);
+  return lines.join('');
 }
 
 interface StagedFile {

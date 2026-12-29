@@ -5,31 +5,31 @@
     "before": null,
     "after": "a\nb\n",
     "remove": false,
-    "diff": "--- /dev/null\n+++ b/evals/x.txt\n@@ -1,0 +1,2 @@\n+a\n+b\n"
+    "diff": "--- /dev/null\n+++ b/evals/x.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n"
   },
   {
-    "why": "the whole file leaves and the whole file comes, with no context",
+    "why": "an interior change keeps three lines of context on each side",
     "display": "f",
-    "before": "a\nb\n",
-    "after": "a\nc\nd\n",
+    "before": "a\nb\nc\nd\nold\nf\ng\nh\ni\n",
+    "after": "a\nb\nc\nd\nnew\nmore\nf\ng\nh\ni\n",
     "remove": false,
-    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n-a\n-b\n+a\n+c\n+d\n"
+    "diff": "--- a/f\n+++ b/f\n@@ -2,7 +2,8 @@\n b\n c\n d\n-old\n+new\n+more\n f\n g\n h\n"
   },
   {
-    "why": "a text with no final newline has the same lines",
+    "why": "an addition at the end without a final newline",
     "display": "f",
     "before": "a",
     "after": "a\nb",
     "remove": false,
-    "diff": "--- a/f\n+++ b/f\n@@ -1,1 +1,2 @@\n-a\n+a\n+b\n"
+    "diff": "--- a/f\n+++ b/f\n@@ -1,1 +1,2 @@\n a\n+b\n"
   },
   {
-    "why": "a CR stays at the end of its line",
+    "why": "CRLF and LF lines differ",
     "display": "f",
     "before": "a\r\nb\r\n",
-    "after": "a\r\nb\r\nc\r\n",
+    "after": "a\nb\n",
     "remove": false,
-    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,3 @@\n-a\r\n-b\r\n+a\r\n+b\r\n+c\r\n"
+    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n-a\r\n-b\r\n+a\n+b\n"
   },
   {
     "why": "only one final newline is dropped",
@@ -37,7 +37,7 @@
     "before": "a\n\n",
     "after": "a\n",
     "remove": false,
-    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,1 @@\n-a\n-\n+a\n"
+    "diff": "--- a/f\n+++ b/f\n@@ -1,2 +1,1 @@\n a\n-\n"
   },
   {
     "why": "an empty file has one empty line",
@@ -54,5 +54,29 @@
     "after": "",
     "remove": true,
     "diff": "--- a/.github/workflows/evalmany.yml\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
+  },
+  {
+    "why": "a first-line change keeps only trailing context",
+    "display": "f",
+    "before": "old\nb\nc\nd\ne\n",
+    "after": "new\nb\nc\nd\ne\n",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@\n-old\n+new\n b\n c\n d\n"
+  },
+  {
+    "why": "a last-line change keeps only leading context",
+    "display": "f",
+    "before": "a\nb\nc\nd\nold\n",
+    "after": "a\nb\nc\nd\nnew\n",
+    "remove": false,
+    "diff": "--- a/f\n+++ b/f\n@@ -2,4 +2,4 @@\n b\n c\n d\n-old\n+new\n"
+  },
+  {
+    "why": "identical files have no diff",
+    "display": "f",
+    "before": "a\nb\n",
+    "after": "a\nb\n",
+    "remove": false,
+    "diff": ""
   }
 ]
