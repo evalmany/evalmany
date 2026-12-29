@@ -574,11 +574,34 @@ describe('detection', () => {
     expect(ambiguous.code).toBe(2);
     expect(ambiguous.stderr).toContain('choose --runner');
     expect((await run(root, [...args, '--runner', 'node-test'])).code).toBe(0);
-    put(root, 'node_modules/jest/package.json', '{"version":"30.0.0"}');
-    expect((await run(root, args)).stdout).toMatch(/^Detected: npm \(--pm\), jest 30\.0\.0/);
     put(root, 'vitest.config.ts', '');
     expect((await run(root, args)).stdout).toMatch(/^Detected: npm \(--pm\), vitest,/);
   });
+
+  it.each([
+    { declared: true, runner: 'node-test', reported: 'node-test,' },
+    { declared: false, runner: 'vitest', reported: 'vitest 4.1.12 (installed),' },
+  ])(
+    'ignores hoisted runners as detection signals (adapter declared: $declared)',
+    async ({ declared, runner, reported }) => {
+      const root = scratch();
+      mkdirSync(join(root, '.git'));
+      put(root, 'node_modules/vitest/package.json', '{"version":"4.1.12"}');
+      if (!declared) put(root, 'node_modules/jest/package.json', '{"version":"30.0.0"}');
+      const project = join(root, 'apps/demo');
+      put(
+        project,
+        'package.json',
+        declared ? '{"devDependencies":{"@evalmany/node-test":"^0.1.0"}}' : '{}',
+      );
+      const result = await run(project, ['--yes', '--pm', 'npm', '--ci', 'none', '--dry-run']);
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain(`Detected: npm (--pm), ${reported}`);
+      expect(result.stdout.split('\n').find((line) => line.startsWith('install '))).toContain(
+        `@evalmany/${runner}@`,
+      );
+    },
+  );
 
   it('checks a runner installed at the workspace root', async () => {
     const root = scratch();

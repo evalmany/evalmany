@@ -50,7 +50,7 @@ The TypeScript CLI asks for the runner before the model client. An empty answer 
 
 Without questions (no terminal, or `--yes`), init uses the options, detection and the defaults. When detection cannot choose, init exits 2 with a usage error that names the option. This happens for two lockfiles of different package managers in one folder, for a package manager that init does not support, and, in the TypeScript CLI, for several test runners.
 
-The TypeScript CLI detects runners from declared runner dependencies, runner config files and `node --test` scripts. If none match, it checks installed Vitest and Jest packages. If none match there, it checks declared `@evalmany/vitest`, `@evalmany/jest` and `@evalmany/node-test` dependencies. One match selects that runner. Several matches at the same step require a runner choice. With no match, init defaults to Vitest. Doctor uses the same detection without the default.
+The TypeScript CLI detects runners from declared runner dependencies, runner config files and `node --test` scripts. If none match, it checks declared `@evalmany/vitest`, `@evalmany/jest` and `@evalmany/node-test` dependencies. One match selects that runner. Several matches at the same step require a runner choice. Installed packages do not decide which runner to select. With no match, init defaults to Vitest. Doctor uses the same detection without the default.
 
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
