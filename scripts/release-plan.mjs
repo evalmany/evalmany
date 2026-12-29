@@ -13,6 +13,8 @@ export function verifyBundle(dir, expected) {
   if (expected) assert.deepEqual(manifest, expected);
   const files = manifest.packages.flatMap((pkg) => pkg.files);
   assert.deepEqual(readdirSync(dir).sort(), ['manifest.json', ...files.map((f) => f.file)].sort());
+  for (const { file } of files)
+    assert(/^[\w.-]+\.(tgz|whl|tar\.gz)$/.test(file), `Unexpected asset ${file}`);
   for (const entry of files)
     assert.deepEqual(fingerprint(dir, entry.file), entry, `${entry.file} changed`);
   return manifest;
@@ -61,11 +63,23 @@ export function plan({ packages }, state) {
   return { skip, submit };
 }
 
-async function get(url, missing = false) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
-  if (missing && response.status === 404) return null;
-  if (response.status !== 200) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
+export class Pending extends Error {}
+
+async function get(url, hash = false) {
+  try {
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+    const { status } = response;
+    if (status === 200)
+      return hash ? digest(new Uint8Array(await response.arrayBuffer())) : await response.json();
+    if (status === 404 && !hash) return null;
+    const message = `${url}: HTTP ${status}`;
+    if ([202, 404, 429].includes(status) || status >= 500) throw new Pending(message);
+    throw new Error(message);
+  } catch (error) {
+    if (error instanceof TypeError || error.name === 'TimeoutError')
+      throw new Pending(`${url}: ${error.message}`, { cause: error });
+    throw error;
+  }
 }
 
 function pypiFiles(data, name, version) {
@@ -79,26 +93,87 @@ function pypiFiles(data, name, version) {
   return urls;
 }
 
-/** No default registry and no write operations. Only metadata 404 means absent. */
-export async function registryState({ packages }, bases) {
+export const repository = 'evalmany/evalmany';
+
+function npmProof({ attestations }) {
+  return attestations.some(({ predicateType, bundle }) => {
+    if (predicateType !== 'https://slsa.dev/provenance/v1') return false;
+    const { predicate } = JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString());
+    const { workflow } = predicate.buildDefinition.externalParameters;
+    return (
+      workflow.repository === `https://github.com/${repository}` &&
+      workflow.path === '.github/workflows/release.yml'
+    );
+  });
+}
+
+async function pyProof(base, name, version, file) {
+  const proof = await get(new URL(`integrity/${name}/${version}/${file}/provenance`, base));
+  if (!proof?.attestation_bundles.some((bundle) => bundle.attestations.length))
+    throw new Pending(`Missing provenance for ${file}`);
+  assert(
+    proof.attestation_bundles.some(
+      ({ publisher, attestations }) =>
+        publisher.kind === 'GitHub' &&
+        publisher.repository === repository &&
+        publisher.workflow === 'release.yml' &&
+        attestations.length,
+    ),
+    `Wrong provenance for ${file}`,
+  );
+}
+
+// During scanning, the version endpoint and the installer's package document can disagree.
+// Either one rules out another submission. Both must agree before consumers can proceed.
+async function npmFile({ name, version, files: [{ file, sha256 }] }, base, staging, unknown) {
+  const path = name.replace('/', '%2F');
+  const [pack, detail] = await Promise.all([
+    get(new URL(path, base)),
+    get(new URL(`${path}/${version}`, base)),
+  ]);
+  if (!pack) unknown.push(name);
+  const listed = pack?.versions[version];
+  const data = detail ?? listed;
+  if (!data) return null;
+  assert(data.name === name && data.version === version, `Wrong npm identity for ${name}`);
+  if (detail && listed)
+    assert.equal(detail.dist.tarball, listed.dist.tarball, `Conflicting URLs for ${name}`);
+  const hash = await get(data.dist.tarball, true);
+  assert.equal(hash, sha256, `${file} already exists with different bytes`);
+  if (!staging) {
+    if (!(listed && detail) || pack['dist-tags'].latest !== version) return null;
+    const url = data.dist.attestations?.url;
+    const proof = url && (await get(url));
+    if (!proof) return null;
+    assert(npmProof(proof), `Wrong provenance for ${name}`);
+  }
+  return [file, hash];
+}
+
+export async function registryState({ packages }, bases, staging = false) {
   const state = new Map();
-  for (const { registry, name, version, files } of packages) {
-    const npm = registry === 'npm';
-    const path = npm ? `${name.replace('/', '%2F')}/${version}` : `pypi/${name}/${version}/json`;
-    const response = await get(new URL(path, bases[registry]), true);
-    if (!response) continue;
-    const data = await response.json();
-    const urls = npm
-      ? [{ filename: files[0].file, url: data.dist.tarball }]
-      : pypiFiles(data, name, version);
-    for (const { filename, url } of urls) {
-      assert(
-        files.some((f) => f.file === filename) && !state.has(filename),
-        `Unexpected registry file ${filename}`,
-      );
-      const artifact = await get(url);
-      state.set(filename, digest(new Uint8Array(await artifact.arrayBuffer())));
+  const unknown = [];
+  for (const pkg of packages) {
+    const { registry, name, version, files } = pkg;
+    if (registry === 'npm') {
+      const result = await npmFile(pkg, bases.npm, staging, unknown);
+      if (result) state.set(...result);
+      continue;
+    }
+    const data = await get(new URL(`pypi/${name}/${version}/json`, bases.pypi));
+    if (!data) continue;
+    for (const { filename, url } of pypiFiles(data, name, version)) {
+      const entry = files.find((f) => f.file === filename);
+      assert(entry && !state.has(filename), `Unexpected registry file ${filename}`);
+      const hash = await get(url, true);
+      assert.equal(hash, entry.sha256, `${filename} already exists with different bytes`);
+      state.set(filename, hash);
+      await pyProof(bases.pypi, name, version, filename);
     }
   }
+  if (staging && unknown.length)
+    throw new Error(
+      `Create npm names first: ${unknown.join(', ')}. https://github.com/${repository}/blob/main/CONTRIBUTING.md#release`,
+    );
   return state;
 }

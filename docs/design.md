@@ -123,7 +123,9 @@ Every package has the same Node.js floor, `>=22.23.4` ([requirements](../README.
 
 ### Versions and metadata
 
-The npm packages and Python distributions [release together](../CONTRIBUTING.md#release-rehearsal). One version includes the core and CLI constants. An alpha uses SemVer on npm and PEP 440 on PyPI. Internal ranges start at that release and end before the next minor for `0.x` or the next major from `1.0`. [`verify-packages`](../scripts/verify-packages.mjs) checks the metadata.
+The npm packages and Python distributions [share a release](../CONTRIBUTING.md#release). One version includes the core and CLI constants. An alpha uses SemVer on npm and PEP 440 on PyPI. Internal ranges start at that release and end before the next minor for `0.x` or the next major from `1.0`. [`verify-packages`](../scripts/verify-packages.mjs) checks the metadata.
+
+The release workflow is off by default. It publishes the tested archives as immutable GitHub assets before either registry so both CLI action pins resolve. A maintainer approves the GitHub release and the npm batch. The workflow waits for public npm downloads before uploading to PyPI. A partial release resumes from those assets, not from a new build.
 
 ### CI and package verification
 

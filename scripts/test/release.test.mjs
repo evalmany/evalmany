@@ -122,8 +122,49 @@ it('reads only GETs, resumes one missing wheel, and stops on differing bytes or 
   const server = createServer((req, res) => {
     if (req.method !== 'GET') return res.writeHead(405).end();
     const origin = `http://${req.headers.host}`;
-    if (req.url === '/@demo%2Fcore/1.0.0')
-      return res.end(JSON.stringify({ dist: { tarball: `${origin}/core.tgz` } }));
+    const workflow = {
+      repository: 'https://github.com/evalmany/evalmany',
+      path: '.github/workflows/release.yml',
+    };
+    const payload = Buffer.from(
+      JSON.stringify({ predicate: { buildDefinition: { externalParameters: { workflow } } } }),
+    ).toString('base64');
+    const data = {
+      name: core.name,
+      version: core.version,
+      dist: { tarball: `${origin}/core.tgz`, attestations: { url: `${origin}/proof` } },
+    };
+    if (req.url === '/proof')
+      return res.end(
+        JSON.stringify({
+          attestations: [
+            {
+              predicateType: 'https://slsa.dev/provenance/v1',
+              bundle: { dsseEnvelope: { payload } },
+            },
+          ],
+        }),
+      );
+    if (req.url === '/@demo%2Fcore')
+      return res.end(
+        JSON.stringify({ versions: { '1.0.0': data }, 'dist-tags': { latest: '1.0.0' } }),
+      );
+    if (req.url === '/@demo%2Fcore/1.0.0') return res.end(JSON.stringify(data));
+    if (req.url.startsWith('/integrity/'))
+      return res.end(
+        JSON.stringify({
+          attestation_bundles: [
+            {
+              publisher: {
+                kind: 'GitHub',
+                repository: 'evalmany/evalmany',
+                workflow: 'release.yml',
+              },
+              attestations: [{ version: 1 }],
+            },
+          ],
+        }),
+      );
     if (req.url === '/pypi/demo/1.0.0/json')
       return res.end(
         JSON.stringify({ urls: [{ filename: 'demo.tar.gz', url: `${origin}/demo.tar.gz` }] }),
@@ -142,8 +183,8 @@ it('reads only GETs, resumes one missing wheel, and stops on differing bytes or 
     });
     content = 'edited';
     expect(() => plan(manifest, new Map([['core.tgz', 'wrong']]))).toThrow(/core.tgz/);
-    const changed = await read();
-    expect(() => plan(manifest, changed)).toThrow(/core.tgz/);
+    await expect(read()).rejects.toThrow(/core.tgz/);
+    content = 'packed';
     status = 403;
     await expect(read()).rejects.toThrow(/403/);
   } finally {
