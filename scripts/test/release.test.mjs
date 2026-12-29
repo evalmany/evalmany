@@ -64,6 +64,27 @@ it('inspects actual archive contents, including private flags and the exact rele
   expect(() => check(commit)).toThrow(/\.env/);
 });
 
+it.each([
+  ['GNU_FORMAT', /demo\.tar\.gz: .* is not in the pax tar format/],
+  // It gets past the format check, to the first file that an sdist may not hold.
+  ['PAX_FORMAT', /unexpected file odd/],
+])('checks the tar format of an sdist: %s', (format, message) => {
+  const dir = scratch('release-tar-');
+  writeFiles(dir, { odd: 'x' });
+  const pack = `import sys, tarfile
+with tarfile.open('demo.tar.gz', 'w:gz', format=tarfile.${format}) as archive:
+    archive.add('odd', 'demo-1/odd')`;
+  const python = ['run', '--no-sync', '--project', process.cwd(), 'python'];
+  execFileSync('uv', [...python, '-c', pack], { cwd: dir });
+  const packages = [{ ...py, dir, files: [{ file: 'demo.tar.gz' }] }];
+  expect(() =>
+    execFileSync('uv', [...python, 'scripts/release-artifacts.py', dir], {
+      stdio: 'pipe',
+      input: JSON.stringify({ commit: '1'.repeat(40), packages }),
+    }),
+  ).toThrow(message);
+});
+
 it('keeps the old bundle on failure and removes obsolete versions on success', () => {
   const root = scratch('release-swap-');
   const old = join(root, 'release');
