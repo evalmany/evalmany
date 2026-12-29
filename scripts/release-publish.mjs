@@ -9,9 +9,9 @@ import {
 } from 'node:fs';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { execFile } from './child-process.mjs';
+import { execFile, formatChildFailure } from './child-process.mjs';
 import { publishedPackages } from './published-packages.mjs';
-import { plan, registryState, repository, verifyBundle } from './release-plan.mjs';
+import { Pending, plan, registryState, repository, verifyBundle } from './release-plan.mjs';
 
 const dir = 'dist/release';
 const api = `repos/${repository}`;
@@ -73,7 +73,8 @@ function guard(env, version) {
   output(env, `mode=${existing && !existing.draft ? 'resume' : 'new'}`);
 }
 
-function release(env, tag, version) {
+async function release(env, tag, version, sleep) {
+  // Require the owner even if Actions created the environment without a reviewer.
   const reviews = JSON.parse(gh('api', `${api}/actions/runs/${env.GITHUB_RUN_ID}/approvals`));
   assert(
     reviews.some(
@@ -88,28 +89,40 @@ function release(env, tag, version) {
   if (!existing || existing.draft) {
     bundle(env, version);
     if (existing) gh('api', '--method', 'DELETE', `${api}/releases/${existing.id}`);
-    execFile(
-      'gh',
-      [
-        'release',
-        'create',
-        tag,
-        '--verify-tag',
-        '--draft',
-        `--prerelease=${version.includes('-')}`,
-        '--notes-file',
-        '-',
-        ...readdirSync(dir).map((file) => `${dir}/${file}`),
-      ],
-      { input: notes(version) },
-    );
+    const flags = [
+      '--verify-tag',
+      '--draft',
+      `--prerelease=${version.includes('-')}`,
+      '--notes-file',
+      '-',
+    ];
+    const assets = readdirSync(dir).map((file) => `${dir}/${file}`);
+    execFile('gh', ['release', 'create', tag, ...flags, ...assets], { input: notes(version) });
     gh('release', 'edit', tag, '--draft=false');
     existing = current(tag);
     output(env, `created=${env.GITHUB_RUN_ATTEMPT}`);
   }
   assert(existing?.immutable && !existing.draft, `${tag} must be an immutable public release`);
-  gh('release', 'verify', tag);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      gh('release', 'verify', tag);
+      break;
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await sleep(10000);
+    }
+  }
   report(env, `Verified immutable GitHub release ${tag}. Registry checks pending.`);
+}
+
+function receipt(name, text) {
+  try {
+    const item = JSON.parse(text)?.[name];
+    if (item?.stageId) return `${item.stageId} ${item.shasum ?? ''}`;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  return 'submitted, receipt unreadable: check Staged Packages';
 }
 
 async function stage(env, manifest, bases) {
@@ -118,34 +131,30 @@ async function stage(env, manifest, bases) {
     (env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.RESTAGE === 'true')
   ) {
     const { submit } = plan(manifest, await registryState(manifest, bases, true));
-    for (const {
-      name,
-      files: [{ file }],
-    } of manifest.packages) {
+    const flags = [
+      '--access',
+      'public',
+      '--tag',
+      'latest',
+      '--ignore-scripts',
+      '--provenance',
+      '--json',
+    ];
+    for (const pkg of manifest.packages) {
+      const {
+        name,
+        files: [{ file }],
+      } = pkg;
       if (!submit.includes(file)) continue;
+      let result;
       try {
-        const result = execFile(
-          'npm',
-          [
-            'stage',
-            'publish',
-            resolve(dir, file),
-            '--access',
-            'public',
-            '--tag',
-            'latest',
-            '--ignore-scripts',
-            '--provenance',
-            '--json',
-          ],
-          { encoding: 'utf8' },
-        );
-        const { stageId, shasum } = JSON.parse(result)[name];
-        assert(stageId, 'No stage receipt');
-        report(env, `${name}@${manifest.version}: ${stageId} ${shasum ?? ''}`);
+        const args = ['stage', 'publish', resolve(dir, file), ...flags];
+        result = execFile('npm', args, { encoding: 'utf8' });
       } catch (error) {
-        report(env, `${name} stage failed: ${error.message}`);
+        report(env, `${name} stage failed: ${formatChildFailure(error)}`);
+        continue;
       }
+      report(env, `${name}@${manifest.version}: ${receipt(name, result)}`);
     }
   }
   report(
@@ -154,21 +163,31 @@ async function stage(env, manifest, bases) {
   );
 }
 
-export async function waitForNpm(manifest, bases, now = Date.now, sleep = delay) {
-  const deadline = now() + 3600000;
+async function poll(manifest, bases, minutes, { now, sleep }) {
+  const deadline = now() + minutes * 60000;
+  let missing = manifest.packages.map((p) => p.name);
+  let problem = '';
   for (;;) {
-    const state = await registryState(manifest, bases);
-    const missing = manifest.packages.filter((p) => !state.has(p.files[0].file)).map((p) => p.name);
-    if (!missing.length) return;
+    try {
+      const { submit } = plan(manifest, await registryState(manifest, bases));
+      if (!submit.length) return;
+      missing = manifest.packages
+        .filter((p) => p.files.some((f) => submit.includes(f.file)))
+        .map((p) => p.name);
+      missing.push(...submit);
+    } catch (error) {
+      if (!(error instanceof Pending)) throw error;
+      problem = ` Last read problem: ${error.message}.`;
+    }
     if (now() >= deadline)
       throw new Error(
-        `Waiting for ${missing.join(', ')}. Check npm, then gh workflow run release.yml --ref v${manifest.version}`,
+        `Waiting for ${missing.join(', ')}.${problem} Resume with gh workflow run release.yml --ref v${manifest.version}; add -f restage=true if the run stopped before npm staged anything.`,
       );
     await sleep(Math.min(60000, deadline - now()));
   }
 }
 
-async function registries(command, env, version, bases) {
+async function registries(command, env, version, bases, clock) {
   if (command !== 'verify') {
     gh('release', 'download', `v${version}`, '--dir', dir);
     gh('release', 'verify-asset', `v${version}`, `${dir}/manifest.json`);
@@ -176,15 +195,15 @@ async function registries(command, env, version, bases) {
   const manifest = bundle(env, version);
   const npm = { version, packages: manifest.packages.filter((p) => p.registry === 'npm') };
   if (command === 'npm') return stage(env, npm, bases);
-  if (command === 'wait-npm') {
-    await waitForNpm(npm, bases);
-    return report(env, `Verified npm ${version}, latest and provenance.`);
+  if (command === 'wait-npm' || command === 'verify') {
+    const final = command === 'verify';
+    await poll(final ? manifest : npm, bases, final ? 15 : 60, clock);
+    return report(
+      env,
+      `Verified npm${final ? ' and PyPI' : ''} ${version}, latest and provenance.`,
+    );
   }
   const { submit } = plan(manifest, await registryState(manifest, bases));
-  if (command === 'verify') {
-    assert(!submit.length, `Not verified: ${submit.join(', ')}`);
-    return report(env, `Verified npm and PyPI files and provenance for v${version}.`);
-  }
   assert.equal(command, 'pypi');
   const missing = npm.packages.filter((p) => submit.includes(p.files[0].file));
   assert(!missing.length, `Incomplete npm release: ${missing.map((p) => p.name).join(', ')}`);
@@ -195,7 +214,7 @@ async function registries(command, env, version, bases) {
   }
 }
 
-export async function run(command, env, bases) {
+export async function run(command, env, bases, clock = { now: Date.now, sleep: delay }) {
   const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch';
   if (
     command === 'guard' &&
@@ -216,8 +235,8 @@ export async function run(command, env, bases) {
     )?.[1];
   assert(version, `Invalid release tag ${env.GITHUB_REF}`);
   if (command === 'guard') return guard(env, version);
-  if (command === 'release') return release(env, `v${version}`, version);
-  return registries(command, env, version, bases);
+  if (command === 'release') return release(env, `v${version}`, version, clock.sleep);
+  return registries(command, env, version, bases, clock);
 }
 
 if (import.meta.main) {
@@ -228,7 +247,7 @@ if (import.meta.main) {
       pypi: 'https://pypi.org/',
     });
   } catch (error) {
-    report(process.env, `Release stopped: ${error.message}`);
+    report(process.env, `Release stopped: ${formatChildFailure(error)}`);
     process.exitCode = 1;
   }
 }

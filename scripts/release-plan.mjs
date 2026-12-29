@@ -63,11 +63,23 @@ export function plan({ packages }, state) {
   return { skip, submit };
 }
 
-async function get(url, missing = false, pending = false) {
-  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
-  if ((missing && response.status === 404) || (pending && response.status === 202)) return null;
-  if (response.status !== 200) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
+export class Pending extends Error {}
+
+async function get(url, hash = false) {
+  try {
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+    const { status } = response;
+    if (status === 200)
+      return hash ? digest(new Uint8Array(await response.arrayBuffer())) : await response.json();
+    if (status === 404 && !hash) return null;
+    const message = `${url}: HTTP ${status}`;
+    if ([202, 404, 429].includes(status) || status >= 500) throw new Pending(message);
+    throw new Error(message);
+  } catch (error) {
+    if (error instanceof TypeError || error.name === 'TimeoutError')
+      throw new Pending(`${url}: ${error.message}`, { cause: error });
+    throw error;
+  }
 }
 
 function pypiFiles(data, name, version) {
@@ -83,11 +95,6 @@ function pypiFiles(data, name, version) {
 
 export const repository = 'evalmany/evalmany';
 
-async function metadata(url, pending = false) {
-  const response = await get(url, true, pending);
-  return response ? response.json() : null;
-}
-
 function npmProof({ attestations }) {
   return attestations.some(({ predicateType, bundle }) => {
     if (predicateType !== 'https://slsa.dev/provenance/v1') return false;
@@ -101,16 +108,18 @@ function npmProof({ attestations }) {
 }
 
 async function pyProof(base, name, version, file) {
-  const proof = await metadata(new URL(`integrity/${name}/${version}/${file}/provenance`, base));
+  const proof = await get(new URL(`integrity/${name}/${version}/${file}/provenance`, base));
+  if (!proof?.attestation_bundles.some((bundle) => bundle.attestations.length))
+    throw new Pending(`Missing provenance for ${file}`);
   assert(
-    proof?.attestation_bundles.some(
+    proof.attestation_bundles.some(
       ({ publisher, attestations }) =>
         publisher.kind === 'GitHub' &&
         publisher.repository === repository &&
         publisher.workflow === 'release.yml' &&
         attestations.length,
     ),
-    `Missing or wrong provenance for ${file}`,
+    `Wrong provenance for ${file}`,
   );
 }
 
@@ -119,8 +128,8 @@ async function pyProof(base, name, version, file) {
 async function npmFile({ name, version, files: [{ file, sha256 }] }, base, staging, unknown) {
   const path = name.replace('/', '%2F');
   const [pack, detail] = await Promise.all([
-    metadata(new URL(path, base), !staging),
-    metadata(new URL(`${path}/${version}`, base), !staging),
+    get(new URL(path, base)),
+    get(new URL(`${path}/${version}`, base)),
   ]);
   if (!pack) unknown.push(name);
   const listed = pack?.versions[version];
@@ -129,14 +138,12 @@ async function npmFile({ name, version, files: [{ file, sha256 }] }, base, stagi
   assert(data.name === name && data.version === version, `Wrong npm identity for ${name}`);
   if (detail && listed)
     assert.equal(detail.dist.tarball, listed.dist.tarball, `Conflicting URLs for ${name}`);
-  const artifact = await get(data.dist.tarball, !staging, !staging);
-  if (!artifact) return null;
-  const hash = digest(new Uint8Array(await artifact.arrayBuffer()));
+  const hash = await get(data.dist.tarball, true);
   assert.equal(hash, sha256, `${file} already exists with different bytes`);
   if (!staging) {
     if (!(listed && detail) || pack['dist-tags'].latest !== version) return null;
     const url = data.dist.attestations?.url;
-    const proof = url && (await metadata(url, true));
+    const proof = url && (await get(url));
     if (!proof) return null;
     assert(npmProof(proof), `Wrong provenance for ${name}`);
   }
@@ -153,15 +160,14 @@ export async function registryState({ packages }, bases, staging = false) {
       if (result) state.set(...result);
       continue;
     }
-    const data = await metadata(new URL(`pypi/${name}/${version}/json`, bases.pypi));
+    const data = await get(new URL(`pypi/${name}/${version}/json`, bases.pypi));
     if (!data) continue;
     for (const { filename, url } of pypiFiles(data, name, version)) {
-      assert(
-        files.some((f) => f.file === filename) && !state.has(filename),
-        `Unexpected registry file ${filename}`,
-      );
-      const artifact = await get(url);
-      state.set(filename, digest(new Uint8Array(await artifact.arrayBuffer())));
+      const entry = files.find((f) => f.file === filename);
+      assert(entry && !state.has(filename), `Unexpected registry file ${filename}`);
+      const hash = await get(url, true);
+      assert.equal(hash, entry.sha256, `${filename} already exists with different bytes`);
+      state.set(filename, hash);
       await pyProof(bases.pypi, name, version, filename);
     }
   }

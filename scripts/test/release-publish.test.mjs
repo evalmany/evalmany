@@ -16,7 +16,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { run, waitForNpm } from '../release-publish.mjs';
+import { run } from '../release-publish.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 const root = process.cwd();
@@ -35,6 +35,16 @@ const env = {
   GITHUB_RUN_ID: '10',
   GITHUB_RUN_ATTEMPT: '1',
 };
+function clock(tick) {
+  let elapsed = 0;
+  return {
+    now: () => elapsed,
+    sleep: vi.fn(async (ms) => {
+      elapsed += ms;
+      tick?.(elapsed);
+    }),
+  };
+}
 const read = (file) => readFileSync(file, 'utf8');
 const write = (file, data) => writeFileSync(file, JSON.stringify(data));
 const artifact = (name) => ({
@@ -86,16 +96,22 @@ if(cmd==='api') {
 if(cmd==='release') {
   if(has('create')) {
     if (!has('--draft') || !has('--verify-tag')) process.exit(3);
+    if(!has('--prerelease='+args[1].includes('-alpha.')))process.exit(3);
     fs.writeFileSync('notes', fs.readFileSync(0));
     fs.mkdirSync('sealed');
     for (const f of args.filter(f=>f.startsWith('dist/release/'))) fs.copyFileSync(f,'sealed/'+require('node:path').basename(f));
     fs.writeFileSync('releases',JSON.stringify([{...read('target'),draft:true}]));
   }
+  if(has('edit') && !has('--draft=false'))process.exit(3);
   if(has('edit')) fs.writeFileSync('releases',JSON.stringify([read('target')]));
   if(has('download')) fs.cpSync('sealed',args[args.indexOf('--dir')+1],{recursive:true});
 }
 if(cmd==='stage') {
   if(args[0]!=='publish'||!has('--ignore-scripts')||!has('--provenance')||!has('latest')||!has('public')) process.exit(4);
+  if (fs.existsSync('unreadable')) {
+    console.log(fs.readFileSync('unreadable','utf8'));
+    process.exit(0);
+  }
   const name=args[1].endsWith('cli.tgz')?'evalmany':'@evalmany/core';
   output({[name]:{stageId:'receipt-'+fs.readFileSync(args[1],'utf8'),shasum:'display'}});
 }`;
@@ -204,12 +220,24 @@ it('discards a leftover draft, attaches only tested bytes, then resumes without 
   expect(read('calls')).not.toMatch(/DELETE|create|edit/);
   expect(read('outputs')).not.toContain('created=1');
 }, 30000);
+it('publishes a stable draft once and waits briefly for GitHub attestation', async () => {
+  bundle();
+  write('dist/release/manifest.json', { ...manifest, version: '0.1.0' });
+  write('target', { ...release, tag_name: 'v0.1.0' });
+  writeFileSync('CHANGELOG.md', '## 0.1.0\nStable');
+  write('fail', 'verify');
+  const time = clock(() => rmSync('fail'));
+  await run('release', { ...env, GITHUB_REF: 'refs/tags/v0.1.0' }, undefined, time);
+  expect(read('calls').match(/release create/g)).toHaveLength(1);
+  expect(read('calls').match(/release verify /g)).toHaveLength(2);
+  expect(time.now()).toBeLessThan(60000);
+});
 it.each(['create', 'edit', 'verify'])(
   'recovers a failed GitHub %s without replacing a published release',
   async (failed) => {
     bundle();
     write('fail', failed);
-    await expect(run('release', env)).rejects.toThrow(new RegExp(failed));
+    await expect(run('release', env, undefined, clock())).rejects.toThrow(new RegExp(failed));
     rmSync('fail');
     writeFileSync('calls', '');
     await run('release', env);
@@ -225,7 +253,7 @@ it('rejects a mutable release or failed verification without revising a public r
   await expect(run('release', env)).rejects.toThrow(/immutable/);
   write('releases', [release]);
   write('fail', 'verify');
-  await expect(run('release', env)).rejects.toThrow(/verify/);
+  await expect(run('release', env, undefined, clock())).rejects.toThrow(/verify/);
   expect(read('calls')).not.toMatch(/DELETE|create|edit/);
 });
 it('stops before publication on corrupted or incomplete artifacts', async () => {
@@ -252,7 +280,7 @@ async function registry(test) {
   };
   function npmRoute({ name, files: [{ file }] }, path, origin, json, res) {
     const data = {
-      name,
+      name: state.identity ?? name,
       version,
       dist: { tarball: `${origin}/${file}`, attestations: { url: `${origin}/proof` } },
     };
@@ -271,24 +299,9 @@ async function registry(test) {
     const origin = `http://${req.headers.host}`;
     const json = (value) => res.end(JSON.stringify(value));
     assert.equal(req.method, 'GET');
+    if (state.interrupt?.(path, res)) return;
     if (npm.some((pkg) => npmRoute(pkg, path, origin, json, res))) return;
-    if (path === '/proof') {
-      const workflow = {
-        repository: `https://github.com/${repository}`,
-        path: `.github/workflows/${state.workflow}`,
-      };
-      const payload = Buffer.from(
-        JSON.stringify({ predicate: { buildDefinition: { externalParameters: { workflow } } } }),
-      ).toString('base64');
-      return json({
-        attestations: [
-          {
-            predicateType: 'https://slsa.dev/provenance/v1',
-            bundle: { dsseEnvelope: { payload } },
-          },
-        ],
-      });
-    }
+    if (path === '/proof') return json(npmProvenance(state.workflow));
     if (path === `/pypi/evalmany/${py.version}/json` && state.files.length)
       return json({
         info: { yanked: state.yank },
@@ -298,15 +311,7 @@ async function registry(test) {
           yanked: state.yanked === filename,
         })),
       });
-    if (path.startsWith('/integrity/'))
-      return json({
-        attestation_bundles: [
-          {
-            publisher: { kind: 'GitHub', repository, workflow: state.pyWorkflow ?? state.workflow },
-            attestations: [{ version: 1 }],
-          },
-        ],
-      });
+    if (path.startsWith('/integrity/')) return json(pyProvenance(state));
     if (state.files.includes(path.slice(1))) return res.end(state.badPy ?? path.slice(1));
     return res.writeHead(state.status ?? 404).end();
   });
@@ -346,11 +351,26 @@ it('stages nothing if a name is missing; normal recovery never restages or runs 
     expect(read('calls')).not.toContain('release create');
   });
 });
+it.each(['not JSON', '{}'])(
+  'reports a submitted stage with receipt %s without encouraging resubmission',
+  async (receipt) => {
+    await registry(async (_s, bases) => {
+      writeFileSync('unreadable', receipt);
+      await run('npm', { ...env, CREATED: '1' }, bases);
+      expect(read('summary')).toMatch(
+        /evalmany.*submitted, receipt unreadable: check Staged Packages/,
+      );
+      expect(read('summary')).not.toContain('failed');
+      expect(read('calls').match(/stage publish/g)).toHaveLength(2);
+    });
+  },
+);
 it('reports a stage failure, continues in order and restages only the missing version', async () => {
   await registry(async (s, bases) => {
     write('fail', 'core.tgz');
     await run('npm', { ...env, CREATED: '1' }, bases);
     expect(read('summary')).toMatch(/@evalmany\/core.*failed[\s\S]*receipt-cli.tgz/i);
+    expect(read('summary')).toMatch(/npm stage publish .*core.tgz.*exited with 2/);
     expect(read('calls')).toMatch(/stage publish .*core.tgz[\s\S]*stage publish .*cli.tgz/);
     rmSync('fail');
     s.visible.add('evalmany');
@@ -374,23 +394,65 @@ it('uses the public versions, packuments and latest, even after a partial batch'
       { lag: false },
       { latest: version },
     ];
-    const sleep = vi.fn(async (ms) => {
-      expect(ms).toBe(60000);
-      Object.assign(s, scans[s.attempt++]);
-    });
-    await waitForNpm({ packages: npm }, bases, () => 60000 * s.attempt, sleep);
-    expect(sleep).toHaveBeenCalledTimes(5);
+    const time = clock(() => Object.assign(s, scans[s.attempt++]));
+    await run('wait-npm', env, bases, time);
+    expect(time.now()).toBe(5 * 60000);
     s.visible.delete('evalmany');
-    await expect(
-      waitForNpm(
-        { packages: npm, version },
-        bases,
-        () => s.attempt * 60000,
-        async () => {
-          s.attempt += 60;
-        },
-      ),
-    ).rejects.toThrow(/evalmany.*gh workflow run.*--ref v0.1.0-alpha.1/);
+    const timeout = clock();
+    await expect(run('wait-npm', env, bases, timeout)).rejects.toThrow(
+      /evalmany.*gh workflow run.*--ref v0.1.0-alpha.1.*restage=true/,
+    );
+    expect(timeout.now()).toBe(3600000);
+  });
+});
+it('retries a lost connection, rate limit and unavailable registry only during polling', async () => {
+  await registry(async (s, bases) => {
+    s.visible = new Set(npm.map((p) => p.name));
+    let status = 503;
+    s.interrupt = (path, res) => {
+      if (path !== '/core.tgz' || !status) return false;
+      if (status === 'disconnect') res.destroy();
+      else res.writeHead(status).end();
+      return true;
+    };
+    const time = clock((elapsed) => {
+      status = ['disconnect', 429, undefined][elapsed / 60000 - 1];
+    });
+    await expect(run('npm', { ...env, CREATED: '1' }, bases, time)).rejects.toThrow(/503/);
+    expect(time.now()).toBe(0);
+    expect(read('calls')).not.toContain('stage publish');
+    await run('wait-npm', env, bases, time);
+    expect(time.now()).toBe(180000);
+  });
+});
+it('waits after a network timeout and reports the last transient read at expiry', async () => {
+  await registry(async (s, bases) => {
+    s.status = 503;
+    const time = clock((elapsed) => {
+      s.status = elapsed === 60000 ? 429 : 404;
+    });
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValueOnce(AbortSignal.abort(new DOMException('Timed out', 'TimeoutError')));
+    try {
+      await expect(run('wait-npm', env, bases, time)).rejects.toThrow(/429/);
+      expect(time.now()).toBe(3600000);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+});
+it.each([
+  [{ identity: 'wrong' }, /identity/],
+  [{ bad: 'changed' }, /different bytes/],
+  [{ workflow: 'wrong' }, /provenance/],
+])('does not poll through invalid npm state %j', async (change, error) => {
+  await registry(async (s, bases) => {
+    s.visible.add(npm[0].name);
+    Object.assign(s, change);
+    const time = clock();
+    await expect(run('wait-npm', env, bases, time)).rejects.toThrow(error);
+    expect(time.now()).toBe(0);
   });
 });
 it('stops on changed public bytes or foreign provenance and never uploads PyPI early', async () => {
@@ -415,7 +477,9 @@ it('recovers a partial PyPI release from sealed files only, then checks both reg
     expect(readdirSync('dist/pypi')).toEqual(['py.whl']);
     expect(read('dist/pypi/py.whl')).toBe('py.whl');
     expect(read('outputs')).toContain('upload=true');
-    await expect(run('verify', env, bases)).rejects.toThrow(/py.whl/);
+    const timeout = clock();
+    await expect(run('verify', env, bases, timeout)).rejects.toThrow(/py.whl/);
+    expect(timeout.now()).toBe(900000);
     s.files.push('py.whl');
     await run('verify', env, bases);
     expect(read('summary')).toMatch(/verified/i);
@@ -424,7 +488,38 @@ it('recovers a partial PyPI release from sealed files only, then checks both reg
     await run('pypi', env, bases);
     expect(read('outputs')).not.toContain('upload=true');
     s.visible.clear();
-    await expect(run('verify', env, bases)).rejects.toThrow(/core.tgz/);
+    await expect(run('verify', env, bases, clock())).rejects.toThrow(/core.tgz/);
+  });
+});
+it('waits for an empty PyPI attestation list without treating the file as missing on resume', async () => {
+  await registry(async (s, bases) => {
+    s.visible = new Set(npm.map((p) => p.name));
+    s.files = ['py.whl', 'py.tar.gz'];
+    s.pyAttestations = [];
+    await expect(run('pypi', env, bases)).rejects.toThrow(/provenance/);
+    expect(existsSync('dist/pypi')).toBe(false);
+    const time = clock(() => {
+      s.pyAttestations = [{ version: 1 }];
+    });
+    await run('verify', env, bases, time);
+    expect(time.now()).toBe(60000);
+  });
+});
+it('checks both registries until PyPI files and attestations are visible', async () => {
+  await registry(async (s, bases) => {
+    bundle();
+    s.visible = new Set(npm.map((p) => p.name));
+    const time = clock(() => {
+      s.files = ['py.whl', 'py.tar.gz'];
+    });
+    s.interrupt = (path, res) => {
+      if (time.now() === 60000 && path === '/py.whl') return res.writeHead(404).end();
+      if (time.now() === 120000 && path.startsWith('/integrity/')) return res.writeHead(404).end();
+      return false;
+    };
+    await run('verify', env, bases, time);
+    expect(time.now()).toBe(180000);
+    expect(read('summary')).toMatch(/verified/i);
   });
 });
 it.each([
@@ -441,5 +536,38 @@ it.each([
     Object.assign(s, change);
     await expect(run('pypi', env, bases)).rejects.toThrow(error);
     expect(existsSync('dist/pypi')).toBe(false);
+    if (change.status) return;
+    const time = clock();
+    await expect(run('verify', env, bases, time)).rejects.toThrow(error);
+    expect(time.now()).toBe(0);
   });
 });
+
+function npmProvenance(file) {
+  const workflow = {
+    repository: `https://github.com/${repository}`,
+    path: `.github/workflows/${file}`,
+  };
+  const payload = Buffer.from(
+    JSON.stringify({ predicate: { buildDefinition: { externalParameters: { workflow } } } }),
+  ).toString('base64');
+  return {
+    attestations: [
+      {
+        predicateType: 'https://slsa.dev/provenance/v1',
+        bundle: { dsseEnvelope: { payload } },
+      },
+    ],
+  };
+}
+
+function pyProvenance(state) {
+  return {
+    attestation_bundles: [
+      {
+        publisher: { kind: 'GitHub', repository, workflow: state.pyWorkflow ?? state.workflow },
+        attestations: state.pyAttestations ?? [{ version: 1 }],
+      },
+    ],
+  };
+}

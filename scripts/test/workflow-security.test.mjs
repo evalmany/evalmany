@@ -52,6 +52,9 @@ function guarded(release) {
     run: 'node scripts/release-publish.mjs guard',
     env: { RELEASE_ENABLED: `\${{ vars.RELEASE_ENABLED }}` },
   });
+  expect(jobs.build.if).toBe(
+    "needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'dry'",
+  );
   for (const [index, name] of names.entries()) {
     const job = jobs[name];
     const writer = Object.hasOwn(WRITES['release.yml'], name);
@@ -140,6 +143,12 @@ it.each([
     },
   ],
   ['an extra publisher', (w) => w.jobs.build.steps.push({ run: 'npm publish' })],
+  [
+    'building on resume',
+    (w) => {
+      w.jobs.build.if = 'always()';
+    },
+  ],
   [
     'an extra environment',
     (w) => {
