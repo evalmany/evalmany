@@ -137,6 +137,8 @@ def run_session(
         monkeypatch.delenv("EVALMANY_RECORD", raising=False)
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     # Run as a user does, in a process with its own imports and event loop.
+    # `pytester` reads UTF-8, but Python before 3.15 writes a pipe in the Windows code page.
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
     result = pytester.runpytest_subprocess()
     return result, read_run(pytester, "eval-results")
 

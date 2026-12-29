@@ -225,11 +225,12 @@ def pytest_runtest_setup(item):
 
 @pytest.mark.parametrize(
     ("option", "value", "cause"),
-    [("max_errors", 1, "maxErrors"), ("run_timeout_ms", 20, "runTimeout")],
+    [("max_errors", 1, "maxErrors"), ("run_timeout_ms", 2_000, "runTimeout")],
 )
 def test_pytest_forwards_run_guards(
     pytester: pytest.Pytester, option: str, value: int, cause: str
 ) -> None:
+    # The deadline starts before the first test does, so 2 s leaves room for a slow start.
     first = "throw" if option == "max_errors" else "hang"
     result = run_module(
         pytester,
