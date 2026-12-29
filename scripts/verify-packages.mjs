@@ -66,6 +66,7 @@ const RUNTIME_NEUTRAL = neutralPattern
 /** Files that the tarball of a package must hold, besides the ones that `exports` names. */
 const PACKED_FILES = {
   '@evalmany/scorers': ['UNICODE-LICENSE'],
+  '@evalmany/redteam': ['DISCLOSURE'],
   '@evalmany/judge': [
     'dist/esm/anthropic.js',
     'dist/esm/anthropic.d.ts',
@@ -345,7 +346,9 @@ function report(title, ok, problems, lines = []) {
 
 /**
  * The fields that the page of the package on npm shows, and that provenance, trusted publishing
- * and license scanners read. The scorer package also distributes the Unicode casing data.
+ * and license scanners read. The scorer package also distributes the Unicode casing data. The
+ * red-team package declares dual-use content (https://docs.npmjs.com/policies/dual-use): npm can
+ * reject a later version that drops the field or the DISCLOSURE file.
  */
 function metadataProblems(pkg, dir) {
   const directory = `packages/${basename(dir)}`;
@@ -354,6 +357,7 @@ function metadataProblems(pkg, dir) {
     homepage: SITE,
     bugs: { url: `${REPOSITORY}/issues` },
     license: pkg.name === '@evalmany/scorers' ? 'MIT AND Unicode-3.0' : 'MIT',
+    contentPolicy: pkg.name === '@evalmany/redteam' ? { class: 'dual-use' } : undefined,
   };
   const problems = Object.entries(wanted)
     .filter(([key, value]) => !isDeepStrictEqual(pkg[key], value))

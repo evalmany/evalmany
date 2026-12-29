@@ -37,8 +37,12 @@
     },
     "./package.json": "./package.json"
   },
+  "contentPolicy": {
+    "class": "dual-use"
+  },
   "files": [
-    "dist"
+    "dist",
+    "DISCLOSURE"
   ],
   "engines": {
     "node": ">=22.23.4"

@@ -65,7 +65,7 @@ def inspect_files(path: Path, package: dict[str, Any], files: dict[str, bytes]) 
             raise ValueError(f"{path.name}: unexpected original manifest")
     for name in files:
         if re.search(r"(^|/)(\.|tests?/|__pycache__/)|\.(test|spec)\.", name) or not re.fullmatch(
-            allowed + r"|LICENSE|UNICODE-LICENSE|README\.md", name
+            allowed + r"|LICENSE|UNICODE-LICENSE|DISCLOSURE|README\.md", name
         ):
             raise ValueError(f"{path.name}: unexpected file {name}")
     notices = [Path("LICENSE"), *Path(package["dir"]).glob("*-LICENSE")]
