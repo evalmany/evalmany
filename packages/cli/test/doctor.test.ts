@@ -325,6 +325,14 @@ describe('evalmany doctor runner', () => {
 });
 
 describe('evalmany doctor node:test report', () => {
+  it('recognizes the declared node:test adapter before init writes the eval script', async () => {
+    const root = scratch({
+      'package.json': JSON.stringify({ devDependencies: { '@evalmany/node-test': '^0.1.0' } }),
+    });
+    install(root, [['@evalmany/node-test', '0.1.0']]);
+    expect((await checks(root)).byName.get('adapter')).toMatchObject({ status: 'ok' });
+  });
+
   const project = (script?: string) =>
     JSON.stringify({ scripts: { test: 'node --test', ...(script && { eval: script }) } });
   const status = async (script?: string) => {

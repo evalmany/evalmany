@@ -159,7 +159,7 @@ export function checkPackages(p: Project): Check {
   return passed('packages', `${installed.length} installed, all ${[...versions][0]}`);
 }
 
-/** The adapter of each runner that `init` detects from `package.json` and the runner config. */
+/** The adapters for the runners that init detects. */
 export function checkAdapter(p: Project): Check {
   const found = runners(p);
   if (found.length === 0)

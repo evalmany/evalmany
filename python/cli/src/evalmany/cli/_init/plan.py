@@ -197,14 +197,42 @@ def _split(text: str) -> list[str]:
 
 
 def diff(file: FilePlan) -> str:
-    """The whole file out and the whole file in, with no context lines (`spec/init.md`)."""
+    """One hunk with up to three context lines on each side (`spec/init.md`)."""
     removing = file.workflow_removal is not None
     old = [] if file.before is None else _split(file.before)
     new = [] if removing else _split(file.after)
     source = "/dev/null" if file.before is None else f"a/{file.display}"
     target = "/dev/null" if removing else f"b/{file.display}"
-    head = f"--- {source}\n+++ {target}\n@@ -1,{len(old)} +{0 if removing else 1},{len(new)} @@\n"
-    return head + "".join(f"-{line}\n" for line in old) + "".join(f"+{line}\n" for line in new)
+    limit = min(len(old), len(new))
+    prefix = 0
+    while prefix < limit and old[prefix] == new[prefix]:
+        prefix += 1
+    if prefix == len(old) == len(new):
+        return ""
+
+    suffix = 0
+    while suffix < limit - prefix and old[-suffix - 1] == new[-suffix - 1]:
+        suffix += 1
+    start = max(0, prefix - 3)
+    old_end = len(old) - suffix
+    new_end = len(new) - suffix
+    trailing = min(3, suffix)
+
+    def hunk_range(count: int) -> str:
+        return f"{start + (count > 0)},{count}"
+
+    old_range = hunk_range(old_end - start + trailing)
+    new_range = hunk_range(new_end - start + trailing)
+
+    lines = [
+        f"--- {source}\n+++ {target}\n",
+        f"@@ -{old_range} +{new_range} @@\n",
+    ]
+    lines.extend(f" {old[i]}\n" for i in range(start, prefix))
+    lines.extend(f"-{old[i]}\n" for i in range(prefix, old_end))
+    lines.extend(f"+{new[i]}\n" for i in range(prefix, new_end))
+    lines.extend(f" {old[i]}\n" for i in range(old_end, old_end + trailing))
+    return "".join(lines)
 
 
 @dataclass(slots=True)

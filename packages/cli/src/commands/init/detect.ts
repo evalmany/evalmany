@@ -142,7 +142,10 @@ export function runners(p: Project): Runner[] {
     )
   )
     result.push('node-test');
-  return result;
+  if (result.length > 0) return result;
+  return (['vitest', 'jest', 'node-test'] as const).filter((name) =>
+    Object.hasOwn(dependencies, `@evalmany/${name}`),
+  );
 }
 
 /** Adapter peer floors. These must match the adapter package manifests. */
