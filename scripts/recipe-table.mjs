@@ -2,12 +2,10 @@
 // functions. The names and the evidence come from the templates of spec/, the question and the
 // status of a tested recipe from the public calibration page (results/SUMMARY.md), the question of
 // an untested one from this file.
-import { formatWithBiome } from './format-with-biome.mjs';
+import { withMarkerBlock } from './marker-block.mjs';
 
 export const SUMMARY_FILE = 'examples/metric-recipes/results/SUMMARY.md';
 const GUIDE = 'docs/guide.md';
-const START = '<!-- metric-recipes:start -->';
-const END = '<!-- metric-recipes:end -->';
 
 /** The question a reader has, and the recipes that answer it. Each recipe is in one group. */
 const GROUPS = [
@@ -183,14 +181,12 @@ export function recipeTable(templates, imageIds, summary) {
   ].join('\n')}\n`;
 }
 
-/** The guide with the recipe table, formatted as `pnpm format` leaves it, between its markers. */
+/** The guide with the recipe table between its markers. */
 export function withRecipeBlock(guide, templates, imageIds, summary) {
-  const marker = (text) => [...guide.matchAll(new RegExp(`^${text}\\r?$`, 'gm'))];
-  const [start, ...moreStarts] = marker(START);
-  const [end, ...moreEnds] = marker(END);
-  if (!(start && end) || moreStarts.length > 0 || moreEnds.length > 0 || start.index > end.index) {
-    throw new Error(`${GUIDE}: needs one ${START} line, then one ${END} line (the recipe table)`);
-  }
-  const table = formatWithBiome(recipeTable(templates, imageIds, summary), GUIDE).trimEnd();
-  return `${guide.slice(0, start.index + start[0].length)}\n\n${table}\n\n${guide.slice(end.index)}`;
+  return withMarkerBlock(guide, {
+    file: GUIDE,
+    name: 'metric-recipes',
+    what: 'the recipe table',
+    body: () => recipeTable(templates, imageIds, summary),
+  });
 }

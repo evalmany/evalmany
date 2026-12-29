@@ -146,6 +146,26 @@ describe('the judge table of the guide', () => {
   });
 });
 
+describe('the image recipes of the guide', () => {
+  it('give the evidence that the image metric spec says', () => {
+    // A row of the spec table: the metric versions, then the fields of the picker result.
+    const rows = [
+      ...read('spec/image-metrics.md').matchAll(/^\| (`[^|]*@1`) +\| `\{ ([^}]*) \}`/gm),
+    ];
+    const wanted = rows.flatMap(([, versions, fields]) =>
+      [...versions.matchAll(/`([a-z-]+)@1`/g)].map(([, id]) => [id, fields.split(', ')]),
+    );
+    const shown = [
+      ...guide.matchAll(/^\| \[`(\w+)V1`\][^|]*#image-metrics\)[^|]*\|[^|]*\|([^|]*)\|/gm),
+    ].map(([, name, cell]) => [
+      name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+      [...cell.matchAll(/`(\w+)`/g)].map(([, field]) => field),
+    ]);
+    expect(wanted).not.toEqual([]);
+    expect(Object.fromEntries(shown)).toEqual(Object.fromEntries(wanted));
+  });
+});
+
 describe('recipeTable', () => {
   const template = {
     id: 'faithfulness',
@@ -160,6 +180,10 @@ describe('recipeTable', () => {
     expect(() => recipeTable([], ['brand-new-image'], '')).toThrow(
       'the recipe brand-new-image is in no group or has no evidence',
     );
+  });
+
+  it('refuses a group that names no recipe', () => {
+    expect(() => recipeTable([], [], '')).toThrow('faithfulness is in a group but is no recipe');
   });
 
   it('refuses a recipe with no question, or with a second one beside the calibration page', () => {

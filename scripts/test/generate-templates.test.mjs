@@ -333,6 +333,7 @@ describe('generateTemplates', () => {
       'generate-templates.mjs',
       'assemble-templates.mjs',
       'format-with-biome.mjs',
+      'marker-block.mjs',
       'prompt-rows.mjs',
       'recipe-table.mjs',
       'redteam-catalog.mjs',
@@ -567,6 +568,16 @@ describe('generateTemplates', () => {
     expect(await generateTemplates({ root, check: true })).toEqual([GUIDE]);
     await generateTemplates({ root });
     expect(read(root, GUIDE)).toBe(guide);
+  });
+
+  it('refuses a guide without the markers of the recipe table, and writes nothing', async () => {
+    const root = copyOfRepository();
+    write(root, GUIDE, read(root, GUIDE).replace('<!-- metric-recipes:end -->', ''));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      `${GUIDE}: needs one <!-- metric-recipes:start --> line, then one <!-- metric-recipes:end --> line (the recipe table)`,
+    ]);
+    expect(snapshot(root)).toEqual(before);
   });
 
   it('refuses a guide without the markers of the table, and writes nothing', async () => {

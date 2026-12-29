@@ -1776,6 +1776,11 @@ describe('the unanimous VCC pair follow-up', () => {
   it.each([
     ['../../../packages/scorers/README.md', true, '`voiceConsistency` stays `indicative`'],
     ['../../../python/scorers/README.md', true, '`voice_consistency` stays `indicative`'],
+    [
+      '../../../docs/guide.md',
+      null, // The guide states the statuses, not the pair step.
+      '`voiceConsistency` and `speechIntelligibility` are indicative on public recordings, and the others are not calibrated',
+    ],
     ['../../../docs/comparison.json', false, 'Experimental; indicative on public recordings'],
     ['../../../docs/migrating.md', false, '`voice_consistency` is indicative on VCC 2020 pairs'],
     ['../../../spec/audio.md', true, 'its status is `indicative`'],
@@ -1784,11 +1789,10 @@ describe('the unanimous VCC pair follow-up', () => {
     'keeps the pair-only status and language numbers in %s',
     async (path, ticks, general) => {
       const text = await read(path);
-      expectQuotes(
-        text,
-        general,
-        `The pair step is ${ticks ? `\`${newStatus}\`` : newStatus} ${scoped}`,
-      );
+      expectQuotes(text, general);
+      if (ticks !== null) {
+        expectQuotes(text, `The pair step is ${ticks ? `\`${newStatus}\`` : newStatus} ${scoped}`);
+      }
       expect(text).not.toMatch(
         /\b(?:voiceConsistency|voice_consistency|voice-consistency)`? (?:is|stays) `?calibrated\b/,
       );
