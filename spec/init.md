@@ -50,6 +50,8 @@ The TypeScript CLI asks for the runner before the model client. An empty answer 
 
 Without questions (no terminal, or `--yes`), init uses the options, detection and the defaults. When detection cannot choose, init exits 2 with a usage error that names the option. This happens for two lockfiles of different package managers in one folder, for a package manager that init does not support, and, in the TypeScript CLI, for several test runners.
 
+The TypeScript CLI detects runners from declared runner dependencies, runner config files and `node --test` scripts. If none match, it checks installed Vitest and Jest packages. If none match there, it checks declared `@evalmany/vitest`, `@evalmany/jest` and `@evalmany/node-test` dependencies. One match selects that runner. Several matches at the same step require a runner choice. With no match, init defaults to Vitest. Doctor uses the same detection without the default.
+
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
 ## Plan
@@ -105,17 +107,21 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
-A **diff** replaces the whole file; it has no context lines. It has these lines:
+A **diff** has one hunk. Find the common prefix, then the common suffix of the remaining lines. If all lines match, print nothing. Otherwise keep at most three lines of the prefix nearest the change and three lines of the suffix nearest the change.
 
 ```text
 --- a/<path>            (--- /dev/null when the file does not exist)
 +++ b/<path>            (+++ /dev/null for a removal)
-@@ -1,<old lines> +<1, or 0 for a removal>,<new lines> @@
--<each old line>
-+<each new line>
+@@ -<old start>,<old count> +<new start>,<new count> @@
+ <each kept prefix line>
+-<each old middle line>
++<each new middle line>
+ <each kept suffix line>
 ```
 
-A text loses one final `\n` and splits at each `\n`, so a `\r` stays at the end of its line. A file that does not exist has no old lines. [diff.json](fixtures/init/diff.json) pins it.
+The counts include context lines. A range starts at its first line (numbered from 1), or at the preceding line number if the count is zero. Context lines start with a space.
+
+A text loses one final `\n` and splits at each `\n`, so a `\r` stays at the end of its line. A missing file has no lines. [diff.json](fixtures/init/diff.json) pins the output.
 
 ## Writes
 

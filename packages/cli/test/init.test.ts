@@ -533,6 +533,53 @@ describe('detection', () => {
     expect(result.stdout).toContain('pnpm (packageManager)');
   });
 
+  it.each(['node-test', 'vitest', 'jest'])('detects the declared %s adapter', async (runner) => {
+    const root = scratch();
+    put(
+      root,
+      'package.json',
+      JSON.stringify({
+        type: 'module',
+        devDependencies: { [`@evalmany/${runner}`]: '^0.1.0' },
+      }),
+    );
+    put(root, 'evals/billing.eval.test.ts', '// existing eval\n');
+    const result = await run(root, ['--yes', '--pm', 'npm']);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(new RegExp(`^Detected: npm \\(--pm\\), ${runner},`));
+    if (runner === 'node-test') {
+      const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+      expect(pkg.scripts.eval).toContain('node --test');
+      expect(pkg.scripts.eval).toContain('--test-reporter-destination=eval-results/node-test.tap');
+      expect(readFileSync(join(root, '.github/workflows/evalmany.yml'), 'utf8')).toContain(
+        '_check-replay node-test "$HEAD_EXIT" eval-results/node-test.tap',
+      );
+      const install = result.stdout.split('\n').find((line) => line.startsWith('install '));
+      expect(install).toContain('@evalmany/node-test@');
+      expect(install).not.toMatch(/vitest|jest/);
+    }
+  });
+
+  it('requires a runner choice for two declared adapters unless stronger evidence decides', async () => {
+    const root = scratch();
+    put(
+      root,
+      'package.json',
+      JSON.stringify({
+        dependencies: { '@evalmany/node-test': '^0.1.0', '@evalmany/vitest': '^0.1.0' },
+      }),
+    );
+    const args = ['--yes', '--pm', 'npm', '--dry-run'];
+    const ambiguous = await run(root, args);
+    expect(ambiguous.code).toBe(2);
+    expect(ambiguous.stderr).toContain('choose --runner');
+    expect((await run(root, [...args, '--runner', 'node-test'])).code).toBe(0);
+    put(root, 'node_modules/jest/package.json', '{"version":"30.0.0"}');
+    expect((await run(root, args)).stdout).toMatch(/^Detected: npm \(--pm\), jest 30\.0\.0/);
+    put(root, 'vitest.config.ts', '');
+    expect((await run(root, args)).stdout).toMatch(/^Detected: npm \(--pm\), vitest,/);
+  });
+
   it('checks a runner installed at the workspace root', async () => {
     const root = scratch();
     mkdirSync(join(root, '.git'));
