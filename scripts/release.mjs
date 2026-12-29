@@ -177,6 +177,8 @@ async function dry(root, commit, python, version, npm) {
         'build',
         '--all-packages',
         '--no-build-isolation',
+        // Without this, uv builds with its own backend, of its own version, not with the locked one.
+        '--force-pep517',
         '--offline',
         '--python',
         interpreter,

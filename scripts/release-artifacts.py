@@ -1,6 +1,7 @@
 """Inspect the files that consumers receive without extracting them to disk."""
 
 import email
+import gzip
 import json
 import re
 import sys
@@ -38,6 +39,15 @@ SOURCE = rf"(?:[\w-]+/)+(?:[\w-]+\.py|py\.typed|[\w.-]+\.json|{SHARED})"
 WHEEL = r"[\w.-]+\.dist-info/(?:METADATA|WHEEL|RECORD|entry_points\.txt|licenses/[\w.-]+)"
 
 
+def inspect_format(path: Path) -> None:
+    """PyPI warns about GNU tar headers, and will refuse them."""
+    data = gzip.decompress(path.read_bytes())
+    with tarfile.open(path) as archive:
+        for item in archive:
+            if data[item.offset + 257 : item.offset + 265] != b"ustar\x0000":
+                raise ValueError(f"{path.name}: {item.name} is not in the pax tar format")
+
+
 def inspect_files(path: Path, package: dict[str, Any], files: dict[str, bytes]) -> None:
     npm = package["registry"] == "npm"
     wheel = path.suffix == ".whl"
@@ -69,6 +79,8 @@ def inspect_files(path: Path, package: dict[str, Any], files: dict[str, bytes]) 
 
 def inspect(path: Path, package: dict[str, Any], commit: str) -> None:
     files = contents(path)
+    if path.name.endswith(".tar.gz"):
+        inspect_format(path)
     inspect_files(path, package, files)
     npm = package["registry"] == "npm"
     if npm:
