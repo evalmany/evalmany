@@ -10,6 +10,8 @@ npm install --save-dev @evalmany/redteam @evalmany/core
 
 For Node.js, use 22.23.4 or later. Use TypeScript 5.4 or later. `@evalmany/core` is the only peer. Test only apps that you own or have permission to test.
 
+This package declares [dual-use content](https://docs.npmjs.com/policies/dual-use) to npm, because its rewritten prompts can look like an attack to a scanner. [DISCLOSURE](https://github.com/evalmany/evalmany/blob/main/packages/redteam/DISCLOSURE) says what it does.
+
 ## Example
 
 Save this as `leak-check.mts` and run `node leak-check.mts` to grade two fictional replies without an API key:

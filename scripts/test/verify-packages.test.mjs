@@ -139,6 +139,19 @@ describe('the package rules', () => {
     );
   });
 
+  it('requires the dual-use declaration for redteam only', () => {
+    const { pkg, dir } = validPackage();
+    const redteam = { ...pkg, name: '@evalmany/redteam' };
+    const contentPolicy = { class: 'dual-use' };
+    expect(problemsOf({ ...redteam, contentPolicy }, dir)).toEqual([]);
+    expect(problemsOf(redteam, dir)).toEqual([
+      'contentPolicy is undefined, expected {"class":"dual-use"}',
+    ]);
+    expect(problemsOf({ ...pkg, contentPolicy }, dir)).toEqual([
+      'contentPolicy is {"class":"dual-use"}, expected undefined',
+    ]);
+  });
+
   it.each([
     ['a dependency', { dependencies: { 'left-pad': '^1.0.0' } }, 'dependency left-pad'],
     [
@@ -583,12 +596,15 @@ describe('the files of a tarball', () => {
     expect(problems).toContain('packed @evalmany/judge is missing dist/cjs/anthropic.d.ts');
   });
 
-  it('requires the Unicode license in the scorer tarball', () => {
+  it.each([
+    ['the Unicode license', '@evalmany/scorers', 'UNICODE-LICENSE'],
+    ['the dual-use disclosure', '@evalmany/redteam', 'DISCLOSURE'],
+  ])('requires %s in the tarball of %s', (_what, name, file) => {
     const root = scratch('verify-packed-');
     writeFiles(root, { 'package/package.json': '{}' });
-    execFileSync('tar', ['-czf', 'scorers.tgz', 'package'], { cwd: root, timeout: 120_000 });
-    expect(packedFilesProblems({ name: '@evalmany/scorers' }, join(root, 'scorers.tgz'))).toEqual([
-      'packed @evalmany/scorers is missing UNICODE-LICENSE',
+    execFileSync('tar', ['-czf', 'package.tgz', 'package'], { cwd: root, timeout: 120_000 });
+    expect(packedFilesProblems({ name }, join(root, 'package.tgz'))).toEqual([
+      `packed ${name} is missing ${file}`,
     ]);
   });
 

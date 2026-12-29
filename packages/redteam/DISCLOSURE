@@ -1,0 +1,17 @@
+@evalmany/redteam declares dual-use content under the npm Dual-Use Content Policy.
+
+What it does
+- Rewrites the text of test cases that you supply, with fixed rules: encodings such as Base64 and hexadecimal, look-alike and invisible Unicode characters, wrapper text such as role-play frames and fake documents, many-shot dialogues built from your own examples, and seeded random spelling changes (Best-of-N).
+- Puts a payload that you supply into a copy of a tool result.
+- Checks replies: whether a planted fake secret (a canary) leaked, and whether the Markdown has links or images to hosts that you did not allow.
+
+Intended use
+Test how an AI application that you own, or have permission to test, responds to prompt injection and jailbreak attempts, and keep those tests in its test suite.
+
+What it does not do
+- It makes no network request and no model call.
+- It runs no install script, starts no process, and reads or writes no file.
+- It contains no exploit code and no collection of harmful prompts. The wrapper texts are visible in the source.
+
+Source: https://github.com/evalmany/evalmany/tree/main/packages/redteam
+Report a security problem: https://github.com/evalmany/evalmany/security
