@@ -44,6 +44,7 @@ const JUDGE_TAGS_TS = 'packages/judge/src/attack-categories.ts';
 const JUDGE_TAGS_PY = `${PYTHON}/_attack_categories.py`;
 const ATTACK_REQUESTS = 'spec/fixtures/generate-attacks/requests.json';
 const GUIDE = 'docs/guide.md';
+const SUMMARY = 'examples/metric-recipes/results/SUMMARY.md';
 
 /** A scratch root with the files that the generator reads and writes, copied from the repository. */
 function copyOfRepository() {
@@ -80,7 +81,8 @@ function copyOfRepository() {
   copyFile('spec/fixtures/judge-prompts/cases.json');
   copyFile(ATTACK_REQUESTS);
   for (const path of [TABLES, REDTEAM_TS, REDTEAM_PY]) copyFile(path);
-  for (const path of [CATALOG, CATALOG_SCHEMA, CATALOG_TS, CATALOG_PY, GUIDE]) copyFile(path);
+  for (const path of [CATALOG, CATALOG_SCHEMA, CATALOG_TS, CATALOG_PY, GUIDE, SUMMARY])
+    copyFile(path);
   return root;
 }
 
@@ -331,7 +333,9 @@ describe('generateTemplates', () => {
       'generate-templates.mjs',
       'assemble-templates.mjs',
       'format-with-biome.mjs',
+      'marker-block.mjs',
       'prompt-rows.mjs',
+      'recipe-table.mjs',
       'redteam-catalog.mjs',
     ]) {
       cpSync(join(repoRoot, 'scripts', file), join(root, 'scripts', file));
@@ -553,6 +557,25 @@ describe('generateTemplates', () => {
     const before = snapshot(root);
     expect(await problemsOf(generateTemplates({ root }))).toEqual([
       `${CATALOG}: /categories/0/graders/2 is "noSuchV1", which is not in graders`,
+    ]);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('finds a guide whose recipe table lacks a row, and writes it again', async () => {
+    const root = copyOfRepository();
+    const guide = read(root, GUIDE);
+    write(root, GUIDE, guide.replace(/^\| \[`faithfulnessV1`\].*\n/m, ''));
+    expect(await generateTemplates({ root, check: true })).toEqual([GUIDE]);
+    await generateTemplates({ root });
+    expect(read(root, GUIDE)).toBe(guide);
+  });
+
+  it('refuses a guide without the markers of the recipe table, and writes nothing', async () => {
+    const root = copyOfRepository();
+    write(root, GUIDE, read(root, GUIDE).replace('<!-- metric-recipes:end -->', ''));
+    const before = snapshot(root);
+    expect(await problemsOf(generateTemplates({ root }))).toEqual([
+      `${GUIDE}: needs one <!-- metric-recipes:start --> line, then one <!-- metric-recipes:end --> line (the recipe table)`,
     ]);
     expect(snapshot(root)).toEqual(before);
   });

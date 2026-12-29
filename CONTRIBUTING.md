@@ -79,17 +79,17 @@ Site changes also run the site's `node:test` suite (`pnpm test` includes it, and
 
 Never edit these by hand. `pnpm refresh` writes all of them; each generator also runs alone.
 
-| Files                                                                          | Generator                    | Changes when                                                                                                                             |
-| ------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `api/`                                                                         | `pnpm api:update`            | A public export, signature or option type changes                                                                                        |
-| The templates, metrics, red-team tables and fixtures that the list below names | `pnpm generate:templates`    | `spec/judge-templates`, `spec/generation-templates`, `httpx.py`, `spec/redteam/substitutions.json` or `spec/redteam/catalog.json` change |
-| `packages/cli/test/init/`                                                      | `pnpm generate:init`         | `evalmany init` output or `spec/workflow-template.yml` changes                                                                           |
-| `python/cli/tests/init/`                                                       | `pnpm generate:init-python`  | The same, in the Python CLI                                                                                                              |
-| `spec/fixtures/cli/` outputs                                                   | `pnpm generate:cli-fixtures` | CLI output or a case file in `spec/fixtures/cli/` changes                                                                                |
-| `examples/history/outcomes/`                                                   | `pnpm generate:outcomes`     | An event shape or the core run output changes (no check mode; `scripts/test/pr-outcomes.test.mjs` pins it)                               |
-| README comparison block                                                        | `pnpm docs:comparison`       | `docs/comparison.json` changes                                                                                                           |
-| `report:start` blocks in the docs                                              | `pnpm docs:reports`          | A history under `examples/` or the report format changes                                                                                 |
-| Formatting and lint fixes (Biome, Ruff)                                        | `pnpm format`                | Any edit                                                                                                                                 |
+| Files                                                                          | Generator                    | Changes when                                                                                                                                                   |
+| ------------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`                                                                         | `pnpm api:update`            | A public export, signature or option type changes                                                                                                              |
+| The templates, metrics, red-team tables and fixtures that the list below names | `pnpm generate:templates`    | `spec/judge-templates`, `spec/generation-templates`, `httpx.py`, `spec/redteam/substitutions.json`, `spec/redteam/catalog.json` or the calibration page change |
+| `packages/cli/test/init/`                                                      | `pnpm generate:init`         | `evalmany init` output or `spec/workflow-template.yml` changes                                                                                                 |
+| `python/cli/tests/init/`                                                       | `pnpm generate:init-python`  | The same, in the Python CLI                                                                                                                                    |
+| `spec/fixtures/cli/` outputs                                                   | `pnpm generate:cli-fixtures` | CLI output or a case file in `spec/fixtures/cli/` changes                                                                                                      |
+| `examples/history/outcomes/`                                                   | `pnpm generate:outcomes`     | An event shape or the core run output changes (no check mode; `scripts/test/pr-outcomes.test.mjs` pins it)                                                     |
+| README comparison block                                                        | `pnpm docs:comparison`       | `docs/comparison.json` changes                                                                                                                                 |
+| `report:start` blocks in the docs                                              | `pnpm docs:reports`          | A history under `examples/` or the report format changes                                                                                                       |
+| Formatting and lint fixes (Biome, Ruff)                                        | `pnpm format`                | Any edit                                                                                                                                                       |
 
 `pnpm generate:templates` writes these files:
 
@@ -98,6 +98,7 @@ Never edit these by hand. `pnpm refresh` writes all of them; each generator also
 - The Python copies in `python/judge/src/evalmany/judge/` (template and recipe JSON, `metrics.py`, `_metric_decisions.py`) and `python/replay/.../httpx2.py`.
 - The tables `packages/redteam/src/substitutions.ts` and `python/redteam/src/evalmany/redteam/_substitutions.py`.
 - The catalog `packages/redteam/src/catalog.ts` and `python/redteam/src/evalmany/redteam/_catalog.py`, the tag lists `packages/judge/src/attack-categories.ts` and `python/judge/src/evalmany/judge/_attack_categories.py`, and the table between the `redteam-catalog` markers in `docs/guide.md`.
+- The recipe table between the `metric-recipes` markers in `docs/guide.md`, from the metric templates and the calibration page `examples/metric-recipes/results/SUMMARY.md`. `scripts/recipe-table.mjs` groups the recipes: add a new one to a group.
 - `spec/fixtures/{judge-template-hashes,decisions/metric-sets}.json` and `spec/fixtures/judge-prompts/{cases,metric-recipes}.json`.
 - The `request` of each row of `spec/fixtures/generate-attacks/requests.json`.
 

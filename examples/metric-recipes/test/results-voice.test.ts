@@ -1502,15 +1502,6 @@ describe('the pages that quote the voice results', () => {
     },
   );
 
-  it('states the results in the guide', async () => {
-    expectQuotes(
-      await read('../../../docs/guide.md'),
-      `\`voiceConsistency\` is ${consistency}: the pair-cosine step that it applies to each pair of a batch ${holdoutPairs}, a threshold that belongs to that model), and the run ${noBatch}`,
-      `\`speechIntelligibility\` is ${intelligibility} on read speech in noise: ${allsstarHoldout} ALLSSTAR holdout stimuli, ${rebuilt}. ${defaultStays('maxWer')}. On bank calls it showed no signal. \`turnTakingNaturalness\` is ${uncalibrated}, ${noSignal}`,
-      `measure agreement with tagged interruptions and backchannels, ${notNatural}`,
-    );
-  });
-
   it('states the results in the comparison data', async () => {
     expectQuotes(
       await read('../../../docs/comparison.json'),
@@ -1785,7 +1776,11 @@ describe('the unanimous VCC pair follow-up', () => {
   it.each([
     ['../../../packages/scorers/README.md', true, '`voiceConsistency` stays `indicative`'],
     ['../../../python/scorers/README.md', true, '`voice_consistency` stays `indicative`'],
-    ['../../../docs/guide.md', true, '`voiceConsistency` is indicative'],
+    [
+      '../../../docs/guide.md',
+      null, // The guide states the statuses, not the pair step.
+      '`voiceConsistency` and `speechIntelligibility` are indicative on public recordings, and the others are not calibrated',
+    ],
     ['../../../docs/comparison.json', false, 'Experimental; indicative on public recordings'],
     ['../../../docs/migrating.md', false, '`voice_consistency` is indicative on VCC 2020 pairs'],
     ['../../../spec/audio.md', true, 'its status is `indicative`'],
@@ -1794,15 +1789,14 @@ describe('the unanimous VCC pair follow-up', () => {
     'keeps the pair-only status and language numbers in %s',
     async (path, ticks, general) => {
       const text = await read(path);
-      expectQuotes(
-        text,
-        general,
-        `The pair step is ${ticks ? `\`${newStatus}\`` : newStatus} ${scoped}`,
-      );
+      expectQuotes(text, general);
+      if (ticks !== null) {
+        expectQuotes(text, `The pair step is ${ticks ? `\`${newStatus}\`` : newStatus} ${scoped}`);
+      }
       expect(text).not.toMatch(
         /\b(?:voiceConsistency|voice_consistency|voice-consistency)`? (?:is|stays) `?calibrated\b/,
       );
-      if (path.includes('scorers/README.md') || path.endsWith('/guide.md')) {
+      if (path.includes('scorers/README.md')) {
         expectQuotes(text, startingPoints);
       }
     },

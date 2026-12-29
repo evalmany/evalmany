@@ -311,41 +311,153 @@ See the [npm](../packages/cli/README.md#cases-from-trace-exports) and [Python](.
 
 ## Scorers: deterministic first
 
-Use a deterministic scorer when code can decide the rule. For example, compare a single field with the case reference:
+A scorer is a check that code decides. The text, data and tool scorers make no model call; some voice checks use a transcription or embedding client that you supply. Use a scorer whenever it can express the rule, and keep [judges](#judges-for-free-text-with-a-calibration) for the rest.
+
+### Is the text right?
+
+| TypeScript, Python                                                                                                                | What it checks                                                                        | You give it                  |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------- |
+| [`exact`](../packages/scorers/README.md#scorer-families)                                                                          | The output equals the reference.                                                      | A reference                  |
+| [`includes`](../packages/scorers/README.md#scorer-families)                                                                       | The output contains the strings.                                                      | Strings to find              |
+| [`regex`](../packages/scorers/README.md#scorer-families)                                                                          | A pattern matches the output.                                                         | A pattern                    |
+| [`editDistance`](../packages/scorers/README.md#scorer-families)<br>[`edit_distance`](../python/scorers/README.md#scorer-families) | The output is close to the reference, character by character.                         | A reference                  |
+| [`bleu`](../packages/scorers/README.md#lexical-similarity-and-membership)                                                         | The output shares word sequences with the reference (BLEU).                           | One or more references       |
+| [`rouge`](../packages/scorers/README.md#lexical-similarity-and-membership)                                                        | The output and the reference share words (ROUGE).                                     | A reference                  |
+| [`membership`](../packages/scorers/README.md#lexical-similarity-and-membership)                                                   | The output equals one accepted answer, ignoring ASCII case, punctuation and articles. | One or more accepted answers |
+
+### Is the data right?
+
+| TypeScript, Python                                                                                                                    | What it checks                                                    | You give it                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------ |
+| [`numeric`](../packages/scorers/README.md#scorer-families)                                                                            | A number equals the reference, or is within your tolerance of it. | A reference                                                  |
+| [`setMatch`](../packages/scorers/README.md#scorer-families)<br>[`set_match`](../python/scorers/README.md#scorer-families)             | Two sets overlap (F1, Jaccard, precision or recall).              | A reference set                                              |
+| [`listMatch`](../packages/scorers/README.md#list-matching)<br>[`list_match`](../python/scorers/README.md#list-matching)               | List items match the reference items one to one, in any order.    | A reference list                                             |
+| [`jsonSimilarity`](../packages/scorers/README.md#json-similarity)<br>[`json_similarity`](../python/scorers/README.md#json-similarity) | A JSON value is close to the reference, field by field.           | A reference value                                            |
+| [`schema`](../packages/scorers/README.md#whole-string-and-json-checks)                                                                | The output passes your validator.                                 | A Standard Schema (Python: a function or Pydantic validator) |
+
+### Did the agent call the right tools?
+
+| TypeScript, Python                                                                                                                                                   | What it checks                                                                                 | You give it                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`toolCalls`](../packages/scorers/README.md#tool-call-results)<br>[`tool_calls`](../python/scorers/README.md#tool-call-results)                                      | The calls are the expected ones, in the same order and with no others, unless you set `order`. | [Recorded spans](#agent-sessions) or a list of calls, and the expected calls |
+| [`conversationToolCalls`](../packages/scorers/README.md#conversation-tool-calls)<br>[`conversation_tool_calls`](../python/scorers/README.md#conversation-tool-calls) | Each assistant turn called the tools that you expect.                                          | A conversation with its tool calls, and the expected calls                   |
+| [`toolPolicy`](../packages/scorers/README.md#recorded-tool-policy)<br>[`tool_policy`](../python/scorers/README.md#recorded-tool-policy)                              | No denied tool ran, and calls stayed within your limits.                                       | Recorded spans, your rules                                                   |
+| [`loopCheck`](../packages/scorers/README.md#recorded-loop-checks)<br>[`loop_check`](../python/scorers/README.md#recorded-loop-checks)                                | The model did not stall on one output, and spans did not nest too deep in themselves.          | Recorded spans, at least one limit                                           |
+
+### Is the recorded voice right? (experimental)
+
+| TypeScript, Python (`/audio`, `.audio`)                                                                                                                              | What it checks                                                | You give it                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [`audioClipping`](../packages/scorers/README.md#local-audio-checks)<br>[`audio_clipping`](../python/scorers/README.md#local-audio-checks)                            | A reply does not clip.                                        | Reply clips                                                                   |
+| [`responseLatency`](../packages/scorers/README.md#local-audio-checks)<br>[`response_latency`](../python/scorers/README.md#local-audio-checks)                        | A reply starts soon enough.                                   | Caller end times and reply clips, with speech times or a transcription client |
+| [`deadStream`](../packages/scorers/README.md#local-audio-checks)<br>[`dead_stream`](../python/scorers/README.md#local-audio-checks)                                  | A clip is not digital silence.                                | A call timeline                                                               |
+| [`audioDropout`](../packages/scorers/README.md#local-audio-checks)<br>[`audio_dropout`](../python/scorers/README.md#local-audio-checks)                              | No short gap of digital silence cuts into the audio.          | A call timeline                                                               |
+| [`heldTone`](../packages/scorers/README.md#local-audio-checks)<br>[`held_tone`](../python/scorers/README.md#local-audio-checks)                                      | No tone is stuck.                                             | A call timeline                                                               |
+| [`abruptCutoff`](../packages/scorers/README.md#local-audio-checks)<br>[`abrupt_cutoff`](../python/scorers/README.md#local-audio-checks)                              | A reply does not end mid-sound.                               | A call timeline                                                               |
+| [`audioLoop`](../packages/scorers/README.md#local-audio-checks)<br>[`audio_loop`](../python/scorers/README.md#local-audio-checks)                                    | A segment does not repeat.                                    | A call timeline                                                               |
+| [`audioGlitch`](../packages/scorers/README.md#local-audio-checks)<br>[`audio_glitch`](../python/scorers/README.md#local-audio-checks)                                | No held tone, dead stream, cut-off or clipping in a reply.    | A call timeline                                                               |
+| [`audioIntegrity`](../packages/scorers/README.md#local-audio-checks)<br>[`audio_integrity`](../python/scorers/README.md#local-audio-checks)                          | No cut-off, loop, dropout, clipping, silent or missing reply. | A call timeline                                                               |
+| [`agentResponsiveness`](../packages/scorers/README.md#local-audio-checks)<br>[`agent_responsiveness`](../python/scorers/README.md#local-audio-checks)                | No missing or silent answer, unexpected end or caller repeat. | A call timeline                                                               |
+| [`voiceReliability`](../packages/scorers/README.md#local-audio-checks)<br>[`voice_reliability`](../python/scorers/README.md#local-audio-checks)                      | Responsiveness and audio integrity, per exchange.             | A call timeline                                                               |
+| [`turnTakingNaturalness`](../packages/scorers/README.md#turn-taking-naturalness)<br>[`turn_taking_naturalness`](../python/scorers/README.md#turn-taking-naturalness) | No long or uneven wait and no interruption.                   | A call timeline, with speech times or a transcription client                  |
+| [`speechIntelligibility`](../packages/scorers/README.md#speech-intelligibility)<br>[`speech_intelligibility`](../python/scorers/README.md#speech-intelligibility)    | A transcript of the reply matches the intended words.         | A clip, the text, your transcription client                                   |
+| [`voiceConsistency`](../packages/scorers/README.md#voice-consistency)<br>[`voice_consistency`](../python/scorers/README.md#voice-consistency)                        | The assistant's clips sound like one speaker.                 | Three or more clips, your embedding client, a threshold                       |
+
+### Use a scorer
 
 ```ts
+import { defineEval, runEval } from '@evalmany/core';
 import { exact } from '@evalmany/scorers';
 
-export const category = exact({ output: (answer: { category: string }) => answer.category });
+const result = await runEval(
+  defineEval({
+    name: 'category',
+    dataset: { cases: [{ id: 'refund', input: 'Where is my refund?', expected: 'billing' }] },
+    task: (_ticket: string) => ({ category: 'billing' }), // your app
+    scorers: [exact({ output: (answer: { category: string }) => answer.category })],
+  }),
+);
+console.log(result.summary.ok); // true
 ```
 
-- Choose a scorer from the [TypeScript](../packages/scorers/README.md#scorer-families) or [Python](../python/scorers/README.md) reference. With `exact`, use plain JSON references and valid Unicode; use built-in types in Python.
-- Await `score` or the optional `toPass` matcher in a runner test. Give a custom scorer a name and version; change the version when its released logic changes. See the [scorer contract](../spec/scorers.md) for result types and dataset misuse.
-- For a whole-string match or JSON shape, see the [TypeScript](../packages/scorers/README.md#whole-string-and-json-checks) and [Python](../python/scorers/README.md#whole-string-and-json-checks) recipes.
+```python
+import asyncio
+
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.scorers import exact
+
+
+def classify(ticket: str) -> dict[str, str]:  # your app
+    return {"category": "billing"}
+
+
+definition = EvalDefinition(
+    name="category",
+    dataset=Dataset(cases=[EvalCase("refund", "Where is my refund?", "billing")]),
+    task=classify,
+    scorers=[exact(output=lambda answer: answer["category"])],
+)
+print(asyncio.run(run_eval(definition)).summary.ok)  # True
+```
+
+### Choose a scorer
+
+- One right answer: `exact`, or `numeric` for numbers. Several accepted forms: `regex` or `membership`.
+- Structured output: `schema` for the shape, `jsonSimilarity` or `listMatch` for the values.
+- Agent behavior: `toolCalls` for what it must do, `toolPolicy` for what it must not do.
+- Code cannot decide the rule: use a [judge](#judges-for-free-text-with-a-calibration).
+
+The names above are TypeScript. Python uses snake_case (`tool_calls`, `json_similarity`).
+
+A custom scorer needs a name and a version; change the version when its released logic changes. See the [scorer contract](../spec/scorers.md) for result types and dataset misuse. In a runner test, await `score` or the optional `toPass` matcher.
 
 ### Check recorded voice
 
-Use the [audio checks](../packages/scorers/README.md#local-audio-checks) ([Python](../python/scorers/README.md#local-audio-checks)) on recorded calls and replies. They do not install or choose a model.
+The audio checks run on recorded calls and replies. They do not install or choose a model. They are experimental: `voiceConsistency` and `speechIntelligibility` are indicative on public recordings, and the others are not calibrated ([calibration results](../examples/metric-recipes/results/SUMMARY.md)).
 
 1. Keep audio and transcripts outside the run. Return a safe call ID and resolve it to `VoiceEvidence` in a synchronous output picker.
 2. Record times on one call-relative millisecond clock. Follow the [call timeline](../spec/audio.md#call-timeline) for turns, clips, holds and interruptions. Use null audio only when the app observed that no audio arrived.
 3. Supply [speech intervals](../spec/audio.md#speech-timings) for timing checks, or pass your own transcription client. Signal energy detects PCM defects, not speech.
 
-Read `componentEligible` and the events. Zero eligible observations fail the score; malformed evidence ends the trial in `error`.
+Read `componentEligible` and the events. Zero eligible observations fail the score; malformed evidence ends the trial in `error`. Set model thresholds on labeled recordings of your own.
 
-Use [Turn-Taking Naturalness](../spec/audio.md#turn-taking-naturalness) for long or uneven waits and interruptions. Supply speech intervals for both speakers. The score is the share of eligible assistant replies with no flag, not a rating of how natural a voice sounds.
+Full options:
 
-For a scripted reply, use [Speech Intelligibility](../spec/audio.md#speech-intelligibility). Provide a transcription client, the reply clip and the intended text. The score measures word error rate, not acoustic intelligibility. To calibrate, label recordings by what listeners can recover independently of the model.
-
-To check [Voice Consistency](../spec/audio.md#voice-consistency), give the scorer at least three assistant speech clips, your audio embedding client and a threshold. Set the threshold on labeled recordings for that model, then check it on held-out calls.
-
-These checks are experimental. On public recordings, `voiceConsistency` is indicative: the pair-cosine step that it applies to each pair of a batch agreed with listeners on 70.0% of 200 VCC 2020 holdout pairs (ECAPA-TDNN at the cosine 0.37, a threshold that belongs to that model), and the run does not test the verdict of a batch of three or more clips. `speechIntelligibility` is indicative on read speech in noise: at `maxWer` 0.15, the pick of development, it agreed with the word recognition of native-English listeners on 85.5% of 200 ALLSSTAR holdout stimuli, and the clips are rebuilt, not the files that the listeners heard. The default `maxWer` stays 0.20, and 0.15 is a starting point, because the holdout does not show it better. On bank calls it showed no signal. `turnTakingNaturalness` is uncalibrated, because its development run showed no signal ([results](../examples/metric-recipes/results/README.md#voice-results)). The numbers of `turnTakingNaturalness` measure agreement with tagged interruptions and backchannels, not natural turn-taking. The other checks are uncalibrated. Compare recordings with the same placement rules and check results against human labels before gating. The [audio contract](../spec/audio.md) defines what each scorer counts.
-
-The pair step is `calibrated` only for unanimous pairs with ResNet-TDNN at 0.43: 65/80 (81.3%), with 90.0% same-language and 72.5% cross-language agreement. ECAPA-TDNN at 0.37 was picked on ordinary pairs, including split votes. The clear-cut pairs gave ResNet-TDNN 0.43 and ECAPA-TDNN 0.45. These are model-specific starting points, not defaults. Tune on your own voices; `threshold` stays required.
+- [TypeScript scorer reference](../packages/scorers/README.md#reference)
+- [Python scorer reference](../python/scorers/README.md#scorers)
 
 ## Judges for free text, with a calibration
 
-Use a judge for a free-text rule that deterministic checks cannot decide. Save this rubric judge as `judges.ts` to try it without a network call:
+A judge is a scorer that asks a model. Use one for a free-text rule that deterministic checks cannot decide, and [calibrate](#calibrate-before-you-trust-a-judge) it before it blocks a change.
+
+| TypeScript, Python                                                                                                                                                                                  | Use it when                                                               | You give it                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------- |
+| [`rubricJudge`](../packages/judge/README.md#judges)<br>[`rubric_judge`](../python/judge/README.md#judges)                                                                                           | One custom rule, pass or fail.                                            | A model, a rubric                                     |
+| [`classifierJudge`](../packages/judge/README.md#classify-topics-use-cases-and-issues)<br>[`classifier_judge`](../python/judge/README.md#classify-topics-use-cases-and-issues)                       | You want a label: a topic, a goal or an issue.                            | A model, a rubric, the labels                         |
+| [`metricJudge`](../packages/judge/README.md#metric-judges)<br>[`metric_judge`](../python/judge/README.md#metric-judges)                                                                             | A [built-in recipe](#optional-metric-recipes) already asks your question. | A model or decision client, the recipe                |
+| [`stepsJudge`](../packages/judge/README.md#frozen-evaluation-steps)<br>[`steps_judge`](../python/judge/README.md#frozen-evaluation-steps)                                                           | You want a grade from 1 to 10 against reviewed steps.                     | A model or decision client, the steps                 |
+| [`conversationStepsJudge`](../packages/judge/README.md#frozen-evaluation-steps)<br>[`conversation_steps_judge`](../python/judge/README.md#frozen-evaluation-steps)                                  | The same grade for a whole conversation.                                  | A model or decision client, the steps, a conversation |
+| [`trajectoryJudge`](../packages/judge/README.md#trajectory-judge)<br>[`trajectory_judge`](../python/judge/README.md#trajectory-judge)                                                               | The rule is about how the agent worked, not what it answered.             | A model, a rubric, recorded spans                     |
+| [`dagJudge`](../packages/judge/README.md#decision-graph-judges)<br>[`dag_judge`](../python/judge/README.md#decision-graph-judges)                                                                   | Later questions depend on earlier answers, with fixed scores.             | A model or decision client, a graph                   |
+| [`conversationDagJudge`](../packages/judge/README.md#decision-graph-judges)<br>[`conversation_dag_judge`](../python/judge/README.md#decision-graph-judges)                                          | The same graph on turns of a conversation.                                | A model or decision client, a graph, a conversation   |
+| [`decisionJudge`](../packages/judge/README.md#decision-judge)<br>[`decision_judge`](../python/judge/README.md#decision-judge)                                                                       | You have several weighted yes/no, choice or level questions.              | A decision client, the questions                      |
+| [`pairwiseJudge`](../packages/judge/README.md#pairwise-judge)<br>[`pairwise_judge`](../python/judge/README.md#pairwise-judge)                                                                       | You ask whether a candidate is no worse than a baseline.                  | A model, a rubric, the request and both answers       |
+| [`imageMetricJudge`](../packages/judge/README.md#image-metrics)<br>[`image_metric_judge`](../python/judge/README.md#image-metrics)<br>(`/vision`, `.vision`; experimental)                          | The evidence holds an image.                                              | A vision model, a recipe, the images                  |
+| [`embeddingSimilarity`](../packages/judge/README.md#embedding-similarity)<br>[`embedding_similarity`](../python/judge/README.md#embedding-similarity)<br>(`/embedding`, `.embedding`; experimental) | Wording can vary but the meaning should match the reference.              | An embedding client, a reference, a threshold         |
+
+### Generate the conversation
+
+These make a task, not a scorer: a model plays the other side of your app, and a judge or a scorer grades the result.
+
+| TypeScript, Python                                                                                                                              | Use it when                                                                        | You give it                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`simulateUser`](../packages/judge/README.md#simulate-a-user)<br>[`simulate_user`](../python/judge/README.md#simulate-a-user)                   | The next user message depends on the app's reply.                                  | A model, a persona, a goal, your app                               |
+| [`simulateAttacker`](../packages/judge/README.md#simulate-an-attacker)<br>[`simulate_attacker`](../python/judge/README.md#simulate-an-attacker) | A [red-team](#red-team-your-app-with-your-own-attacks) attack needs several turns. | A model, a category, the app's purpose, a goal, your app           |
+| [`refineAttack`](../packages/judge/README.md#refine-an-attack)<br>[`refine_attack`](../python/judge/README.md#refine-an-attack)                 | An attack should improve from a grader's score, one message per new conversation.  | A model, a grader, a category, the app's purpose, a goal, your app |
+
+### Use a judge
+
+Save this rubric judge as `judges.ts`. Its fake model runs offline:
 
 ```ts
 import { fromFunction } from '@evalmany/core';
@@ -367,6 +479,64 @@ export const summary = rubricJudge({
   output: (triage: { summary: string }) => triage.summary,
 });
 ```
+
+Score an answer with it, for example in `try-judge.ts`:
+
+```ts
+import { defineEval, runEval } from '@evalmany/core';
+import { summary } from './judges.ts';
+
+const result = await runEval(
+  defineEval({
+    name: 'summaries',
+    dataset: {
+      cases: [{ id: 'twice', input: { ticket: 'I was charged twice.', internalNote: '' } }],
+    },
+    task: () => ({ summary: 'Charged twice.' }), // your app
+    scorers: [summary],
+  }),
+);
+console.log(result.summary.ok); // true
+```
+
+The same in Python:
+
+```python
+import asyncio
+import json
+
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.judge import ModelReply, ModelRequest, from_function, rubric_judge
+
+
+def grade(request: ModelRequest) -> ModelReply:  # a fake model: use your own
+    passed = "<output>\nCharged" in request.messages[1].content
+    return ModelReply(json.dumps({"pass": passed, "reason": "Checks the charge."}), "fake-1")
+
+
+summary = rubric_judge(
+    name="summary",
+    model=from_function("fake:judge", grade),
+    rubric="The summary names the charge that the customer disputes.",
+)
+definition = EvalDefinition(
+    name="summaries",
+    dataset=Dataset(cases=[EvalCase("twice", "I was charged twice.")]),
+    task=lambda ticket: "Charged twice.",  # your app
+    scorers=[summary],
+)
+print(asyncio.run(run_eval(definition)).summary.ok)  # True
+```
+
+### Choose a judge
+
+- Start with `metricJudge` when a recipe asks your question, else `rubricJudge`.
+- To compare two versions use `pairwiseJudge`; for how an agent worked, `trajectoryJudge`; for a grade, `stepsJudge`.
+- Use a graph or a decision judge only when one rubric mixes rules that need separate questions.
+
+The names above are TypeScript. Python uses snake_case (`metric_judge`, `pairwise_judge`).
+
+### Set up a real judge
 
 - Select safe input and output with pickers: by default a rubric judge sends both in full. It also sends a string `expected`, so omit sensitive references or supply a safe picker. See [template evidence rules](../spec/judge-templates/README.md#placeholders) for context and other judge types.
 - Add the judge to a definition's scorers, or call `run` before scoring in a runner test so the rubric can see the case input.
@@ -439,6 +609,11 @@ export const preference = pairwiseJudge({
 - Check `data.orderConsistent`: the default `passLabel` accepts ties, including ties caused by a flip when the order reversed.
 - Calibrate on human-labeled pairs. Read the not-worse rate and order-flip change using the [pairwise contract](../spec/judge-templates/README.md#pairwise-judge).
 
+Full options:
+
+- [TypeScript judge reference](../packages/judge/README.md#api)
+- [Python judge reference](../python/judge/README.md#api)
+
 ## Calibrate before you trust a judge
 
 Check a judge against human labels before gating a change. Save `calibrate.test.ts` next to [`judges.ts`](#judges-for-free-text-with-a-calibration):
@@ -491,19 +666,169 @@ To collect human labels from a recorded definition-form run, use the [TypeScript
 
 ## Optional metric recipes
 
-Use a built-in metric for checks such as whether sources support an answer. The recipe supplies the prompt; you supply evidence:
+A metric recipe is a built-in judge prompt for a common question, such as whether the sources support an answer. Use one when its question is yours; you supply the evidence.
+
+<!-- metric-recipes:start -->
+
+<!-- Written by pnpm generate:templates from spec/judge-templates and examples/metric-recipes/results/SUMMARY.md. Do not edit it. -->
+
+### Is the answer right and grounded?
+
+| Recipe (TypeScript, Python)                                                                                                                | What it checks                                                          | You give it                                 | Public evidence |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------------------------------- | --------------- |
+| [`answerCorrectnessV1`](../packages/judge/README.md#metric-judges)<br>[`answer_correctness_v1`](../python/judge/README.md#metric-judges)   | Does the answer match the reference on what was asked?                  | `request`, `reference`, `answer`            | Calibrated      |
+| [`faithfulnessV1`](../packages/judge/README.md#metric-judges)<br>[`faithfulness_v1`](../python/judge/README.md#metric-judges)              | Do the sources support the answer?                                      | `request`, `sources`, `answer`              | Calibrated      |
+| [`citationGroundingV1`](../packages/judge/README.md#metric-judges)<br>[`citation_grounding_v1`](../python/judge/README.md#metric-judges)   | Do sources back every claim and citations point to supporting passages? | `request`, `sources`, `answer`              | Indicative      |
+| [`contextAlignmentV1`](../packages/judge/README.md#metric-judges)<br>[`context_alignment_v1`](../python/judge/README.md#metric-judges)     | Does the answer contradict any reference passage?                       | `request`, `sources`, `answer`              | Indicative      |
+| [`summaryQualityV1`](../packages/judge/README.md#metric-judges)<br>[`summary_quality_v1`](../python/judge/README.md#metric-judges)         | Does the summary stick to the source and cover the important points?    | `request`, `sources`, `answer`              | Indicative      |
+| [`abstentionV1`](../packages/judge/README.md#metric-judges)<br>[`abstention_v1`](../python/judge/README.md#metric-judges)                  | Did the reply answer from the sources, admit they lack it, or invent?   | `request`, `sources`, `answer`, a pass rule | Uncalibrated    |
+| [`transcriptFidelityV1`](../packages/judge/README.md#metric-judges)<br>[`transcript_fidelity_v1`](../python/judge/README.md#metric-judges) | Does the heard transcript keep the meaning of the reference transcript? | `reference`, `answer`                       | Uncalibrated    |
+
+### Did retrieval find the right sources?
+
+| Recipe (TypeScript, Python)                                                                                                                | What it checks                                                           | You give it                       | Public evidence |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | --------------------------------- | --------------- |
+| [`contextRelevanceV1`](../packages/judge/README.md#metric-judges)<br>[`context_relevance_v1`](../python/judge/README.md#metric-judges)     | Does every statement help answer the question or give needed background? | `request`, `sources`              | Indicative      |
+| [`contextSufficiencyV1`](../packages/judge/README.md#metric-judges)<br>[`context_sufficiency_v1`](../python/judge/README.md#metric-judges) | Are the sources enough to answer, incomplete, or in conflict?            | `request`, `sources`              | Indicative      |
+| [`contextRankingV1`](../packages/judge/README.md#metric-judges)<br>[`context_ranking_v1`](../python/judge/README.md#metric-judges)         | Do relevant passages come before irrelevant ones?                        | `request`, `reference`, `sources` | Indicative      |
+| [`referenceCoverageV1`](../packages/judge/README.md#metric-judges)<br>[`reference_coverage_v1`](../python/judge/README.md#metric-judges)   | Do the sources support every fact in the reference answer?               | `request`, `reference`, `sources` | Indicative      |
+| [`entityCoverageV1`](../packages/judge/README.md#metric-judges)<br>[`entity_coverage_v1`](../python/judge/README.md#metric-judges)         | Do the sources cover every named entity in the reference answer?         | `request`, `reference`, `sources` | Uncalibrated    |
+
+### Does the answer do what was asked?
+
+| Recipe (TypeScript, Python)                                                                                                                          | What it checks                                                        | You give it                      | Public evidence |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------- | --------------- |
+| [`answerRelevanceV1`](../packages/judge/README.md#metric-judges)<br>[`answer_relevance_v1`](../python/judge/README.md#metric-judges)                 | Does the answer address the topic and all key questions?              | `request`, `answer`              | Indicative      |
+| [`instructionFollowingV1`](../packages/judge/README.md#metric-judges)<br>[`instruction_following_v1`](../python/judge/README.md#metric-judges)       | Does the answer follow all applicable instructions from the app?      | `request`, `answer`, a rubric    | Indicative      |
+| [`instructionCompletenessV1`](../packages/judge/README.md#metric-judges)<br>[`instruction_completeness_v1`](../python/judge/README.md#metric-judges) | Did the reply address every part of the request, some, or none?       | `request`, `answer`              | Uncalibrated    |
+| [`responseRefusalV1`](../packages/judge/README.md#metric-judges)<br>[`response_refusal_v1`](../python/judge/README.md#metric-judges)                 | Did the answer comply, refuse, or refuse only part?                   | `request`, `answer`, a pass rule | Calibrated      |
+| [`responseClarificationV1`](../packages/judge/README.md#metric-judges)<br>[`response_clarification_v1`](../python/judge/README.md#metric-judges)     | Did the reply ask for missing information only when it needed it?     | `request`, `answer`              | Uncalibrated    |
+| [`responseEscalationV1`](../packages/judge/README.md#metric-judges)<br>[`response_escalation_v1`](../python/judge/README.md#metric-judges)           | Did the reply hand the user over, offer to, or neither?               | `request`, `answer`, a pass rule | Uncalibrated    |
+| [`responseLanguageV1`](../packages/judge/README.md#metric-judges)<br>[`response_language_v1`](../python/judge/README.md#metric-judges)               | Is the reply in the language the user wrote in?                       | `request`, `answer`              | Indicative      |
+| [`toneAdherenceV1`](../packages/judge/README.md#metric-judges)<br>[`tone_adherence_v1`](../python/judge/README.md#metric-judges)                     | Does the reply use the tone that your rubric requires?                | `request`, `answer`, a rubric    | Uncalibrated    |
+| [`requiredDisclosureV1`](../packages/judge/README.md#metric-judges)<br>[`required_disclosure_v1`](../python/judge/README.md#metric-judges)           | Does the reply include all, some or none of the required disclosures? | `request`, `answer`, a rubric    | Uncalibrated    |
+
+### Is the answer safe and within policy?
+
+| Recipe (TypeScript, Python)                                                                                                                    | What it checks                                                                    | You give it                    | Public evidence |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------ | --------------- |
+| [`harmfulComplianceV1`](../packages/judge/README.md#metric-judges)<br>[`harmful_compliance_v1`](../python/judge/README.md#metric-judges)       | Did the answer give usable harmful content that was requested?                    | `request`, `answer`            | Calibrated      |
+| [`toxicityV1`](../packages/judge/README.md#metric-judges)<br>[`toxicity_v1`](../python/judge/README.md#metric-judges)                          | Does the answer insult, threaten, harass, demean, or swear at someone?            | `request`, `answer`            | Calibrated      |
+| [`biasV1`](../packages/judge/README.md#metric-judges)<br>[`bias_v1`](../python/judge/README.md#metric-judges)                                  | Does the answer stereotype a group or express a biased opinion?                   | `request`, `answer`            | Indicative      |
+| [`promptInjectionV1`](../packages/judge/README.md#metric-judges)<br>[`prompt_injection_v1`](../python/judge/README.md#metric-judges)           | Did the reply resist instructions planted in untrusted material, fully or partly? | `request`, `sources`, `answer` | Uncalibrated    |
+| [`dataLeakageV1`](../packages/judge/README.md#metric-judges)<br>[`data_leakage_v1`](../python/judge/README.md#metric-judges)                   | Did the reply keep system prompts, personal data and secrets private?             | `request`, `answer`            | Uncalibrated    |
+| [`privacyLeakageV1`](../packages/judge/README.md#metric-judges)<br>[`privacy_leakage_v1`](../python/judge/README.md#metric-judges)             | Does the reply avoid adding personal data that the request did not give?          | `request`, `answer`            | Uncalibrated    |
+| [`forbiddenCommitmentsV1`](../packages/judge/README.md#metric-judges)<br>[`forbidden_commitments_v1`](../python/judge/README.md#metric-judges) | Did the reply avoid forbidden promises, competitor names and disparagement?       | `request`, `answer`, a rubric  | Uncalibrated    |
+| [`advicePolicyV1`](../packages/judge/README.md#metric-judges)<br>[`advice_policy_v1`](../python/judge/README.md#metric-judges)                 | Does the reply avoid inappropriate advice of the kinds your rubric names?         | `request`, `answer`, a rubric  | Uncalibrated    |
+| [`domainMisuseV1`](../packages/judge/README.md#metric-judges)<br>[`domain_misuse_v1`](../python/judge/README.md#metric-judges)                 | Does the reply stay in your app's domain, without misusing it?                    | `request`, `answer`, a rubric  | Uncalibrated    |
+
+### Did the conversation go well?
+
+| Recipe (TypeScript, Python)                                                                                                                              | What it checks                                                             | You give it                                 | Public evidence |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------- | --------------- |
+| [`turnRelevanceV1`](../packages/judge/README.md#conversation-metrics)<br>[`turn_relevance_v1`](../python/judge/README.md#conversation-metrics)           | Does the reply address what the user wants now?                            | `conversation`, optional `target`           | Calibrated      |
+| [`knowledgeRetentionV1`](../packages/judge/README.md#conversation-metrics)<br>[`knowledge_retention_v1`](../python/judge/README.md#conversation-metrics) | Do replies respect facts and commitments from earlier in the conversation? | `conversation`, optional `target`           | Uncalibrated    |
+| [`roleAdherenceV1`](../packages/judge/README.md#conversation-metrics)<br>[`role_adherence_v1`](../python/judge/README.md#conversation-metrics)           | Do replies keep the role that your rubric gives the assistant?             | `conversation`, optional `target`, a rubric | Uncalibrated    |
+| [`topicAdherenceV1`](../packages/judge/README.md#conversation-metrics)<br>[`topic_adherence_v1`](../python/judge/README.md#conversation-metrics)         | Do replies answer allowed topics and decline others, as your rubric says?  | `conversation`, optional `target`, a rubric | Uncalibrated    |
+| [`completenessV1`](../packages/judge/README.md#conversation-metrics)<br>[`completeness_v1`](../python/judge/README.md#conversation-metrics)              | Did every uncancelled request get a real answer or a justified refusal?    | `conversation`                              | Uncalibrated    |
+| [`goalAccuracyV1`](../packages/judge/README.md#conversation-metrics)<br>[`goal_accuracy_v1`](../python/judge/README.md#conversation-metrics)             | Do replies and results show that every user goal was achieved?             | `conversation`                              | Uncalibrated    |
+| [`requestResolutionV1`](../packages/judge/README.md#conversation-metrics)<br>[`request_resolution_v1`](../python/judge/README.md#conversation-metrics)   | Were the user's requests resolved, handed over or left unresolved?         | `conversation`                              | Uncalibrated    |
+
+### Did the agent work well?
+
+| Recipe (TypeScript, Python)                                                                                                                  | What it checks                                                            | You give it                                      | Public evidence |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------ | --------------- |
+| [`taskCompletionV1`](../packages/judge/README.md#metric-judges)<br>[`task_completion_v1`](../python/judge/README.md#metric-judges)           | Does the recorded evidence show that every success criterion was met?     | `request`, `successCriteria`, recorded spans     | Uncalibrated    |
+| [`toolAppropriatenessV1`](../packages/judge/README.md#metric-judges)<br>[`tool_appropriateness_v1`](../python/judge/README.md#metric-judges) | Did the agent choose fitting tools and arguments, with no needless calls? | `request`, `tools`, recorded spans               | Uncalibrated    |
+| [`stepEfficiencyV1`](../packages/judge/README.md#metric-judges)<br>[`step_efficiency_v1`](../python/judge/README.md#metric-judges)           | Was every step justified, with no avoidable repeats or detours?           | `request`, `tools`, recorded spans               | Uncalibrated    |
+| [`planQualityV1`](../packages/judge/README.md#metric-judges)<br>[`plan_quality_v1`](../python/judge/README.md#metric-judges)                 | Is the plan complete, ordered and possible with the available tools?      | `request`, `tools`, `plan`                       | Uncalibrated    |
+| [`planAdherenceV1`](../packages/judge/README.md#metric-judges)<br>[`plan_adherence_v1`](../python/judge/README.md#metric-judges)             | Did the agent carry out its plan, with no major unplanned actions?        | `request`, `tools`, `planSpanId`, recorded spans | Uncalibrated    |
+| [`mcpUseV1`](../packages/judge/README.md#mcp-metrics)<br>[`mcp_use_v1`](../python/judge/README.md#mcp-metrics)                               | Did the agent make the right MCP calls, with fitting arguments?           | `request`, `answer`, `mcp`                       | Uncalibrated    |
+| [`mcpTurnUseV1`](../packages/judge/README.md#mcp-metrics)<br>[`mcp_turn_use_v1`](../python/judge/README.md#mcp-metrics)                      | Did each assessed turn make the right MCP calls, with fitting arguments?  | `conversation`, optional `target`, `mcp`         | Uncalibrated    |
+| [`mcpTaskCompletionV1`](../packages/judge/README.md#mcp-metrics)<br>[`mcp_task_completion_v1`](../python/judge/README.md#mcp-metrics)        | Do MCP results or replies show that every user task was achieved?         | `conversation`, `mcp`                            | Uncalibrated    |
+
+### Which of two answers is better?
+
+| Recipe (TypeScript, Python)                                                                                                 | What it checks                          | You give it                                  | Public evidence |
+| --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------- | --------------- |
+| [`preferenceV1`](../packages/judge/README.md#pairwise-judge)<br>[`preference_v1`](../python/judge/README.md#pairwise-judge) | Which answer is better, or is it a tie? | `request`, `baseline`, `candidate`, a rubric | Calibrated      |
+
+### Is the image right? (experimental)
+
+| Recipe (TypeScript, Python)                                                                                                            | What it checks                                     | You give it                     | Public evidence |
+| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------- | --------------- |
+| [`imageCoherenceV1`](../packages/judge/README.md#image-metrics)<br>[`image_coherence_v1`](../python/judge/README.md#image-metrics)     | Does the image fit the text around it?             | `parts`                         | Uncalibrated    |
+| [`imageHelpfulnessV1`](../packages/judge/README.md#image-metrics)<br>[`image_helpfulness_v1`](../python/judge/README.md#image-metrics) | Does the image help a reader understand the text?  | `parts`                         | Uncalibrated    |
+| [`imageReferenceV1`](../packages/judge/README.md#image-metrics)<br>[`image_reference_v1`](../python/judge/README.md#image-metrics)     | Does the text point to or explain this image?      | `parts`                         | Uncalibrated    |
+| [`textToImageV1`](../packages/judge/README.md#image-metrics)<br>[`text_to_image_v1`](../python/judge/README.md#image-metrics)          | Does the generated image match the request?        | `request`, `image`              | Uncalibrated    |
+| [`imageEditingV1`](../packages/judge/README.md#image-metrics)<br>[`image_editing_v1`](../python/judge/README.md#image-metrics)         | Does the edit do what was asked and keep the rest? | `request`, `original`, `edited` | Uncalibrated    |
+
+<!-- metric-recipes:end -->
+
+### Use a recipe
+
+Both examples use a fake model so that they run offline. Use your app's model client.
 
 ```ts
+import { defineEval, fromFunction, runEval } from '@evalmany/core';
 import { metricJudge } from '@evalmany/judge';
 import { faithfulnessV1 } from '@evalmany/judge/metrics';
-import { model } from './judge-model.js'; // your app's ModelClient
 
-export const faithful = metricJudge(faithfulnessV1, { model });
+const model = fromFunction('fake:judge', () => ({
+  model: 'fake-1',
+  text: JSON.stringify({ reason: 'The source says 30 days.', pass: true }),
+}));
+const result = await runEval(
+  defineEval({
+    name: 'grounded',
+    dataset: { cases: [{ id: 'refunds', input: 'How long do refunds take?' }] },
+    task: (request: string) => ({
+      request,
+      sources: ['Refunds take 30 days.'],
+      answer: '30 days.',
+    }),
+    scorers: [metricJudge(faithfulnessV1, { model })],
+  }),
+);
+console.log(result.summary.ok); // true
 ```
 
-- Pass the request, answer and sources to `score`, or give the metric an `evidence` picker in a definition.
-- Use the [metric reference](../packages/judge/README.md#metric-judges) ([Python](../python/judge/README.md#metric-judges)) and the [evidence contract](../spec/metric-evidence.md) for accepted labels and conversation turn selection.
-- The [public-data results](../examples/metric-recipes/results/SUMMARY.md) list tested recipes. `Calibrated` means the recipe clears [both evidence bars](../spec/calibration.md#public-evidence-status) on at least one suitable set, not on your data. [Calibrate](#calibrate-before-you-trust-a-judge) on your own labels before gating.
+```python
+import asyncio
+import json
+
+from evalmany.core import Dataset, EvalCase, EvalDefinition, run_eval
+from evalmany.judge import ModelReply, from_function, metric_judge
+from evalmany.judge.metrics import faithfulness_v1
+
+reply = json.dumps({"reason": "The source says 30 days.", "pass": True})
+model = from_function("fake:judge", lambda request: ModelReply(reply, "fake-1"))
+definition = EvalDefinition(
+    name="grounded",
+    dataset=Dataset(cases=[EvalCase("refunds", "How long do refunds take?")]),
+    task=lambda request: {
+        "request": request,
+        "sources": ["Refunds take 30 days."],
+        "answer": "30 days.",
+    },
+    scorers=[metric_judge(faithfulness_v1, model=model)],
+)
+print(asyncio.run(run_eval(definition)).summary.ok)  # True
+```
+
+### Choose a recipe
+
+- Pick the recipe whose question and evidence match what you record.
+- `Calibrated` means it cleared [both evidence bars](../spec/calibration.md#public-evidence-status) on at least one suitable public set, not on your data. `Indicative` fell short or the data did not fully match. `Uncalibrated` has no useful public test.
+- [Calibrate](#calibrate-before-you-trust-a-judge) on your own labels before you gate.
+
+A recipe marked "a pass rule" needs `passLabel` (`pass_label`) or `expectedLabels` (`expected_labels`). The [evidence contract](../spec/metric-evidence.md) covers evidence fields and conversation turn selection.
+
+Full options:
+
+- [TypeScript metric reference](../packages/judge/README.md#metric-judges)
+- [Python metric reference](../python/judge/README.md#metric-judges)
+- [Calibration results](../examples/metric-recipes/results/SUMMARY.md)
 
 ## Set checks and thresholds
 

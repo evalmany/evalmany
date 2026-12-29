@@ -3,12 +3,10 @@
 // constants of both redteam packages, the list of tags of both judge packages and the table of
 // docs/guide.md.
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { formatWithBiome } from './format-with-biome.mjs';
+import { withMarkerBlock } from './marker-block.mjs';
 
 const FILE = 'spec/redteam/catalog.json';
 const GUIDE = 'docs/guide.md';
-const START = '<!-- redteam-catalog:start -->';
-const END = '<!-- redteam-catalog:end -->';
 
 /** The frameworks, in the order of the keys of a category and of the ids in the table. */
 const FRAMEWORKS = ['owaspLlm', 'owaspAgentic', 'atlas', 'nist'];
@@ -303,16 +301,12 @@ export function catalogTable({ frameworks, graders, categories }) {
   ].join('\n')}\n`;
 }
 
-/** The guide with the table of the catalog, formatted as `pnpm format` leaves it, between its markers. */
+/** The guide with the table of the catalog between its markers. */
 export function withCatalogBlock(guide, catalog) {
-  const marker = (text) => [...guide.matchAll(new RegExp(`^${text}\\r?$`, 'gm'))];
-  const [start, ...moreStarts] = marker(START);
-  const [end, ...moreEnds] = marker(END);
-  if (!(start && end) || moreStarts.length > 0 || moreEnds.length > 0 || start.index > end.index) {
-    throw new Error(
-      `${GUIDE}: needs one ${START} line, then one ${END} line (the table of ${FILE})`,
-    );
-  }
-  const table = formatWithBiome(catalogTable(catalog), GUIDE).trimEnd();
-  return `${guide.slice(0, start.index + start[0].length)}\n\n${table}\n\n${guide.slice(end.index)}`;
+  return withMarkerBlock(guide, {
+    file: GUIDE,
+    name: 'redteam-catalog',
+    what: `the table of ${FILE}`,
+    body: () => catalogTable(catalog),
+  });
 }
