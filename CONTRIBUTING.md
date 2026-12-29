@@ -28,19 +28,19 @@ A pull request without these can be closed without review.
 
 ## Layout
 
-| Path        | Contents                                                                                                                                                                    |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                        |
-| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                          |
-| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                    |
-| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                              |
-| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                          |
-| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                       |
-| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                     |
-| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                             |
-| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                  |
-| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                      |
-| `.github/`  | Workflows (`check`, `check-matrix`, secrets, `dependency-review`, site, paid evals), issue forms, Dependabot config, code owners, security policy and pull-request template |
+| Path        | Contents                                                                                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                                             |
+| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                                               |
+| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                                         |
+| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                                                   |
+| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                                               |
+| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                                            |
+| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                                          |
+| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                                                  |
+| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                                       |
+| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                                           |
+| `.github/`  | Workflows (`check`, `check-matrix`, secrets, `dependency-review`, site, paid evals, [release](#release)), issue forms, Dependabot config, code owners, security policy and pull-request template |
 
 ## Development
 
@@ -180,25 +180,55 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 - Pin every `uses:` to a full commit SHA. Pass workflow inputs through `env:`, never directly into `run:`.
 - `secrets.yml` scans all PR and `main` history with gitleaks. Revoke a committed key; removing the commit is not enough. `.env` and `.env.*` are ignored; `.env.example` is not.
 - `dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of moderate severity or higher. The job is skipped while the repository is private, because GitHub supports this check only on a public repository or with GitHub Advanced Security.
-- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` can write contents; `deploy` can write Pages and use OIDC.
+- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` and `release` can write contents; `deploy` can write Pages and use OIDC. The `npm` and `pypi` jobs use OIDC for their own registries.
 - Repository owners enable secret scanning, push protection, full-SHA Actions, approval for fork workflows, a PR rule on `main`, and the `evals` environment.
 
-## Release rehearsal
+## Release
 
-Run `pnpm release:dry` in a clean checkout after the [development setup](#development). It builds the public packages, tests the archives in fresh projects and replaces `dist/release/` with the verified archives and `manifest.json` (commit, order and SHA-256 hashes). The manual `release.yml` workflow keeps the same bundle for three days. Neither path publishes or looks up published versions for recovery.
+To rehearse, run `pnpm release:dry` in a clean checkout after the [development setup](#development). It tests the public packages in fresh projects and puts the archives and `manifest.json` (commit, order and SHA-256 hashes) in `dist/release/`. A [manual run](https://github.com/evalmany/evalmany/actions/workflows/release.yml) on a branch or with publishing disabled keeps the bundle for three days without publishing. A tag push with publishing disabled stops before the build.
 
-1. Start clean. Run `pnpm release:version 0.1.0-alpha.1` (example) then `pnpm release:check`. Use `X.Y.Z` or `X.Y.Z-alpha.N`; the latter becomes `X.Y.ZaN` on Python. The first alpha targets all public packages, not Studio.
-   Until the first stable release, alphas are published under the npm tag `latest` (`npm publish --tag latest`, which npm requires for a prerelease), so that every documented command installs them. From the first stable release on, prereleases use their own tag.
-2. Run `pnpm refresh`. Review manifests, internal ranges, lockfile, constants and generated files. Move [Unreleased](CHANGELOG.md) into a dated section. Use it for release notes; list supported runtimes, known limits and unverified integrations.
-3. Commit and check the same revision with `pnpm check`, `pnpm --filter site test`, `pnpm site:build`, Linux and Windows CI, the secret scan and the rehearsal. Review template licenses and notices. Record [live checks](docs/design.md#release-checks) separately with the owner's approval.
+### Publish a version
 
-### Not enabled yet
+1. Complete the [owner setup](#one-time-owner-setup). Run `pnpm release:version 0.1.0-alpha.1` (example), then `pnpm release:check`. Use `X.Y.Z` or `X.Y.Z-alpha.N` (`X.Y.ZaN` on Python). This workflow targets npm `latest`, including for the first alphas. Before any prerelease after the first stable version, change the channel policy.
+2. Put the notes under `## 0.1.0-alpha.1 - YYYY-MM-DD` in [CHANGELOG.md](CHANGELOG.md). Include supported runtimes, limits and unverified integrations. Run `pnpm refresh`. Review versions, dependency ranges, the lockfile, generated files, template licenses and notices. Merge through review.
+3. Check the exact commit on `main`: `pnpm check`, `pnpm --filter site test`, `pnpm site:build`, Linux and Windows CI, secret scan and rehearsal. Record [live checks](docs/design.md#release-checks) separately with owner approval.
+4. At that commit, run `git tag v0.1.0-alpha.1` and `git push origin refs/tags/v0.1.0-alpha.1`. An annotated tag works too. Review the commit and tested bundle in Actions and approve the `release` deployment. This publishes an immutable GitHub release first so the action pins in both CLIs resolve.
+5. Compare the stage receipts in the run summary with **Staged Packages** on [npm](https://www.npmjs.com/). Wait for scanning. Select just this version of the 12 packages and [approve the batch with 2FA](https://docs.npmjs.com/staged-publishing/). Check each result. The batch is not atomic. Packages can appear out of dependency order.
+6. Wait for the summary to confirm both registries. PyPI starts after npm verifies. PyPI uploads have no guaranteed order. After the first release, pin the repository's comment job to the release commit.
 
-- Owner: settle names and make the repository public first. Enable [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) and a protected [release environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) with required approval. A private personal repository lacks required reviewers and npm provenance.
-- Owner: [npm trust](https://docs.npmjs.com/cli/v12/commands/npm-trust) needs an existing package. Approve a separate name bootstrap with interactive 2FA first; even [staging](https://docs.npmjs.com/staged-publishing/) creates a public placeholder. A placeholder must not stay `latest`: the first alpha moves `latest` off it. Configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and disallow tokens. Register [PyPI pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/); they do not reserve names. Bind both to the release workflow and environment.
-- A later reviewed change must verify an authorized signed tag, require approval, and attach the tested bundle to a draft. Publish the immutable GitHub release before either CLI. Check that both generated action pins match the tag's commit. Use OIDC and provenance, not stored credentials. After the first release, pin the repository's comment job to that commit.
-- Submit the same bytes dependencies first, npm (`--tag latest` for alphas, as above) then PyPI with [attestations](https://docs.pypi.org/attestations/producing-attestations/). During the gap only npm has the new release. Mark notes incomplete until both verify. Resume from immutable assets, skip matching bytes only, submit missing files and stop on any difference. Never overwrite a version.
-- If PyPI marks the release or a file as yanked, stop recovery even if the bytes match. Review the withdrawal before submitting dependent packages.
+### Resume a release
+
+Run `gh workflow run release.yml --ref v0.1.0-alpha.1` from this repository. Approve the deployment again. Do not move a tag. If the source needs a change, use a new version.
+
+- Before publication, the workflow rebuilds and replaces a leftover draft. After publication, it skips the build and uses the immutable assets. Stop on a mutable release, a wrong commit, a changed file, an unexpected file, a withdrawal or wrong provenance. Investigate instead of overwriting or bypassing verification.
+- If an npm name is missing, finish setup for all listed names. If staging fails, check the summary for each package. Other stages can succeed. Check the queue and the public versions before any retry. A scan can return 202 and then 404. Neither proves that you must submit again.
+- The workflow checks npm once a minute for up to an hour. It needs both the version and package listings, `latest`, matching downloads and provenance. Approve pending stages. For a timeout or delayed visibility, use the normal resume command. It does not stage again. **Only when every absent version needs a new submission**, add `-f restage=true`. This stages all missing versions, not a selection.
+- For a partial PyPI upload, wait for the registry to settle. For HTTP 429, respect `Retry-After`. Fix publisher settings if needed, then resume. The workflow checks existing files, stops on a yanked release or file and uploads only missing files. A failed final check is not evidence of a failed upload.
+
+### One-time owner setup
+
+Keep publishing off until setup is complete. Use a public repository, protected `main` and no stored publishing tokens in Actions.
+
+1. In [tag rulesets](https://github.com/evalmany/evalmany/settings/rules), restrict creation of `v*` to the owner (a team of one with bypass). In a separate `v*` ruleset, block updates and deletions with no bypass. Activate both. In [General](https://github.com/evalmany/evalmany/settings), enable immutable releases. Check that `gh api repos/evalmany/evalmany/immutable-releases --jq .enabled` prints `true`.
+2. Create [environments](https://github.com/evalmany/evalmany/settings/environments) `release`, `npm` and `pypi`. For each, select deployment tags `v*` only, no branches. On `release` require reviewer `lzehrung`, allow self-review and disable administrator bypass. The other two need no reviewer.
+3. Create any missing npm names with real `0.1.0-alpha.0` previews and interactive 2FA. Use [npm trust](https://docs.npmjs.com/cli/v12/commands/npm-trust) from an owner session. For each package below, check `npm trust list "$pkg"` first. Use the command for missing entries only. Grant staging, not direct publishing or tag changes. In each package's settings require 2FA and disallow tokens.
+
+   ```sh
+   for pkg in evalmany @evalmany/cases @evalmany/core @evalmany/jest @evalmany/judge \
+     @evalmany/node-test @evalmany/redteam @evalmany/replay @evalmany/report-mlflow \
+     @evalmany/report-otel @evalmany/scorers @evalmany/vitest; do
+     npm trust github "$pkg" --repo evalmany/evalmany --file release.yml --env npm --allow-stage-publish || break
+   done
+   ```
+
+4. For each [PyPI project](https://pypi.org/manage/projects/), select **Manage → Publishing → GitHub**. Set owner `evalmany`, repository `evalmany`, workflow `release.yml`, environment `pypi`. Projects: `evalmany`, `pytest-evalmany`, `evalmany-cases`, `evalmany-core`, `evalmany-judge`, `evalmany-redteam`, `evalmany-replay`, `evalmany-report-mlflow`, `evalmany-report-otel`, `evalmany-scorers`. Create missing projects within PyPI's rate limits. For one remaining name, use a [pending publisher](https://pypi.org/manage/account/publishing/) with these fields and the project name. This does not reserve the name.
+5. Set the [repository variable](https://github.com/evalmany/evalmany/settings/variables/actions) last: `gh variable set RELEASE_ENABLED --body true`. The value must be exactly `true`. To disable future releases, delete the variable. Cancel any run already in progress separately.
+
+### Check a package
+
+Run `gh release verify v0.1.0-alpha.1 -R evalmany/evalmany`. Download `manifest.json` from that release. Run `gh release verify-asset v0.1.0-alpha.1 manifest.json -R evalmany/evalmany`. Repeat with the package archive from the registry and compare its SHA-256 with the manifest.
+
+For npm, run [npm audit signatures](https://docs.npmjs.com/generating-provenance-statements/#verifying-provenance-attestations) in the consuming project and check the package's provenance link. For PyPI, run [pypi-attestations](https://docs.pypi.org/attestations/consuming-attestations/) `verify pypi --repository https://github.com/evalmany/evalmany FILE_URL` for each file. The workflow checks the registry's provenance record for this repository and `release.yml`. That check does not verify the signature.
 
 ## Keeping docs current
 

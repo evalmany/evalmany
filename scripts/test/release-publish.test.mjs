@@ -1,0 +1,445 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import {
+  copyFileSync,
+  existsSync,
+  linkSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { run, waitForNpm } from '../release-publish.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
+
+const root = process.cwd();
+const sha = 'b'.repeat(40);
+const version = '0.1.0-alpha.1';
+const tag = `v${version}`;
+const repository = 'evalmany/evalmany';
+const env = {
+  GITHUB_REF: `refs/tags/${tag}`,
+  GITHUB_SHA: sha,
+  GITHUB_EVENT_NAME: 'push',
+  GITHUB_REPOSITORY: repository,
+  GITHUB_OUTPUT: 'outputs',
+  GITHUB_STEP_SUMMARY: 'summary',
+  RELEASE_ENABLED: 'true',
+  GITHUB_RUN_ID: '10',
+  GITHUB_RUN_ATTEMPT: '1',
+};
+const read = (file) => readFileSync(file, 'utf8');
+const write = (file, data) => writeFileSync(file, JSON.stringify(data));
+const artifact = (name) => ({
+  file: name,
+  size: name.length,
+  sha256: createHash('sha256').update(name).digest('hex'),
+});
+const npm = ['@evalmany/core', 'evalmany'].map((name, i) => ({
+  name,
+  version,
+  registry: 'npm',
+  needs: i ? ['@evalmany/core'] : [],
+  files: [artifact(i ? 'cli.tgz' : 'core.tgz')],
+}));
+const py = {
+  name: 'evalmany',
+  version: '0.1.0a1',
+  registry: 'pypi',
+  needs: [],
+  files: [artifact('py.tar.gz'), artifact('py.whl')],
+};
+const manifest = { commit: sha, version, packages: [...npm, py] };
+const release = { tag_name: tag, id: 123, draft: false, immutable: true };
+const assets = Object.fromEntries(
+  manifest.packages.flatMap((p) => p.files.map((f) => [`dist/release/${f.file}`, f.file])),
+);
+function bundle() {
+  writeFiles('.', { ...assets, 'dist/release/manifest.json': JSON.stringify(manifest) });
+}
+
+// The only programs on PATH are copies of Node. Its first argument selects the fixture script.
+// In particular, neither a broken test nor a changed argument can select an installed publisher.
+const command = `
+const fs = require('node:fs');
+const cmd = require('node:path').basename(process.argv[1]);
+const args = process.argv.slice(2);
+const has = s => args.includes(s);
+const output = obj => console.log(JSON.stringify(obj));
+const read = f => JSON.parse(fs.readFileSync(f));
+fs.appendFileSync('calls', [cmd,...args].join(' ')+'\\n');
+if (fs.existsSync('fail') && args.some(arg=>require('node:path').basename(arg)===read('fail'))) process.exit(2);
+if(cmd==='rev-parse') console.log(read('commit'));
+if(cmd==='merge-base' && fs.existsSync('off-main')) process.exit(1);
+if(cmd==='api') {
+  if(has('DELETE')) {fs.writeFileSync('releases','[]');fs.rmSync('sealed',{recursive:true,force:true})}
+  else if(args.some(arg=>arg.endsWith('/approvals'))) output(read('reviews'));
+  else output([read('releases')]);
+}
+if(cmd==='release') {
+  if(has('create')) {
+    if (!has('--draft') || !has('--verify-tag')) process.exit(3);
+    fs.writeFileSync('notes', fs.readFileSync(0));
+    fs.mkdirSync('sealed');
+    for (const f of args.filter(f=>f.startsWith('dist/release/'))) fs.copyFileSync(f,'sealed/'+require('node:path').basename(f));
+    fs.writeFileSync('releases',JSON.stringify([{...read('target'),draft:true}]));
+  }
+  if(has('edit')) fs.writeFileSync('releases',JSON.stringify([read('target')]));
+  if(has('download')) fs.cpSync('sealed',args[args.indexOf('--dir')+1],{recursive:true});
+}
+if(cmd==='stage') {
+  if(args[0]!=='publish'||!has('--ignore-scripts')||!has('--provenance')||!has('latest')||!has('public')) process.exit(4);
+  const name=args[1].endsWith('cli.tgz')?'evalmany':'@evalmany/core';
+  output({[name]:{stageId:'receipt-'+fs.readFileSync(args[1],'utf8'),shasum:'display'}});
+}`;
+let bin;
+beforeAll(() => {
+  bin = mkdtempSync(join(tmpdir(), 'release-tools-'));
+  if (process.platform === 'win32') {
+    copyFileSync(process.execPath, join(bin, 'gh.exe'));
+    for (const tool of ['git', 'npm']) linkSync(join(bin, 'gh.exe'), join(bin, `${tool}.exe`));
+  } else for (const tool of ['gh', 'git', 'npm']) symlinkSync(process.execPath, join(bin, tool));
+  return () => rmSync(bin, { recursive: true, force: true });
+});
+const cwd = scratchFolders();
+beforeEach(() => {
+  process.chdir(cwd('release-publish-'));
+  vi.stubEnv('PATH', bin);
+  writeFiles('.', {
+    ...Object.fromEntries(
+      ['api', 'release', 'rev-parse', 'merge-base', 'stage'].map((name) => [name, command]),
+    ),
+    'package.json': '{"type":"commonjs"}',
+    'packages/core/package.json': JSON.stringify(npm[0]),
+    'packages/cli/package.json': JSON.stringify(npm[1]),
+    'python/cli/pyproject.toml': '[project]\nname = "evalmany"\nversion = "0.1.0a1"\n',
+    'CHANGELOG.md': `## Unreleased\nLater\n\n## ${version} - 2026-12-28\n\nThese notes\n\n## 0.0.1\nOlder`,
+    calls: '',
+    summary: '',
+    outputs: '',
+  });
+  write('commit', sha);
+  write('releases', []);
+  write('target', release);
+  write('reviews', [
+    { state: 'approved', user: { login: 'lzehrung' }, environments: [{ name: 'release' }] },
+  ]);
+});
+afterEach(() => {
+  process.chdir(root);
+  vi.unstubAllEnvs();
+});
+
+it.each([
+  [{ RELEASE_ENABLED: 'TRUE' }, 'off'],
+  [{ RELEASE_ENABLED: '' }, 'off'],
+  [{ GITHUB_EVENT_NAME: 'workflow_dispatch', RELEASE_ENABLED: 'false' }, 'dry'],
+  [{ GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }, 'dry'],
+])('keeps %j away from the release environment', async (override, mode) => {
+  await run('guard', { ...env, ...override });
+  expect(read('outputs')).toContain(`mode=${mode}`);
+  expect(read('summary')).toMatch(/disabled|rehears/i);
+  expect(read('calls')).toBe('');
+});
+it.each([
+  [{ GITHUB_REPOSITORY: 'other/fork' }, /repository/i],
+  [{ GITHUB_REF: 'refs/heads/main' }, /tag/i],
+  [{ GITHUB_REF: 'refs/tags/v00.1.0' }, /tag/i],
+  [{ GITHUB_REF: 'refs/tags/v0.1.0-alpha.01' }, /tag/i],
+  [{ GITHUB_REF: 'refs/tags/v0.1.0-beta.1' }, /tag/i],
+  [{ GITHUB_REF: 'refs/tags/v0.1.1' }, /version/i],
+  [{ GITHUB_SHA: 'c'.repeat(40) }, /commit/i],
+])('refuses a bad release event %j', async (override, error) => {
+  await expect(run('guard', { ...env, ...override })).rejects.toThrow(error);
+  expect(read('outputs')).toBe('');
+});
+it('requires main ancestry, matching Python releases, and the version’s notes', async () => {
+  write('off-main', true);
+  await expect(run('guard', env)).rejects.toThrow(/merge-base|main/);
+  rmSync('off-main');
+  const pyfile = 'python/cli/pyproject.toml';
+  const original = read(pyfile);
+  writeFileSync(pyfile, original.replace('0.1.0a1', '0.1.0a2'));
+  await expect(run('guard', env)).rejects.toThrow(/version/i);
+  writeFileSync(pyfile, original);
+  writeFileSync('CHANGELOG.md', '## Unreleased\n');
+  await expect(run('guard', env)).rejects.toThrow(/CHANGELOG/);
+});
+it.each([
+  [[]],
+  [[{ state: 'rejected', user: { login: 'lzehrung' }, environments: [{ name: 'release' }] }]],
+  [[{ state: 'approved', user: { login: 'other' }, environments: [{ name: 'release' }] }]],
+  [[{ state: 'approved', user: { login: 'lzehrung' }, environments: [{ name: 'other' }] }]],
+])('requires an owner review on release, not %j', async (reviews) => {
+  bundle();
+  write('reviews', reviews);
+  await expect(run('release', env)).rejects.toThrow(/approval/i);
+  expect(read('calls')).not.toContain('release create');
+});
+it('discards a leftover draft, attaches only tested bytes, then resumes without a build', async () => {
+  write('releases', [{ ...release, draft: true }]);
+  bundle();
+  await run('guard', env);
+  expect(read('outputs')).toContain('mode=new');
+  await run('release', env);
+  expect(read('calls')).toMatch(
+    /DELETE[\s\S]*release create[\s\S]*release edit[\s\S]*release verify/,
+  );
+  expect(read('notes').trim()).toBe('These notes');
+  expect(readdirSync('sealed').sort()).toEqual(readdirSync('dist/release').sort());
+  expect(read('outputs')).toContain('created=1');
+  rmSync('dist', { recursive: true });
+  writeFileSync('calls', '');
+  writeFileSync('outputs', '');
+  await run('guard', env);
+  expect(read('outputs')).toContain('mode=resume');
+  await run('release', env);
+  expect(read('calls')).not.toMatch(/DELETE|create|edit/);
+  expect(read('outputs')).not.toContain('created=1');
+}, 30000);
+it.each(['create', 'edit', 'verify'])(
+  'recovers a failed GitHub %s without replacing a published release',
+  async (failed) => {
+    bundle();
+    write('fail', failed);
+    await expect(run('release', env)).rejects.toThrow(new RegExp(failed));
+    rmSync('fail');
+    writeFileSync('calls', '');
+    await run('release', env);
+    const calls = read('calls');
+    expect(calls).toContain('release verify');
+    if (failed === 'verify') expect(calls).not.toMatch(/DELETE|create|edit/);
+    else expect(calls).toContain('release create');
+  },
+  30000,
+);
+it('rejects a mutable release or failed verification without revising a public release', async () => {
+  write('releases', [{ ...release, immutable: false }]);
+  await expect(run('release', env)).rejects.toThrow(/immutable/);
+  write('releases', [release]);
+  write('fail', 'verify');
+  await expect(run('release', env)).rejects.toThrow(/verify/);
+  expect(read('calls')).not.toMatch(/DELETE|create|edit/);
+});
+it('stops before publication on corrupted or incomplete artifacts', async () => {
+  bundle();
+  writeFileSync('dist/release/cli.tgz', 'changed');
+  await expect(run('release', env)).rejects.toThrow(/cli.tgz/);
+  bundle();
+  rmSync('dist/release/cli.tgz');
+  await expect(run('release', env)).rejects.toThrow(/cli.tgz/);
+  bundle();
+  write('dist/release/manifest.json', { ...manifest, commit: 'd'.repeat(40) });
+  await expect(run('release', env)).rejects.toThrow(/commit/);
+  expect(read('calls')).not.toContain('release create');
+});
+
+async function registry(test) {
+  const state = {
+    visible: new Set(),
+    missing: [],
+    latest: version,
+    workflow: 'release.yml',
+    files: [],
+    attempt: 0,
+  };
+  function npmRoute({ name, files: [{ file }] }, path, origin, json, res) {
+    const data = {
+      name,
+      version,
+      dist: { tarball: `${origin}/${file}`, attestations: { url: `${origin}/proof` } },
+    };
+    if (path === `/${name}/${version}` && state.visible.has(name)) return json(data);
+    if (path === `/${name}` && !state.missing.includes(name))
+      return json({
+        name,
+        versions: state.visible.has(name) && !state.lag ? { [version]: data } : {},
+        'dist-tags': { latest: state.latest },
+      });
+    if (path === `/${file}`) return res.end(state.bad || file);
+    return null;
+  }
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(req.url);
+    const origin = `http://${req.headers.host}`;
+    const json = (value) => res.end(JSON.stringify(value));
+    assert.equal(req.method, 'GET');
+    if (npm.some((pkg) => npmRoute(pkg, path, origin, json, res))) return;
+    if (path === '/proof') {
+      const workflow = {
+        repository: `https://github.com/${repository}`,
+        path: `.github/workflows/${state.workflow}`,
+      };
+      const payload = Buffer.from(
+        JSON.stringify({ predicate: { buildDefinition: { externalParameters: { workflow } } } }),
+      ).toString('base64');
+      return json({
+        attestations: [
+          {
+            predicateType: 'https://slsa.dev/provenance/v1',
+            bundle: { dsseEnvelope: { payload } },
+          },
+        ],
+      });
+    }
+    if (path === `/pypi/evalmany/${py.version}/json` && state.files.length)
+      return json({
+        info: { yanked: state.yank },
+        urls: state.files.map((filename) => ({
+          filename,
+          url: `${origin}/${filename}`,
+          yanked: state.yanked === filename,
+        })),
+      });
+    if (path.startsWith('/integrity/'))
+      return json({
+        attestation_bundles: [
+          {
+            publisher: { kind: 'GitHub', repository, workflow: state.pyWorkflow ?? state.workflow },
+            attestations: [{ version: 1 }],
+          },
+        ],
+      });
+    if (state.files.includes(path.slice(1))) return res.end(state.badPy ?? path.slice(1));
+    return res.writeHead(state.status ?? 404).end();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}`;
+  write('releases', [release]);
+  writeFiles(
+    '.',
+    Object.fromEntries(
+      Object.entries(assets).map(([path, bytes]) => [
+        path.replace('dist/release', 'sealed'),
+        bytes,
+      ]),
+    ),
+  );
+  write('sealed/manifest.json', manifest);
+  try {
+    await test(state, { npm: url, pypi: url });
+  } finally {
+    server.close();
+  }
+}
+it('stages nothing if a name is missing; normal recovery never restages or runs a new build', async () => {
+  await registry(async (s, bases) => {
+    s.missing = ['evalmany', '@evalmany/core'];
+    await expect(run('npm', { ...env, CREATED: '1' }, bases)).rejects.toThrow(
+      /@evalmany\/core.*evalmany.*CONTRIBUTING/,
+    );
+    s.missing = [];
+    // An earlier approval can still be scanning. A resume must reach the poll loop.
+    s.status = 202;
+    await run('npm', env, bases);
+    await run('npm', { ...env, CREATED: '1', GITHUB_RUN_ATTEMPT: '2' }, bases);
+    expect(read('summary')).toMatch(/Staged Packages/);
+    expect(read('calls')).not.toContain('stage publish');
+    expect(read('calls')).not.toContain('release create');
+  });
+});
+it('reports a stage failure, continues in order and restages only the missing version', async () => {
+  await registry(async (s, bases) => {
+    write('fail', 'core.tgz');
+    await run('npm', { ...env, CREATED: '1' }, bases);
+    expect(read('summary')).toMatch(/@evalmany\/core.*failed[\s\S]*receipt-cli.tgz/i);
+    expect(read('calls')).toMatch(/stage publish .*core.tgz[\s\S]*stage publish .*cli.tgz/);
+    rmSync('fail');
+    s.visible.add('evalmany');
+    writeFileSync('calls', '');
+    await run('npm', { ...env, RESTAGE: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch' }, bases);
+    expect(
+      read('calls')
+        .split('\n')
+        .filter((line) => line.startsWith('stage publish')),
+    ).toEqual([expect.stringContaining('core.tgz')]);
+  });
+});
+it('uses the public versions, packuments and latest, even after a partial batch', async () => {
+  await registry(async (s, bases) => {
+    s.status = 202;
+    s.latest = '0.1.0-alpha.0';
+    const scans = [
+      { status: 404 },
+      { visible: new Set([npm[0].name]) },
+      { visible: new Set(npm.map((p) => p.name)), lag: true },
+      { lag: false },
+      { latest: version },
+    ];
+    const sleep = vi.fn(async (ms) => {
+      expect(ms).toBe(60000);
+      Object.assign(s, scans[s.attempt++]);
+    });
+    await waitForNpm({ packages: npm }, bases, () => 60000 * s.attempt, sleep);
+    expect(sleep).toHaveBeenCalledTimes(5);
+    s.visible.delete('evalmany');
+    await expect(
+      waitForNpm(
+        { packages: npm, version },
+        bases,
+        () => s.attempt * 60000,
+        async () => {
+          s.attempt += 60;
+        },
+      ),
+    ).rejects.toThrow(/evalmany.*gh workflow run.*--ref v0.1.0-alpha.1/);
+  });
+});
+it('stops on changed public bytes or foreign provenance and never uploads PyPI early', async () => {
+  await registry(async (s, bases) => {
+    s.visible.add(npm[0].name);
+    s.bad = 'changed';
+    await expect(run('npm', { ...env, CREATED: '1' }, bases)).rejects.toThrow(/different bytes/);
+    s.bad = '';
+    s.workflow = 'other.yml';
+    await expect(run('wait-npm', env, bases)).rejects.toThrow(/provenance/);
+    expect(read('calls')).not.toContain('stage publish');
+    s.workflow = 'release.yml';
+    await expect(run('pypi', env, bases)).rejects.toThrow(/evalmany/);
+    expect(existsSync('dist/pypi')).toBe(false);
+  });
+});
+it('recovers a partial PyPI release from sealed files only, then checks both registries', async () => {
+  await registry(async (s, bases) => {
+    s.visible = new Set(npm.map((p) => p.name));
+    s.files = ['py.tar.gz'];
+    await run('pypi', env, bases);
+    expect(readdirSync('dist/pypi')).toEqual(['py.whl']);
+    expect(read('dist/pypi/py.whl')).toBe('py.whl');
+    expect(read('outputs')).toContain('upload=true');
+    await expect(run('verify', env, bases)).rejects.toThrow(/py.whl/);
+    s.files.push('py.whl');
+    await run('verify', env, bases);
+    expect(read('summary')).toMatch(/verified/i);
+    rmSync('dist/pypi', { recursive: true });
+    writeFileSync('outputs', '');
+    await run('pypi', env, bases);
+    expect(read('outputs')).not.toContain('upload=true');
+    s.visible.clear();
+    await expect(run('verify', env, bases)).rejects.toThrow(/core.tgz/);
+  });
+});
+it.each([
+  [{ files: [], status: 429 }, /429/],
+  [{ yank: true }, /yanked/],
+  [{ yanked: 'py.whl' }, /yanked/],
+  [{ files: ['extra.whl'] }, /extra.whl/],
+  [{ badPy: 'different' }, /different bytes/],
+  [{ pyWorkflow: 'other.yml' }, /provenance/],
+])('refuses unsafe PyPI state %j before copying a file', async (change, error) => {
+  await registry(async (s, bases) => {
+    s.visible = new Set(npm.map((p) => p.name));
+    s.files = ['py.whl'];
+    Object.assign(s, change);
+    await expect(run('pypi', env, bases)).rejects.toThrow(error);
+    expect(existsSync('dist/pypi')).toBe(false);
+  });
+});

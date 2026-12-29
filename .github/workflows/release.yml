@@ -1,20 +1,50 @@
-name: Release rehearsal
+name: Release
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      restage:
+        description: Stage missing npm versions again after checking the queue
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency: release
 jobs:
-  dry:
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.check.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.0"
+          package-manager-cache: false
+      - id: check
+        env:
+          RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-publish.mjs guard
+  build:
+    needs: guard
+    if: needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'dry'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "26.13.0"
+      - *node
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
@@ -22,9 +52,100 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm sync:python
       - run: pnpm release:dry
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-dry
+          name: release-${{ github.run_attempt }}
           path: dist/release
           if-no-files-found: error
           retention-days: 3
+  release:
+    needs: [guard, build]
+    if: >-
+      !cancelled() && vars.RELEASE_ENABLED == 'true' && (needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'resume') &&
+      (needs.build.result == 'success' || (needs.guard.outputs.mode == 'resume' && needs.build.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      attestations: read
+    environment: release
+    outputs:
+      created: ${{ steps.seal.outputs.created }}
+    steps:
+      - &helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/*.mjs
+            /CHANGELOG.md
+      - *node
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.guard.outputs.mode == 'new'
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: dist/release
+      - id: seal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-publish.mjs release
+  npm:
+    needs: [guard, release]
+    if: >-
+      !cancelled() && vars.RELEASE_ENABLED == 'true' && (needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'resume') &&
+      needs.release.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: &registry
+      contents: read
+      attestations: read
+      id-token: write
+    environment: npm
+    steps:
+      - *helpers
+      - *node
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CREATED: ${{ needs.release.outputs.created }}
+          RESTAGE: ${{ inputs.restage }}
+        run: node scripts/release-publish.mjs npm
+  wait-npm:
+    needs: [guard, npm]
+    if: >-
+      !cancelled() && vars.RELEASE_ENABLED == 'true' && (needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'resume') &&
+      needs.npm.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - *helpers
+      - *node
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-publish.mjs wait-npm
+  pypi:
+    needs: [guard, wait-npm]
+    if: >-
+      !cancelled() && vars.RELEASE_ENABLED == 'true' && (needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'resume') &&
+      needs.wait-npm.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: *registry
+    environment: pypi
+    steps:
+      - *helpers
+      - *node
+      - id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-publish.mjs pypi
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        if: steps.prepare.outputs.upload == 'true'
+        with:
+          packages-dir: dist/pypi/
+      - run: node scripts/release-publish.mjs verify

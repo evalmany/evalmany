@@ -24,35 +24,87 @@ import {
 const WRITES = {
   'check.yml': { comment: ['pull-requests'] },
   'evals.yml': { publish: ['contents'] },
+  'release.yml': { release: ['contents'], npm: ['id-token'], pypi: ['id-token'] },
 };
 // The only job that keeps the token in `.git/config`: it pushes to the `eval-history` branch.
 const PUSHING = { 'evals.yml': ['publish'] };
 
 const workflows = readWorkflows();
 
-function dryOnly(release) {
-  expect(release.on).toEqual({ workflow_dispatch: null });
-  expect(Object.keys(release.jobs)).toEqual(['dry']);
-  const job = release.jobs.dry;
-  expect(job.permissions).toBeUndefined();
-  expect(job.environment).toBeUndefined();
-  expect(job['timeout-minutes']).toBeGreaterThan(0);
-  expect(JSON.stringify(release)).not.toMatch(/secrets|id-token|publish/i);
-  expect(job.steps.map((step) => step.run ?? step.uses.split('@')[0])).toEqual([
-    'actions/checkout',
-    'pnpm/action-setup',
-    'actions/setup-node',
-    'astral-sh/setup-uv',
-    'pnpm install --frozen-lockfile',
-    'pnpm sync:python',
-    'pnpm release:dry',
-    'actions/upload-artifact',
-  ]);
+function guarded(release) {
+  expect(release.on).toEqual({
+    push: { tags: ['v*'] },
+    workflow_dispatch: {
+      inputs: {
+        restage: {
+          type: 'boolean',
+          default: false,
+          description: expect.any(String),
+        },
+      },
+    },
+  });
+  const { jobs } = release;
+  const names = ['guard', 'build', 'release', 'npm', 'wait-npm', 'pypi'];
+  expect(Object.keys(jobs)).toEqual(names);
+  expect(jobs.guard.outputs.mode).toBe(`\${{ steps.check.outputs.mode }}`);
+  expect(jobs.guard.steps.find((step) => step.id === 'check')).toMatchObject({
+    run: 'node scripts/release-publish.mjs guard',
+    env: { RELEASE_ENABLED: `\${{ vars.RELEASE_ENABLED }}` },
+  });
+  for (const [index, name] of names.entries()) {
+    const job = jobs[name];
+    const writer = Object.hasOwn(WRITES['release.yml'], name);
+    expect(job.environment).toBe(writer ? name : undefined);
+    expect(job.permissions?.['id-token']).toBe(
+      ['npm', 'pypi'].includes(name) ? 'write' : undefined,
+    );
+    expect(job['timeout-minutes']).toBeGreaterThan(0);
+    if (index >= 2) {
+      expect(job.needs).toEqual(['guard', names[index - 1]]);
+      const previous =
+        name === 'release'
+          ? "(needs.build.result == 'success' || (needs.guard.outputs.mode == 'resume' && needs.build.result == 'skipped'))"
+          : `needs.${names[index - 1]}.result == 'success'`;
+      expect(job.if).toBe(
+        `!cancelled() && vars.RELEASE_ENABLED == 'true' && (needs.guard.outputs.mode == 'new' || needs.guard.outputs.mode == 'resume') && ${previous}`,
+      );
+    }
+    const steps = job.steps.map((step) => step.run ?? step.uses.split('@')[0]);
+    const tools = ['actions/checkout', 'actions/setup-node'];
+    const run = `node scripts/release-publish.mjs ${name}`;
+    const allowed = {
+      guard: [...tools, run],
+      build: [
+        'actions/checkout',
+        'pnpm/action-setup',
+        'actions/setup-node',
+        'astral-sh/setup-uv',
+        'pnpm install --frozen-lockfile',
+        'pnpm sync:python',
+        'pnpm release:dry',
+        'actions/upload-artifact',
+      ],
+      release: [...tools, 'actions/download-artifact', run],
+      npm: [...tools, run],
+      'wait-npm': [...tools, run],
+      pypi: [
+        ...tools,
+        run,
+        'pypa/gh-action-pypi-publish',
+        'node scripts/release-publish.mjs verify',
+      ],
+    };
+    expect(steps).toEqual(allowed[name]);
+  }
+  const publish = jobs.pypi.steps.find((step) => step.uses?.startsWith('pypa/'));
+  expect(publish.with).toEqual({ 'packages-dir': 'dist/pypi/' });
+  expect(publish.if).toBe("steps.prepare.outputs.upload == 'true'");
 }
 
-it('allows no publication path from the manual release rehearsal', () => {
-  const { workflow: release } = workflows.find((file) => file.name === 'release.yml');
-  dryOnly(release);
+const releaseWorkflow = workflows.find((file) => file.name === 'release.yml').workflow;
+it('limits release writes to the reviewed tag path and keeps rehearsal read-only', () => {
+  guarded(releaseWorkflow);
   const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
   expect(scripts['release:dry']).toBe('node scripts/release.mjs');
   expect(scripts['prerelease:dry'] ?? scripts['postrelease:dry']).toBeUndefined();
@@ -60,10 +112,9 @@ it('allows no publication path from the manual release rehearsal', () => {
   const writePath =
     /\b(?:publish|upload|twine|NPM_TOKEN|NODE_AUTH_TOKEN|UV_PUBLISH_TOKEN|gh\W+release|git\W+(?:push|tag))\b|\bmethod['"]?\s*[:=](?!\s*['"]GET['"])|\b(?:requests|httpx|axios)\.(?!get\b)\w+\(|['"](?:POST|PUT|PATCH|DELETE|OPTIONS)['"]/;
   const sources = new Map(
-    globSync('scripts/release*').map((path) => [
-      path.replaceAll('\\', '/'),
-      readFileSync(path, 'utf8'),
-    ]),
+    globSync('scripts/release*')
+      .filter((path) => !path.endsWith('release-publish.mjs'))
+      .map((path) => [path.replaceAll('\\', '/'), readFileSync(path, 'utf8')]),
   );
   for (const [path, source] of sources) expect(source, path).not.toMatch(writePath);
   for (const [path, mutation] of [
@@ -73,9 +124,69 @@ it('allows no publication path from the manual release rehearsal', () => {
     expect(sources.has(path)).toBe(true);
     expect(`${sources.get(path)}\n${mutation}`).toMatch(writePath);
   }
-  const unsafe = structuredClone(release);
-  unsafe.jobs.dry.steps.push({ run: 'npm publish' });
-  expect(() => dryOnly(unsafe)).toThrow();
+});
+
+it.each([
+  [
+    'pull_request',
+    (w) => {
+      w.on.pull_request = null;
+    },
+  ],
+  [
+    'schedule',
+    (w) => {
+      w.on.schedule = [];
+    },
+  ],
+  ['an extra publisher', (w) => w.jobs.build.steps.push({ run: 'npm publish' })],
+  [
+    'an extra environment',
+    (w) => {
+      w.jobs.guard.environment = 'release';
+    },
+  ],
+  [
+    'an extra OIDC right',
+    (w) => {
+      w.jobs.release.permissions['id-token'] = 'write';
+    },
+  ],
+  [
+    'a missing gate',
+    (w) => {
+      w.jobs.release.if = 'always()';
+    },
+  ],
+  [
+    'a missing switch',
+    (w) => {
+      w.jobs.npm.if = w.jobs.npm.if.replace("vars.RELEASE_ENABLED == 'true'", 'true');
+    },
+  ],
+  [
+    'a missing tag check',
+    (w) => {
+      w.jobs.pypi.if = w.jobs.pypi.if.replace("needs.guard.outputs.mode == 'new'", 'true');
+    },
+  ],
+  [
+    'a skipped barrier',
+    (w) => {
+      w.jobs.pypi.needs = ['guard', 'npm'];
+    },
+  ],
+  ['an install', (w) => w.jobs.npm.steps.push({ run: 'pnpm install' })],
+  [
+    'skipping existing bytes',
+    (w) => {
+      w.jobs.pypi.steps.find((s) => s.uses?.startsWith('pypa/')).with['skip-existing'] = true;
+    },
+  ],
+])('rejects %s on the release path', (_, mutate) => {
+  const copy = structuredClone(releaseWorkflow);
+  mutate(copy);
+  expect(() => guarded(copy)).toThrow();
 });
 
 describe('the workflows of the repository', () => {

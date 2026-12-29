@@ -13,6 +13,8 @@ export function verifyBundle(dir, expected) {
   if (expected) assert.deepEqual(manifest, expected);
   const files = manifest.packages.flatMap((pkg) => pkg.files);
   assert.deepEqual(readdirSync(dir).sort(), ['manifest.json', ...files.map((f) => f.file)].sort());
+  for (const { file } of files)
+    assert(/^[\w.-]+\.(tgz|whl|tar\.gz)$/.test(file), `Unexpected asset ${file}`);
   for (const entry of files)
     assert.deepEqual(fingerprint(dir, entry.file), entry, `${entry.file} changed`);
   return manifest;
@@ -61,9 +63,9 @@ export function plan({ packages }, state) {
   return { skip, submit };
 }
 
-async function get(url, missing = false) {
+async function get(url, missing = false, pending = false) {
   const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
-  if (missing && response.status === 404) return null;
+  if ((missing && response.status === 404) || (pending && response.status === 202)) return null;
   if (response.status !== 200) throw new Error(`${url}: HTTP ${response.status}`);
   return response;
 }
@@ -79,26 +81,93 @@ function pypiFiles(data, name, version) {
   return urls;
 }
 
-/** No default registry and no write operations. Only metadata 404 means absent. */
-export async function registryState({ packages }, bases) {
+export const repository = 'evalmany/evalmany';
+
+async function metadata(url, pending = false) {
+  const response = await get(url, true, pending);
+  return response ? response.json() : null;
+}
+
+function npmProof({ attestations }) {
+  return attestations.some(({ predicateType, bundle }) => {
+    if (predicateType !== 'https://slsa.dev/provenance/v1') return false;
+    const { predicate } = JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString());
+    const { workflow } = predicate.buildDefinition.externalParameters;
+    return (
+      workflow.repository === `https://github.com/${repository}` &&
+      workflow.path === '.github/workflows/release.yml'
+    );
+  });
+}
+
+async function pyProof(base, name, version, file) {
+  const proof = await metadata(new URL(`integrity/${name}/${version}/${file}/provenance`, base));
+  assert(
+    proof?.attestation_bundles.some(
+      ({ publisher, attestations }) =>
+        publisher.kind === 'GitHub' &&
+        publisher.repository === repository &&
+        publisher.workflow === 'release.yml' &&
+        attestations.length,
+    ),
+    `Missing or wrong provenance for ${file}`,
+  );
+}
+
+// During scanning, the version endpoint and the installer's package document can disagree.
+// Either one rules out another submission. Both must agree before consumers can proceed.
+async function npmFile({ name, version, files: [{ file, sha256 }] }, base, staging, unknown) {
+  const path = name.replace('/', '%2F');
+  const [pack, detail] = await Promise.all([
+    metadata(new URL(path, base), !staging),
+    metadata(new URL(`${path}/${version}`, base), !staging),
+  ]);
+  if (!pack) unknown.push(name);
+  const listed = pack?.versions[version];
+  const data = detail ?? listed;
+  if (!data) return null;
+  assert(data.name === name && data.version === version, `Wrong npm identity for ${name}`);
+  if (detail && listed)
+    assert.equal(detail.dist.tarball, listed.dist.tarball, `Conflicting URLs for ${name}`);
+  const artifact = await get(data.dist.tarball, !staging, !staging);
+  if (!artifact) return null;
+  const hash = digest(new Uint8Array(await artifact.arrayBuffer()));
+  assert.equal(hash, sha256, `${file} already exists with different bytes`);
+  if (!staging) {
+    if (!(listed && detail) || pack['dist-tags'].latest !== version) return null;
+    const url = data.dist.attestations?.url;
+    const proof = url && (await metadata(url, true));
+    if (!proof) return null;
+    assert(npmProof(proof), `Wrong provenance for ${name}`);
+  }
+  return [file, hash];
+}
+
+export async function registryState({ packages }, bases, staging = false) {
   const state = new Map();
-  for (const { registry, name, version, files } of packages) {
-    const npm = registry === 'npm';
-    const path = npm ? `${name.replace('/', '%2F')}/${version}` : `pypi/${name}/${version}/json`;
-    const response = await get(new URL(path, bases[registry]), true);
-    if (!response) continue;
-    const data = await response.json();
-    const urls = npm
-      ? [{ filename: files[0].file, url: data.dist.tarball }]
-      : pypiFiles(data, name, version);
-    for (const { filename, url } of urls) {
+  const unknown = [];
+  for (const pkg of packages) {
+    const { registry, name, version, files } = pkg;
+    if (registry === 'npm') {
+      const result = await npmFile(pkg, bases.npm, staging, unknown);
+      if (result) state.set(...result);
+      continue;
+    }
+    const data = await metadata(new URL(`pypi/${name}/${version}/json`, bases.pypi));
+    if (!data) continue;
+    for (const { filename, url } of pypiFiles(data, name, version)) {
       assert(
         files.some((f) => f.file === filename) && !state.has(filename),
         `Unexpected registry file ${filename}`,
       );
       const artifact = await get(url);
       state.set(filename, digest(new Uint8Array(await artifact.arrayBuffer())));
+      await pyProof(bases.pypi, name, version, filename);
     }
   }
+  if (staging && unknown.length)
+    throw new Error(
+      `Create npm names first: ${unknown.join(', ')}. https://github.com/${repository}/blob/main/CONTRIBUTING.md#release`,
+    );
   return state;
 }
