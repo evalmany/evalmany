@@ -38,11 +38,7 @@ export type HistoryEnd = Timing & {
   };
 };
 export type HistoryEvent =
-  | HistoryStart
-  | HistoryCaseStart
-  | HistoryTrial
-  | HistoryCase
-  | HistoryEnd;
+  HistoryStart | HistoryCaseStart | HistoryTrial | HistoryCase | HistoryEnd;
 type CheckedEvent =
   | HistoryEvent
   | Pick<TrialStarted, 'type' | 'caseId' | 'trial'>

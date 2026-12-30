@@ -53,6 +53,21 @@ describe('dependency maintenance', () => {
   const { updates } = parse(readFileSync('.github/dependabot.yml', 'utf8'));
   const config = (name) => updates.find((rule) => rule['package-ecosystem'] === name);
   const npm = config('npm');
+  it.each([
+    ['npm', ['@biomejs/*', 'typescript']],
+    ['uv', ['ruff', 'mypy']],
+  ])('groups %s checkers separately before the catch-all group', (ecosystem, patterns) => {
+    const groups = Object.values(config(ecosystem).groups);
+    const checkerIndex = groups.findIndex(
+      (group) =>
+        group.patterns?.length === patterns.length &&
+        patterns.every((pattern) => group.patterns.includes(pattern)) &&
+        !group['exclude-patterns']?.length,
+    );
+    const catchAllIndex = groups.findIndex((group) => group.patterns?.includes('*'));
+    expect(checkerIndex).toBeGreaterThanOrEqual(0);
+    expect(catchAllIndex).toBeGreaterThan(checkerIndex);
+  });
   it('keeps floor fixtures and published ranges out of version edits', () => {
     for (const name of ['npm', 'uv'])
       expect(config(name)?.['versioning-strategy']).toBe('lockfile-only');

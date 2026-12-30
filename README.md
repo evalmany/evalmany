@@ -61,7 +61,6 @@ npx vitest run evals --reporter=verbose
      ↳ 3/3 trials passed
 ```
 
-
 ## Why evalmany
 
 - **Test and gate.** Keep evals in Vitest or pytest. Replay replies in CI and compare PRs; the gate separates regressions, errors, coverage, and cost ([regression rule](packages/cli/README.md#the-regression-rule)).

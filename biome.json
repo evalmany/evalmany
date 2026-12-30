@@ -76,6 +76,14 @@
   },
   "overrides": [
     {
+      "includes": [
+        "spec/fixtures/canonical-json.json",
+        "spec/fixtures/judge-options.json",
+        "spec/fixtures/spans/invalid.json"
+      ],
+      "linter": { "rules": { "suspicious": { "noDuplicateObjectKeys": "off" } } }
+    },
+    {
       "includes": ["scripts/**", "**/test/**", "**/fixtures/**", "examples/*/scripts/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     },

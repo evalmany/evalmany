@@ -19,7 +19,6 @@ The case pass rate rises from 11.1% to 98.0% across 99 cases. The comparison gat
 
 The table shows attack success rates, rounded to whole percent: failures among the 12 cases of each form. The cases in this comparison all have a verdict.
 
-
 | Form                  | Undefended | Defended |
 | :-------------------- | ---------: | -------: |
 | `plain`               |        92% |       0% |

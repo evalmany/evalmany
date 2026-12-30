@@ -3,12 +3,7 @@ import type { TokenUsage } from './types.js';
 
 /** A JSON value that a decision model can read. */
 export type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly JsonValue[]
-  | { readonly [key: string]: JsonValue };
+  null | boolean | number | string | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
 /** A named, bounded question about the request state. */
 export type DecisionQuestion =

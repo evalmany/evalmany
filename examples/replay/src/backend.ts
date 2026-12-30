@@ -99,8 +99,7 @@ function isChatPost(request: IncomingMessage): boolean {
 }
 
 type Decision =
-  | { ok: true; model: string; reply: string }
-  | { ok: false; status: number; message: string };
+  { ok: true; model: string; reply: string } | { ok: false; status: number; message: string };
 
 function decide(body: unknown, seen: Map<string, number>): Decision {
   const model = modelName(body);

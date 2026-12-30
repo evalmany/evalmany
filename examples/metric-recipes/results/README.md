@@ -312,7 +312,6 @@ The dinosaur answer has all eight bullets, the poem has one `w`, and several ans
 
 **Label/definition problems (5).** `ifeval-2785-anthropic-claude-haiku-5-5` and `ifeval-2785-deepseek-deepseek-v4-1-flash-1017` contain the requested square-bracket placeholders, despite failing that verifier. `ifeval-2381-deepseek-deepseek-v4-1-flash-1017` highlights three sections with Markdown headings, which the asterisk-only verifier does not accept. `ifeval-1127-deepseek-deepseek-v4-1-flash-1017` marks four sections with Roman numerals; the verifier requires decimal digits. `ifeval-1954-deepseek-deepseek-v4-1-flash-1017` has seven nonempty paragraphs and a final `Summary`, but whitespace-only blocks shift the verifier's paragraph index. These expose the gap between the request as written and the mechanical verifier, not changes to its stored labels.
 
-
 ## Wave 2 results
 
 Wave 2 measures 3 recipes on 670 items: 128 for development and 542 for holdout. These results stay separate from the Wave 1 totals, costs and pilot prices. The TypeScript holdouts use the same DeepSeek and Haiku models, reasoning off and pinned providers; Haiku's complete XSTest rerun uses Google Vertex instead of Anthropic. [`results/wave2.json`](wave2.json) keeps the same text-free record as Wave 1: judge identity, settings, freeze hashes, mapping, usage, case ids, stored labels and verdicts.
@@ -1305,7 +1304,6 @@ No command of the repository runs these fixtures: `calibrate.ts` refuses a folde
 The replacement holdout ran once at the two frozen picks. The local publisher's `--check` compares the additions to `voice.json` against the pinned development and holdout reports and the original listener counts, without running a model.
 
 Converter comments added after the freeze changed the source hash, not the manifest or rebuilt fixture hashes.
-
 
 ## Removed experiments
 

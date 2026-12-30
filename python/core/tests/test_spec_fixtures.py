@@ -109,7 +109,10 @@ def case_of(value: Any) -> Any:
         return value
     fields = {"id", "input", "expected", "tags", "metadata", "skip", "xfail"}
     extras = {key: item for key, item in value.items() if key not in fields}
-    known = {"input": None, **{key: item for key, item in value.items() if key in fields}}
+    known: dict[str, Any] = {
+        "input": None,
+        **{key: item for key, item in value.items() if key in fields},
+    }
     if not extras:
         return EvalCase(**known)
     case = ExtraCase(**known)

@@ -80,8 +80,7 @@ function readRequest(signal: AbortController): Promise<string> {
 }
 
 type Definition =
-  | StudioDefinition<JsonObject, unknown, unknown, unknown>
-  | StudioTestDefinition<JsonObject>;
+  StudioDefinition<JsonObject, unknown, unknown, unknown> | StudioTestDefinition<JsonObject>;
 
 function configObject(value: unknown, name: string): JsonObject {
   if (!isPlainObject(value)) {

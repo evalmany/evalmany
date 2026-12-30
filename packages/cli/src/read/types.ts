@@ -62,12 +62,7 @@ export interface CheckRecord {
 
 /** The fields of `data.judge` that decide whether two judges compare. */
 type JudgeField =
-  | 'template'
-  | 'model'
-  | 'promptHash'
-  | 'settingsHash'
-  | 'promptSource'
-  | 'replyModel';
+  'template' | 'model' | 'promptHash' | 'settingsHash' | 'promptSource' | 'replyModel';
 
 /** The fields that a list leaves out when no score carried the field. */
 type OptionalJudgeField = Exclude<JudgeField, 'template' | 'model' | 'promptHash'>;

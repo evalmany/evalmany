@@ -811,7 +811,8 @@ def test_the_picker_form_in_an_eval_ends_a_case_without_expected_in_error() -> N
 
 def _row_of(metric: str) -> dict[str, Any]:
     """The row of the fixture with whole prompts for the metric."""
-    return next(row for row in FIXTURE["metrics"] if row["metric"] == metric)
+    rows: list[dict[str, Any]] = FIXTURE["metrics"]
+    return next(row for row in rows if row["metric"] == metric)
 
 
 def _agent_definition(row: dict[str, Any], *, record_spans: bool) -> tuple[Any, list[ModelRequest]]:
