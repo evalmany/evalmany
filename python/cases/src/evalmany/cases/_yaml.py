@@ -22,6 +22,9 @@ from evalmany.core.internal import MAX_CASE_FILE_DEPTH, join_surrogate_pairs
 from evalmany.core.util import describe_value
 
 _TAG = "tag:yaml.org,2002:"
+# The parser composes a document recursively. Above this depth the reader stops before that step;
+# below it, a duplicate key is still reported before the nesting.
+_MAX_COMPOSED_DEPTH = 4 * MAX_CASE_FILE_DEPTH
 _INTEGER = re.compile(r"^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$")
 _TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:$|[Tt \t])")
 _RAW_CHARACTER = re.compile(r"[\r\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
@@ -251,6 +254,7 @@ def _walk_events(
     documents = 0
     depth = 0
     depth_line = None
+    too_deep = False
     semantic_error = None
     # One entry for each open collection: the column of a block collection, None for a flow one.
     parents: list[int | None] = []
@@ -270,12 +274,15 @@ def _walk_events(
             depth += 1
             if depth > MAX_CASE_FILE_DEPTH and depth_line is None:
                 depth_line = event.start_mark.line + 1
+            too_deep = too_deep or depth > _MAX_COMPOSED_DEPTH
             parents.append(None if event.flow_style else event.start_mark.column)
         elif isinstance(event, CollectionEndEvent):
             depth -= 1
             parents.pop()
         elif isinstance(event, ScalarEvent):
             _check_wrapped_scalar(event, parents, lines, file)
+    if too_deep:
+        raise TypeError(f"{file}:{depth_line}: {NESTING_ERROR}")
     return depth_line or 1, semantic_error
 
 
