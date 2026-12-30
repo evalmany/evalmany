@@ -1,6 +1,8 @@
 name: dependency-merge
+# Not pull_request_target: GitHub blocks it in public repositories by default. A Dependabot run gets
+# the write permissions of the job; a run from a fork stays read-only.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
 permissions:

@@ -196,19 +196,13 @@ export function secretProblems({ name, workflow }) {
   return problems;
 }
 
-/** Privileged PR and workflow-run events must not run repository code. */
+/** These events run with write access and secrets, also for a pull request from a fork. */
 export function triggerProblems({ name, workflow }) {
   const trigger = workflow.on;
   let events = Object.keys(trigger ?? {});
   if (typeof trigger === 'string') events = [trigger];
   else if (Array.isArray(trigger)) events = trigger;
-  const runsRepositoryCode = stepsOf([{ name, workflow }]).some(({ step }) =>
-    /^(actions\/checkout@|\.\/)/i.test(step.uses),
-  );
   return events
-    .filter(
-      (event) =>
-        event === 'workflow_run' || (event === 'pull_request_target' && runsRepositoryCode),
-    )
+    .filter((event) => ['pull_request_target', 'workflow_run'].includes(event))
     .map((event) => `${name}: forbidden trigger ${event}`);
 }

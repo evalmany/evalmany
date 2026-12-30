@@ -79,7 +79,7 @@ describe('dependency maintenance', () => {
 
   function protectedMerge({ workflow: policy }) {
     expect(policy.on).toEqual({
-      pull_request_target: { branches: ['main'], types: ['opened', 'synchronize', 'reopened'] },
+      pull_request: { branches: ['main'], types: ['opened', 'synchronize', 'reopened'] },
     });
     expect(Object.keys(policy.jobs)).toEqual(['merge']);
     const { steps, ...job } = policy.jobs.merge;
@@ -162,10 +162,10 @@ describe('dependency maintenance', () => {
     ])
       expect(allows({ ...lock, filename })).toBe(false);
   });
-  it.each(['actions/checkout@main', './action'])('rejects %s under pull_request_target', (uses) => {
+  it.each(['actions/checkout@main', './action'])('rejects a step that runs %s', (uses) => {
     const copy = structuredClone(file);
     copy.workflow.jobs.merge.steps.push({ uses });
-    expect(triggerProblems(copy)).toHaveLength(1);
+    expect(() => protectedMerge(copy)).toThrow();
   });
 });
 
