@@ -48,6 +48,7 @@ it('collects each external major, including floors outside the SDK peer list', (
   for (const [alias, value] of Object.entries(judge.devDependencies))
     if (alias.endsWith('-min')) expect(value).not.toContain('99.0.0');
   expect(changes['pnpm-workspace.yaml']).toContain('minimumReleaseAge: 0');
+  expect(changes['pyproject.toml']).not.toMatch(/^exclude-newer/m);
 });
 
 const row = { name: 'demo', version: '1.0.0', ecosystem: 'npm' };

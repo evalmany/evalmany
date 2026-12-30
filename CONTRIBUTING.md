@@ -185,11 +185,15 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 
 ## Dependency updates
 
-Dependabot checks weekly. Version updates wait seven days; security updates do not. npm and uv update lockfiles within existing ranges. Change manifests, floors and out-of-range majors by hand. Review all action updates by hand, including separate PRs for major versions.
+Dependabot checks weekly for version updates within existing ranges. Change manifests, floors and out-of-range majors by hand. Review all action updates by hand, including separate PRs for major versions.
+
+**Both locks require seven days of age**, including transitive packages and security fixes. Dependabot attempts security updates immediately. It can [bypass pnpm’s age limit](https://github.com/dependabot/dependabot-core/pull/15170), but `check` blocks auto-merge. With uv, [the age limit can prevent a PR](https://github.com/dependabot/dependabot-core/issues/16984) until a fix is old enough. Wait for a later weekly update or rerun the check after seven days.
+
+For an urgent fix, review each young release and merge by hand. In `pnpm-workspace.yaml`, add the exact `name@version` to `minimumReleaseAgeExclude`. For Python, set `exclude-newer-package = { demo = "2026-01-02T12:00:00Z" }` and `constraint-dependencies = ["demo==1.2.3"]` under `[tool.uv]` in `pyproject.toml`, using a UTC cutoff after the reviewed uploads and no later than now. Run `uv lock`. Explain each exception in a comment and remove it after seven days.
 
 Only same-repository Dependabot minor and patch updates confined to `pnpm-lock.yaml` and `uv.lock` qualify for auto-merge. The workflow revokes auto-merge on a new push. It checks that `main` requires `check`, `build`, `gitleaks` and `dependency-review` before enabling it. `check` tests the PR head, not the merge result. A workflow-token squash does not trigger another push check, so the resulting `main` commit has not been tested.
 
-The weekly [compatibility check](.github/workflows/compatibility.yml) runs the suites with the committed locks before trying new releases and checking floors against OSV. Run `node scripts/run-offline.mjs "node scripts/compatibility.mjs"` from the root to check `HEAD` in a temporary clone without writing an issue. It needs network access.
+The weekly [compatibility check](.github/workflows/compatibility.yml) runs the suites with the committed locks before trying new releases without either age limit and checking floors against OSV. Run `node scripts/run-offline.mjs "node scripts/compatibility.mjs"` from the root to check `HEAD` in a temporary clone without writing an issue. It needs network access.
 
 The separate `issue` job updates one **Dependency compatibility** issue and closes it on recovery. For **incompatible**, reproduce the failure and fix the adapter or narrow the range. For **advisory**, check the lowest clean release and update the floor and its fixture together. **Next major** is informational and does not keep the issue open. For **could not check**, inspect the log and rerun. A **baseline** failure means the locked setup or suites failed before any upgrade.
 

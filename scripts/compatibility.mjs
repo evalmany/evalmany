@@ -201,7 +201,9 @@ function pinned(file, updates) {
 
 export function prepare(latest) {
   const workspace = 'pnpm-workspace.yaml';
-  const changes = { [workspace]: `${read(workspace)}\nminimumReleaseAge: 0\n` };
+  const changes = {
+    [workspace]: read(workspace).replace(/^minimumReleaseAge: \d+/m, 'minimumReleaseAge: 0'),
+  };
   const pin = (file, updates) => {
     changes[file] = pinned(file, updates);
   };
@@ -234,10 +236,12 @@ export function prepare(latest) {
       (_, name, m) => `${name}==${py(`${name}:${m}`)}`,
     ),
   );
-  changes['pyproject.toml'] = read('pyproject.toml').replace(
-    /"(opentelemetry-[\w-]+|ruamel\.yaml|pytest)(?:==|>=)(\d+)[^"]*"/g,
-    (_, name, m) => `"${name}==${py(`${name}:${m}`)}"`,
-  );
+  changes['pyproject.toml'] = read('pyproject.toml')
+    .replace(/^(?:exclude-newer(?:-package)?|constraint-dependencies) = .*\n/gm, '')
+    .replace(
+      /"(opentelemetry-[\w-]+|ruamel\.yaml|pytest)(?:==|>=)(\d+)[^"]*"/g,
+      (_, name, m) => `"${name}==${py(`${name}:${m}`)}"`,
+    );
   return changes;
 }
 
@@ -308,7 +312,10 @@ async function scan(rows) {
   const { releases, latest } = await resolveVersions(rows, floors);
   for (const [file, contents] of Object.entries(prepare(latest))) writeFileSync(file, contents);
   const setup = await probe('installation and build', () =>
-    command(`${install} && uv lock --upgrade-package httpx && ${sync}`, 10),
+    command(
+      `${install} && uv lock --upgrade-package httpx && uv sync --locked --all-packages --group replay-httpx2-current && pnpm sync:replay-sdks`,
+      10,
+    ),
   );
   if (setup) rows.push(setup);
   else

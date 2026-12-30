@@ -68,6 +68,7 @@ describe('the pytest worker cap', () => {
   it('prepares Python before standalone tests and only reads it during the prepared tests', () => {
     expect(scripts.test).toContain('pnpm sync:python && pnpm test:prepared');
     expect(commandsOf(scripts['sync:python'])).toEqual([
+      ['uv', 'run', '--no-project', 'python', 'scripts/check-uv-age.py'],
       ['uv', 'sync', '--locked', '--all-packages', '--group', 'replay-httpx2-current'],
     ]);
     const pythonCommands = [

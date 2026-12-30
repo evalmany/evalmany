@@ -107,7 +107,8 @@ jobs:
         timeout-minutes: 10
         with:
           deno-version: "2.9.8"
-      - run: pnpm install --frozen-lockfile
+      - name: Install locked packages (under 7 days old? Review and add exact name@version to minimumReleaseAgeExclude in pnpm-workspace.yaml)
+        run: pnpm install --frozen-lockfile
         timeout-minutes: 10
       - run: pnpm sync:python
         timeout-minutes: 10
