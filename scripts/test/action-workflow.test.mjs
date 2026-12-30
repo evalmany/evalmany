@@ -92,6 +92,13 @@ describe('the workflows that run the action of this repository', () => {
     for (const uses of local) expect(existsSync(join(root, uses, 'action.yml')), uses).toBe(true);
   });
 
+  it('post the comment only on a pull request that asks for it, because a comment sends emails', () => {
+    expect(comment.if).toContain(
+      "&& contains(github.event.pull_request.labels.*.name, 'test-comment')",
+    );
+    expect(comment.if).not.toContain('||');
+  });
+
   it('give the comment step the file that the check job keeps for it', () => {
     const [upload] = using(check, 'actions/upload-artifact@');
     const [download] = using(comment, 'actions/download-artifact@');
