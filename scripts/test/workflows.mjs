@@ -202,7 +202,13 @@ export function triggerProblems({ name, workflow }) {
   let events = Object.keys(trigger ?? {});
   if (typeof trigger === 'string') events = [trigger];
   else if (Array.isArray(trigger)) events = trigger;
+  const runsRepositoryCode = stepsOf([{ name, workflow }]).some(({ step }) =>
+    /^(actions\/checkout@|\.\/)/i.test(step.uses),
+  );
   return events
-    .filter((event) => ['pull_request_target', 'workflow_run'].includes(event))
+    .filter(
+      (event) =>
+        event === 'workflow_run' || (event === 'pull_request_target' && runsRepositoryCode),
+    )
     .map((event) => `${name}: forbidden trigger ${event}`);
 }

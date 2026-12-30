@@ -1,8 +1,50 @@
-# Keeps the commit SHAs that the workflows pin up to date: Dependabot opens one pull request for each
-# new release of an action, and changes the version in the comment after the SHA.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      actions: { patterns: ["*"], update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      javascript: { patterns: ["*"], update-types: [minor, patch] }
+    # Keep published ranges and the compatibility matrix under human control.
+    versioning-strategy: lockfile-only
+    exclude-paths:
+      - fixtures/jest-29/package.json
+      - fixtures/jest-29.0.0/package.json
+      - fixtures/jest-30.0.0/package.json
+      - fixtures/vitest-4.1.12/package.json
+      - fixtures/vitest-5.0.3/package.json
+    ignore:
+      - dependency-name: typescript-5.4
+      - dependency-name: yaml-min
+      - dependency-name: smol-toml-min
+      - dependency-name: anthropic0
+      - dependency-name: anthropic0-min
+      - dependency-name: anthropic1-min
+      - dependency-name: ai6
+      - dependency-name: ai6-min
+      - dependency-name: ai7-min
+      - dependency-name: openai6
+      - dependency-name: openai6-min
+      - dependency-name: openai7-min
+      - dependency-name: openai4-min
+      - dependency-name: openai4-responses-min
+      - dependency-name: openai5-min
+      - dependency-name: otel-api-min
+      - dependency-name: otel-sdk-2.8
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    versioning-strategy: lockfile-only
+    groups:
+      python: { patterns: ["*"], update-types: [minor, patch] }

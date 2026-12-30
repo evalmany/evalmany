@@ -1,8 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import jestHarness from '../../fixtures/contract/jest/harness.mjs';
 import vitestHarness from '../../fixtures/contract/vitest/harness.mjs';
+import { scratchFolders, writeFiles } from './helpers.mjs';
 import { readWorkflows, stepsOf, stepsUsing } from './workflows.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -33,7 +36,51 @@ function pythonFloor(file, dependency) {
   return floor;
 }
 
+const scratch = scratchFolders();
+function checkAge(cwd) {
+  return spawnSync('uv', ['run', '--no-project', 'python', join(root, 'scripts/check-uv-age.py')], {
+    cwd,
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+}
+
+describe('Python release age', () => {
+  it('checks every locked distribution and the workspace policy', () => {
+    const result = checkAge(root);
+    expect(result.status, result.stderr).toBe(0);
+  });
+  it('rejects a younger wheel unless both the package and version are reviewed', () => {
+    const dir = scratch('release-age-');
+    const date = new Date(Date.now() - 3600000).toISOString();
+    const run = (config) => {
+      writeFiles(dir, {
+        'pyproject.toml': `[tool.uv]\n${config}\n`,
+        'uv.lock': `[[package]]
+name = "demo"
+version = "2.1.0"
+source = {registry = "https://pypi.org/simple"}
+sdist = {upload-time = "2020-01-01T00:00:00Z"}
+wheels = [{upload-time = "${date}"}]`,
+      });
+      return checkAge(dir);
+    };
+    const policy = 'exclude-newer = "7 days"';
+    const exception = `${policy}\nexclude-newer-package = { demo = "${date}" }`;
+    expect(run('exclude-newer = "6 days"').stderr).toMatch(/7 days/);
+    expect(run(policy).stderr).toMatch(/demo==2\.1\.0.*hours.*exclude-newer-package/);
+    expect(run(exception).status).toBe(1);
+    expect(run(`${exception}\nconstraint-dependencies = ["demo==2.1.1"]`).status).toBe(1);
+    expect(run(`${exception}\nconstraint-dependencies = ["demo==2.1.0"]`).status).toBe(0);
+  });
+});
 describe('the tools of CI', () => {
+  it('holds back releases for a week and allows only exact npm exceptions', () => {
+    const policy = parse(read('pnpm-workspace.yaml'));
+    expect(policy.minimumReleaseAge).toBeGreaterThanOrEqual(7 * 24 * 60);
+    for (const entry of policy.minimumReleaseAgeExclude ?? [])
+      expect(entry).toMatch(/^(?:@[\w.-]+\/)?[\w.-]+@\d+\.\d+\.\d+$/);
+  });
   it.each(['node-version', 'python-version', 'bun-version', 'deno-version', 'version'])(
     'have an exact version in every workflow: %s',
     (key) => {
@@ -135,12 +182,17 @@ describe.each([
 });
 
 describe('the check and the manual matrix', () => {
-  it('creates one check status for each push to main', () => {
-    expect(checkFile.workflow.on).toEqual({ push: { branches: ['main'] } });
+  it('creates one check status for every PR and push to main', () => {
+    expect(checkFile.workflow.on).toEqual({ pull_request: null, push: { branches: ['main'] } });
     expect(checkJob['runs-on']).toBe('ubuntu-latest');
     expect(checkJob.if).toBeUndefined();
     expect(checkJob.strategy).toBeUndefined();
     expect(checkJob.name ?? 'check').toBe('check');
+    for (const run of ['pnpm install --frozen-lockfile', 'pnpm sync:python']) {
+      const step = checkJob.steps.find((s) => s.run === run);
+      expect(step.if).toBeUndefined();
+      expect(step['continue-on-error']).toBeUndefined();
+    }
     const [head] = stepsUsing([checkFile], 'actions/checkout').map(({ step }) => step);
     expect(head.with['fetch-depth']).toBe(0);
     expect(checkJob.steps.find((step) => step.id === 'scope')).toMatchObject({

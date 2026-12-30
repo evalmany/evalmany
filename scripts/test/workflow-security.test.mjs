@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -23,6 +24,8 @@ import {
 // changes this list and the section of CONTRIBUTING.md.
 const WRITES = {
   'check.yml': { comment: ['pull-requests'] },
+  'compatibility.yml': { issue: ['issues'] },
+  'dependency-merge.yml': { merge: ['contents', 'pull-requests'] },
   'evals.yml': { publish: ['contents'] },
   'release.yml': { release: ['contents'], npm: ['id-token'], pypi: ['id-token'] },
 };
@@ -30,6 +33,141 @@ const WRITES = {
 const PUSHING = { 'evals.yml': ['publish'] };
 
 const workflows = readWorkflows();
+
+it('keeps the issue token out of dependency probes and installs nothing in the writer', () => {
+  const { on, jobs } = workflows.find(({ name }) => name === 'compatibility.yml').workflow;
+  expect(Object.keys(on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+  expect(jobs.probe.permissions).toBeUndefined();
+  expect(jobs.issue.needs).toBe('probe');
+  expect(jobs.issue.if).toContain("github.ref == 'refs/heads/main'");
+  expect(jobs.issue.steps.filter((step) => step.run).map((step) => step.run)).toEqual([
+    'node scripts/compatibility.mjs --publish',
+  ]);
+  expect(
+    jobs.issue.steps.filter((step) => step.uses).map((step) => step.uses.split('@')[0]),
+  ).toEqual(['actions/checkout', 'actions/setup-node', 'actions/download-artifact']);
+});
+
+describe('dependency maintenance', () => {
+  const file = workflows.find(({ name }) => name === 'dependency-merge.yml');
+  const { updates } = parse(readFileSync('.github/dependabot.yml', 'utf8'));
+  const config = (name) => updates.find((rule) => rule['package-ecosystem'] === name);
+  const npm = config('npm');
+  it('keeps floor fixtures and published ranges out of version edits', () => {
+    for (const name of ['npm', 'uv'])
+      expect(config(name)?.['versioning-strategy']).toBe('lockfile-only');
+    for (const path of globSync('fixtures/*/package.json')) {
+      const { dependencies, devDependencies } = JSON.parse(readFileSync(path, 'utf8'));
+      const { jest, vitest } = { ...dependencies, ...devDependencies };
+      if (/^\d/.test(jest ?? vitest) || jest?.startsWith('^29.'))
+        expect(npm['exclude-paths']).toContain(path.replaceAll('\\', '/'));
+    }
+  });
+  it('protects aliased development dependencies', () => {
+    for (const path of globSync([
+      'package.json',
+      'packages/*/package.json',
+      'examples/*/package.json',
+      'site/package.json',
+    ])) {
+      const { devDependencies } = JSON.parse(readFileSync(path, 'utf8'));
+      for (const [alias, value] of Object.entries(devDependencies ?? {}))
+        if (value.startsWith('npm:'))
+          expect(npm.ignore).toContainEqual({ 'dependency-name': alias });
+    }
+  });
+
+  function protectedMerge({ workflow: policy }) {
+    expect(policy.on).toEqual({
+      pull_request_target: { branches: ['main'], types: ['opened', 'synchronize', 'reopened'] },
+    });
+    expect(Object.keys(policy.jobs)).toEqual(['merge']);
+    const { steps, ...job } = policy.jobs.merge;
+    expect(job.if).toBe(
+      "github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository",
+    );
+    expect(steps.map((s) => s.uses)).toEqual([
+      undefined,
+      expect.stringMatching(/^dependabot\/fetch-metadata@[a-f0-9]{40}$/),
+      undefined,
+      undefined,
+    ]);
+    expect(steps[0].run).toContain('gh pr merge "$PR" --disable-auto');
+    expect(steps[1].with).toBeUndefined();
+    expect(steps[1].if).toBe("github.actor == 'dependabot[bot]'");
+    expect(steps[2].if).toBe("steps.metadata.outcome == 'success'");
+    expect(steps[3].if).toBe("steps.policy.outputs.allow == 'true'");
+    expect(steps[3].run).toBe('gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"');
+  }
+  it('revokes before checking the new revision without a checkout', () => protectedMerge(file));
+  it.each(['author', 'repository', 'verification', 'checkout', 'decision', 'revoke', 'sha'])(
+    'rejects a lost %s guard',
+    (key) => {
+      const copy = structuredClone(file);
+      const job = copy.workflow.jobs.merge;
+      const [reset, metadata, , merge] = job.steps;
+      if (key === 'author') job.if = job.if.split(' && ')[1];
+      if (key === 'repository') job.if = job.if.split(' && ')[0];
+      if (key === 'verification') metadata.with = { 'skip-verification': true };
+      if (key === 'checkout') job.steps.push({ uses: 'actions/checkout' });
+      if (key === 'decision') delete merge.if;
+      if (key === 'revoke') reset.run = 'true';
+      if (key === 'sha') merge.run = merge.run.split(' --match')[0];
+      expect(() => protectedMerge(copy)).toThrow();
+    },
+  );
+  it('requires every check on main and only modified lockfiles in minor or patch groups', () => {
+    const code = file.workflow.jobs.merge.steps[2].run.split("<<'NODE'\n")[1].split('\nNODE')[0];
+    const patch = 'version-update:semver-patch';
+    const lock = { filename: 'uv.lock', status: 'modified' };
+    const required = ['check', 'build', 'gitleaks', 'dependency-review'];
+    const allows = (change, types = [patch], count = 1, checks = required) =>
+      execFileSync(process.execPath, ['-e', code], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          COUNT: String(count),
+          UPDATES: JSON.stringify(types.map((updateType) => ({ updateType }))),
+          FILES: JSON.stringify([change]),
+          RULES: JSON.stringify([
+            {
+              type: 'required_status_checks',
+              parameters: { required_status_checks: checks.map((context) => ({ context })) },
+            },
+          ]),
+        },
+      }).trim() === 'allow=true';
+    expect(allows(lock, [patch, 'version-update:semver-minor'])).toBe(true);
+    for (const missing of required)
+      expect(
+        allows(
+          lock,
+          [patch],
+          1,
+          required.filter((name) => name !== missing),
+        ),
+        missing,
+      ).toBe(false);
+    expect(allows({ ...lock, filename: 'pnpm-lock.yaml' })).toBe(true);
+    for (const types of [[], [patch, 'version-update:semver-major'], [undefined]])
+      expect(allows(lock, types)).toBe(false);
+    expect(allows(lock, [patch], 2)).toBe(false);
+    expect(allows({ ...lock, status: 'renamed' })).toBe(false);
+    for (const filename of [
+      'packages/judge/package.json',
+      'python/core/pyproject.toml',
+      'scripts/check.mjs',
+      '.github/workflows/dependency-merge.yml',
+      '.github/workflows/check.yml',
+    ])
+      expect(allows({ ...lock, filename })).toBe(false);
+  });
+  it.each(['actions/checkout@main', './action'])('rejects %s under pull_request_target', (uses) => {
+    const copy = structuredClone(file);
+    copy.workflow.jobs.merge.steps.push({ uses });
+    expect(triggerProblems(copy)).toHaveLength(1);
+  });
+});
 
 function guarded(release) {
   expect(release.on).toEqual({
@@ -230,7 +368,7 @@ describe('the workflows of the repository', () => {
     expect(step.env.OPENROUTER_API_KEY).toBe(`\${{ secrets.OPENROUTER_API_KEY }}`);
   });
 
-  it('never uses privileged pull-request or workflow-run triggers', () => {
+  it('keeps privileged triggers away from PR code', () => {
     expect(workflows.flatMap(triggerProblems)).toEqual([]);
   });
 

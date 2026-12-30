@@ -9,7 +9,7 @@ Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Ask q
 1. Start small: fix a documentation error, or take an open bug that has a reproduction. Comment on the issue so that two people do not do the same work.
 2. [Set up the repository](#development) and read the `AGENTS.md` of the area you change.
 3. Write a test that fails without your change, then the change, then the docs ([Keeping docs current](#keeping-docs-current)).
-4. Run `pnpm refresh`, then `pnpm check:affected`. Run `pnpm check:merge` before you open the pull request: hosted `check` does not run on pull requests.
+4. Run `pnpm refresh`, then `pnpm check:affected`. Run `pnpm check:merge` before you open the pull request.
 5. Open the pull request and fill in its template.
 
 ## Design issue first
@@ -28,19 +28,19 @@ A pull request without these can be closed without review.
 
 ## Layout
 
-| Path        | Contents                                                                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                                             |
-| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                                               |
-| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                                         |
-| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                                                   |
-| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                                               |
-| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                                            |
-| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                                          |
-| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                                                  |
-| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                                       |
-| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                                           |
-| `.github/`  | Workflows (`check`, `check-matrix`, secrets, `dependency-review`, site, paid evals, [release](#release)), issue forms, Dependabot config, code owners, security policy and pull-request template |
+| Path        | Contents                                                                                                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                                                                                  |
+| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                                                                                    |
+| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                                                                              |
+| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                                                                                        |
+| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                                                                                    |
+| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                                                                                 |
+| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                                                                               |
+| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                                                                                       |
+| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                                                                            |
+| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                                                                                |
+| `.github/`  | Workflows (`check`, `check-matrix`, `compatibility`, secrets, `dependency-review`, `dependency-merge`, site, paid evals, [release](#release)), issue forms, Dependabot config, code owners, security policy and pull-request template |
 
 ## Development
 
@@ -106,11 +106,11 @@ Never edit these by hand. `pnpm refresh` writes all of them; each generator also
 
 ### Platform coverage
 
-Hosted [`check`](.github/workflows/check.yml) runs only on pushes to `main`, on Linux with current runtimes. It selects language checks from the changed paths. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script selects both lanes. Build, docs and parity run on either lane.
+Hosted [`check`](.github/workflows/check.yml) runs on pull requests and pushes to `main`, on Linux with current runtimes. It selects language checks from the changed paths. Dependency manifests, lockfiles, shared contracts, workflows, root or `docs/` Markdown and unknown paths select both lanes. Python source also selects both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base or an unavailable scope script selects both lanes. Build, docs and parity run on either lane.
 
 Hosted `check` runs `verify:packages` and `test:contract` when it selects TypeScript, even if the local merge gate skipped them. When it selects only Python, neither hosted step runs unless someone starts the manual matrix.
 
-[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows. Hosted `check` does not block a merge: it runs after it.
+[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows.
 
 Platform regressions to check:
 
@@ -121,7 +121,7 @@ Platform regressions to check:
 
 ## Pull-request eval gate
 
-The hosted `check` workflow holds this gate. It does not run unless the `pull_request` trigger is enabled.
+The hosted `check` workflow runs this gate on pull requests. Dependabot and fork pull requests get the summary without a comment.
 
 - **Replay:** `check` verifies both checkout SHAs before replay, also for a Python-only change. Both checkouts need fresh example `eval-results` directories, so move existing history outside them. Support-triage records the commit and branch in its history.
 - **Compare:** The job compares the runs with `--fail-on-regression`. The baseline must be prepared, a base run must exist and at least one series must compare ([comparison gate](spec/cli.md#comparison-gate)).
@@ -180,8 +180,22 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 - Pin every `uses:` to a full commit SHA. Pass workflow inputs through `env:`, never directly into `run:`.
 - `secrets.yml` scans all PR and `main` history with gitleaks. Revoke a committed key; removing the commit is not enough. `.env` and `.env.*` are ignored; `.env.example` is not.
 - `dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of moderate severity or higher. The job is skipped while the repository is private, because GitHub supports this check only on a public repository or with GitHub Advanced Security.
-- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` and `release` can write contents; `deploy` can write Pages and use OIDC. The `npm` and `pypi` jobs use OIDC for their own registries.
+- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` and `release` can write contents. `dependency-merge` can write contents and PRs but checks out no code. The `npm` and `pypi` jobs use OIDC for their own registries.
 - Repository owners enable secret scanning, push protection, full-SHA Actions, approval for fork workflows, a PR rule on `main`, and the `evals` environment.
+
+## Dependency updates
+
+Dependabot checks weekly for version updates within existing ranges. Change manifests, floors and out-of-range majors by hand. Review all action updates by hand, including separate PRs for major versions.
+
+**Both locks require seven days of age**, including transitive packages and security fixes. Dependabot attempts security updates immediately. It can [bypass pnpm’s age limit](https://github.com/dependabot/dependabot-core/pull/15170), but `check` blocks auto-merge. With uv, [the age limit can prevent a PR](https://github.com/dependabot/dependabot-core/issues/16984) until a fix is old enough. Wait for a later weekly update or rerun the check after seven days.
+
+For an urgent fix, review each young release and merge by hand. In `pnpm-workspace.yaml`, add the exact `name@version` to `minimumReleaseAgeExclude`. For Python, set `exclude-newer-package = { demo = "2026-01-02T12:00:00Z" }` and `constraint-dependencies = ["demo==1.2.3"]` under `[tool.uv]` in `pyproject.toml`, using a UTC cutoff after the reviewed uploads and no later than now. Run `uv lock`. Explain each exception in a comment and remove it after seven days.
+
+Only same-repository Dependabot minor and patch updates confined to `pnpm-lock.yaml` and `uv.lock` qualify for auto-merge. The workflow revokes auto-merge on a new push. It checks that `main` requires `check`, `build`, `gitleaks` and `dependency-review` before enabling it. `check` tests the PR head, not the merge result. A workflow-token squash does not trigger another push check, so the resulting `main` commit has not been tested.
+
+The weekly [compatibility check](.github/workflows/compatibility.yml) runs the suites with the committed locks before trying new releases without either age limit and checking floors against OSV. Run `node scripts/run-offline.mjs "node scripts/compatibility.mjs"` from the root to check `HEAD` in a temporary clone without writing an issue. It needs network access.
+
+The separate `issue` job updates one **Dependency compatibility** issue and closes it on recovery. For **incompatible**, reproduce the failure and fix the adapter or narrow the range. For **advisory**, check the lowest clean release and update the floor and its fixture together. **Next major** is informational and does not keep the issue open. For **could not check**, inspect the log and rerun. A **baseline** failure means the locked setup or suites failed before any upgrade.
 
 ## Release
 

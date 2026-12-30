@@ -4,7 +4,7 @@ Instructions for coding agents and contributors in this repository. Layout, requ
 
 ## Commands
 
-Run `pnpm refresh` before every commit, `pnpm check:affected` while you work, `pnpm check:merge` before you merge and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pushes to `main`.
+Run `pnpm refresh` before every commit, `pnpm check:affected` while you work, `pnpm check:merge` before you merge and the full `pnpm check` before a release. The [hosted check](CONTRIBUTING.md#platform-coverage) runs the affected language checks on pull requests and pushes to `main`.
 
 ```sh
 pnpm install && uv sync
@@ -20,6 +20,7 @@ pnpm check:docs         # check names, links and selected code blocks; build and
 pnpm format             # run after doc edits
 node scripts/parity.mjs # build and uv sync first; filter by name, e.g. reading. Failures print seed and smallest case.
 node scripts/contract.mjs jest   # runner or workspace, e.g. jest-30; build first
+node scripts/run-offline.mjs "node scripts/compatibility.mjs" # weekly checks of HEAD in a disposable clone
 node scripts/changed-check.mjs   # run after adding a support-triage test or import
 pnpm docs:reports       # rebuild report blocks after a history changes; build first
 pnpm docs:comparison    # write the README comparison block from docs/comparison.json; refreshing the evidence is manual, with no network

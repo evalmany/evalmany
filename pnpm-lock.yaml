@@ -432,7 +432,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/replay':
         specifier: workspace:*
         version: file:packages/replay(@evalmany/core@file:packages/core)
@@ -525,7 +525,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/replay':
         specifier: workspace:*
         version: file:packages/replay(@evalmany/core@file:packages/core)
@@ -537,7 +537,7 @@ importers:
         version: 22.20.5
       evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.3.7
         version: 8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -609,7 +609,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -663,7 +663,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.5
@@ -696,7 +696,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/replay':
         specifier: workspace:*
         version: file:packages/replay(@evalmany/core@file:packages/core)
@@ -708,7 +708,7 @@ importers:
         version: 22.20.5
       evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.3.7
         version: 8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -741,7 +741,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/redteam':
         specifier: workspace:*
         version: file:packages/redteam(@evalmany/core@file:packages/core)
@@ -753,7 +753,7 @@ importers:
         version: 22.20.5
       evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.3.7
         version: 8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -851,7 +851,7 @@ importers:
         version: file:packages/core
       '@evalmany/judge':
         specifier: workspace:*
-        version: file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+        version: file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/replay':
         specifier: workspace:*
         version: file:packages/replay(@evalmany/core@file:packages/core)
@@ -866,7 +866,7 @@ importers:
         version: 22.20.5
       evalmany:
         specifier: workspace:*
-        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
+        version: file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core))
       vite:
         specifier: ^8.3.7
         version: 8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)
@@ -2064,13 +2064,10 @@ packages:
     resolution: {directory: packages/judge, type: directory}
     engines: {node: '>=22.23.4'}
     peerDependencies:
-      '@anthropic-ai/sdk': '>=0.91.1 <1.0.0 || ^1.0.0'
       '@evalmany/cases': workspace:^
       '@evalmany/core': workspace:^
       ai: ^6.0.214 || ^7.0.4
     peerDependenciesMeta:
-      '@anthropic-ai/sdk':
-        optional: true
       '@evalmany/cases':
         optional: true
       ai:
@@ -4326,11 +4323,11 @@ packages:
   fast-wrap-ansi@0.2.2:
     resolution: {integrity: sha512-7F2Fl+TjRSenLqlU3UjSH0iyqopqoZIu7eZVpEirP2g1GtWa2G/ecEmBdgz31+Mxr+ELclgg6sokpSFIQiZ02Q==}
 
-  fast-xml-builder@1.3.4:
-    resolution: {integrity: sha512-BKUAe8H4sxOXpBILAojILqaAyQnqHvBRajhRAO+in9Qojq/4Moq4X3r8e29XcU+0rbyohDkflx7K4QZHtB9gpg==}
+  fast-xml-builder@1.3.2:
+    resolution: {integrity: sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ==}
 
-  fast-xml-parser@5.12.2:
-    resolution: {integrity: sha512-41m7UgssYJpDLS/25I6IS+4ESRp3Qc4MJUKhTKM/nRw9mBvSvu+/VkwAFW7rSrpMNF9ZrEZC3zcZMf7wsgd65Q==}
+  fast-xml-parser@5.12.1:
+    resolution: {integrity: sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==}
     hasBin: true
 
   fb-watchman@2.0.4:
@@ -4687,8 +4684,8 @@ packages:
     resolution: {integrity: sha512-hFoiJiTl63nn+kstHGBtewWSKnQLpyb155KHheA1l39uvtO9nWIop1p3udqPcUd/xbF1VLMO4n7OI6p7RbngDg==}
     engines: {node: '>=8'}
 
-  is-unsafe@2.0.4:
-    resolution: {integrity: sha512-H9vAIRrT2wGRwuNu3aj9L7RbsMfNT5tFa0UdnXs+hEedXa6Ai8WiXlqdeRsp6KMrH111S+NwyBlYEwDpSgXhlQ==}
+  is-unsafe@2.0.3:
+    resolution: {integrity: sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ==}
 
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
@@ -7329,7 +7326,7 @@ snapshots:
 
   '@astrojs/rss@4.0.19':
     dependencies:
-      fast-xml-parser: 5.12.2
+      fast-xml-parser: 5.12.1
       piccolore: 0.1.3
       zod: 4.6.7
 
@@ -7880,19 +7877,17 @@ snapshots:
       '@evalmany/core': file:packages/core
       jest: 30.5.2(@types/node@24.19.2)(supports-color@7.2.0)
 
-  '@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
+  '@evalmany/judge@file:packages/judge(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
     dependencies:
       '@evalmany/core': file:packages/core
     optionalDependencies:
-      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
       '@evalmany/cases': file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
       ai: 7.0.159(zod@4.6.7)
 
-  '@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
+  '@evalmany/judge@file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))':
     dependencies:
       '@evalmany/core': file:packages/core
     optionalDependencies:
-      '@anthropic-ai/sdk': 1.11.0(zod@4.6.7)
       '@evalmany/cases': link:packages/cases
       ai: 7.0.159(zod@4.6.7)
 
@@ -10373,20 +10368,20 @@ snapshots:
 
   etag@1.8.1: {}
 
-  evalmany@file:packages/cli(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
+  evalmany@file:packages/cli(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
     dependencies:
       '@evalmany/core': file:packages/core
     optionalDependencies:
       '@evalmany/cases': file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1)
-      '@evalmany/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/judge': file:packages/judge(@evalmany/cases@file:packages/cases(@evalmany/core@file:packages/core)(smol-toml@1.9.1)(yaml@2.9.1))(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/replay': file:packages/replay(@evalmany/core@file:packages/core)
 
-  evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
+  evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7)))(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
     dependencies:
       '@evalmany/core': file:packages/core
     optionalDependencies:
       '@evalmany/cases': link:packages/cases
-      '@evalmany/judge': file:packages/judge(@anthropic-ai/sdk@1.11.0(zod@4.6.7))(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
+      '@evalmany/judge': file:packages/judge(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(ai@7.0.159(zod@4.6.7))
       '@evalmany/replay': file:packages/replay(@evalmany/core@file:packages/core)
 
   evalmany@file:packages/cli(@evalmany/cases@packages+cases)(@evalmany/core@file:packages/core)(@evalmany/judge@packages+judge)(@evalmany/replay@file:packages/replay(@evalmany/core@file:packages/core)):
@@ -10537,16 +10532,16 @@ snapshots:
     dependencies:
       fast-string-width: 3.0.2
 
-  fast-xml-builder@1.3.4:
+  fast-xml-builder@1.3.2:
     dependencies:
       path-expression-matcher: 1.6.2
       xml-naming: 0.3.1
 
-  fast-xml-parser@5.12.2:
+  fast-xml-parser@5.12.1:
     dependencies:
       '@nodable/entities': 3.1.0
-      fast-xml-builder: 1.3.4
-      is-unsafe: 2.0.4
+      fast-xml-builder: 1.3.2
+      is-unsafe: 2.0.3
       path-expression-matcher: 1.6.2
       strnum: 2.5.1
       xml-naming: 0.3.1
@@ -11003,7 +10998,7 @@ snapshots:
 
   is-stream@2.0.1: {}
 
-  is-unsafe@2.0.4: {}
+  is-unsafe@2.0.3: {}
 
   isexe@2.0.0: {}
 

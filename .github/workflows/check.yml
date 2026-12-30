@@ -1,9 +1,7 @@
 name: check
 
-# The check runs the affected lanes (a private repository on the free plan cannot require it). check-matrix.yml runs the full compatibility matrix.
-# Push to main only, to save runner minutes; run `pnpm check:merge` locally before merging a PR.
-# The pull-request replay and comment steps run only if a pull_request trigger is added back.
 on:
+  pull_request:
   push:
     branches: [main]
 
@@ -20,6 +18,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     # Absent on pushes. On PRs the comment job uses this to download the comparison.
     outputs:
       comparison_artifact: ${{ steps.keep.outputs.artifact-id }}
@@ -106,9 +107,10 @@ jobs:
         timeout-minutes: 10
         with:
           deno-version: "2.9.8"
-      - run: pnpm install --frozen-lockfile
+      - name: Install locked packages (under 7 days old? Review and add exact name@version to minimumReleaseAgeExclude in pnpm-workspace.yaml)
+        run: pnpm install --frozen-lockfile
         timeout-minutes: 10
-      - run: uv sync --locked
+      - run: pnpm sync:python
         timeout-minutes: 10
       # The offline docs check uses the current SDKs on either lane.
       - name: Cache the Python replay SDKs
@@ -257,7 +259,7 @@ jobs:
               exit 1
             fi
           done
-          uv sync --locked
+          pnpm sync:python
           node "$GITHUB_WORKSPACE/scripts/run-offline.mjs" "pnpm --filter=./examples/* --workspace-concurrency=1 test"
 
       # Baseline preparation must succeed, and baseline runs must exist. New head series without
@@ -345,6 +347,14 @@ jobs:
             ${{ steps.verdict.outputs.artifact }}/head-report.md
           if-no-files-found: error
 
+      # GitHub can retain auto-merge after a collaborator's push. Fail closed if revocation failed.
+      - name: Verify collaborator takeover
+        if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: test "$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest == null')" = true
+
   # One comment, which each run updates: the action of this repository (action/) finds it by its
   # first line. The job waits for `check`, runs also when it failed, and not for a pull request
   # from a fork, whose token cannot write. The number of the pull request comes from
@@ -354,7 +364,7 @@ jobs:
   # text.
   comment:
     needs: check
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

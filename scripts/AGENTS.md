@@ -13,6 +13,7 @@ Pitfalls of the build, packaging, typecheck, contract and docs scripts, and of t
 - Contracts: `contract.mjs` (`pnpm test:contract`; pass a runner or a workspace name to select it).
 - Parity: `parity.mjs` (`pnpm parity`; pass part of a property name to select it).
 - CI helpers: `ci-scope.mjs` selects the hosted lanes, `run-offline.mjs` wraps test commands, and `typecheck-paths.mjs` runs in `pnpm typecheck:typescript`.
+- Compatibility: `node scripts/run-offline.mjs "node scripts/compatibility.mjs"` tests `HEAD` in a temporary clone. `--report` writes the findings to JSON. Only `--publish` reads the downloaded report and changes the issue.
 
 ## Known pitfalls
 

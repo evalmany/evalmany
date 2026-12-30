@@ -46,6 +46,7 @@ dev = [
 ]
 
 [tool.uv]
+exclude-newer = "7 days"
 conflicts = [
   [{ package = "evalmany-replay", group = "replay-httpx" }, { package = "evalmany-replay", group = "replay-httpx2-floor" }],
   [{ package = "evalmany-replay", group = "replay-httpx" }, { package = "evalmany-replay", group = "replay-httpx2-current" }],
