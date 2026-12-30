@@ -1,19 +1,16 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import judge from '../../packages/judge/package.json' with { type: 'json' };
 import { compile, findCompilers } from '../compilers.mjs';
 import {
-  anthropicPeerConflict,
   assertSelfContained,
   cell,
   checkConsumerEvents,
   checkConsumerReport,
   checkInitEvents,
-  checkModelPeer,
   loadLine,
-  MODEL_PEER_CASES,
   noModelSdks,
   packedManifestProblems,
 } from '../install-test.mjs';
@@ -522,79 +519,9 @@ describe('the events of a packed runner', () => {
   });
 });
 
-describe('the Anthropic optional peer install matrix', () => {
-  function packages(root, range) {
-    for (const [name, manifest] of [
-      ['core', { name: '@evalmany/core', version: '0.1.0' }],
-      [
-        'judge',
-        {
-          name: '@evalmany/judge',
-          version: '0.1.0',
-          peerDependencies: {
-            '@evalmany/core': '^0.1.0',
-            '@anthropic-ai/sdk': range,
-          },
-          peerDependenciesMeta: { '@anthropic-ai/sdk': { optional: true } },
-        },
-      ],
-    ]) {
-      const dir = join(root, name);
-      writeFiles(dir, { 'package/package.json': JSON.stringify(manifest) });
-      execFileSync('tar', ['-czf', `../${name}.tgz`, 'package'], { cwd: dir, timeout: 120_000 });
-    }
-    return [join(root, 'judge.tgz'), join(root, 'core.tgz')];
-  }
-
-  it('keeps both supported majors, both unsupported bounds and an absent optional peer', () => {
-    expect(MODEL_PEER_CASES).toEqual([
-      [undefined, true],
-      ['0.91.1', true],
-      ['0.137.0', true],
-      ['1.0.0', true],
-      ['0.91.0', false],
-      ['2.0.0', false],
-    ]);
-  });
-
-  it.each([
-    [
-      'npm',
-      'npm error code ERESOLVE\nnpm error Could not resolve dependency:\nnpm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @evalmany/judge@0.1.0\n',
-    ],
-    [
-      'pnpm',
-      '[ERR_PNPM_PEER_DEP_ISSUES] Unmet peer dependencies\n\n✕ unmet peer @anthropic-ai/sdk\n  Installed: 0.91.0\n  Wanted:\n    "^1.0.0":\n      @evalmany/judge@0.1.0\n',
-    ],
-  ])('requires a genuine %s failure for the tested peer', (manager, stderr) => {
-    expect(anthropicPeerConflict(manager, { status: 1, stderr })).toBe(true);
-    expect(
-      anthropicPeerConflict(manager, { status: 1, stderr: stderr.replaceAll('/sdk', '/other') }),
-    ).toBe(false);
-    expect(
-      anthropicPeerConflict(manager, { status: 1, stderr: stderr.replaceAll('/judge', '/other') }),
-    ).toBe(false);
-    expect(anthropicPeerConflict(manager, { status: null, code: 'ETIMEDOUT', stderr })).toBe(false);
-    expect(anthropicPeerConflict(manager, { status: null, code: 'ENOENT', stderr })).toBe(false);
-  });
-
-  it('does not mistake an npm peer in the context for the unresolved dependency', () => {
-    const stderr = [
-      'npm error code ERESOLVE',
-      'npm error peerOptional @anthropic-ai/sdk@"^1.0.0" from @evalmany/judge@0.1.0',
-      'npm error Could not resolve dependency:',
-      'npm error peer other@"^1.0.0" from another-package@2.0.0',
-    ].join('\n');
-    expect(anthropicPeerConflict('npm', { status: 1, stderr })).toBe(false);
-  });
-
-  it('fails if an incompatible 0.x SDK is admitted', { timeout: 0 }, () => {
-    const root = scratch('model-peers-');
-    const [judge, core] = packages(root, '>=0.0.0 <3.0.0');
-    expect(() => checkModelPeer(root, judge, core, 'npm', '0.91.0', false)).toThrow(
-      'should fail strict peer resolution',
-    );
-  });
+it.each(['@anthropic-ai/sdk', 'openai'])('does not constrain app-owned %s clients', (name) => {
+  expect(judge.peerDependencies).not.toHaveProperty(name);
+  expect(judge.peerDependenciesMeta).not.toHaveProperty(name);
 });
 
 describe('a runner-only consumer', () => {

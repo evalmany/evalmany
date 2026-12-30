@@ -176,15 +176,11 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "@anthropic-ai/sdk": ">=0.91.1 <1.0.0 || ^1.0.0",
     "@evalmany/cases": "workspace:^",
     "@evalmany/core": "workspace:^",
     "ai": "^6.0.214 || ^7.0.4"
   },
   "peerDependenciesMeta": {
-    "@anthropic-ai/sdk": {
-      "optional": true
-    },
     "@evalmany/cases": {
       "optional": true
     },
