@@ -20,6 +20,7 @@ pnpm check:docs         # check names, links and selected code blocks; build and
 pnpm format             # run after doc edits
 node scripts/parity.mjs # build and uv sync first; filter by name, e.g. reading. Failures print seed and smallest case.
 node scripts/contract.mjs jest   # runner or workspace, e.g. jest-30; build first
+node scripts/run-offline.mjs "node scripts/compatibility.mjs" # weekly checks of HEAD in a disposable clone
 node scripts/changed-check.mjs   # run after adding a support-triage test or import
 pnpm docs:reports       # rebuild report blocks after a history changes; build first
 pnpm docs:comparison    # write the README comparison block from docs/comparison.json; refreshing the evidence is manual, with no network

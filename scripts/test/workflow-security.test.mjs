@@ -24,6 +24,7 @@ import {
 // changes this list and the section of CONTRIBUTING.md.
 const WRITES = {
   'check.yml': { comment: ['pull-requests'] },
+  'compatibility.yml': { issue: ['issues'] },
   'dependency-merge.yml': { merge: ['contents', 'pull-requests'] },
   'evals.yml': { publish: ['contents'] },
   'release.yml': { release: ['contents'], npm: ['id-token'], pypi: ['id-token'] },
@@ -32,6 +33,20 @@ const WRITES = {
 const PUSHING = { 'evals.yml': ['publish'] };
 
 const workflows = readWorkflows();
+
+it('keeps the issue token out of dependency probes and installs nothing in the writer', () => {
+  const { on, jobs } = workflows.find(({ name }) => name === 'compatibility.yml').workflow;
+  expect(Object.keys(on).sort()).toEqual(['schedule', 'workflow_dispatch']);
+  expect(jobs.probe.permissions).toBeUndefined();
+  expect(jobs.issue.needs).toBe('probe');
+  expect(jobs.issue.if).toContain("github.ref == 'refs/heads/main'");
+  expect(jobs.issue.steps.filter((step) => step.run).map((step) => step.run)).toEqual([
+    'node scripts/compatibility.mjs --publish',
+  ]);
+  expect(
+    jobs.issue.steps.filter((step) => step.uses).map((step) => step.uses.split('@')[0]),
+  ).toEqual(['actions/checkout', 'actions/setup-node', 'actions/download-artifact']);
+});
 
 describe('dependency maintenance', () => {
   const file = workflows.find(({ name }) => name === 'dependency-merge.yml');
