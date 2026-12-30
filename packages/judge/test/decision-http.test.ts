@@ -155,6 +155,8 @@ for (const provider of ['openai', 'typesafe'] as const) {
                 cause: Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }),
               });
               break;
+            case undefined:
+              break;
           }
           if (failure) {
             failures.push(failure);

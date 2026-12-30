@@ -13,6 +13,8 @@ updates:
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
     groups:
+      # A new formatter or type checker often needs a code change. Its own PR does not hold back the rest.
+      javascript-checkers: { patterns: ["@biomejs/*", typescript], update-types: [minor, patch] }
       javascript: { patterns: ["*"], update-types: [minor, patch] }
     # Keep published ranges and the compatibility matrix under human control.
     versioning-strategy: lockfile-only
@@ -47,4 +49,5 @@ updates:
     open-pull-requests-limit: 3
     versioning-strategy: lockfile-only
     groups:
+      python-checkers: { patterns: [ruff, mypy], update-types: [minor, patch] }
       python: { patterns: ["*"], update-types: [minor, patch] }

@@ -39,9 +39,7 @@ interface Row {
   identity?: Record<string, string>;
 }
 type EvidenceSelector =
-  | string
-  | readonly EvidenceSelector[]
-  | { readonly [key: string]: EvidenceSelector };
+  string | readonly EvidenceSelector[] | { readonly [key: string]: EvidenceSelector };
 interface LabeledRecipeCase {
   evalCase: { id: string; input: unknown; expected?: unknown };
   output: unknown;

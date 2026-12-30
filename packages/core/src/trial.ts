@@ -24,8 +24,7 @@ const UNREADABLE = 'the value could not be read';
  * `fail` has `error` when the task threw a value that is not about infrastructure: no scorer ran.
  */
 export type TrialVerdict =
-  | { outcome: 'pass' | 'fail'; scores: Score[]; error?: ErrorInfo }
-  | { stop: unknown };
+  { outcome: 'pass' | 'fail'; scores: Score[]; error?: ErrorInfo } | { stop: unknown };
 
 /** What the work of a trial gets from the trial. */
 export interface TrialFrame {

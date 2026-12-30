@@ -175,9 +175,7 @@ function queueJsonChildren(expected: unknown, actual: unknown, pending: unknown[
 }
 
 type JsonPart =
-  | { value: unknown; key: string; depth: number }
-  | { text: string }
-  | { leave: object };
+  { value: unknown; key: string; depth: number } | { text: string } | { leave: object };
 
 interface JsonWriter {
   out: string[];

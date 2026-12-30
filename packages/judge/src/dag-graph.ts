@@ -30,9 +30,7 @@ export type DagVerdictNode<I = unknown, O = unknown, E = unknown> = {
 
 /** One node of a decision graph. Graphs have at most 128 nodes and a depth of 32 nodes. */
 export type DagNode<I = unknown, O = unknown, E = unknown> =
-  | DagTaskNode
-  | DagJudgmentNode
-  | DagVerdictNode<I, O, E>;
+  DagTaskNode | DagJudgmentNode | DagVerdictNode<I, O, E>;
 
 export interface CheckedGraph<I, O, E> {
   nodes: ReadonlyMap<string, DagNode<I, O, E>>;

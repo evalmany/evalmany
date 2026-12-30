@@ -343,13 +343,7 @@ const TIMING_OPTIONS = optionNames<VoiceTimingScorerOptions<unknown>>({
   model: true,
 });
 type VoiceCode =
-  | 'dead-stream'
-  | 'dropout'
-  | 'held-tone'
-  | 'abrupt-cutoff'
-  | 'loop'
-  | 'clipping'
-  | 'silent-reply';
+  'dead-stream' | 'dropout' | 'held-tone' | 'abrupt-cutoff' | 'loop' | 'clipping' | 'silent-reply';
 type VoiceEvent = {
   code: Exclude<VoiceCode, 'clipping'>;
   id: string;

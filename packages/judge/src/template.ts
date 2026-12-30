@@ -288,8 +288,7 @@ function stringField(data: Record<string, unknown>, key: string, pattern?: RegEx
  * it must have and lacks.
  */
 export type PlaceholderProblem =
-  | { readonly unknown: string; readonly known: readonly string[] }
-  | { readonly missing: string };
+  { readonly unknown: string; readonly known: readonly string[] } | { readonly missing: string };
 
 /**
  * The first problem of the placeholders of `system` or `user`, or undefined. A placeholder that

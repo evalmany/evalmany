@@ -227,6 +227,7 @@ A decision judge passes a verdict when its value, the weighted mean of the value
 - **Output.** `<id>: <n> development cases, <P> human passes, <N> human fails`, then a line for each threshold, `<id>: threshold <t with two decimals>: TPR <truePasses>/<P>, TNR <trueFails>/<N>, balanced accuracy <three decimals, half up>`, then `<id>: picked threshold <t> (balanced accuracy <three decimals>)` and `Set settings.threshold to <t> in the model module and run development again. Never pick a threshold from holdout data.`
 
 The pick is a value that a person puts in `settings.threshold` of the model module. The development run with that setting writes the freeze, which pins it, and holdout refuses a change.
+
 ### The report of a run
 
 A report is JSON with the same keys in both languages.
@@ -235,7 +236,6 @@ A report is JSON with the same keys in both languages.
 - The report of a recipe has `id`, `replyModels`, `complete`, `judge`, `n`, `agreement` and `agreementInterval`, `kappa` (`null` when undefined) and `kappaInterval`, `confusion`, `results` (`caseId`, `human` and `judgeLabel` of each scored case), `disagreements` (the results with different labels, with the `reason` of the judge), `orderFlips` (empty but for `preference`), `errors` (`caseId` and `message`), `usage` (`inputTokens`, `outputTokens`, and the other counts and `cost` when they are known) and, for a turn recipe, `coverage`. `judge`, `agreementInterval` and `kappaInterval` are those of the [calibration report](#calibration-report): `judge` is `null` when no case was scored, and each interval is `{ low, high }`, never `null`. Both commands print the count and the IDs of the order flips of `preference`.
 - A failure record has the freeze, `split`, `error` and `completed`, the reports that finished. A run that is refused before its report is reserved leaves none ([the order](#running-a-calibration)).
 - `expected.json` pins the report of a scripted run, and both languages must write it.
-
 
 ### The summary of a run
 
@@ -253,7 +253,6 @@ faithfulness: tokens in 141000, out 10800, reasoning 0, cost $0.0215
 - **Numbers.** A rate, a bound, `agreement` and `kappa` have three decimals, rounded half up on the exact value of the double (`toFixed(3)`; `Decimal` with `ROUND_HALF_UP` in Python: `format(0.3125, '.3f')` rounds half to even and gives `0.312`). A cost has `$` and four decimals, rounded the same way. A count is a whole number. A missing value (`agreement` and `kappa` without verdicts, `reasoningTokens` and `cost` that the model module did not report) is `n/a`; without verdicts the first line is `n 0, errors <count>, agreement n/a, kappa n/a`.
 - **Pinned.** `fixtures/metric-recipes/class-rates.json` has rows of `confusion` with the expected classes, rates, intervals and the three lines, to 1e-12 for the numbers and exactly for the text. Both languages test it.
 - **Trial agreement.** With `--trials` greater than 1, a fourth line follows usage: `<id>: trials <N>, unanimous <rate> (<unanimous>/<n>)`. The rate has three decimals, or `n/a` when no case has all trial verdicts.
-
 
 ## Metric recipe calibration
 

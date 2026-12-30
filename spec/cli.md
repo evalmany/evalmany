@@ -648,7 +648,6 @@ With fixed counts, a short counted pair suppresses the overall interval and each
 
 If either policy uses outcome-dependent early stop, JSON `compare` keeps `passes`, `n` and `rate` on both sides of `rates.trials` and each tag's trial rates but omits `low` and `high`. `report` omits those bounds for each run with the same policy, including the interval text and chart whisker. Case pass-rate intervals and single-trial runs are unchanged.
 
-
 ### Failure categories and error evidence
 
 `failureCategories` is an ordered, deduplicated list on each compared series, each `notCompared` series, and the total comparison.

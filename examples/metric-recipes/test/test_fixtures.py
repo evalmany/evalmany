@@ -45,11 +45,8 @@ def fixture_of(recipe_id: str) -> dict[str, Any]:
 
 
 def case_of(recipe_id: str, suffix: str) -> dict[str, Any]:
-    return next(
-        row
-        for row in fixture_of(recipe_id)["cases"]
-        if row["evalCase"]["id"] == f"{recipe_id}-{suffix}"
-    )
+    rows: list[dict[str, Any]] = fixture_of(recipe_id)["cases"]
+    return next(row for row in rows if row["evalCase"]["id"] == f"{recipe_id}-{suffix}")
 
 
 def test_the_table_has_a_recipe_of_its_own_for_each_metric_template_and_applies_others() -> None:
