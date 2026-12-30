@@ -236,9 +236,10 @@ describe('the workflows that run the action of this repository', () => {
       'pnpm.cmd': `@"${process.execPath}" "${pnpm}" %*\r\n`,
       'pnpm.mjs': `
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
-if (args[0] !== 'install' && args[0] !== 'build') {
+if (args[0] === 'sync:python') writeFileSync('.git/python-synced', '');
+else if (args[0] !== 'install' && args[0] !== 'build') {
   assert.equal(existsSync('.git/python-synced'), true);
   assert.deepEqual(args, ['--filter=./examples/*', '--workspace-concurrency=1', 'test']);
   assert.equal(process.env.EVALMANY_LIVE, '0');
@@ -259,7 +260,7 @@ if (args[0] !== 'install' && args[0] !== 'build') {
           '-eo',
           'pipefail',
           '-c',
-          `uv() { [ "$*" = "sync --locked" ] && touch .git/python-synced; }\n${check.steps.find((step) => step.id === 'base-replay').run}`,
+          check.steps.find((step) => step.id === 'base-replay').run,
         ],
         {
           cwd: base,

@@ -129,7 +129,7 @@ The release workflow is off by default. It publishes the tested archives as immu
 
 ### CI and package verification
 
-The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions, and CONTRIBUTING describes the [hosted workflows](../CONTRIBUTING.md#platform-coverage). The reasons:
+The [contributor checks](../CONTRIBUTING.md#checks) verify packaging and versions. The [hosted workflows](../CONTRIBUTING.md#platform-coverage) check pull requests before merge and pushes to `main`. Dependency changes select both languages because tests use tools from both workspaces. The reasons for the package checks:
 
 - **Strict packed installs.** Resolving declarations with `--legacy-peer-deps` does not prove that an app can install or run an adapter.
 - **Fake transports.** The gate tests the app's real SDK without a credential or a paid request.

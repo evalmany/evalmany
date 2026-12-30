@@ -135,8 +135,8 @@ describe.each([
 });
 
 describe('the check and the manual matrix', () => {
-  it('creates one check status for each push to main', () => {
-    expect(checkFile.workflow.on).toEqual({ push: { branches: ['main'] } });
+  it('creates one check status for every PR and push to main', () => {
+    expect(checkFile.workflow.on).toEqual({ pull_request: null, push: { branches: ['main'] } });
     expect(checkJob['runs-on']).toBe('ubuntu-latest');
     expect(checkJob.if).toBeUndefined();
     expect(checkJob.strategy).toBeUndefined();

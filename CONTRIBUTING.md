@@ -9,7 +9,7 @@ Everyone who takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Ask q
 1. Start small: fix a documentation error, or take an open bug that has a reproduction. Comment on the issue so that two people do not do the same work.
 2. [Set up the repository](#development) and read the `AGENTS.md` of the area you change.
 3. Write a test that fails without your change, then the change, then the docs ([Keeping docs current](#keeping-docs-current)).
-4. Run `pnpm refresh`, then `pnpm check:affected`. Run `pnpm check:merge` before you open the pull request: hosted `check` does not run on pull requests.
+4. Run `pnpm refresh`, then `pnpm check:affected`. Run `pnpm check:merge` before you open the pull request.
 5. Open the pull request and fill in its template.
 
 ## Design issue first
@@ -106,11 +106,11 @@ Never edit these by hand. `pnpm refresh` writes all of them; each generator also
 
 ### Platform coverage
 
-Hosted [`check`](.github/workflows/check.yml) runs only on pushes to `main`, on Linux with current runtimes. It selects language checks from the changed paths. Shared contracts, workflows, root or `docs/` Markdown, and unknown paths select both lanes. Python source, package metadata and `uv.lock` also select both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base, or an unavailable scope script selects both lanes. Build, docs and parity run on either lane.
+Hosted [`check`](.github/workflows/check.yml) runs on pull requests and pushes to `main`, on Linux with current runtimes. It selects language checks from the changed paths. Dependency manifests, lockfiles, shared contracts, workflows, root or `docs/` Markdown and unknown paths select both lanes. Python source also selects both: TypeScript tests use the installed Python workspace. An empty diff, an unavailable base or an unavailable scope script selects both lanes. Build, docs and parity run on either lane.
 
 Hosted `check` runs `verify:packages` and `test:contract` when it selects TypeScript, even if the local merge gate skipped them. When it selects only Python, neither hosted step runs unless someone starts the manual matrix.
 
-[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows. Hosted `check` does not block a merge: it runs after it.
+[`check-matrix`](.github/workflows/check-matrix.yml) runs the full gate on Linux and Windows at the lowest supported and current runtime versions. Start it by hand with `gh workflow run check-matrix.yml`. No hosted workflow runs on macOS. The maintainer runs the local gate on Windows.
 
 Platform regressions to check:
 
@@ -121,7 +121,7 @@ Platform regressions to check:
 
 ## Pull-request eval gate
 
-The hosted `check` workflow holds this gate. It does not run unless the `pull_request` trigger is enabled.
+The hosted `check` workflow runs this gate on pull requests. Dependabot and fork pull requests get the summary without a comment.
 
 - **Replay:** `check` verifies both checkout SHAs before replay, also for a Python-only change. Both checkouts need fresh example `eval-results` directories, so move existing history outside them. Support-triage records the commit and branch in its history.
 - **Compare:** The job compares the runs with `--fail-on-regression`. The baseline must be prepared, a base run must exist and at least one series must compare ([comparison gate](spec/cli.md#comparison-gate)).

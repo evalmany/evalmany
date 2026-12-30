@@ -6,9 +6,10 @@ export function laneFor(path) {
   if (/(^|\/)(AGENTS|CLAUDE)\.md$/.test(path)) return 'both';
   // JS and TS tests use uv to run the installed Python workspace (including pytest plugins).
   // Changes to its source, build inputs or locked environment can change those test results.
-  if (path === 'uv.lock' || path === 'pyproject.toml') return 'both';
+  if (/(^|\/)(package\.json|pyproject\.toml|uv\.lock|pnpm-(lock|workspace)\.yaml)$/.test(path))
+    return 'both';
   if (/^python\/[^/]+\/src\//.test(path)) return 'both';
-  if (/^python\/[^/]+\/(README\.md|(?:UNICODE-)?LICENSE|pyproject\.toml|[^/]+\.py)$/.test(path)) {
+  if (/^python\/[^/]+\/(README\.md|(?:UNICODE-)?LICENSE|[^/]+\.py)$/.test(path)) {
     return 'both';
   }
   // The action tests also lint the generated Python workflows directly.
@@ -22,13 +23,7 @@ export function laneFor(path) {
   if (/^(packages|examples|site|action|fixtures|scripts\/doc-code-app)\//.test(path)) {
     return 'typescript';
   }
-  if (
-    /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig[^/]*\.json|biome\.json)$/.test(
-      path,
-    )
-  ) {
-    return 'typescript';
-  }
+  if (/^(tsconfig[^/]*\.json|biome\.json)$/.test(path)) return 'typescript';
   // spec/, .github/, other scripts, root and docs Markdown, and every unrecognised path.
   return 'both';
 }
