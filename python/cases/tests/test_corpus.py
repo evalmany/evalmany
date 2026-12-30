@@ -131,3 +131,11 @@ def test_leading_blank_blocks_use_linear_event_work(
         print(f"blocks={size} events={visits} passes={attempts} best_elapsed_ns={min(elapsed)}")
     assert work[1] <= work[0] * 8
     assert passes == [1, 1]
+
+
+def test_a_very_deep_document_is_refused_before_a_recursive_step() -> None:
+    # Code that runs near the recursion limit, such as a finalizer, fails there at random.
+    path = FOLDER / "depth-2000.yaml"
+    with pytest.raises(TypeError, match="nested deeper than 64 levels") as caught:
+        read_yaml_cases(path)
+    assert caught.value.__cause__ is None
