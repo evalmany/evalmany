@@ -121,12 +121,12 @@ Platform regressions to check:
 
 ## Pull-request eval gate
 
-The hosted `check` workflow runs this gate on pull requests. Dependabot and fork pull requests get the summary without a comment.
+The hosted `check` workflow runs this gate on pull requests. The comparison and the report are in the job summary of the run; no comment is posted, because each one sends an email.
 
 - **Replay:** `check` verifies both checkout SHAs before replay, also for a Python-only change. Both checkouts need fresh example `eval-results` directories, so move existing history outside them. Support-triage records the commit and branch in its history.
 - **Compare:** The job compares the runs with `--fail-on-regression`. The baseline must be prepared, a base run must exist and at least one series must compare ([comparison gate](spec/cli.md#comparison-gate)).
 - **Artifact:** It holds the complete comparison and, when available, the head report. Compare writes a draft, and the job publishes it only after the completion receipt, so an interrupted write stays out of the artifact. Download the artifact when the job summary is truncated.
-- **Comment:** A separate `comment` job runs the [comment action](action/README.md) from the commit under test. Fork pull requests do not run it. The action updates one PR comment, and only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. If GitHub cannot verify the current head, the action leaves the comment unchanged, writes the comparison to the job summary and warns.
+- **Comment:** To try a change of the [comment action](action/README.md) on GitHub, open the pull request with the label `test-comment` (`gh pr create --label test-comment`). A separate `comment` job then runs the action from the commit under test. Dependabot and fork pull requests do not run it. The action updates one PR comment, and only if the event head still matches the current PR head. A missing or failed download replaces the verdict with a "Not compared" notice for the current head. If GitHub cannot verify the current head, the action leaves the comment unchanged, writes the comparison to the job summary and warns.
 
 This repository's job is not the generated workflow. The [init contract](spec/init.md#content) defines native replay checks, first-run behavior and comparison publication for projects that use `evalmany init`. Review `evalmany init --dry-run` before you update such a workflow. Follow [Dataset changes](docs/guide.md#dataset-changes) for deliberate input edits or removals.
 

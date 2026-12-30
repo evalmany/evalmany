@@ -355,6 +355,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: test "$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest == null')" = true
 
+  # Only for a pull request with the label `test-comment`: a comment emails everyone who follows the
+  # pull request, and the job summary has the same text. Use it to try a change of the action.
   # One comment, which each run updates: the action of this repository (action/) finds it by its
   # first line. The job waits for `check`, runs also when it failed, and not for a pull request
   # from a fork, whose token cannot write. The number of the pull request comes from
@@ -364,7 +366,7 @@ jobs:
   # text.
   comment:
     needs: check
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && contains(github.event.pull_request.labels.*.name, 'test-comment') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
