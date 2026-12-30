@@ -28,19 +28,19 @@ A pull request without these can be closed without review.
 
 ## Layout
 
-| Path        | Contents                                                                                                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                                             |
-| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                                               |
-| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                                         |
-| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                                                   |
-| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                                               |
-| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                                            |
-| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                                          |
-| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                                                  |
-| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                                       |
-| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                                           |
-| `.github/`  | Workflows (`check`, `check-matrix`, secrets, `dependency-review`, site, paid evals, [release](#release)), issue forms, Dependabot config, code owners, security policy and pull-request template |
+| Path        | Contents                                                                                                                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/` | TypeScript packages, published as `@evalmany/*` and `evalmany` (pnpm workspace); `studio` is private, in development                                                                                                 |
+| `python/`   | Python distributions (`evalmany-*`, imported as `evalmany.*`, and `pytest-evalmany`; uv workspace)                                                                                                                   |
+| `api/`      | Snapshots of the public API of each published package, in both languages (`pnpm api:update` writes them)                                                                                                             |
+| `action/`   | The pull-request comment action: `action.yml` and one JavaScript file with no dependencies. `check.yml` runs it from this path                                                                                       |
+| `spec/`     | Language-neutral contracts: event JSON Schema, judge templates and shared fixtures                                                                                                                                   |
+| `fixtures/` | Private workspaces that run the runner-adapter contract suite for each runner version                                                                                                                                |
+| `examples/` | Example apps: focused workflows (including `agent`), `support-triage`, and model and config comparisons                                                                                                              |
+| `scripts/`  | CI scope, build, package verification, smoke, contract, parity, docs, changed-test, template and init-golden generation scripts                                                                                      |
+| `docs/`     | Design, guide, migration notes and the comparison data (`comparison.json`)                                                                                                                                           |
+| `site/`     | Astro/Starlight docs site; it generates its pages at build time from the repository Markdown and `docs/comparison.json`, and adds example HTML reports                                                               |
+| `.github/`  | Workflows (`check`, `check-matrix`, secrets, `dependency-review`, `dependency-merge`, site, paid evals, [release](#release)), issue forms, Dependabot config, code owners, security policy and pull-request template |
 
 ## Development
 
@@ -180,8 +180,14 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 - Pin every `uses:` to a full commit SHA. Pass workflow inputs through `env:`, never directly into `run:`.
 - `secrets.yml` scans all PR and `main` history with gitleaks. Revoke a committed key; removing the commit is not enough. `.env` and `.env.*` are ignored; `.env.example` is not.
 - `dependency-review.yml` fails a pull request that adds a dependency with a known vulnerability of moderate severity or higher. The job is skipped while the repository is private, because GitHub supports this check only on a public repository or with GitHub Advanced Security.
-- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` and `release` can write contents; `deploy` can write Pages and use OIDC. The `npm` and `pypi` jobs use OIDC for their own registries.
+- Only the `eval` job in `evals.yml` reads `OPENROUTER_API_KEY`, from the `evals` environment. `comment` can write PRs; `publish` and `release` can write contents. `dependency-merge` can write contents and PRs but checks out no code. The `npm` and `pypi` jobs use OIDC for their own registries.
 - Repository owners enable secret scanning, push protection, full-SHA Actions, approval for fork workflows, a PR rule on `main`, and the `evals` environment.
+
+## Dependency updates
+
+Dependabot checks weekly. Version updates wait seven days; security updates do not. npm and uv update lockfiles within existing ranges. Change a range or a test floor by hand. Each eligible major gets its own PR.
+
+For same-repository Dependabot PRs, GitHub can squash minor and patch groups after required checks pass. Only lockfiles and selected action pins qualify. Review majors, manifests and actions used in `release.yml` by hand. A new push cancels auto-merge before the workflow checks eligibility again. A merge with the workflow token does not start another push check.
 
 ## Release
 

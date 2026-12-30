@@ -18,6 +18,9 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     # Absent on pushes. On PRs the comment job uses this to download the comparison.
     outputs:
       comparison_artifact: ${{ steps.keep.outputs.artifact-id }}
@@ -342,6 +345,14 @@ jobs:
             ${{ steps.verdict.outputs.artifact }}/comparison.md
             ${{ steps.verdict.outputs.artifact }}/head-report.md
           if-no-files-found: error
+
+      # GitHub can retain auto-merge after a collaborator's push. Fail closed if revocation failed.
+      - name: Verify collaborator takeover
+        if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: test "$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest == null')" = true
 
   # One comment, which each run updates: the action of this repository (action/) finds it by its
   # first line. The job waits for `check`, runs also when it failed, and not for a pull request

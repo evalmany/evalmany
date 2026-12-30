@@ -1,0 +1,53 @@
+name: dependency-merge
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+concurrency: dependency-merge-${{ github.event.pull_request.number }}
+jobs:
+  merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # A collaborator's push need not disable GitHub auto-merge. Revoke before any eligibility test.
+      - run: |
+          enabled=$(gh pr view "$PR" --json autoMergeRequest --jq '.autoMergeRequest != null')
+          if [[ $enabled == true ]]; then gh pr merge "$PR" --disable-auto; fi
+      - id: metadata
+        if: github.actor == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - id: policy
+        if: steps.metadata.outcome == 'success'
+        env:
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+          COUNT: ${{ github.event.pull_request.changed_files }}
+        run: |
+          files=$(gh api "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq 'map(if .filename | endswith(".lock") or endswith(".yaml") then del(.patch) else . end)')
+          FILES="$files" node >> "$GITHUB_OUTPUT" <<'NODE'
+          const updates = JSON.parse(process.env.UPDATES);
+          const files = JSON.parse(process.env.FILES);
+          function allowed({filename, status, changes, patch}) {
+            if (status !== 'modified') return false;
+            if (['pnpm-lock.yaml', 'uv.lock'].includes(filename)) return true;
+            if (!/^\.github\/workflows\/[\w-]+\.yml$/.test(filename) || filename.endsWith('/release.yml')) return false;
+            const lines = patch?.split('\n').filter(line => /^[+-]/.test(line));
+            // Positive list excludes all publishing actions, even outside release.yml.
+            return changes > 0 && lines?.length === changes && lines.every(line =>
+              /^[+-] +(?:- )?uses: (oven-sh\/setup-bun|denoland\/setup-deno|actions\/dependency-review-action|dependabot\/fetch-metadata)@[a-f0-9]{40} # v[\d.]+$/.test(line));
+          }
+          if (updates.length && updates.every(u => /^version-update:semver-(minor|patch)$/.test(u.updateType)) &&
+              files.length && files.length === Number(process.env.COUNT) && files.every(allowed)) console.log('allow=true');
+          NODE
+      - if: steps.policy.outputs.allow == 'true'
+        run: gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"
