@@ -116,11 +116,12 @@ describe('dependency maintenance', () => {
       expect(() => protectedMerge(copy)).toThrow();
     },
   );
-  it('admits only lower-risk files and checks every update in the group', () => {
+  it('requires every check on main and only modified lockfiles in minor or patch groups', () => {
     const code = file.workflow.jobs.merge.steps[2].run.split("<<'NODE'\n")[1].split('\nNODE')[0];
     const patch = 'version-update:semver-patch';
     const lock = { filename: 'uv.lock', status: 'modified' };
-    const allows = (change, types = [patch], count = 1) =>
+    const required = ['check', 'build', 'gitleaks', 'dependency-review'];
+    const allows = (change, types = [patch], count = 1, checks = required) =>
       execFileSync(process.execPath, ['-e', code], {
         encoding: 'utf8',
         env: {
@@ -128,9 +129,26 @@ describe('dependency maintenance', () => {
           COUNT: String(count),
           UPDATES: JSON.stringify(types.map((updateType) => ({ updateType }))),
           FILES: JSON.stringify([change]),
+          RULES: JSON.stringify([
+            {
+              type: 'required_status_checks',
+              parameters: { required_status_checks: checks.map((context) => ({ context })) },
+            },
+          ]),
         },
       }).trim() === 'allow=true';
     expect(allows(lock, [patch, 'version-update:semver-minor'])).toBe(true);
+    for (const missing of required)
+      expect(
+        allows(
+          lock,
+          [patch],
+          1,
+          required.filter((name) => name !== missing),
+        ),
+        missing,
+      ).toBe(false);
+    expect(allows({ ...lock, filename: 'pnpm-lock.yaml' })).toBe(true);
     for (const types of [[], [patch, 'version-update:semver-major'], [undefined]])
       expect(allows(lock, types)).toBe(false);
     expect(allows(lock, [patch], 2)).toBe(false);
@@ -139,19 +157,15 @@ describe('dependency maintenance', () => {
       'packages/judge/package.json',
       'python/core/pyproject.toml',
       'scripts/check.mjs',
+      '.github/workflows/dependency-merge.yml',
+      '.github/workflows/check.yml',
     ])
       expect(allows({ ...lock, filename })).toBe(false);
-    const pin = (action, filename = '.github/workflows/check.yml') => ({
-      ...lock,
-      filename,
-      changes: 2,
-      patch: `@@ -1 +1 @@\n- uses: ${action}@${'a'.repeat(40)} # v1\n+ uses: ${action}@${'b'.repeat(40)} # v2`,
-    });
-    expect(allows(pin('oven-sh/setup-bun'))).toBe(true);
-    expect(allows({ ...pin('oven-sh/setup-bun'), changes: 3 })).toBe(false);
-    expect(allows(pin('oven-sh/setup-bun', '.github/workflows/release.yml'))).toBe(false);
-    for (const { step } of stepsOf(workflows.filter(({ name }) => name === 'release.yml')))
-      if (step.uses) expect(allows(pin(step.uses.split('@')[0]))).toBe(false);
+  });
+  it.each(['actions/checkout@main', './action'])('rejects %s under pull_request_target', (uses) => {
+    const copy = structuredClone(file);
+    copy.workflow.jobs.merge.steps.push({ uses });
+    expect(triggerProblems(copy)).toHaveLength(1);
   });
 });
 

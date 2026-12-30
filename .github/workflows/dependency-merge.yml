@@ -33,20 +33,18 @@ jobs:
           UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
           COUNT: ${{ github.event.pull_request.changed_files }}
         run: |
-          files=$(gh api "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq 'map(if .filename | endswith(".lock") or endswith(".yaml") then del(.patch) else . end)')
-          FILES="$files" node >> "$GITHUB_OUTPUT" <<'NODE'
+          files=$(gh api "repos/$GH_REPO/pulls/$PR/files?per_page=100" --jq 'map({filename,status})')
+          rules=$(gh api "repos/$GH_REPO/rules/branches/main?per_page=100") || { echo 'Cannot verify main rules; leaving auto-merge off.'; exit 0; }
+          RULES="$rules" FILES="$files" node >> "$GITHUB_OUTPUT" <<'NODE'
           const updates = JSON.parse(process.env.UPDATES);
           const files = JSON.parse(process.env.FILES);
-          function allowed({filename, status, changes, patch}) {
-            if (status !== 'modified') return false;
-            if (['pnpm-lock.yaml', 'uv.lock'].includes(filename)) return true;
-            if (!/^\.github\/workflows\/[\w-]+\.yml$/.test(filename) || filename.endsWith('/release.yml')) return false;
-            const lines = patch?.split('\n').filter(line => /^[+-]/.test(line));
-            // Positive list excludes all publishing actions, even outside release.yml.
-            return changes > 0 && lines?.length === changes && lines.every(line =>
-              /^[+-] +(?:- )?uses: (oven-sh\/setup-bun|denoland\/setup-deno|actions\/dependency-review-action|dependabot\/fetch-metadata)@[a-f0-9]{40} # v[\d.]+$/.test(line));
-          }
-          if (updates.length && updates.every(u => /^version-update:semver-(minor|patch)$/.test(u.updateType)) &&
+          const required = JSON.parse(process.env.RULES)
+            .filter(rule => rule.type === 'required_status_checks')
+            .flatMap(rule => rule.parameters.required_status_checks.map(check => check.context));
+          const missing = ['check', 'build', 'gitleaks', 'dependency-review'].filter(name => !required.includes(name));
+          const allowed = file => file.status === 'modified' && ['pnpm-lock.yaml', 'uv.lock'].includes(file.filename);
+          if (missing.length) console.error('Auto-merge off. Missing required checks on main:', missing.join(', '));
+          else if (updates.length && updates.every(u => /^version-update:semver-(minor|patch)$/.test(u.updateType)) &&
               files.length && files.length === Number(process.env.COUNT) && files.every(allowed)) console.log('allow=true');
           NODE
       - if: steps.policy.outputs.allow == 'true'

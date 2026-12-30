@@ -202,10 +202,13 @@ export function triggerProblems({ name, workflow }) {
   let events = Object.keys(trigger ?? {});
   if (typeof trigger === 'string') events = [trigger];
   else if (Array.isArray(trigger)) events = trigger;
-  // workflow-security checks this job's guards, steps and file policy separately.
-  if (name === 'dependency-merge.yml' && events.length === 1 && events[0] === 'pull_request_target')
-    return [];
+  const runsRepositoryCode = stepsOf([{ name, workflow }]).some(({ step }) =>
+    /^(actions\/checkout@|\.\/)/i.test(step.uses),
+  );
   return events
-    .filter((event) => ['pull_request_target', 'workflow_run'].includes(event))
+    .filter(
+      (event) =>
+        event === 'workflow_run' || (event === 'pull_request_target' && runsRepositoryCode),
+    )
     .map((event) => `${name}: forbidden trigger ${event}`);
 }

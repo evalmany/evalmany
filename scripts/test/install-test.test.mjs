@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import {
   noModelSdks,
   packedManifestProblems,
 } from '../install-test.mjs';
+import { moduleName, moduleReferences, moduleSourceReader } from '../module-references.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
 
 // Each check of `install-test.mjs` gets an input that breaks it. A check that stops matching
@@ -519,7 +520,17 @@ describe('the events of a packed runner', () => {
   });
 });
 
-it.each(['@anthropic-ai/sdk', 'openai'])('does not constrain app-owned %s clients', (name) => {
+it('accepts app-owned Anthropic clients without importing the SDK', () => {
+  const name = '@anthropic-ai/sdk';
+  const source = moduleSourceReader();
+  for (const pattern of ['src/**/*.ts', 'dist/**/*.d.ts']) {
+    const files = globSync(`packages/judge/${pattern}`);
+    expect(files.length, pattern).toBeGreaterThan(0);
+    for (const file of files) {
+      const { imports, types } = moduleReferences(source(file, readFileSync(file, 'utf8')));
+      expect([...imports, ...types].map(moduleName), file).not.toContain(name);
+    }
+  }
   expect(judge.peerDependencies).not.toHaveProperty(name);
   expect(judge.peerDependenciesMeta).not.toHaveProperty(name);
 });

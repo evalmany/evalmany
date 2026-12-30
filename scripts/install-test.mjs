@@ -281,6 +281,7 @@ export function installTest(root, tarballs, entryPeers) {
   }
 }
 
+/** Scratch consumers use a native runner or a real, locked fixture peer. */
 const CONSUMERS = [
   { manager: 'npm', runner: 'node-test', adapter: '@evalmany/node-test' },
   { manager: 'pnpm', fixture: 'vitest-5', runner: 'vitest', adapter: '@evalmany/vitest' },

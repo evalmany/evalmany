@@ -28,20 +28,10 @@ export function newestAllowed(available, floor, upper) {
 }
 
 function pythonMetadata() {
-  return JSON.parse(
-    execFile(
-      'uv',
-      [
-        'run',
-        '--no-project',
-        'python',
-        '-c',
-        `import json, pathlib, tomllib
-print(json.dumps({p.parent.name: tomllib.loads(p.read_text('utf8')) for p in pathlib.Path('python').glob('*/pyproject.toml')}))`,
-      ],
-      { encoding: 'utf8' },
-    ),
-  );
+  const script = `import json, pathlib, tomllib
+print(json.dumps({p.parent.name: tomllib.loads(p.read_text('utf8')) for p in pathlib.Path('python').glob('*/pyproject.toml')}))`;
+  const args = ['run', '--no-project', 'python', '-c', script];
+  return JSON.parse(execFile('uv', args, { encoding: 'utf8', timeout: 30000 }));
 }
 
 export function inventory(metadata = pythonMetadata()) {
@@ -50,13 +40,8 @@ export function inventory(metadata = pythonMetadata()) {
     if (!version) throw Error(`No floor for ${name}`);
     const floor = version.split('.').length === 2 ? `${version}.0` : version;
     const key = `${ecosystem}:${name}:${floor}`;
-    if (!rows.has(key))
-      rows.set(key, {
-        ecosystem,
-        name,
-        version: floor,
-        upper: upper ?? `${major(version) + 1}.0.0`,
-      });
+    const limit = upper ?? `${major(version) + 1}.0.0`;
+    if (!rows.has(key)) rows.set(key, { ecosystem, name, version: floor, upper: limit });
   }
   for (const file of globSync(['packages/*/package.json', 'package.json'])) {
     const pkg = json(file);
@@ -84,7 +69,7 @@ function pythonFloors(metadata, add) {
       ...Object.values(project['optional-dependencies'] ?? {}).flat(),
     ]) {
       if (dep.startsWith('evalmany')) continue;
-      const [, name, version, upper] = /^([\w.-]+)>=([\d.]+),<([\d.]+)$/.exec(dep) ?? [];
+      const [, name = dep, version, upper] = /^([\w.-]+)>=([\d.]+),<([\d.]+)$/.exec(dep) ?? [];
       add('PyPI', name, version, upper);
     }
   }
@@ -148,22 +133,16 @@ export async function audit(
 }
 
 export async function probe(label, fn, test = false) {
+  let incompatible = test;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       return await fn();
     } catch (error) {
-      console.error(label, error);
-      if (
-        test &&
-        error.status === 1 &&
-        !/ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|ERR_PNPM_FETCH|Failed to download|HTTP [45]\d\d/i.test(
-          `${error.stdout} ${error.stderr}`,
-        )
-      )
-        return ['incompatible', label];
-      if (attempt) return ['could not check', label];
+      console.error(label, error.message);
+      incompatible &&= error.status > 0 && !error.signal && error.code !== 'ETIMEDOUT';
     }
   }
+  return [incompatible ? 'incompatible' : 'could not check', label];
 }
 
 export function issueBody(rows) {
@@ -189,6 +168,7 @@ function issues(method, path = '', body) {
     execFile('gh', args, {
       input: JSON.stringify(body),
       encoding: 'utf8',
+      timeout: 30000,
       maxBuffer: 8 * 1024 * 1024,
     }),
   );
@@ -197,28 +177,34 @@ function issues(method, path = '', body) {
 
 export async function publish(rows, api = issues) {
   const body = issueBody(rows);
+  const finding = rows.some(([kind]) => kind !== 'next major');
   const found = (await api('GET')).find(
     (issue) => issue.user.login === 'github-actions[bot]' && issue.body?.split('\n')[0] === marker,
   );
   if (!found) {
-    if (rows.length) await api('POST', '', { title, body });
+    if (finding) await api('POST', '', { title, body });
     return;
   }
   const path = `/${found.number}`;
-  if (rows.length) await api('PATCH', path, { body });
+  if (finding) await api('PATCH', path, { body });
   else {
     await api('POST', `${path}/comments`, { body: 'The compatibility check passed again.' });
     await api('PATCH', path, { state: 'closed' });
   }
 }
 
-function pin(file, updates) {
+function pinned(file, updates) {
   const pkg = json(file);
   Object.assign(pkg.devDependencies, updates);
-  writeFileSync(file, JSON.stringify(pkg));
+  return `${JSON.stringify(pkg, null, 2)}\n`;
 }
 
-function prepare(latest) {
+export function prepare(latest) {
+  const workspace = 'pnpm-workspace.yaml';
+  const changes = { [workspace]: `${read(workspace)}\nminimumReleaseAge: 0\n` };
+  const pin = (file, updates) => {
+    changes[file] = pinned(file, updates);
+  };
   const node = (name) => latest(`npm:${name}`);
   const py = (name) => latest(`PyPI:${name}`);
   for (const [fixture, target] of Object.entries({
@@ -238,50 +224,37 @@ function prepare(latest) {
     ai6: `npm:ai@${node('ai:6')}`,
     openai: node('openai:7'),
     openai6: `npm:openai@${node('openai:6')}`,
-    'openai4-min': `npm:openai@${node('openai:4')}`,
-    'openai4-responses-min': `npm:openai@${node('openai:4')}`,
-    'openai5-min': `npm:openai@${node('openai:5')}`,
     '@anthropic-ai/sdk': node('@anthropic-ai/sdk:1'),
-    anthropic0: `npm:@anthropic-ai/sdk@${node('@anthropic-ai/sdk:0')}`,
   });
   pin('packages/replay/package.json', { openai: node('openai:7') });
   const replay = 'python/replay/pyproject.toml';
-  writeFileSync(
-    replay,
-    read(replay).replace(/^replay-(?:httpx2-current|httpx) = .*$/gm, (line) =>
-      line.replace(
-        /(httpx2|openai|anthropic)==(\d+)\.[\d.]+/g,
-        (_, name, m) => `${name}==${py(`${name}:${m}`)}`,
-      ),
+  changes[replay] = read(replay).replace(/^replay-(?:httpx2-current|httpx) = .*$/gm, (line) =>
+    line.replace(
+      /(httpx2|openai|anthropic)==(\d+)\.[\d.]+/g,
+      (_, name, m) => `${name}==${py(`${name}:${m}`)}`,
     ),
   );
-  writeFileSync(
-    'pyproject.toml',
-    read('pyproject.toml').replace(
-      /"(opentelemetry-[\w-]+|ruamel\.yaml|pytest)(?:==|>=)(\d+)[^"]*"/g,
-      (_, name, m) => `"${name}==${py(`${name}:${m}`)}"`,
-    ),
+  changes['pyproject.toml'] = read('pyproject.toml').replace(
+    /"(opentelemetry-[\w-]+|ruamel\.yaml|pytest)(?:==|>=)(\d+)[^"]*"/g,
+    (_, name, m) => `"${name}==${py(`${name}:${m}`)}"`,
   );
+  return changes;
 }
 
-async function resolveVersions(rows) {
+async function resolveVersions(rows, floors) {
   const releases = new Map();
   const selected = new Map();
-  for (const item of inventory()) {
+  for (const item of floors) {
     const { name, ecosystem, version, upper } = item;
     const key = `${ecosystem}:${name}`;
     const registry = await probe(`${key} registry`, async () => {
-      if (!releases.has(key))
-        releases.set(
-          key,
-          versions(
-            await request(
-              ecosystem === 'npm'
-                ? `https://registry.npmjs.org/${encodeURIComponent(name)}`
-                : `https://pypi.org/pypi/${name}/json`,
-            ),
-          ),
-        );
+      if (!releases.has(key)) {
+        const url =
+          ecosystem === 'npm'
+            ? `https://registry.npmjs.org/${encodeURIComponent(name)}`
+            : `https://pypi.org/pypi/${name}/json`;
+        releases.set(key, versions(await request(url)));
+      }
       const available = releases.get(key);
       const newest = newestAllowed(available, version, upper);
       if (!newest) throw Error(`No release for ${key}`);
@@ -303,80 +276,74 @@ async function resolveVersions(rows) {
   return { releases, latest };
 }
 
-async function scan(rows) {
-  const { releases, latest } = await resolveVersions(rows);
-  async function run(label, command, test = false) {
-    const result = await probe(
-      label,
-      () => {
-        const output = exec(command, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-        console.log(output);
-      },
-      test,
-    );
-    if (result) rows.push(result);
-    return !result;
-  }
-  // Test the committed SDK pins before substituting the newest compatible releases.
-  if (await run('Python floors', 'pnpm sync:python && pnpm sync:replay-sdks'))
-    await run('Python SDK floors', 'pnpm test:replay-sdks', true);
-  prepare(latest);
-  if (await run('Python installation', 'uv lock && pnpm sync:python && pnpm sync:replay-sdks')) {
-    await run(
-      'Python packages',
-      `uv run --no-sync --with httpx==${latest('PyPI:httpx:0')} python -m pytest python/pytest python/report-otel python/cases python/replay`,
-      true,
-    );
-    await run('Python SDKs', 'pnpm test:replay-sdks', true);
-  }
-  const install = 'pnpm install --no-frozen-lockfile --config.minimum-release-age=0 && pnpm build';
-  if (await run('pnpm installation and build', install)) {
-    await run(
-      'Vitest and Jest',
-      'node scripts/contract.mjs vitest-4.1.12 vitest-5 jest-29 jest-30',
-      true,
-    );
-    await run(
-      'TypeScript packages',
-      'pnpm exec vitest run packages/cases packages/judge packages/replay packages/report-otel',
-      true,
-    );
-    await run('Packed consumers', 'pnpm verify:packages', true);
-  }
-  await nextMajors(releases, rows, run, install);
+const install = 'pnpm install --no-frozen-lockfile && pnpm build';
+const sync = 'pnpm sync:python && pnpm sync:replay-sdks';
+const suites = [
+  [
+    'Python packages',
+    'uv run --offline --no-sync python -m pytest python/pytest python/report-otel python/cases python/replay',
+    10,
+  ],
+  ['Python SDKs', 'pnpm test:replay-sdks', 5],
+  ['Vitest and Jest', 'node scripts/contract.mjs vitest-4.1.12 vitest-5 jest-29 jest-30', 12],
+  [
+    'TypeScript packages',
+    'pnpm exec vitest run packages/cases packages/judge packages/replay packages/report-otel',
+    6,
+  ],
+];
+
+function command(text, minutes) {
+  console.log(text);
+  exec(text, { stdio: 'inherit', timeout: minutes * 60000 });
 }
 
-async function nextMajors(releases, rows, run, install) {
-  for (const [runner, current] of [
-    ['vitest', 5],
-    ['jest', 30],
-    ['pytest', 9],
-  ]) {
+async function scan(rows) {
+  const baseline = await probe('baseline', () => {
+    command(`pnpm install --frozen-lockfile && pnpm build && ${sync}`, 10);
+    for (const [, text, minutes] of suites) command(text, minutes);
+  });
+  if (baseline) return rows.push(baseline);
+  const floors = inventory();
+  const { releases, latest } = await resolveVersions(rows, floors);
+  for (const [file, contents] of Object.entries(prepare(latest))) writeFileSync(file, contents);
+  const setup = await probe('installation and build', () =>
+    command(`${install} && uv lock --upgrade-package httpx && ${sync}`, 10),
+  );
+  if (setup) rows.push(setup);
+  else
+    for (const [label, text, minutes] of suites) {
+      const failure = await probe(label, () => command(text, minutes), true);
+      if (failure) rows.push(failure);
+    }
+  for (const runner of ['vitest', 'jest', 'pytest']) {
+    const current = Math.max(
+      ...floors.filter((item) => item.name === runner).map((item) => major(item.version)),
+    );
     const next = releases
       .get(`${runner === 'pytest' ? 'PyPI' : 'npm'}:${runner}`)
       ?.findLast((v) => major(v) === current + 1);
-    if (!next) continue;
-    const label = `${runner} ${next}`;
-    const before = rows.length;
-    if (runner === 'pytest')
-      await run(
-        label,
-        `uv run --no-sync --with pytest==${next} python -m pytest python/pytest`,
-        true,
-      );
-    else {
-      const workspace = `${runner}-${current}`;
-      const file = `fixtures/${workspace}/package.json`;
-      const original = read(file);
-      pin(file, { [runner]: next });
-      if (await run(`${label} install`, install))
-        await run(label, `node scripts/contract.mjs ${workspace}`, true);
-      writeFileSync(file, original);
-    }
-    if (rows.length === before) console.log(`Next major passed: ${label}`);
-    else if (rows.at(-1)[0] === 'incompatible')
-      rows[before] = ['next major', `${label} failed the contract`];
+    if (next) rows.push(await nextMajor(runner, current, next));
   }
+}
+
+async function nextMajor(runner, current, next) {
+  const label = `${runner} ${next}`;
+  const fixture = `${runner}-${current}`;
+  const file = `fixtures/${fixture}/package.json`;
+  const python = runner === 'pytest';
+  const original = python ? null : read(file);
+  if (!python) writeFileSync(file, pinned(file, { [runner]: next }));
+  const uv = `uv run --no-sync --with pytest==${next} python`;
+  const setup = python ? `${uv} -c "import pytest"` : install;
+  const contract = python
+    ? `${uv} -m pytest python/pytest`
+    : `node scripts/contract.mjs ${fixture}`;
+  const result =
+    (await probe('install', () => command(setup, 8))) ??
+    (await probe('contract', () => command(contract, 10), true));
+  if (!python) writeFileSync(file, original);
+  return ['next major', `${label}: ${result ? `${result[1]} failed` : 'passed'}`];
 }
 
 async function main() {
@@ -384,7 +351,7 @@ async function main() {
   const rows = [];
   const dir = mkdtempSync(join(tmpdir(), 'evalmany-compat-'));
   try {
-    execFile('git', ['clone', '--quiet', '--no-hardlinks', root, dir]);
+    execFile('git', ['clone', '--quiet', '--no-hardlinks', root, dir], { timeout: 120000 });
     process.chdir(dir);
     await scan(rows);
   } catch (error) {

@@ -185,13 +185,13 @@ Each layer checks a different boundary, from inferred types to an app that uses 
 
 ## Dependency updates
 
-Dependabot checks weekly. Version updates wait seven days; security updates do not. npm and uv update lockfiles within existing ranges. Change a range or a test floor by hand. Each eligible major gets its own PR.
+Dependabot checks weekly. Version updates wait seven days; security updates do not. npm and uv update lockfiles within existing ranges. Change manifests, floors and out-of-range majors by hand. Review all action updates by hand, including separate PRs for major versions.
 
-For same-repository Dependabot PRs, GitHub can squash minor and patch groups after required checks pass. Only lockfiles and selected action pins qualify. Review majors, manifests and actions used in `release.yml` by hand. A new push cancels auto-merge before the workflow checks eligibility again. A merge with the workflow token does not start another push check.
+Only same-repository Dependabot minor and patch updates confined to `pnpm-lock.yaml` and `uv.lock` qualify for auto-merge. The workflow revokes auto-merge on a new push. It checks that `main` requires `check`, `build`, `gitleaks` and `dependency-review` before enabling it. `check` tests the PR head, not the merge result. A workflow-token squash does not trigger another push check, so the resulting `main` commit has not been tested.
 
-The weekly [compatibility check](.github/workflows/compatibility.yml) tests new releases and checks floors against OSV. Run `node scripts/run-offline.mjs "node scripts/compatibility.mjs"` from the root to check `HEAD` in a temporary clone without writing an issue. It needs network access.
+The weekly [compatibility check](.github/workflows/compatibility.yml) runs the suites with the committed locks before trying new releases and checking floors against OSV. Run `node scripts/run-offline.mjs "node scripts/compatibility.mjs"` from the root to check `HEAD` in a temporary clone without writing an issue. It needs network access.
 
-Only the separate `issue` job can write issues. It updates one **Dependency compatibility** issue and closes it on recovery. For **incompatible**, reproduce the failure and fix the adapter or narrow the range. For **advisory**, check the lowest clean release and update the floor and its fixture together. **Next major** is information, not a new support promise. For **could not check**, inspect the log and rerun the workflow.
+The separate `issue` job updates one **Dependency compatibility** issue and closes it on recovery. For **incompatible**, reproduce the failure and fix the adapter or narrow the range. For **advisory**, check the lowest clean release and update the floor and its fixture together. **Next major** is informational and does not keep the issue open. For **could not check**, inspect the log and rerun. A **baseline** failure means the locked setup or suites failed before any upgrade.
 
 ## Release
 
