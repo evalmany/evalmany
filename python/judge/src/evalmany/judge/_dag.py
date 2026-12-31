@@ -261,16 +261,16 @@ def _finish(
     if not isinstance(result, ScoreValue):
         return result
     label, selected = record["label"], record["selected"]
+    value, passed, reason, delegated_data = result.value, result.passed, result.reason, result.data
     path.append(
         {
             "id": node["id"],
             "kind": "verdict",
             "question": node["id"],
-            "answer": result.value,
-            "reason": result.reason if result.reason is not None else "",
+            "answer": value,
+            "reason": reason if reason is not None else "",
         }
     )
-    reason = result.reason
     if "scorer" not in node:
         summaries = []
         for entry in path:
@@ -287,7 +287,7 @@ def _finish(
                 "delegated": {
                     "name": node["scorer"]["name"],
                     "version": node["scorer"]["version"],
-                    "data": result.data,
+                    "data": delegated_data,
                 }
             }
             if "scorer" in node
@@ -295,7 +295,7 @@ def _finish(
         ),
         "judge": record["judge"],
     }
-    return ScoreValue(result.value, result.passed, reason, data)
+    return ScoreValue(value, passed, reason, data)
 
 
 async def _decide(

@@ -403,6 +403,33 @@ def test_bad_evidence_is_error_and_picker_exception_is_quality_failure() -> None
     assert result.cases[0].outcome == "fail"
 
 
+def test_dag_uses_one_read_of_each_delegated_score_field() -> None:
+    reads: dict[str, int] = {}
+
+    class Reply(ScoreValue):
+        def __getattribute__(self, name: str) -> Any:
+            if name in {"value", "passed", "reason", "data"}:
+                reads[name] = reads.get(name, 0) + 1
+                if reads[name] > 1:
+                    return {"value": 0, "passed": False, "reason": "stale", "data": None}[name]
+            return super().__getattribute__(name)
+
+    @scorer(name="delegate", version="1")
+    def delegate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
+        return Reply(1, passed=True, reason="graded", data={"source": "delegate"})
+
+    model, sent = _script([])
+    graph: list[DagNode] = [{"id": "leaf", "kind": "verdict", "scorer": delegate}]
+    result = _score(dag_judge(model=model, graph=graph))
+    [leaf] = result.data["path"]
+    assert result.passed
+    assert result.value == leaf["answer"] == 1
+    assert result.reason == leaf["reason"] == "graded"
+    assert result.data["delegated"]["data"] == {"source": "delegate"}
+    assert reads == {"value": 1, "passed": 1, "reason": 1, "data": 1}
+    assert sent == []
+
+
 def test_model_errors_keep_cause_and_usage_counts_before_parsing() -> None:
     cause = ValueError("offline")
 
