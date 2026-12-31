@@ -200,12 +200,13 @@ async def test_the_completion_of_a_selected_case_that_skips_before_it_starts_kee
 
 
 @asynctest
-async def test_a_case_that_skips_without_a_sample_records_no_tags() -> None:
+async def test_a_case_that_skips_without_a_sample_keeps_its_tags() -> None:
     reporter = MemoryReporter()
     await run_eval(DEFINITION, filter=lambda case: case.id != "a", reporters=[reporter])
 
     assert completed(reporter, "a")["outcome"] == "skip"
-    assert "tags" not in completed(reporter, "a")
+    assert completed(reporter, "a")["tags"] == ["text", "long", "text"]
+    assert "tags" not in completed(reporter, "i")
 
 
 @pytest.mark.parametrize(

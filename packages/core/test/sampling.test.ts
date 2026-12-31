@@ -101,14 +101,19 @@ describe('sampling', () => {
     });
   });
 
-  it('does not add tags to the completion of an unstarted case', async () => {
+  it('keeps tags for an unsampled case that skips before it starts', async () => {
     const reporter = memoryReporter();
     await runEval(definition, { filter: ({ id }) => id !== 'a', reporters: [reporter] });
     const skipped = reporter.events.find(
       (event) => event.type === 'CaseCompleted' && event.caseId === 'a',
     );
-    expect(skipped).toMatchObject({ outcome: 'skip' });
-    expect(skipped).not.toHaveProperty('tags');
+    expect(skipped).toMatchObject({
+      outcome: 'skip',
+      tags: cases.find(({ id }) => id === 'a')?.tags,
+    });
+    expect(
+      reporter.events.find((event) => event.type === 'CaseCompleted' && event.caseId === 'i'),
+    ).not.toHaveProperty('tags');
     assertValidEvent(skipped);
   });
 

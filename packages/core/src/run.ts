@@ -498,7 +498,7 @@ function caseEvent(state: RunState<unknown, unknown>, result: CaseResult): CaseC
     passes,
     failures,
     errors,
-    ...(state.options.sample && !started && result.tags.length > 0 && { tags: result.tags }),
+    ...(!started && result.tags.length > 0 && { tags: result.tags }),
     ...(inputHash !== undefined && { inputHash }),
     ...(test !== undefined && { test }),
   };

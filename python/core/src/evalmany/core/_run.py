@@ -156,7 +156,6 @@ class Run(Generic[InputT, ExpectedT]):
         self._filter = options.filter
         self._partial_checks = options.partial_checks
         self._budget = options.token_budget
-        self._sampled = options.sample is not None
         self._results: dict[str, CaseResult] = {}
         self._in_suite = in_suite
         self._redact = redact
@@ -322,8 +321,7 @@ class Run(Generic[InputT, ExpectedT]):
         if result.reason is not None:
             completed["reason"] = result.reason
         completed.update(passes=result.passes, failures=result.failures, errors=result.errors)
-        # A reader needs the tags of a selected case that skipped before `CaseStarted` for its gate.
-        if self._sampled and not started and result.tags:
+        if not started and result.tags:
             completed["tags"] = list(result.tags)
         if result.input_hash is not None:
             completed["inputHash"] = result.input_hash
