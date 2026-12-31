@@ -74,6 +74,33 @@ def start_trial_timeout_after(monkeypatch: pytest.MonkeyPatch, entered: asyncio.
 
 
 @asynctest
+async def test_a_clock_frozen_after_start_completes_the_trial_with_misuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reporter = MemoryReporter()
+
+    async def task(text: str) -> str:
+        pytest.fail("the task must not start while the clock is frozen")
+
+    run = await start_run(single_case_eval(task), reporters=[reporter])
+    with monkeypatch.context() as patch:
+        patch.setattr(time, "perf_counter", lambda: 0.0)
+        result = await run.run_case(run.cases[0])
+    summary = (await run.finish()).summary
+    assert summary.stopped_by is None
+    assert result.outcome == "error"
+    assert result.trials[0].error_class == "misuse"
+    trial, case = [
+        event for event in reporter.events if event["type"] in ("TrialCompleted", "CaseCompleted")
+    ]
+    assert trial["type"] == "TrialCompleted"
+    assert trial["outcome"] == "error"
+    assert trial["errorClass"] == "misuse"
+    assert case["type"] == "CaseCompleted"
+    assert case["outcome"] == "error"
+
+
+@asynctest
 async def test_cancelled_per_call_client_finishes_three_turn_cleanup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -25,6 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC
 from email.utils import parsedate_to_datetime
+from functools import partial
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -32,9 +33,17 @@ from evalmany.core import InfrastructureError
 from evalmany.core.internal import call_in_thread, redact_diagnostic, redact_error
 from evalmany.core.util import describe_value, error_message
 
-from ._reply import loads_strict, wire_int
+from ._reply import cancellation_baseline, check_cancelled, loads_strict, wire_int
 from ._text import escape_surrogates
 from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect, _read_error_body
+
+
+@dataclass(slots=True)
+class _Exchange:
+    # The worker sets this last, once the terminal reply or failure is ready.
+    finished_at: float | None = None
+    reply: Any = None
+    failure: Exception | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,22 +81,35 @@ class Transport:
         raise failure
 
     async def _send(self, body: Mapping[str, Any] | bytes) -> Any:
+        before = await cancellation_baseline()
         cancelled = threading.Event()
-        failures: list[OSError] = []
+        state = _Exchange()
         deadline = time.monotonic() + self.timeout
         try:
-            reply = await asyncio.wait_for(
-                self._request(body, cancelled, failures, deadline), timeout=self.timeout
-            )
-            task = asyncio.current_task()
-            if task is not None and task.cancelling():
-                raise asyncio.CancelledError
-            return reply
-        except TimeoutError as error:
-            cause = failures[-1] if failures else error
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(
+                    self._request(body, cancelled, state, deadline), timeout=self.timeout
+                )
+            check_cancelled(before)
+            finished_at = state.finished_at
+            failure = state.failure
+            if isinstance(failure, urllib.error.HTTPError):
+                rejection = _rejection(
+                    self.id, failure, self.base_url, state.reply if finished_at is not None else b""
+                )
+                rejection.__cause__ = failure
+                failure = rejection
+            if finished_at is not None and finished_at < deadline:
+                if failure is None:
+                    return state.reply
+                if isinstance(failure, InfrastructureError):
+                    raise failure
+                raise InfrastructureError(f"{self.id}: {error_message(failure)}") from failure
+            if failure is None:
+                failure = TimeoutError("model request timed out")
             raise InfrastructureError(
                 f"{self.id}: no reply in {describe_value(self.timeout * 1000)} ms"
-            ) from cause
+            ) from failure
         finally:
             cancelled.set()
 
@@ -95,29 +117,51 @@ class Transport:
         self,
         body: Mapping[str, Any] | bytes,
         cancelled: threading.Event,
-        failures: list[OSError],
+        state: _Exchange,
         deadline: float,
-    ) -> Any:
-        attempt = 0
-        while True:
-            try:
-                return await call_in_thread(lambda: self._post(body, cancelled, deadline))
-            except OSError as error:
-                if not isinstance(error, urllib.error.HTTPError):
-                    failures.append(error)
-                if attempt >= 2 or cancelled.is_set() or not _retryable(error):
-                    if isinstance(error, urllib.error.HTTPError):
-                        raise await _rejection(self.id, error, self.base_url) from error
-                    if isinstance(error, TimeoutError):
-                        raise
-                    raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
-                delay = _retry_delay(error, attempt)
-                if isinstance(error, urllib.error.HTTPError):
-                    error.close()
-                await asyncio.sleep(delay)
-                attempt += 1
-            except http.client.HTTPException as error:
-                raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
+    ) -> None:
+        for attempt in range(3):
+            if time.monotonic() >= deadline:
+                break
+            delay = await call_in_thread(
+                partial(self._attempt, body, cancelled, state, deadline, attempt)
+            )
+            if delay is None:
+                return
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(delay, remaining))
+
+    def _attempt(
+        self,
+        body: Mapping[str, Any] | bytes,
+        cancelled: threading.Event,
+        state: _Exchange,
+        deadline: float,
+        attempt: int,
+    ) -> float | None:
+        reply = None
+        failure: Exception | None = None
+        try:
+            reply = self._post(body, cancelled, deadline)
+        except (OSError, http.client.HTTPException, InfrastructureError) as error:
+            failure = error
+        finished_at = time.monotonic()
+        if finished_at >= deadline and (failure is None or isinstance(failure, TimeoutError)):
+            return None
+        state.failure = failure
+        if isinstance(failure, urllib.error.HTTPError):
+            with failure:
+                if attempt < 2 and _retryable(failure):
+                    return _retry_delay(failure, attempt)
+                reply = _read_error_body(failure)
+            finished_at = time.monotonic()
+        elif isinstance(failure, OSError) and attempt < 2 and _retryable(failure):
+            return _retry_delay(failure, attempt)
+        state.reply = reply
+        state.finished_at = finished_at
+        return None
 
     def _post(
         self, body: Mapping[str, Any] | bytes, cancelled: threading.Event, deadline: float
@@ -250,7 +294,9 @@ def _root_path(path: str) -> bool:
     return True
 
 
-async def _rejection(id: str, error: urllib.error.HTTPError, base_url: str) -> InfrastructureError:
+def _rejection(
+    id: str, error: urllib.error.HTTPError, base_url: str, body: bytes = b""
+) -> InfrastructureError:
     """The error for an HTTP response that the transport gives up on.
 
     The message is `<id>: HTTP <status> <type>: <message>`, for example
@@ -258,8 +304,7 @@ async def _rejection(id: str, error: urllib.error.HTTPError, base_url: str) -> I
     type and the message in the `error` object of the body. Without a type, the reason phrase of
     the status stands in, and without a message the text ends after it.
     """
-    body = await call_in_thread(lambda: _error_body(error))
-    detail = _error_detail(body)
+    detail = _error_detail(body) if body else {}
     kind, message = detail.get("type"), detail.get("message")
     label = kind if isinstance(kind, str) and kind else str(error.reason)
     text = f"{id}: HTTP {error.code} {label}".rstrip()
@@ -268,11 +313,6 @@ async def _rejection(id: str, error: urllib.error.HTTPError, base_url: str) -> I
     if error.code == 404 and _root_path(urlsplit(base_url).path):
         text += " Check the API base URL: your provider may require a version path such as /v1."
     return InfrastructureError(text)
-
-
-def _error_body(error: urllib.error.HTTPError) -> bytes:
-    with error:
-        return _read_error_body(error)
 
 
 def _error_detail(body: bytes) -> Mapping[str, Any]:

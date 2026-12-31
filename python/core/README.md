@@ -267,6 +267,8 @@ Return finished replies or raise `InfrastructureError`. See the [client](https:/
 
 Each run emits `RunStarted`, case and trial events (`CaseStarted`, `TrialStarted`, `TrialCompleted`, `AttachmentAdded`, `CaseCompleted`), `CheckCompleted`, and finally `RunCompleted`. Each `Event` includes `schemaVersion` (`SCHEMA_VERSION = 1`), `runId`, and ISO-8601 `time` from a monotonic clock. Concurrent cases can interleave. Events use camelCase wire keys; see the [event schema](https://github.com/evalmany/evalmany/blob/main/spec/schemas/events.schema.json) for payloads, including `ScoreEvent` and `ErrorEvent` fields.
 
+`CaseCompleted` records nonempty tags if the case did not emit `CaseStarted`, with or without sampling.
+
 A `Reporter` provides `on_event(event)` and optional callable `close()`. Each reporter gets ordered, detached evidence and its own drain deadline. Synchronous callbacks share one daemon worker thread per run; async callbacks run on the event loop. An event error, including self-cancellation, stops delivery to that reporter, but `close()` still runs unless the queue timed out. Only its first error enters `reporter_errors`; case outcomes do not change. See [drain rules](https://github.com/evalmany/evalmany/blob/main/spec/scenarios.md#guards-late-work-and-late-reporters).
 
 `console_reporter(*, write=None, verbose=False)` prints a run summary and non-passing cases. `write=None` uses the console; `verbose=True` also includes passing cases and bounded trial logs.

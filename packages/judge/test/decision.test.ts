@@ -467,6 +467,32 @@ describe('validation and errors', () => {
     },
   );
 
+  it.each(['before reply', 'after metering'])('does not score after an abort %s', async (when) => {
+    const controller = new AbortController();
+    const reason = new Error('caller stopped grading');
+    const log = fakeContext();
+    const ctx = {
+      ...log,
+      signal: controller.signal,
+      addUsage(usage: Parameters<typeof log.addUsage>[0]) {
+        log.addUsage(usage);
+        if (when === 'after metering') queueMicrotask(() => controller.abort(reason));
+      },
+    };
+    const client = fromDecisionFunction('fake:model', () => {
+      if (when === 'before reply') controller.abort(reason);
+      return { model: 'snapshot', answers: [answer], usage: { inputTokens: 7 } };
+    });
+    await expect(
+      decisionJudge({ decisions: client, questions: one }).score({
+        evalCase: aCase('case', 'x'),
+        output: 'y',
+        ctx,
+      }),
+    ).rejects.toBe(reason);
+    expect(log.usage).toEqual([{ inputTokens: 7 }]);
+  });
+
   it('aborts an in-flight decision', async () => {
     const controller = new AbortController();
     const ctx = { ...fakeContext(), signal: controller.signal };

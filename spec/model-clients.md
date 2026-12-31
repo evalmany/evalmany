@@ -14,9 +14,9 @@ Embedding scorers use the separate app-owned port below. They do not send a text
 
 ## HTTP base URLs
 
-Use `baseURL` in TypeScript and `base_url` in Python. Give the complete API base URL, including any required version path. Evalmany removes trailing slashes and appends the endpoint path, not a version segment. SDK clients supplied by the app still own their URLs.
+Use `baseURL` in TypeScript and `base_url` in Python. Give the complete API base URL, including any required version path. Evalmany removes surrounding whitespace and trailing slashes from validated HTTP base URLs and appends the endpoint path, not a version segment. SDK clients supplied by the app still own their URLs.
 
-Decision and OpenAI-compatible factories reject user info, queries and fragments in the base URL, including empty components.
+TypeScript uses the URL parser's normalized path, including resolved dot segments. Decision and OpenAI-compatible factories reject user info, queries and fragments in the base URL, including empty components.
 
 | Factory (TypeScript / Python)              | Base URL if omitted            | Endpoint path                                                                               |
 | ------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------- |
@@ -122,7 +122,7 @@ The Anthropic TypeScript adapter accepts an app-owned SDK client. Its default id
 
 Free text can contain a lone surrogate. Python escapes it after JSON serialization, as `JSON.stringify` does, so the request body remains valid UTF-8 without changing its decoded text.
 
-Python reports a request deadline as `InfrastructureError("<id>: no reply in <milliseconds> ms")`. Its cause is the last connection error when one occurred, otherwise the timeout. A final non-HTTP `OSError` becomes `InfrastructureError("<id>: <reason>")` with that error as cause. These errors remain infrastructure errors when a judge wraps them.
+A request deadline reports `InfrastructureError("<id>: no reply in <milliseconds> ms")`. Its cause is the last observed request or reply failure, including a reply that exceeds its size limit or is not JSON, or the timeout itself if no failure was observed. An HTTP response whose body was not read supplies its status and reason. In Python, a terminal HTTP exchange completed before the deadline keeps its reply or rejection even if the event loop resumes after the deadline. A final non-HTTP `OSError` becomes `InfrastructureError("<id>: <reason>")` with that error as cause. These errors remain infrastructure errors when a judge wraps them.
 
 The default Python transport and `urllib_transport` reject a truncated HTTP success body, even when the bytes received form complete JSON. This includes a truncated chunk or an EOF before all bytes declared by `Content-Length` arrive. The protocol exception is the cause of a terminal infrastructure error. It is not retried: only the specified `OSError` rule enables connection retries.
 
@@ -251,6 +251,7 @@ Valid reported usage survives a rejected text envelope, including refusals and u
 
 - The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error.
 - Missing usage remains unknown.
+- A cancelled scoring judge starts no more model calls and gives no score from a late reply. It records valid usage reported by such a reply if the trial can still record usage.
 - `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
 - A judge also charges valid usage from a model reply object with invalid text or an invalid model id. If the envelope and usage are both invalid, report the envelope error. A judge does not read the payload JSON of an invalid envelope.
 - `fixtures/text-envelope-usage.json` pins the usage and error of rejected model reply objects in both languages.

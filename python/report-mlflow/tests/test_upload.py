@@ -340,14 +340,15 @@ class TestUploadJsonl:
                 event
                 for event in events
                 if event["type"] != mutation.get("removeType", "CaseCompleted")
-                or event["caseId"] != mutation["remove"]
+                or event.get("caseId", event.get("name")) != mutation["remove"]
                 or ("trial" in mutation and event.get("trial") != mutation["trial"])
             ]
         if "duplicate" in mutation:
             index = next(
                 i
                 for i, event in enumerate(events)
-                if event["type"] == "CaseCompleted" and event["caseId"] == mutation["duplicate"]
+                if event["type"] == mutation.get("duplicateType", "CaseCompleted")
+                and event.get("caseId", event.get("name")) == mutation["duplicate"]
             )
             events.insert(index, dict(events[index]))
         if "late" in mutation:

@@ -9,6 +9,7 @@ import ssl
 import threading
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -73,10 +74,13 @@ def test_shared_http_policy(
     calls: list[HttpRequest] = []
     failures: list[Exception] = []
     delays: list[float] = []
+    now = 0.0
+    stalled = any(step.get("stall") for step in row["steps"])
     release = threading.Event()
     body = json.dumps(WIRE[provider + "Reply"]).encode()
 
     def send(request: HttpRequest) -> HttpResponse:
+        nonlocal now
         step = row["steps"][len(calls)]
         calls.append(request)
         failure = _transport_failure(step.get("exception"), provider)
@@ -85,26 +89,38 @@ def test_shared_http_policy(
             raise failure
         if step.get("stall"):
             release.wait()
-        return HttpResponse(step.get("status", 200), step.get("headers", {}), body)
+        if "endsAtMs" in step:
+            now = step["endsAtMs"] / 1000
+        content = step["body"].encode() if "body" in step else body
+        return HttpResponse(step.get("status", 200), step.get("headers", {}), content)
 
     async def sleep(delay: float) -> None:
+        nonlocal now
         delays.append(delay * 1000)
+        now += delay
 
     monkeypatch.setattr("evalmany.judge._http.random.random", lambda: 0)
-    monkeypatch.setattr("evalmany.judge._http.time.time", lambda: FIXTURE["nowMs"] / 1000)
-    if "timeoutMs" not in row:
+    if not stalled:
+        clock = SimpleNamespace(monotonic=lambda: now, time=lambda: FIXTURE["nowMs"] / 1000)
+        monkeypatch.setattr("evalmany.judge._http.time", clock)
         monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", sleep)
     make = openai_decisions if provider == "openai" else typesafe_decisions
     options = {"request_timeout_ms": row["timeoutMs"]} if "timeoutMs" in row else {}
     model = make(api_key="fake", model="m", transport=send, **options)
     try:
-        # Timeout rows exercise the real request timer, not a wall-clock performance bound.
+        # A stalled transport exercises the real timer; retry delays use the fake clock.
         if "error" in row:
             with pytest.raises(
                 InfrastructureError, match=f"{provider}:m: .*{re.escape(row['error'])}"
             ) as caught:
                 asyncio.run(model.decide(REQUEST))
-            if failures:
+            if "httpCause" in row:
+                assert f"HTTP {row['httpCause']}" in str(caught.value.__cause__)
+            elif "failureCause" in row:
+                assert row["failureCause"] in str(caught.value.__cause__)
+            elif row.get("timeoutCause"):
+                assert isinstance(caught.value.__cause__, TimeoutError)
+            elif failures:
                 failure = failures[-1]
                 if isinstance(failure, InfrastructureError):
                     assert caught.value is failure

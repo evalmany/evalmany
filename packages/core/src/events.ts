@@ -73,7 +73,7 @@ export interface AttachmentAdded extends EventBase {
 export interface CaseCompleted extends EventBase {
   type: 'CaseCompleted';
   caseId: string;
-  /** Tags of a sampled case when it completed without a `CaseStarted` event. */
+  /** Nonempty tags of a case that completed without a `CaseStarted` event. */
   tags?: readonly string[];
   outcome: CaseOutcome;
   reason?: string;

@@ -5,6 +5,7 @@ import {
   type ToolCall,
   toolCallsOf,
 } from '@evalmany/core';
+import { isSkipSignal } from '@evalmany/core/internal';
 import { describeValue, errorMessage, misuseError } from '@evalmany/core/util';
 
 /**
@@ -67,7 +68,7 @@ export function expectedFrom<T>(
       try {
         value = option(expected);
       } catch (error) {
-        if (isInfrastructureError(error)) throw error;
+        if (isSkipSignal(error) || isInfrastructureError(error)) throw error;
         throw misuseError(
           `${name}: expected picker failed for case ${evalCase.id}: ${errorMessage(error)}; return a reference value`,
           { cause: error },

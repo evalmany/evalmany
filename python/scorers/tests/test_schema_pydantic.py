@@ -57,6 +57,20 @@ def test_a_validation_error_fails_with_a_path_and_a_message_for_each_error() -> 
     )
 
 
+def test_a_bad_pydantic_issue_location_is_misuse() -> None:
+    class ValidationError(Exception):
+        def errors(self) -> list[dict[str, Any]]:
+            return [{"msg": "Invalid output", "loc": None}]
+
+    class Adapter:
+        def validate_python(self, value: Any) -> Any:
+            raise ValidationError
+
+    with pytest.raises(TypeError, match=r"validator returned invalid issues\[0\]\.path") as caught:
+        verdict(schema(schema=Adapter()), None)
+    assert is_misuse(caught.value)
+
+
 def test_a_missing_field_has_the_path_of_the_field() -> None:
     result = verdict(schema(schema=Person), {"age": 3})
 

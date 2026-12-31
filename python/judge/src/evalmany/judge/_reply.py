@@ -9,7 +9,8 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, cast
 
-from evalmany.core import InfrastructureError, ModelReply
+from evalmany.core import InfrastructureError, ModelReply, TrialContext
+from evalmany.core.internal import check_trial_dispatch
 from evalmany.core.util import describe_value, error_message, trim_text
 
 # One surrounding fence, as models often write it. Nothing else around the JSON is accepted.
@@ -38,6 +39,25 @@ def is_model_client(model: object) -> bool:
     return isinstance(getattr(model, "id", None), str) and callable(
         getattr(model, "generate", None)
     )
+
+
+async def cancellation_baseline(ctx: TrialContext | None = None) -> int:
+    """Deliver pending cancellation without treating an already handled one as pending."""
+    task = asyncio.current_task()
+    count = task.cancelling() if task is not None else 0
+    if count:
+        # On Python 3.11 and 3.12, a recovered TaskGroup failure can leave the count nonzero.
+        await asyncio.sleep(0)
+        if ctx is not None:
+            check_trial_dispatch(ctx)
+    return count
+
+
+def check_cancelled(before: int) -> None:
+    """Compare with the starting count so a cancellation handled earlier does not reject a reply."""
+    task = asyncio.current_task()
+    if task is not None and task.cancelling() > before:
+        raise asyncio.CancelledError
 
 
 def reply_unreadable(

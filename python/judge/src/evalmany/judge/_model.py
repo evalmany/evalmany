@@ -141,7 +141,7 @@ def _openai_model(  # noqa: PLR0913 - the documented options and the shared head
     headers: Mapping[str, str],
 ) -> ModelClient:
     who = "openai_model"
-    host, port = _check_connection(who, base_url, api_key, model)
+    base_url, host, port = _check_connection(who, base_url, api_key, model)
     check_transport(who, transport)
     selected_id = _check_id(who, id if id is not None else f"{_provider(host, port)}:{model}")
     if api not in ("chat", "responses"):
@@ -158,7 +158,7 @@ def _openai_model(  # noqa: PLR0913 - the documented options and the shared head
         )
     connection = Transport(
         selected_id,
-        base_url.rstrip("/") + _PATHS[api],
+        base_url + _PATHS[api],
         {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
         _timeout_seconds(who, request_timeout_ms),
         transport,
@@ -188,12 +188,12 @@ def anthropic_model(  # noqa: PLR0913 - documented model and transport options
     `TypeError` before the call. The token limit is `ModelRequest.max_output_tokens`, or 4096.
     """
     who = "anthropic_model"
-    _check_connection(who, base_url, api_key, model)
+    base_url, _, _ = _check_connection(who, base_url, api_key, model)
     check_transport(who, transport)
     selected_id = _check_id(who, id if id is not None else f"anthropic:{model}")
     connection = Transport(
         selected_id,
-        base_url.rstrip("/") + "/messages",
+        base_url + "/messages",
         {
             "Content-Type": "application/json",
             "x-api-key": api_key,
@@ -207,8 +207,10 @@ def anthropic_model(  # noqa: PLR0913 - documented model and transport options
     return _AnthropicModel(selected_id, model, connection)
 
 
-def _check_connection(who: str, base_url: str, api_key: str, model: str) -> tuple[str, int | None]:
-    """Refuses a bad `base_url`, `model` or `api_key`; returns the host and port that an id shows.
+def _check_connection(
+    who: str, base_url: str, api_key: str, model: str
+) -> tuple[str, str, int | None]:
+    """Validate the connection and return its base URL, host and port.
 
     The port is `None` for the default port of the scheme.
     """
@@ -223,7 +225,9 @@ def _check_connection(who: str, base_url: str, api_key: str, model: str) -> tupl
     if not isinstance(api_key, str) or not api_key:
         raise TypeError(f"{who}: api_key must be a non-empty string")
     port = parsed.port
-    return host, None if (parsed.scheme, port) in (("http", 80), ("https", 443)) else port
+    if (parsed.scheme, port) in (("http", 80), ("https", 443)):
+        port = None
+    return parsed.geturl(), host, port
 
 
 def _check_id(who: str, id: str) -> str:

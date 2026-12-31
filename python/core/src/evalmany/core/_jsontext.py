@@ -19,7 +19,7 @@ import math
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 # The most levels of arrays and objects that one JSON text may have, where core reads it or writes
 # it: a line of a JSON Lines file, the canonical JSON of a dataset, and an event. A scalar has no
@@ -71,7 +71,7 @@ _END_ARRAY = _End("]")
 _END_OBJECT = _End("}")
 
 
-def json_text(value: object) -> str:
+def json_text(value: object, *, sort_keys: bool = False) -> str:
     """The compact JSON text of the value, with no line end.
 
     It accepts what JSON has: a `dict` with string keys, a list, a tuple, a string, a finite number,
@@ -84,6 +84,8 @@ def json_text(value: object) -> str:
     An int that a double does not hold exactly is written as the double that it becomes
     (`2**63 - 1` is `9223372036854776000`), as `JSON.stringify` would write it, so that TypeScript
     and Python read the same number from one file.
+
+    With `sort_keys`, object keys are ordered by UTF-16 code units.
 
     The text always has valid UTF-8 bytes. A lone surrogate becomes the escape `\\ud83d`, as
     `JSON.stringify` writes it, so a text can never make the writer fail. The function does not
@@ -114,7 +116,7 @@ def json_text(value: object) -> str:
             if depth > MAX_DEPTH:
                 raise ValueError(TOO_DEEP)
             if isinstance(item, dict):
-                _open_object(item, out, todo)
+                _open_object(item, out, todo, sort_keys=sort_keys)
             else:
                 _open_array(item, out, todo)
         else:
@@ -133,13 +135,19 @@ def _open_array(
             todo.append(_COMMA)
 
 
-def _open_object(members: dict[object, object], out: list[str], todo: list[object]) -> None:
+def _open_object(
+    members: dict[object, object], out: list[str], todo: list[object], *, sort_keys: bool
+) -> None:
     problem = _key_problem(members)
     if problem is not None:
         raise TypeError(problem)
     out.append("{")
     todo.append(_END_OBJECT)
-    items = javascript_items(members)
+    items = (
+        sorted(cast("dict[str, object]", members).items(), key=lambda pair: utf16_order(pair[0]))
+        if sort_keys
+        else javascript_items(members)
+    )
     for index in range(len(items) - 1, -1, -1):
         key, member = items[index]
         todo.append(member)

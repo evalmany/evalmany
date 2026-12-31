@@ -12,7 +12,15 @@ from typing import Any, Literal, Self
 
 import pytest
 
-from evalmany.core import Dataset, EvalCase, EvalDefinition, InfrastructureError, Scorer, run_eval
+from evalmany.core import (
+    Dataset,
+    EvalCase,
+    EvalDefinition,
+    InfrastructureError,
+    Scorer,
+    TrialContext,
+    run_eval,
+)
 from evalmany.core._errors import is_misuse
 from evalmany.core.internal import js_number
 from evalmany.core.util import describe_value
@@ -1014,7 +1022,16 @@ def test_picker_error_classification(row: dict[str, Any]) -> None:
         else KeyError("selection failed")
     )
 
+    context: TrialContext
+
+    async def task(_: str, ctx: TrialContext) -> str:
+        nonlocal context
+        context = ctx
+        return "reference"
+
     def select(_: Any) -> Any:
+        if row["kind"] == "skip":
+            context.skip(row["reason"])
         raise error
 
     judge = exact(expected=select) if row["picker"] == "expected" else exact(output=select)
@@ -1024,13 +1041,15 @@ def test_picker_error_classification(row: dict[str, Any]) -> None:
             EvalDefinition(
                 name="picker-errors",
                 dataset=Dataset(cases=[EvalCase("c", "", "reference")]),
-                task=lambda _: "reference",
+                task=task,
                 scorers=[judge],
             )
         )
     )
     case = run.cases[0]
     assert case.outcome == row["outcome"]
+    if "reason" in row:
+        assert case.reason == row["reason"]
     if row["picker"] == "expected" and row["kind"] == "ordinary":
         assert "exact: expected picker failed for case c" in (case.reason or "")
         assert case.trials[0].scores == ()

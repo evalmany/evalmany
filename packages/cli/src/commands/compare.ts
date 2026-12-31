@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, statSync } from 'node:fs';
+import { lstatSync, statSync } from 'node:fs';
 import { plural } from '@evalmany/core/internal';
 import { evalText } from '../format.js';
 import { compareSelected } from '../model/compare.js';
@@ -113,7 +113,7 @@ function regularFileKey(path: string): string | undefined {
   }
 }
 
-async function readBase(path: string): Promise<History> {
+async function readInput(path: string): Promise<History> {
   try {
     return await readComparisonHistory([path]);
   } catch (cause) {
@@ -125,7 +125,7 @@ async function readBase(path: string): Promise<History> {
 }
 
 async function readHead(base: string, head: string, baseRead?: Promise<History>): Promise<History> {
-  if (baseRead === undefined) return readComparisonHistory([head]);
+  if (baseRead === undefined) return readInput(head);
   if (base === head) return baseRead;
   const identity = regularFileKey(base);
   if (identity !== undefined && identity === regularFileKey(head)) {
@@ -139,15 +139,15 @@ async function readHead(base: string, head: string, baseRead?: Promise<History>)
     )
       return history;
   }
-  return readComparisonHistory([head]);
+  return readInput(head);
 }
 
 /** Warn once for identical paths or two proven aliases of a successfully read file. */
 async function readHistories(base: string, head: string, allowMissingBase: boolean, io: Io) {
   const baseExists = hasEntry(base);
   if (!(baseExists || allowMissingBase)) throw new UsageError(`${base}: no such file or directory`);
-  if (!existsSync(head)) throw new UsageError(`${head}: no such file or directory`);
-  const baseRead = baseExists ? readBase(base) : undefined;
+  if (!hasEntry(head)) throw new UsageError(`${head}: no such file or directory`);
+  const baseRead = baseExists ? readInput(base) : undefined;
   const [baseHistory, headHistory] = await Promise.all([
     baseRead ?? NO_HISTORY,
     readHead(base, head, baseRead),

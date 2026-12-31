@@ -1,6 +1,6 @@
 import type { Scorer, ToolCall } from '@evalmany/core';
-import { optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
-import { canonicalJson, describeValue, misuseError } from '@evalmany/core/util';
+import { eventText, optionNames, rejectUnknownKeys } from '@evalmany/core/internal';
+import { describeValue, misuseError } from '@evalmany/core/util';
 import { checkInteger, checkName, recordedCalls } from './common.js';
 
 export interface ToolPolicyOptions {
@@ -151,7 +151,7 @@ function repeatTracker(
   const loop = maxConsecutive === undefined ? undefined : blockLoops(maxConsecutive, total);
   if (seen === undefined && loop === undefined) return undefined;
   return (call, name, index) => {
-    const identity = canonicalJson(call.hasArguments ? [name, call.arguments] : [name]);
+    const identity = eventText(call.hasArguments ? [name, call.arguments] : [name], 0);
     if (seen !== undefined) {
       if (seen.has(identity)) {
         return `call ${index + 1}: repeated tool ${describeValue(name)} with identical arguments`;

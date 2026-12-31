@@ -201,7 +201,7 @@ BLEU tokenizes fixed references once at creation, or case and picked references 
 `toolPolicy` / `tool_policy` restricts allowed and forbidden names, call count, repeated identical calls and loops.
 
 - It requires an active restriction and returns a binary score, version `1`.
-- Repeated calls have the same name and canonical JSON arguments; missing arguments differ from explicit `null`.
+- Repeated calls have the same name and arguments. Object key order does not matter. Lone surrogates in recorded strings compare as their JSON escapes, distinct from literal backslashes. Missing arguments differ from explicit `null`.
 - Failed calls count.
 - Use the `toolCalls` / `tool_calls` scorer for required calls and their order.
 - A missing or empty span list is misuse, not evidence of zero calls. A non-empty list without tool operations proves zero recorded calls.

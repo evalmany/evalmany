@@ -95,6 +95,24 @@ it.each(fixture.scores)('scores $id in one call', async (row) => {
   expect(ctx.usage).toEqual([]);
 });
 
+it('accounts for an embedding reply that arrives after abort without scoring it', async () => {
+  const controller = new AbortController();
+  const reason = new Error('cancel grading');
+  const ctx = { ...fakeContext(), signal: controller.signal };
+  const judge = embeddingSimilarity({
+    threshold: 0.5,
+    model: {
+      id: 'fake:embedding',
+      async embed() {
+        controller.abort(reason);
+        return { vectors: [[1], [1]], usage: { inputTokens: 7 } };
+      },
+    },
+  });
+  await expect(judge.score({ evalCase, output: 'actual', ctx })).rejects.toBe(reason);
+  expect(ctx.usage).toEqual([{ inputTokens: 7 }]);
+});
+
 it.each([false, true])(
   'charges usage and stops the next case (malformed=%s)',
   async (malformed) => {
@@ -260,12 +278,26 @@ it.each([
   },
 );
 
-it('rejects an oversized success body before JSON parsing', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(
-    async () => new Response(new Uint8Array(8 * 1024 * 1024 + 1)),
-  );
-  const client = openaiEmbedding({ ...connection, fetch });
-  await expect(client.embed(texts)).rejects.toThrow(/reply exceeds 8388608 bytes/);
+it.each([false, true])('rejects an oversized success body (deadline reached: %s)', async (late) => {
+  const timeout = 120_000;
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      if (late) clock.mockReturnValue(timeout);
+      return new Response(new Uint8Array(8 * 1024 * 1024 + 1));
+    });
+    const client = openaiEmbedding({ ...connection, fetch, requestTimeoutMs: timeout });
+    const error = await rejection(client.embed(texts));
+    const size = 'the reply exceeds 8388608 bytes';
+    if (late) {
+      expect(error.message).toContain(`no reply in ${timeout} ms`);
+      expect(error).toHaveProperty('cause.message', expect.stringContaining(size));
+    } else {
+      expect(error.message).toContain(size);
+    }
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it.each(['getter', 'iteration', 'usage'])(

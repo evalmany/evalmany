@@ -1,4 +1,10 @@
-import { defineEval, infrastructureError, runEval, type Scorer } from '@evalmany/core';
+import {
+  defineEval,
+  infrastructureError,
+  runEval,
+  type Scorer,
+  type TrialContext,
+} from '@evalmany/core';
 import { describeValue } from '@evalmany/core/util';
 import { describe, expect, it } from 'vitest';
 import { isMisuse } from '../../core/src/errors.js';
@@ -86,7 +92,7 @@ const fixture = readFixture<{
     reads: number;
     reason: string;
   }[];
-  pickerErrors: { picker: 'expected' | 'output'; kind: string; outcome: string }[];
+  pickerErrors: { picker: 'expected' | 'output'; kind: string; outcome: string; reason?: string }[];
   reasonChecks: {
     scorer: string;
     label: string;
@@ -449,6 +455,7 @@ describe('scorer misuse and bounded work', () => {
 });
 
 it.each(fixture.pickerErrors)('$picker picker preserves $kind classification', async (row) => {
+  let context: TrialContext;
   let error: Error = new Error('selection failed');
   if (row.kind === 'infrastructure') error = infrastructureError('reference service failed');
   else if (row.kind === 'abort') error = new DOMException('selection aborted', 'AbortError');
@@ -456,10 +463,14 @@ it.each(fixture.pickerErrors)('$picker picker preserves $kind classification', a
     defineEval({
       name: 'picker-errors',
       dataset: { cases: [{ id: 'c', input: '', expected: 'reference' }] },
-      task: () => 'reference',
+      task: (_, ctx) => {
+        context = ctx;
+        return 'reference';
+      },
       scorers: [
         exact({
           [row.picker]: () => {
+            if (row.kind === 'skip' && row.reason !== undefined) context.skip(row.reason);
             throw error;
           },
         }),
@@ -467,6 +478,7 @@ it.each(fixture.pickerErrors)('$picker picker preserves $kind classification', a
     }),
   );
   expect(run.cases[0]?.outcome).toBe(row.outcome);
+  if (row.reason !== undefined) expect(run.cases[0]?.reason).toBe(row.reason);
   if (row.picker === 'expected' && row.kind === 'ordinary') {
     expect(run.cases[0]?.reason).toContain('exact: expected picker failed for case c');
     expect(run.cases[0]?.trials[0]?.scores).toEqual([]);

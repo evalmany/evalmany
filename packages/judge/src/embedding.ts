@@ -10,7 +10,7 @@ import {
 import { describeValue, isPlainObject, misuseError, trimText } from '@evalmany/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenUsage } from './model-reply.js';
-import { checkOpenaiKey, describeRedacted } from './openai-connection.js';
+import { checkOpenaiKey, describeRedacted, normalizedOpenaiBaseUrl } from './openai-connection.js';
 import { modelCallFailed, replyUnreadable } from './reply.js';
 
 export type { Scorer } from '@evalmany/core';
@@ -130,29 +130,25 @@ function wireReply(raw: unknown, count: number, id: string): EmbeddingReply {
   }
 }
 
-function embeddingEndpoint(who: string, baseURL: string): string {
-  const url =
-    typeof baseURL === 'string' && /^https?:\/\/[^/]/iu.test(baseURL) ? URL.parse(baseURL) : null;
-  const credentials = typeof baseURL === 'string' && /^[^:]+:\/\/[^/?#]*@/u.test(baseURL);
-  if (!url || credentials || /[^!-~]|[?#\\]/u.test(baseURL))
-    throw new TypeError(
-      `${who}: baseURL must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(baseURL, 'a redacted URL')}`,
-    );
-  return `${baseURL.replace(/\/+$/u, '')}/embeddings`;
+function embeddingBaseUrl(who: string, value: string): string {
+  const base = typeof value === 'string' ? value.trim() : '';
+  const normalized =
+    /^https?:\/\/[^/]/iu.test(base) && !/[^!-~]|[?#\\]/u.test(base)
+      ? normalizedOpenaiBaseUrl(base)
+      : undefined;
+  if (normalized !== undefined) return normalized;
+  throw new TypeError(
+    `${who}: baseURL must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
+  );
 }
 
 /** Creates a client for an OpenAI-compatible embeddings endpoint. */
 export function openaiEmbedding(options: OpenAIEmbeddingOptions): EmbeddingClient {
   const who = 'openaiEmbedding';
   rejectUnknownKeys(who, options, ['apiKey', 'baseURL', 'fetch', 'model', 'requestTimeoutMs']);
-  const {
-    apiKey,
-    baseURL,
-    model,
-    fetch: send = globalThis.fetch,
-    requestTimeoutMs = 120_000,
-  } = options;
-  const endpoint = embeddingEndpoint(who, baseURL);
+  const { apiKey, model, fetch: send = globalThis.fetch, requestTimeoutMs = 120_000 } = options;
+  const baseURL = embeddingBaseUrl(who, options.baseURL);
+  const endpoint = `${baseURL}/embeddings`;
   if (!nonblank(model))
     throw new TypeError(`${who}: model must be a nonblank string, got ${describeValue(model)}`);
   checkOpenaiKey(who, apiKey);
@@ -263,16 +259,17 @@ export function embeddingSimilarity<O = unknown, E = unknown>(
       ];
       checkTexts(pair, name);
       let reply: EmbeddingReply;
+      ctx.signal.throwIfAborted();
       try {
         reply = await model.embed(pair, ctx.signal);
       } catch (cause) {
-        ctx.signal.throwIfAborted();
         if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
+        ctx.signal.throwIfAborted();
         throw modelCallFailed(subject, cause);
       }
-      ctx.signal.throwIfAborted();
       const usage = readPortUsage(reply, subject, 'cause');
       if (usage !== undefined) ctx.addUsage(usage);
+      ctx.signal.throwIfAborted();
       const vectors = snapshotReplyVectors(reply, subject);
       ctx.signal.throwIfAborted();
       const value = cosine(vectors[0] as number[], vectors[1] as number[], subject);

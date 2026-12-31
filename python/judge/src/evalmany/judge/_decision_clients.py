@@ -226,7 +226,7 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
     headers: Mapping[str, str],
 ) -> DecisionClient:
     who = f"{provider}_decisions"
-    _check_connection(who, base_url, api_key, model)
+    base_url, _, _ = _check_connection(who, base_url, api_key, model)
     check_transport(who, transport)
     timeout = _timeout_seconds(who, request_timeout_ms)
     if request_timeout_ms > 2147483647:
@@ -242,7 +242,7 @@ def _client(  # noqa: PLR0913 - provider and documented connection options
         provider,
         Transport(
             id,
-            base_url.rstrip("/") + path,
+            base_url + path,
             {**headers, "Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
             timeout,
             transport,
