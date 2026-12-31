@@ -300,7 +300,8 @@ async function registry(test) {
   const server = createServer((req, res) => {
     const path = decodeURIComponent(req.url);
     const origin = `http://${req.headers.host}`;
-    const json = (value) => res.end(JSON.stringify(value));
+    const json = (value) =>
+      res.end(JSON.stringify(value, (key, field) => (key === state.omit ? undefined : field)));
     assert.equal(req.method, 'GET');
     if (state.interrupt?.(path, res)) return;
     if (npm.some((pkg) => npmRoute(pkg, path, origin, json, res))) return;
@@ -418,6 +419,24 @@ it('uses the public versions, packuments and latest, even after a partial batch'
       /evalmany.*gh workflow run.*--ref v0.1.0-alpha.1.*restage=true/,
     );
     expect(timeout.now()).toBe(3600000);
+  });
+});
+it('stages an absent version when its packument has no versions map', async () => {
+  await registry(async (s, bases) => {
+    s.omit = 'versions';
+    await run('npm', { ...env, CREATED: '1' }, bases);
+    expect(read('summary')).toMatch(/receipt-core.tgz[\s\S]*receipt-cli.tgz/);
+  });
+});
+it.each(['versions', 'dist-tags'])('waits for the packument’s missing %s', async (field) => {
+  await registry(async (s, bases) => {
+    s.visible = new Set(npm.map(({ name }) => name));
+    s.omit = field;
+    const time = clock(() => {
+      s.omit = undefined;
+    });
+    await run('wait-npm', env, bases, time);
+    expect(time.now()).toBe(60000);
   });
 });
 it('retries a lost connection, rate limit and unavailable registry only during polling', async () => {
