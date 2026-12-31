@@ -42,9 +42,7 @@ from evalmany.cli._init.plan import (
 )
 from evalmany.cli._init.project_checks import (
     REQUIREMENTS_CI,
-    REQUIREMENTS_FIX,
-    SETUPTOOLS_EVALS,
-    requirements_missing_from_manifest,
+    requirements_import_command,
     setuptools_evals_fix,
 )
 
@@ -195,21 +193,29 @@ def plan_init(p: Project, args: InitArgs, supplied: Io) -> Plan:
 def init(args: InitArgs, io: Io) -> int:
     """Plans, prints, writes and installs. Returns the exit code: 0, or 1 for a conflict."""
     p = project(args.dir)
-    packaging_fix = setuptools_evals_fix(p, multiline=True)
-    if packaging_fix is not None:
-        raise ValueError(f"{SETUPTOOLS_EVALS}. {packaging_fix}")
+    if packaging_fix := setuptools_evals_fix(p):
+        message = (
+            f"{packaging_fix.message}. Add to pyproject.toml (reuse the table if it exists):\n"
+            f"{packaging_fix.header}\n{packaging_fix.setting}"
+        )
+        if not packaging_fix.pip_only:
+            raise ValueError(message)
+        io.stderr(f"{BRAND}: note: {message}\n")
     choice, files, command = plan_init(p, args, io)
     status = _print_plan(io, choice, files, command, dry_run=args.dry_run)
     if status != 0:
         return status
+    if not args.dry_run:
+        write_plan(files)
     path = workflow_path(p)
-    if any(
-        row.path == path and row.action != "remove" for row in files
-    ) and requirements_missing_from_manifest(p):
-        io.stderr(f"{BRAND}: warning: {REQUIREMENTS_CI}; run {REQUIREMENTS_FIX}\n")
+    if any(row.path == path and row.action != "remove" for row in files) and (
+        import_command := requirements_import_command(
+            p, created_manifest=not args.dry_run and p.manifest_text is None
+        )
+    ):
+        io.stderr(f"{BRAND}: warning: {REQUIREMENTS_CI}; run {import_command}\n")
     if args.dry_run:
         return status
-    write_plan(files)
     for file in files:
         if file.action == "remove":
             io.stdout(f"{'removed':<9} {file.display}\n")
