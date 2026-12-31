@@ -175,7 +175,7 @@ The gate separates four reasons for failure:
 
 - **Run:** With npm, run `npm run eval` and `npm run eval:report` after installing dependencies. Init refuses unsupported runner ranges before writing files, even if the runner is not installed. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md) for runner selection and conflicts.
 - **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `AI_GATEWAY_API_KEY` for `ai-sdk`. Use `EVALMANY_RECORD=auto` to add missing replies (only misses can cost money) or `EVALMANY_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/evalmany/evalmany/blob/main/packages/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
-- **PRs:** Use a published release to run the workflow unchanged. Keep saved histories outside `eval-results/` and ordinary tests outside the eval selection. The [workflow contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md#content) defines runner report requirements, including node:test TAP, and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
+- **PRs:** Keep saved histories outside `eval-results/` and ordinary tests outside the eval selection. The [workflow contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md#content) defines runner report requirements, including node:test TAP, and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
 
 ## Doctor
 

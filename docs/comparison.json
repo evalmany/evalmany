@@ -981,10 +981,11 @@
       "name": "evalmany",
       "facts": {
         "version": {
-          "value": "0.1.0 (unpublished)",
-          "source": "https://github.com/evalmany/evalmany/blob/main/packages/core/package.json",
-          "retrieved": "2026-11-03",
-          "method": "Read local packages/core/package.json and README pre-release notice",
+          "value": "0.1.0-alpha.0 (npm) and 0.1.0a0 (PyPI)",
+          "source": "https://www.npmjs.com/package/evalmany/v/0.1.0-alpha.0",
+          "also": ["https://pypi.org/project/evalmany/0.1.0a0/"],
+          "retrieved": "2026-12-31",
+          "method": "Installed evalmany without a version pin in fresh npm and pip projects from the public registries",
           "verified": true
         },
         "vitestPeer": {
@@ -998,7 +999,7 @@
           "value": 0,
           "source": "https://github.com/evalmany/evalmany/blob/main/packages/core/package.json",
           "retrieved": "2026-11-03",
-          "method": "Count dependencies keys in local core manifest; no registry release",
+          "method": "Count dependencies keys in the local core manifest before publication",
           "verified": true
         },
         "installPackages": {
@@ -1015,7 +1016,7 @@
           "value": 0,
           "source": "https://github.com/evalmany/evalmany/blob/main/python/core/pyproject.toml",
           "retrieved": "2026-12-17",
-          "method": "Count the dependencies entries in the local evalmany-core manifest (dependencies = []); pytest-evalmany requires evalmany-core and the runner, pytest; no registry release",
+          "method": "Count the dependencies entries in the local evalmany-core manifest before publication (dependencies = []); pytest-evalmany requires evalmany-core and the runner, pytest",
           "verified": true
         },
         "pypiInstallPackages": {
@@ -3975,11 +3976,11 @@
           "verified": true
         },
         "evalmany": {
-          "value": "evalmany-core has no dependencies. pytest-evalmany requires evalmany-core and pytest (0.1.0, unpublished)",
-          "source": "https://github.com/evalmany/evalmany/blob/main/python/core/pyproject.toml",
-          "also": ["https://github.com/evalmany/evalmany/blob/main/python/pytest/pyproject.toml"],
-          "retrieved": "2026-11-09",
-          "method": "Read dependencies in the local pyproject.toml files; no registry release",
+          "value": "evalmany-core has no dependencies. pytest-evalmany requires evalmany-core and pytest (0.1.0a0)",
+          "source": "https://pypi.org/project/evalmany-core/0.1.0a0/",
+          "also": ["https://pypi.org/project/pytest-evalmany/0.1.0a0/"],
+          "retrieved": "2026-12-31",
+          "method": "Read dependency metadata in the wheels from the PyPI install",
           "verified": true
         }
       },
