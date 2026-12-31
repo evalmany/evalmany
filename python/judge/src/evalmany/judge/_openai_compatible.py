@@ -210,7 +210,7 @@ def openai_compatible(**options: Unpack[_OpenAICompatibleOptions]) -> OpenAIComp
             extra,
         )
     if vision is not None:
-        host, port = _check_connection(_WHO, url, api_key, vision)
+        _, host, port = _check_connection(_WHO, url, api_key, vision)
         id = f"{_provider(host, port)}:{vision}"
         ports["vision"] = _VisionChat(
             id,

@@ -27,6 +27,62 @@
       "reason": "allowed 0 tool calls"
     },
     {
+      "name": "a lone surrogate differs from a literal backslash escape",
+      "options": { "allowRepeated": false },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": { "q": "\ud83d" }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "lookup",
+          "spanId": "second",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": { "q": "\\ud83d" }
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": true,
+      "reason": "allowed 2 tool calls"
+    },
+    {
+      "name": "equal calls with lone surrogates repeat even when their keys are reordered",
+      "options": { "allowRepeated": false },
+      "spans": [
+        {
+          "name": "lookup",
+          "spanId": "first",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": { "q": "\ud83d", "n": 1 }
+          },
+          "status": "ok"
+        },
+        {
+          "name": "lookup",
+          "spanId": "second",
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "lookup",
+            "gen_ai.tool.call.arguments": { "n": 1, "q": "\ud83d" }
+          },
+          "status": "ok"
+        }
+      ],
+      "pass": false,
+      "reason": "call 2: repeated tool \"lookup\" with identical arguments"
+    },
+    {
       "name": "allowlist permits named tools including errors",
       "options": { "allowed": ["lookup", "fetch"] },
       "spans": [

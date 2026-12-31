@@ -23,8 +23,10 @@ from evalmany.core import (
     run_eval,
     scorer,
 )
+from evalmany.core.internal import call_in_thread
 from evalmany.judge import (
     ModelClient,
+    _http,
     anthropic_model,
     openai_decisions,
     openai_model,
@@ -213,6 +215,87 @@ def test_judge_owns_network_retries_and_unreadable_reply_policy(
     with pytest.raises(InfrastructureError, match="reply is not JSON"):
         asyncio.run(client(upstream).generate(ModelRequest(messages=[])))
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize("deadline_reached", [False, True])
+def test_transport_timeout_distinguishes_socket_failure_from_deadline(
+    monkeypatch: pytest.MonkeyPatch, *, deadline_reached: bool
+) -> None:
+    now = 10.0
+    requests: list[HttpRequest] = []
+    delays: list[float] = []
+    reset = ConnectionResetError("peer reset")
+    socket_timeout = TimeoutError("socket timed out")
+
+    async def no_wait(delay: float) -> None:
+        delays.append(delay)
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        nonlocal now
+        requests.append(request)
+        if deadline_reached:
+            if len(requests) == 1:
+                raise reset
+            now = 11.0
+        raise socket_timeout
+
+    monkeypatch.setattr("evalmany.judge._http.time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", no_wait)
+    message = "no reply in 1000 ms" if deadline_reached else "socket timed out"
+    with pytest.raises(InfrastructureError, match=message) as caught:
+        asyncio.run(client(upstream, timeout=1000).generate(ModelRequest(messages=[])))
+    assert caught.value.__cause__ is (reset if deadline_reached else socket_timeout)
+    assert len(requests) == (2 if deadline_reached else 3)
+    assert len(delays) == (1 if deadline_reached else 2)
+
+
+@pytest.mark.parametrize("status", [200, 400])
+def test_exchange_completed_before_deadline_survives_delayed_handoff(
+    status: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = 10.0
+    detail = b'{"error":{"type":"rejected","message":"provider detail"}}'
+
+    async def delayed_handoff(function: Callable[[], Any]) -> Any:
+        nonlocal now
+        try:
+            await call_in_thread(function)
+        finally:
+            # The loop's timeout wins the wakeup, but the worker already has the outcome.
+            now = 11.0
+            await asyncio.Future[None]()
+
+    async def generate() -> str:
+        monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: now)
+        model = client(
+            lambda _: HttpResponse(status, {}, CHAT if status == 200 else detail), timeout=1000
+        )
+        return (await model.generate(ModelRequest(messages=[]))).text
+
+    monkeypatch.setattr(_http, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(_http, "call_in_thread", delayed_handoff)
+    if status == 200:
+        assert asyncio.run(generate()) == "ok"
+    else:
+        with pytest.raises(InfrastructureError, match="HTTP 400 rejected: provider detail"):
+            asyncio.run(generate())
+
+
+def test_first_connection_failure_is_retained_when_it_reaches_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = 10.0
+    reset = ConnectionResetError("peer reset")
+
+    def upstream(_: HttpRequest) -> HttpResponse:
+        nonlocal now
+        now = 11.0
+        raise reset
+
+    monkeypatch.setattr(_http, "time", SimpleNamespace(monotonic=lambda: now))
+    with pytest.raises(InfrastructureError, match="no reply in 1000 ms") as caught:
+        asyncio.run(client(upstream, timeout=1000).generate(ModelRequest(messages=[])))
+    assert caught.value.__cause__ is reset
 
 
 def test_custom_error_body_is_still_bounded() -> None:

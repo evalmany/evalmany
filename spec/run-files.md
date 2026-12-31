@@ -30,11 +30,12 @@ After the reporter's drain deadline, JSON Lines does not dispatch queued lines o
 - The dataset size and hash still identify the full dataset.
 - `ids` is a plan, not evidence that every selected case ran.
 - Sampled-out cases have no events.
-- Without the option, the events do not change.
+- Without the option, `RunStarted` omits `sample`.
 
-For a sampled case that completes without `CaseStarted`, `CaseCompleted.tags`
-records any tags for the gate. A reader uses completion tags when it has no
-`CaseStarted` tags. Unsampled runs do not add this field.
+When a case with tags completes without `CaseStarted`, `CaseCompleted.tags`
+records its tags for reports and comparisons, with or without sampling. A reader
+uses completion tags when it has no `CaseStarted` tags. Older run files may omit
+completion tags.
 
 `CaseCompleted.test`, when present, identifies the original runner test: `runner` (`vitest`, `jest`, `node-test`, or `pytest`), `file` (relative to the runner's working directory or pytest root), and `name` (the full runner name in Jest and Vitest, the pytest node id, or the leaf test name in node:test).
 

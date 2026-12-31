@@ -334,6 +334,7 @@ export function prepareDecision<I, O, E>(
       }
       questionHash ??= sha256Hex(canonicalJson(questions));
       const questionsHash = `sha256:${await questionHash}`;
+      ctx.signal.throwIfAborted();
       return { rows, confidence, questionsHash, model: client.id, replyModel: model };
     },
   };
@@ -352,6 +353,8 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
       const { rows, confidence, model, replyModel, questionsHash } = await run(args);
       const { value, pass } = gradeDecisionRows(rows, strict, threshold);
       settingsDigest ??= sha256Hex(canonicalJson({ threshold, strict }));
+      const settingsHash = `sha256:${await settingsDigest}`;
+      args.ctx.signal.throwIfAborted();
       return {
         value,
         pass,
@@ -366,7 +369,7 @@ export function decisionJudge<I = unknown, O = unknown, E = unknown>(
             replyModel,
             promptHash: questionsHash,
             questionsHash,
-            settingsHash: `sha256:${await settingsDigest}`,
+            settingsHash,
             promptSource: 'built-in',
           },
         },

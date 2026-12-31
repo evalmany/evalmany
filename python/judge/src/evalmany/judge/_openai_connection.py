@@ -5,7 +5,7 @@ from __future__ import annotations
 from urllib.parse import SplitResult, urlsplit
 
 from evalmany.core.adapter import misuse
-from evalmany.core.util import describe_value
+from evalmany.core.util import describe_value, trim_text
 
 
 def shown(value: object, redacted: str) -> str:
@@ -18,7 +18,7 @@ def parse_openai_base_url(value: object) -> SplitResult | None:
     """Parse a credential-free HTTP(S) URL, including the port check."""
     if isinstance(value, str):
         try:
-            parsed = urlsplit(value)
+            parsed = urlsplit(trim_text(value).rstrip("/"))
             if (
                 parsed.scheme in ("http", "https")
                 and parsed.hostname
@@ -39,7 +39,7 @@ def openai_base_url(who: str, value: object) -> str:
     """Validate with urllib's parser without exposing the rejected value."""
     parsed = parse_openai_base_url(value)
     if parsed is not None:
-        return parsed.geturl().rstrip("/")
+        return parsed.geturl()
     text = shown(value, "a redacted URL")
     raise misuse(
         TypeError(

@@ -277,6 +277,7 @@ interface HistoryMutation {
   usageMetrics?: Record<string, number>;
   recover?: boolean;
   duplicate?: string;
+  duplicateType?: 'CheckCompleted';
   late?: string;
   lateType?: 'TrialStarted' | 'TrialCompleted';
   replaceTrial?: string;
@@ -333,12 +334,14 @@ function mutateHistory(
     events = events.filter(
       (event) =>
         event['type'] !== (mutation.removeType ?? 'CaseCompleted') ||
-        event['caseId'] !== mutation.remove ||
+        (event['caseId'] ?? event['name']) !== mutation.remove ||
         (mutation.trial !== undefined && event['trial'] !== mutation.trial),
     );
   if (mutation.duplicate) {
     const index = events.findIndex(
-      (event) => event['type'] === 'CaseCompleted' && event['caseId'] === mutation.duplicate,
+      (event) =>
+        event['type'] === (mutation.duplicateType ?? 'CaseCompleted') &&
+        (event['caseId'] ?? event['name']) === mutation.duplicate,
     );
     events.splice(index, 0, { ...events[index] });
   }

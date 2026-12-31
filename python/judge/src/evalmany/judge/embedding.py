@@ -33,7 +33,7 @@ from ._dialects import _is_count, _tokens
 from ._http import Transport, check_transport
 from ._model import _timeout_seconds
 from ._openai_connection import check_openai_key, shown
-from ._reply import reply_unreadable
+from ._reply import cancellation_baseline, check_cancelled, reply_unreadable
 from .http import HttpTransport
 
 __all__ = [
@@ -68,12 +68,6 @@ _WHO = "embedding_similarity"
 _MAX_TEXTS = 256
 _MAX_UNITS = 65_536
 _MAX_REPLY_BYTES = 8 * 1024 * 1024
-
-
-def _check_cancelled() -> None:
-    task = asyncio.current_task()
-    if task is not None and task.cancelling():
-        raise asyncio.CancelledError
 
 
 def _check_texts(texts: Sequence[str], subject: str) -> None:
@@ -132,23 +126,22 @@ class _OpenAIEmbedding:
     transport: Transport
 
     async def embed(self, texts: Sequence[str], /) -> EmbeddingReply:
-        _check_cancelled()
+        before = await cancellation_baseline()
         _check_texts(texts, "openai_embedding")
         batch = tuple(texts)
         raw = await self.transport.post(
             {"model": self.model, "input": batch, "encoding_format": "float"}
         )
-        _check_cancelled()
+        check_cancelled(before)
         return _wire_reply(raw, len(batch), self.id)
 
 
 def _base_url(value: str) -> str:
-    credentials = isinstance(value, str) and "@" in value.partition("://")[2].split("/", 1)[0]
-    if isinstance(value, str) and all(
-        32 < ord(char) < 127 and char not in "?#\\" for char in value
-    ):
+    base = trim_text(value) if isinstance(value, str) else ""
+    credentials = "@" in base.partition("://")[2].split("/", 1)[0]
+    if all(32 < ord(char) < 127 and char not in "?#\\" for char in base):
         try:
-            parsed = urlsplit(value)
+            parsed = urlsplit(base)
             port = parsed.port
             if (
                 parsed.scheme in ("http", "https")
@@ -156,7 +149,7 @@ def _base_url(value: str) -> str:
                 and not credentials
                 and (port is None or 0 <= port <= 65535)
             ):
-                return value.rstrip("/")
+                return base.rstrip("/")
         except ValueError:
             pass
     received = shown(value, "a redacted URL")
@@ -279,7 +272,7 @@ def embedding_similarity(
 
     @scorer(name=name, version="1")
     async def evaluate(case: EvalCase[object, _E], raw: _O, ctx: TrialContext) -> ScoreValue:
-        _check_cancelled()
+        before = await cancellation_baseline(ctx)
         reference = case.expected
         if reference is None:
             raise misuse(TypeError(f"{name}: case {case.id} has no expected value"))
@@ -290,33 +283,38 @@ def embedding_similarity(
             ),
         ]
         _check_texts(pair, name)
+        check_cancelled(before)
         try:
             reply = await model.embed(pair)
         except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
             raise
         except BaseException as error:
-            _check_cancelled()
             if isinstance(error, MeteredResponseError):
                 record_reply_usage(ctx, error.usage, subject)
+            check_cancelled(before)
             raise InfrastructureError(
                 f"{subject} model call failed: {error_message(error)}"
             ) from error
-        _check_cancelled()
         if not issubclass(type(reply), EmbeddingReply):
             raise reply_unreadable(subject, "expected EmbeddingReply")
         try:
             usage = reply.usage
+        except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+            raise
         except BaseException as error:
             raise reply_unreadable(subject, "cannot read usage") from error
         record_reply_usage(ctx, usage, subject, cause_only=True)
+        check_cancelled(before)
         try:
             vectors = read_embedding_vectors(reply.vectors, 2, copy=True)
+        except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+            raise
         except BaseException as error:
             raise reply_unreadable(subject, "cannot read vectors") from error
         if isinstance(vectors, str):
             raise reply_unreadable(subject, vectors)
         left, right = vectors
-        _check_cancelled()
+        check_cancelled(before)
         value = _cosine(left, right, subject)
         return ScoreValue(value, value >= threshold)
 

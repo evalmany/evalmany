@@ -59,6 +59,11 @@ def test_picker_types_fit_definition() -> None:
     assert score(list_match(similarity=lambda a, b: float(a == b)), [1], (1,)).passed
 
 
+def test_diagnostic_names_an_out_of_range_integer_similarity() -> None:
+    with pytest.raises(TypeError, match=r"similarity\(0, 0\).*got 2"):
+        score(list_match(similarity=lambda a, b: 2), [1], [1])
+
+
 def test_rejects_an_awaitable_without_observing_it() -> None:
     class Deferred:
         def __await__(self) -> Generator[None, None, float]:

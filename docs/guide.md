@@ -49,7 +49,7 @@ python -m pytest evals -v
 ```
 
 Look for `test_refund` and `PASSED (1/1 trials passed)`. Use `python -m pytest` to make project-root modules available to your evals.
-With flat-layout setuptools discovery, add `[tool.setuptools.packages.find]` and set `include` to your package name followed by `*`, so setuptools does not discover `evals/`.
+With flat-layout setuptools discovery, set `include` under `[tool.setuptools.packages.find]` to your package name followed by `*`. If your app is a module such as `app.py`, set `py-modules = ["app"]` under `[tool.setuptools]` instead. This keeps setuptools from packaging `evals/` instead of your app.
 
 ### Set up by test runner
 

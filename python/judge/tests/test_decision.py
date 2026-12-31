@@ -381,6 +381,52 @@ def test_uses_checked_provider_confidence_on_the_row_and_the_score() -> None:
     assert reads == 1
 
 
+def test_late_decision_reply_keeps_usage_but_cannot_score() -> None:
+    ctx = trial_context()
+
+    async def check() -> None:
+        started = asyncio.Event()
+
+        async def decide(_request: DecisionRequest) -> DecisionReply:
+            started.set()
+            try:
+                await asyncio.Future[None]()
+            except asyncio.CancelledError:
+                return DecisionReply("snapshot", [ANSWER], usage=TokenUsage(input_tokens=7))
+            raise AssertionError("the transport should be cancelled")
+
+        judge = decision_judge(
+            decisions=from_decision_function("fake:model", decide), questions=ONE
+        )
+        result = judge.score(EvalCase("case", "hello"), "world", ctx)
+        running = asyncio.create_task(cast(Coroutine[Any, Any, ScoreValue], result))
+        await started.wait()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+    asyncio.run(check())
+    assert ctx.usage is not None
+    assert ctx.usage.input_tokens == 7
+
+
+def test_unreadable_decision_usage_is_a_reply_error() -> None:
+    cause = ValueError("missing counts")
+
+    class Reply(DecisionReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name == "usage":
+                raise cause
+            return super().__getattribute__(name)
+
+    client = from_decision_function("fake:model", lambda _: Reply("snapshot", [ANSWER]))
+    with pytest.raises(
+        InfrastructureError, match="decision judge reply unreadable: invalid usage"
+    ) as caught:
+        score(decision_judge(decisions=client, questions=ONE))
+    assert caught.value.__cause__ is cause
+
+
 def test_call_error_and_cancellation() -> None:
     def fail(_request: DecisionRequest) -> DecisionReply:
         raise RuntimeError("offline")

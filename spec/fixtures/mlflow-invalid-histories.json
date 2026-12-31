@@ -49,6 +49,18 @@
   },
   { "name": "duplicate completion", "duplicate": "pass", "reason": "duplicate CaseCompleted" },
   {
+    "name": "missing errored set check",
+    "remove": "hard cases",
+    "removeType": "CheckCompleted",
+    "reason": "summary.checks.error"
+  },
+  {
+    "name": "duplicate set check",
+    "duplicate": "easy cases",
+    "duplicateType": "CheckCompleted",
+    "reason": "duplicate CheckCompleted"
+  },
+  {
     "name": "string count",
     "field": "summary.cases.fail",
     "value": "1",

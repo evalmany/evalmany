@@ -199,7 +199,7 @@ from ._frozen import freeze as freeze
 from ._judge import read_choice as read_choice
 from ._judge_options import check_function as check_function, check_model as check_model, check_name as check_name, choices_text as choices_text
 from ._model import ModelClient as ModelClient, ModelMessage as ModelMessage, ModelReply as ModelReply, ModelRequest as ModelRequest
-from ._reply import check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, reply_unreadable as reply_unreadable
+from ._reply import cancellation_baseline as cancellation_baseline, check_cancelled as check_cancelled, check_temperature as check_temperature, fields_problem as fields_problem, read_object as read_object, reply_unreadable as reply_unreadable
 from ._snapshot import raise_refusal as raise_refusal
 from ._templates import GenerationTemplate as GenerationTemplate, JudgeTemplate as JudgeTemplate, render as render
 from ._text import check_well_formed as check_well_formed, escape_surrogates as escape_surrogates
@@ -337,6 +337,7 @@ def typesafe_decisions(*, api_key: str, model: str, base_url: str = 'https://api
 def openai_decisions(*, api_key: str, model: str, base_url: str = 'https://api.openai.com/v1', transport: HttpTransport | None = None, request_timeout_ms: float = 120000) -> DecisionClient: ...
 
 === judge/_decision_run.pyi ===
+from ._reply import cancellation_baseline as cancellation_baseline, check_cancelled as check_cancelled, reply_unreadable as reply_unreadable
 from collections.abc import Sequence
 from evalmany.core import DecisionAnswer as DecisionAnswer, DecisionClient as DecisionClient, DecisionQuestion as DecisionQuestion, TrialContext as TrialContext
 from typing import Any
@@ -485,12 +486,18 @@ class _FrozenList(list[Any]):
 def freeze(value: _T) -> _T: ...
 
 === judge/_http.pyi ===
-from ._reply import loads_strict as loads_strict, wire_int as wire_int
+from ._reply import cancellation_baseline as cancellation_baseline, check_cancelled as check_cancelled, loads_strict as loads_strict, wire_int as wire_int
 from ._text import escape_surrogates as escape_surrogates
 from .http import HttpRequest as HttpRequest, HttpResponse as HttpResponse, HttpTransport as HttpTransport
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+@dataclass(slots=True)
+class _Exchange:
+    finished_at: float | None = ...
+    reply: Any = ...
+    failure: Exception | None = ...
 
 @dataclass(frozen=True, slots=True)
 class Transport:
@@ -938,12 +945,14 @@ def refine_attack(*, model: ModelClient, grader: Scorer[Any, Any, Any], respond:
 
 === judge/_reply.pyi ===
 from collections.abc import Callable as Callable, Mapping, Sequence
-from evalmany.core import InfrastructureError, ModelReply
+from evalmany.core import InfrastructureError, ModelReply, TrialContext as TrialContext
 from typing import Any
 
 def loads_strict(text: str | bytes, *, parse_int: Callable[[str], int | float] = ...) -> Any: ...
 def wire_int(text: str) -> int | float: ...
 def is_model_client(model: object) -> bool: ...
+async def cancellation_baseline(ctx: TrialContext | None = None) -> int: ...
+def check_cancelled(before: int) -> None: ...
 def reply_unreadable(subject: str, detail: str, error_class: type[InfrastructureError] = ...) -> InfrastructureError: ...
 def read_reply_field(reply: ModelReply, field: str, subject: str) -> Any: ...
 def read_text_envelope(reply: ModelReply, subject: str) -> tuple[str, str]: ...
@@ -1189,7 +1198,7 @@ def escape_surrogates(text: str) -> str: ...
 def text_encoder_text(text: str) -> str: ...
 
 === judge/_text_response.pyi ===
-from ._reply import read_reply_field as read_reply_field, read_text_envelope as read_text_envelope
+from ._reply import cancellation_baseline as cancellation_baseline, check_cancelled as check_cancelled, read_reply_field as read_reply_field, read_text_envelope as read_text_envelope
 from evalmany.core import ModelReply, TrialContext as TrialContext
 from typing import Protocol, TypeVar
 

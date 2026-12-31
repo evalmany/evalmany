@@ -230,7 +230,6 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     With redaction, only task-call attachments need to wait for the trial outcome.
     """
 
-    require_real_timers()
     clock = time.perf_counter if clock is None else clock
     now = clock
     started = clock() if origin is None else origin
@@ -281,6 +280,7 @@ async def run_trial(  # noqa: PLR0913 - one keyword for each part of a trial
     async def execute() -> Executed:
         __tracebackhide__ = True
         try:
+            require_real_timers()
             ctx._check_dispatch()
             return await program.execute(ctx)
         finally:

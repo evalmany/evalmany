@@ -78,6 +78,7 @@ export async function generateSteps(options: GenerateStepsOptions): Promise<read
       signal,
     );
   } catch (cause) {
+    signal?.throwIfAborted();
     throw modelCallFailed(SUBJECT, cause);
   }
   signal?.throwIfAborted();

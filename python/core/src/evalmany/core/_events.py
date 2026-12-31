@@ -205,7 +205,7 @@ class CaseCompleted(_EventBase):
     passes: int
     failures: int
     errors: int
-    # The tags of a sampled case that completed without a `CaseStarted` event.
+    # Nonempty tags of a case that completed without a `CaseStarted` event.
     tags: NotRequired[list[str]]
     # `sha256:` and the SHA-256 of the canonical JSON of the input, when the case ran and its input
     # is known.

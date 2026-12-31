@@ -232,7 +232,7 @@
         "type": { "const": "CaseCompleted" },
         "caseId": { "type": "string" },
         "tags": {
-          "description": "The tags of a sampled case that completed without a CaseStarted event.",
+          "description": "The nonempty tags of a case that completed without a CaseStarted event.",
           "type": "array",
           "items": { "type": "string" }
         },

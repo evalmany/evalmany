@@ -457,6 +457,18 @@ describe('preparing frozen steps', () => {
     expect(json).toHaveBeenCalledTimes(1);
     expect(usage).not.toHaveBeenCalled();
   });
+  it('preserves the caller abort reason when the model rejects in flight', async () => {
+    const controller = new AbortController();
+    const reason = new Error('caller stopped drafting');
+    const model = fromFunction('fake:steps', async (_, signal) => {
+      const { promise, reject } = Promise.withResolvers<ModelReply>();
+      signal?.addEventListener('abort', () => reject(new Error('transport stopped')));
+      return promise;
+    });
+    const pending = generateSteps({ model, criteria: 'c', signal: controller.signal });
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  });
   it('takes criteria XOR steps, returns a copy, and passes cancellation', async () => {
     const source = [...fixture.steps];
     const result = await generateSteps({ steps: source });

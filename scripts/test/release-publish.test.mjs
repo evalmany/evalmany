@@ -301,7 +301,7 @@ async function registry(test) {
     assert.equal(req.method, 'GET');
     if (state.interrupt?.(path, res)) return;
     if (npm.some((pkg) => npmRoute(pkg, path, origin, json, res))) return;
-    if (path === '/proof') return json(npmProvenance(state.workflow));
+    if (path === '/proof') return json(npmProvenance(state.workflow, state.npmRepository));
     if (path === `/pypi/evalmany/${py.version}/json` && state.files.length)
       return json({
         info: { yanked: state.yank },
@@ -446,9 +446,10 @@ it.each([
   [{ identity: 'wrong' }, /identity/],
   [{ bad: 'changed' }, /different bytes/],
   [{ workflow: 'wrong' }, /provenance/],
+  [{ npmRepository: 'other/project' }, /Wrong provenance/],
 ])('does not poll through invalid npm state %j', async (change, error) => {
   await registry(async (s, bases) => {
-    s.visible.add(npm[0].name);
+    s.visible = new Set(npm.map(({ name }) => name));
     Object.assign(s, change);
     const time = clock();
     await expect(run('wait-npm', env, bases, time)).rejects.toThrow(error);
@@ -529,6 +530,7 @@ it.each([
   [{ files: ['extra.whl'] }, /extra.whl/],
   [{ badPy: 'different' }, /different bytes/],
   [{ pyWorkflow: 'other.yml' }, /provenance/],
+  [{ pyRepository: 'other/project' }, /Wrong provenance/],
 ])('refuses unsafe PyPI state %j before copying a file', async (change, error) => {
   await registry(async (s, bases) => {
     s.visible = new Set(npm.map((p) => p.name));
@@ -543,9 +545,9 @@ it.each([
   });
 });
 
-function npmProvenance(file) {
+function npmProvenance(file, repo = repository) {
   const workflow = {
-    repository: `https://github.com/${repository}`,
+    repository: `https://github.com/${repo}`,
     path: `.github/workflows/${file}`,
   };
   const payload = Buffer.from(
@@ -565,7 +567,11 @@ function pyProvenance(state) {
   return {
     attestation_bundles: [
       {
-        publisher: { kind: 'GitHub', repository, workflow: state.pyWorkflow ?? state.workflow },
+        publisher: {
+          kind: 'GitHub',
+          repository: state.pyRepository ?? repository,
+          workflow: state.pyWorkflow ?? state.workflow,
+        },
         attestations: state.pyAttestations ?? [{ version: 1 }],
       },
     ],

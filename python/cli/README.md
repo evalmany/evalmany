@@ -167,7 +167,9 @@ A covered baseline verdict fails coverage if head omits the case or records `ski
 - **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `ANTHROPIC_API_KEY` for `anthropic`. Use `EVALMANY_RECORD=auto` to add missing replies (only misses can cost money) or `EVALMANY_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/evalmany/evalmany/blob/main/python/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
 - **PRs:** Keep saved histories outside `eval-results/` and ordinary tests outside `evals/`. The [workflow contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md#content) defines the JUnit evidence and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
 
-Generated CI installs dependencies from `pyproject.toml`; if you use `requirements.txt`, run `uv add -r requirements.txt` to declare them there.
+Generated CI installs dependencies from `pyproject.toml`. To import `requirements.txt`, run `uv add -r requirements.txt` if you have a `[project]` table, or `uv add --dev -r requirements.txt` if init created the manifest.
+
+If setuptools discovers packages in the project root, restrict discovery with `[tool.setuptools.packages.find]` so it does not include `evals/`. For a module such as `app.py`, set `py-modules = ["app"]` under `[tool.setuptools]`.
 
 ## Doctor
 

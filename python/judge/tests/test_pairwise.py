@@ -9,6 +9,7 @@ import asyncio
 import json
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
@@ -152,6 +153,50 @@ def _score(
     ctx: TrialContext | _UsageLog | None = None,
 ) -> ScoreValue:
     return asyncio.run(_score_async(judge, output, ctx))
+
+
+def test_pending_cancellation_prevents_the_first_call() -> None:
+    model, requests = _scripted(_reply("tie"))
+
+    async def check() -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await _score_async(_judge(model))
+
+    asyncio.run(check())
+    assert requests == []
+
+
+def test_a_cancelled_first_call_cannot_start_the_second_and_keeps_usage() -> None:
+    calls: list[ModelRequest] = []
+    usage = TokenUsage(input_tokens=7, output_tokens=0)
+    ctx = _UsageLog()
+
+    async def check() -> None:
+        started = asyncio.Event()
+
+        async def generate(request: ModelRequest) -> ModelReply:
+            calls.append(request)
+            if len(calls) == 1:
+                started.set()
+                # The client ignores cancellation and returns its completed reply.
+                with suppress(asyncio.CancelledError):
+                    await asyncio.Future[None]()
+            return ModelReply("", "snapshot", json={"label": "tie", "reason": "same"}, usage=usage)
+
+        running = asyncio.create_task(
+            _score_async(_judge(from_function("fake:pairwise", generate)), ctx=ctx)
+        )
+        await started.wait()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+    asyncio.run(check())
+    assert len(calls) == 1
+    assert ctx.calls == [usage]
 
 
 def _filled(text: str, texts: Mapping[str, str]) -> str:

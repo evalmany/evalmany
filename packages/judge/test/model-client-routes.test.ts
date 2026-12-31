@@ -75,9 +75,7 @@ for (const { client, path, defaultBase } of routes.filter(({ pythonOnly }) => !p
       return jsonResponse({ error: { message: detail } }, row.status);
     };
     const error = await rejection(invoke(client, row.baseURL, fetch));
-    const expectedBase =
-      (client.startsWith('compatible-') ? row.compatibleTypeScriptBase : undefined) ??
-      row.expectedBase;
+    const expectedBase = row.compatibleTypeScriptBase ?? row.expectedBase;
     expect(sent).toEqual([expectedBase + path]);
     expect(isInfrastructureError(error)).toBe(true);
     expect(error.message).toMatch(new RegExp(`HTTP ${row.status}\\b`));

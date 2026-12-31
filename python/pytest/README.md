@@ -62,7 +62,7 @@ test_capital_cities.py::set checks PASSED
 - **Files and `.gitignore`:** The default reporter writes a JSON Lines file to `eval-results/` with every input and output. Add `eval-results/` to `.gitignore`.
 - **Policy and series:** `early_stop=False` runs every trial. `labels` name the series that reports and comparisons group together.
 
-With flat-layout setuptools discovery, add `[tool.setuptools.packages.find]` and set `include` to your package name followed by `*`, so setuptools does not discover `evals/`.
+With flat-layout setuptools discovery, set `include` under `[tool.setuptools.packages.find]` to your package name followed by `*`. If your app is a module such as `app.py`, set `py-modules = ["app"]` under `[tool.setuptools]` instead. This keeps `evals/` out of the wheel.
 
 ## The test form: `describe_eval`
 

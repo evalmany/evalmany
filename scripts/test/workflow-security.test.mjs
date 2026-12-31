@@ -114,7 +114,29 @@ describe('dependency maintenance', () => {
     expect(steps[3].if).toBe("steps.policy.outputs.allow == 'true'");
     expect(steps[3].run).toBe('gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD_SHA"');
   }
-  it('revokes before checking the new revision without a checkout', () => protectedMerge(file));
+  it('checks the new revision without a checkout', () => protectedMerge(file));
+  it.each([
+    ['true', 'disabled:73\n'],
+    ['false', ''],
+  ])('revokes auto-merge when enabled is %s', (enabled, expected) => {
+    const [reset] = file.workflow.jobs.merge.steps;
+    const fakeGh = `
+      gh() {
+        case "$1 $2" in
+          "pr view") printf '%s\\n' "$ENABLED" ;;
+          "pr merge") [[ "$3" == "$PR" && "$4" == "--disable-auto" ]] &&
+                      printf 'disabled:%s\\n' "$3" ;;
+          *) return 99 ;;
+        esac
+      }
+    `;
+    const output = execFileSync(
+      'bash',
+      ['--noprofile', '--norc', '-eo', 'pipefail', '-c', `${fakeGh}\n${reset.run}`],
+      { env: { ...process.env, BASH_ENV: '', ENABLED: enabled, PR: '73' }, encoding: 'utf8' },
+    );
+    expect(output).toBe(expected);
+  });
   it.each(['author', 'repository', 'verification', 'checkout', 'decision', 'revoke', 'sha'])(
     'rejects a lost %s guard',
     (key) => {

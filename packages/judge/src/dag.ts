@@ -247,7 +247,6 @@ async function ask(
     },
     ctx,
     'dagJudge',
-    { beforePayload: checkActive },
   );
   checkActive(ctx);
   return reply;
@@ -521,6 +520,7 @@ function createDag<I, O, E>(
           const judge = { ...(await identity), ...(replyModel !== undefined && { replyModel }) };
           if (decisionReplyModels !== undefined)
             await addDecisionIdentity(judge, decisionReplyModels);
+          checkActive(args.ctx);
           return finish(node, result, path, { selected, label, judge });
         }
         const context = `${contextPrefix},"path":${canonicalJson(path)}}`;

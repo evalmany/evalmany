@@ -185,7 +185,8 @@
     { "picker": "output", "kind": "ordinary", "outcome": "fail" },
     { "picker": "expected", "kind": "infrastructure", "outcome": "error" },
     { "picker": "output", "kind": "infrastructure", "outcome": "error" },
-    { "picker": "expected", "kind": "abort", "outcome": "error" }
+    { "picker": "expected", "kind": "abort", "outcome": "error" },
+    { "picker": "expected", "kind": "skip", "outcome": "skip", "reason": "not applicable" }
   ],
   "cases": [
     {

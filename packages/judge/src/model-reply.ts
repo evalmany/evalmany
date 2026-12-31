@@ -13,9 +13,6 @@ export async function askTextModel<Request>(
   request: Request,
   ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
   subject: string,
-  options?: {
-    beforePayload?: (ctx: Pick<TrialContext, 'signal'>) => void;
-  },
 ): Promise<ModelReply> {
   let reply: ModelReply;
   ctx.signal.throwIfAborted();
@@ -23,6 +20,7 @@ export async function askTextModel<Request>(
     reply = await model.generate(request, ctx.signal);
   } catch (cause) {
     if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
+    ctx.signal.throwIfAborted();
     throw modelCallFailed(subject, cause);
   }
   let checked: ModelReply;
@@ -38,8 +36,9 @@ export async function askTextModel<Request>(
     throw error;
   }
   recordReplyUsage(reply, ctx, subject);
-  options?.beforePayload?.(ctx);
+  ctx.signal.throwIfAborted();
   checked.json = readTextField(reply, 'json', subject);
+  ctx.signal.throwIfAborted();
   return checked;
 }
 

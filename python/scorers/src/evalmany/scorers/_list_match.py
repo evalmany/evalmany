@@ -60,7 +60,7 @@ def list_match(  # noqa: PLR0913 -- public scorer options are keyword-only.
                     check_trial_dispatch(ctx)
                     weight = custom(a, b)
                     if type(weight) not in (float, int) or not 0 <= weight <= 1:
-                        got = f", got {js_number(weight)}" if type(weight) is float else ""
+                        got = f", got {js_number(weight)}" if type(weight) in (int, float) else ""
                         raise misuse(
                             TypeError(
                                 f"{name}: similarity({i}, {j}) must synchronously return "

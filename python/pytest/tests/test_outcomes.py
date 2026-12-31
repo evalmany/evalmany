@@ -299,6 +299,35 @@ def test_a_filter_that_raises_fails_the_test_with_its_error_and_the_run_still_en
     assert run.summary["stoppedBy"] == "error"
 
 
+def test_a_pytest_skip_in_a_filter_stops_the_run_and_uses_redacted_text(
+    pytester: pytest.Pytester,
+) -> None:
+    result = run_module(
+        pytester,
+        """
+        def select(case):
+            if case.id == "private":
+                pytest.skip("private filter detail")
+            return True
+
+        def redact(record):
+            if record["type"] == "Diagnostic":
+                return {**record, "error": {"name": "Error", "message": "safe filter detail"}}
+            return record
+
+        test_filtered = eval_suite(
+            define(case("kept"), case("private")), filter=select, redact=redact, reporters=[RECORD]
+        )
+        """,
+    )
+
+    result.assert_outcomes(passed=1, failed=1)
+    assert "safe filter detail" in result.stdout.str()
+    assert "private filter detail" not in result.stdout.str()
+    assert_case_outcomes(pytester, {"kept": "pass"})
+    assert read_run(pytester).summary["stoppedBy"] == "error"
+
+
 def test_the_note_of_an_xpass_case_is_a_pytest_warning(pytester: pytest.Pytester) -> None:
     source = 'test_fixed = eval_suite(define(case("fixed-bug", xfail="bug 8")))'
 
