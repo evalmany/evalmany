@@ -126,7 +126,10 @@ def _history_paths(
             (base / "good.jsonl").write_bytes(
                 "".join(json.dumps(event) + "\n" for event in SEED).encode("utf-8")
             )
-    if row.get("head"):
+    if row.get("head") == "dangling-file":
+        head = tmp_path / "head.jsonl"
+        symlink(tmp_path / "missing-target.jsonl", head, "file")
+    elif row.get("head"):
         head = tmp_path / "head"
         head.mkdir()
         (head / "good.jsonl").write_bytes(configured_run("zero-head", "candidate"))

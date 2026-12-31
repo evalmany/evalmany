@@ -10,7 +10,7 @@ const root = new URL('../../../spec/fixtures/cli/', import.meta.url);
 const rows = JSON.parse(readFileSync(new URL('input-preparation.json', root), 'utf8')) as {
   name: string;
   base: string;
-  head?: 'cost' | 'cost-mixed';
+  head?: 'cost' | 'cost-mixed' | 'dangling-file';
   allowMissing: boolean;
   gate: boolean;
   exitCode: number;
@@ -134,7 +134,10 @@ function historyPaths(row: Row, folder: string, skip: Skip): [string, string] {
         `${seed.map((event) => JSON.stringify(event)).join('\n')}\n`,
       );
   }
-  if (row.head) {
+  if (row.head === 'dangling-file') {
+    head = join(folder, 'head.jsonl');
+    symlinkForTest(join(folder, 'missing-target.jsonl'), head, 'file', skip);
+  } else if (row.head) {
     head = join(folder, 'head');
     mkdirSync(head);
     writeFileSync(join(head, 'good.jsonl'), configuredRun('zero-head', 'candidate'));

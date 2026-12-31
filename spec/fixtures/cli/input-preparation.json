@@ -44,6 +44,15 @@
     "inputStatus": "unreadable"
   },
   {
+    "name": "named dangling head link is unreadable",
+    "base": "clean",
+    "head": "dangling-file",
+    "allowMissing": false,
+    "gate": true,
+    "exitCode": 1,
+    "inputStatus": "unreadable"
+  },
+  {
     "name": "discovered dangling base link is unreadable",
     "base": "dangling-directory",
     "allowMissing": true,

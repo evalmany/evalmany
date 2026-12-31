@@ -189,7 +189,7 @@ def _regular_file_key(path: str) -> tuple[int, int] | None:
     return (file.st_dev, file.st_ino) if stat.S_ISREG(file.st_mode) and file.st_ino != 0 else None
 
 
-def _read_base(path: str) -> History:
+def _read_input(path: str) -> History:
     try:
         return read_comparison_history([path])
     except OSError as cause:
@@ -200,13 +200,13 @@ def _read_base(path: str) -> History:
 
 def _read_histories(base: str, head: str, *, exists: bool) -> tuple[History, History]:
     if not exists:
-        return {"runs": [], "warnings": []}, read_comparison_history([head])
+        return {"runs": [], "warnings": []}, _read_input(head)
     if base == head:
-        first = _read_base(base)
+        first = _read_input(base)
         return first, first
     key = _regular_file_key(base)
     alias = key is not None and key == _regular_file_key(head)
-    first = _read_base(base)
+    first = _read_input(base)
     files = first.get("files", [])
     if (
         alias
@@ -216,7 +216,7 @@ def _read_histories(base: str, head: str, *, exists: bool) -> tuple[History, His
         and key == _regular_file_key(head)
     ):
         return first, first
-    return first, read_comparison_history([head])
+    return first, _read_input(head)
 
 
 def _read_sides(
@@ -229,7 +229,7 @@ def _read_sides(
     exists = _has_entry(base)
     if not exists and not args.allow_missing_base:
         raise UsageError(f"{base}: no such file or directory")
-    if not head or not Path(head).exists():
+    if not head or not _has_entry(head):
         raise UsageError(f"{head}: no such file or directory")
     first, second = _read_histories(base, head, exists=exists)
     histories = (second,) if first is second else (first, second)
