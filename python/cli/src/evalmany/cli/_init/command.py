@@ -33,6 +33,11 @@ from evalmany.cli._init.plan import (
     requirements,
     write_plan,
 )
+from evalmany.cli._init.project_checks import (
+    SETUPTOOLS_EVALS,
+    SETUPTOOLS_FIND,
+    setuptools_evals_include,
+)
 
 _T = TypeVar("_T", bound=str)
 _YES_NO = ("yes", "no")
@@ -181,6 +186,11 @@ def plan_init(p: Project, args: InitArgs, supplied: Io) -> Plan:
 def init(args: InitArgs, io: Io) -> int:
     """Plans, prints, writes and installs. Returns the exit code: 0, or 1 for a conflict."""
     p = project(args.dir)
+    include = setuptools_evals_include(p)
+    if include is not None:
+        raise ValueError(
+            f"{SETUPTOOLS_EVALS}. Add to pyproject.toml:\n{SETUPTOOLS_FIND}\n{include}"
+        )
     choice, files, command = plan_init(p, args, io)
     status = _print_plan(io, choice, files, command, dry_run=args.dry_run)
     if status != 0 or args.dry_run:

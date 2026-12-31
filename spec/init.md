@@ -54,6 +54,8 @@ The TypeScript CLI detects runners from declared runner dependencies, runner con
 
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
+Python init exits 1 before writing when setuptools would discover both a package in the project root and `evals/` in a flat layout. This includes the default setuptools backend when a project has no declared build backend. Init checks explicit package and layout settings in `pyproject.toml`, `setup.cfg` and `setup.py` without running `setup.py`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. It does not edit packaging settings.
+
 ## Plan
 
 Init builds the text of each file, reads the file on disk and gives it one action. Reading keeps the bytes as they are: no line ending changes.

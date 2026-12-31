@@ -23,7 +23,7 @@ from typing import Any, Literal
 import pytest
 from ruamel.yaml import YAML
 
-from evalmany.cli import _version
+from evalmany.cli import _version, main
 from evalmany.cli._args import UsageError
 from evalmany.cli._init.command import Io, init
 from evalmany.cli._init.options import parse_init
@@ -108,6 +108,87 @@ def actions(stdout: str) -> dict[str, str]:
 
 def temporary_files(root: Path) -> list[str]:
     return [path.name for path in root.iterdir() if path.name.endswith(".tmp")]
+
+
+_PROJECT = '[project]\nname = "demo"\nversion = "0.1.0"\n'
+_SETUPTOOLS = (
+    '[build-system]\nrequires = ["setuptools>=61"]\nbuild-backend = "setuptools.build_meta"\n'
+    + _PROJECT
+)
+_PACKAGE = "demo_pkg/__init__.py"
+_MANIFEST = "pyproject.toml"
+
+
+@pytest.mark.parametrize(
+    ("contents", "exit_code"),
+    [
+        pytest.param({_MANIFEST: _SETUPTOOLS, _PACKAGE: ""}, 1, id="flat"),
+        pytest.param({_MANIFEST: _PROJECT, _PACKAGE: ""}, 1, id="default-backend"),
+        pytest.param({_MANIFEST: _PROJECT, "demo_pkg/client.py": ""}, 1, id="namespace"),
+        pytest.param(
+            {"setup.py": 'from setuptools import setup\nsetup(name="demo")\n', _PACKAGE: ""},
+            1,
+            id="legacy",
+        ),
+        pytest.param({_PACKAGE: ""}, 0, id="no-build"),
+        pytest.param({_MANIFEST: _SETUPTOOLS, f"src/{_PACKAGE}": ""}, 0, id="src"),
+        pytest.param({_MANIFEST: _SETUPTOOLS, "demo.py": ""}, 0, id="module"),
+        pytest.param({_MANIFEST: _SETUPTOOLS, "tests/__init__.py": ""}, 0, id="tests-excluded"),
+        *[
+            pytest.param({_MANIFEST: _SETUPTOOLS + config, _PACKAGE: ""}, 0, id=name)
+            for name, config in (
+                ("packages", '\n[tool.setuptools]\npackages = ["demo_pkg"]\n'),
+                ("py-modules", "\n[tool.setuptools]\npy-modules = []\n"),
+                ("packages.find", '\n[tool.setuptools.packages.find]\ninclude = ["demo_pkg*"]\n'),
+            )
+        ],
+        *[
+            pytest.param({_MANIFEST: _SETUPTOOLS, "setup.cfg": cfg, _PACKAGE: ""}, 0, id=name)
+            for name, cfg in (
+                ("cfg-find", "[options]\npackages = find:\n"),
+                ("cfg-modules", "[options]\npy_modules = demo\n"),
+            )
+        ],
+        *[
+            pytest.param({"setup.py": code, _PACKAGE: ""}, 0, id=name)
+            for name, code in (
+                ("setup-packages", 'from setuptools import setup\nsetup(packages=["demo_pkg"])\n'),
+                ("setup-modules", 'import setuptools\nsetuptools.setup(py_modules=["demo"])\n'),
+            )
+        ],
+        pytest.param(
+            {
+                _MANIFEST: _SETUPTOOLS + '\n[tool.setuptools.package-dir]\n"" = "lib"\n',
+                f"lib/{_PACKAGE}": "",
+            },
+            0,
+            id="package-dir",
+        ),
+        *[
+            pytest.param(
+                {_MANIFEST: _SETUPTOOLS.replace("setuptools.build_meta", backend), _PACKAGE: ""},
+                0,
+                id=backend,
+            )
+            for backend in ("uv_build", "hatchling.build", "poetry.core.masonry.api")
+        ],
+    ],
+)
+def test_flat_setuptools_discovery(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], contents: dict[str, str], exit_code: int
+) -> None:
+    for path, text in contents.items():
+        put(tmp_path, path, text)
+    code = main(["init", "--dir", str(tmp_path), "--yes", "--force"])
+    assert code == exit_code
+    if exit_code == 1:
+        err = capsys.readouterr().err
+        assert "setuptools flat-layout" in err
+        assert "evals/" in err
+        assert '[tool.setuptools.packages.find]\ninclude = ["demo_pkg*"]' in err
+        assert files(tmp_path) == contents
+    else:
+        assert (tmp_path / EVAL).is_file()
 
 
 def test_alpha_install_includes_its_own_release() -> None:

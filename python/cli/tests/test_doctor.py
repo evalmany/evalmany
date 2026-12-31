@@ -82,6 +82,30 @@ def test_shared_rows(
         assert name not in checks
 
 
+def test_doctor_fails_on_setuptools_discovering_evals(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(
+        tmp_path,
+        {
+            "pyproject.toml": '[project]\nname = "demo"\nversion = "0.1.0"\n',
+            "billing/__init__.py": "",
+        },
+    )
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "packaging" not in checks
+
+    _write(tmp_path, {"evals/test_example_eval.py": ""})
+    code, checks, status = _doctor(capsys, tmp_path)
+    assert code == 1
+    assert status == "fail"
+    assert checks["packaging"]["status"] == "fail"
+    assert "flat-layout" in checks["packaging"]["message"]
+    assert "evals/" in checks["packaging"]["message"]
+    assert "[tool.setuptools.packages.find]" in checks["packaging"]["fix"]
+    assert 'include = ["billing*"]' in checks["packaging"]["fix"]
+
+
 def _dist(name: str, version: str, *requires: str) -> Distribution:
     return Distribution(name, version, requires)
 

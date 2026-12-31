@@ -10,7 +10,7 @@ from pathlib import Path
 
 from evalmany.cli._args import UsageError
 from evalmany.cli._doctor.cassettes import check_cassettes
-from evalmany.cli._doctor.check import Check, checks_json, render_checks, worst
+from evalmany.cli._doctor.check import Check, checks_json, problem, render_checks, worst
 from evalmany.cli._doctor.environment import (
     check_adapter,
     check_environment,
@@ -22,6 +22,11 @@ from evalmany.cli._doctor.options import DOCTOR_USAGE, DoctorArgs, parse_doctor
 from evalmany.cli._doctor.results import check_gitignore, check_results
 from evalmany.cli._doctor.workflow import check_workflow
 from evalmany.cli._init.detect import project
+from evalmany.cli._init.project_checks import (
+    SETUPTOOLS_EVALS,
+    SETUPTOOLS_FIND,
+    setuptools_evals_include,
+)
 from evalmany.cli._output import _write
 
 __all__ = ["run_doctor"]
@@ -56,6 +61,15 @@ def _doctor(args: DoctorArgs) -> int:
         check_workflow(p, args.dir),
     ]
     checks = [check for check in found if check is not None]
+    if (p.dir / "evals").is_dir() and (include := setuptools_evals_include(p)) is not None:
+        checks.append(
+            problem(
+                "fail",
+                "packaging",
+                SETUPTOOLS_EVALS,
+                f"add {include} under {SETUPTOOLS_FIND} in pyproject.toml",
+            )
+        )
     _write(sys.stdout, checks_json(checks) if args.format == "json" else render_checks(checks))
     return 1 if worst(checks) == "fail" else 0
 

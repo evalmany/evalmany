@@ -49,6 +49,7 @@ python -m pytest evals -v
 ```
 
 Look for `test_refund` and `PASSED (1/1 trials passed)`.
+With flat-layout setuptools discovery, add `[tool.setuptools.packages.find]` and set `include` to your package name followed by `*`, so setuptools does not discover `evals/`.
 
 ### Set up by test runner
 
