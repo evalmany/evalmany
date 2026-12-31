@@ -99,7 +99,15 @@ def _pydantic_result(
             errors = getattr(error, "errors", None)
             if type(error).__name__ != "ValidationError" or not callable(errors):
                 raise
-            issues = [{"message": item["msg"], "path": list(item["loc"])} for item in errors()]
+            issues = [
+                {
+                    "message": _read(item, "msg"),
+                    "path": loc
+                    if isinstance(loc := _read(item, "loc"), list | tuple)
+                    else _MISSING,
+                }
+                for item in errors()
+            ]
             return {"issues": issues}
         if inspect.isawaitable(validated):
             if inspect.iscoroutine(validated):
