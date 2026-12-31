@@ -45,13 +45,13 @@ function packageRows(projects, registry, files) {
   });
 }
 
-function smoke(cwd, cli, app, commit) {
+function smoke(cwd, cli, app, commit, tag) {
   const run = (...args) => execFile(cli[0], [...cli.slice(1), ...args], { cwd, encoding: 'utf8' });
   assert.equal(run('--version').trim(), app.version);
   const workflows = join(cwd, '.github/workflows');
   const [file] = readdirSync(workflows);
   assert(
-    text(join(workflows, file)).includes(`/action@${commit} # v${app.version}`),
+    text(join(workflows, file)).includes(`/action@${commit} # ${tag}\n`),
     'Wrong action pin in installed init',
   );
   const events = text(join(cwd, 'control.jsonl'))
@@ -93,7 +93,8 @@ function consumers(root, dir, { commit, packages }) {
     ],
     { cwd },
   );
-  smoke(cwd, [process.execPath, cli], npm, commit);
+  const tag = `v${npm.version}`;
+  smoke(cwd, [process.execPath, cli], npm, commit, tag);
   const py = packages.find((p) => p.registry === 'pypi' && p.cli);
   const app = join(root, 'python');
   mkdirSync(app);
@@ -118,7 +119,7 @@ definition=EvalDefinition(name='release-control',dataset=Dataset(cases=[EvalCase
 for path in ['base.jsonl','control.jsonl']:
     asyncio.run(run_eval(definition,reporters=[jsonl_file(path=path)]))`,
   );
-  smoke(app, ['uv', 'run', '--no-sync', py.name], py, commit);
+  smoke(app, ['uv', 'run', '--no-sync', py.name], py, commit, tag);
   assert(
     uv(
       'run',

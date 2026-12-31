@@ -30,6 +30,7 @@ from evalmany.cli._init.options import parse_init
 from evalmany.cli._init.plan import FilePlan, release_range, write_plan
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
+RANGE = release_range(_version.VERSION)
 WORKFLOW = ".github/workflows/evalmany.yml"
 APP_WORKFLOW = f".github/workflows/evalmany-demo-{hashlib.sha256(b'apps/demo').hexdigest()}.yml"
 PACKAGE_WORKFLOW = (
@@ -438,10 +439,10 @@ def test_a_real_model_replays_and_records_only_with_an_explicit_switch(
     assert key in text
     assert "transport=transport" in text
     assert requirements == [
-        "pytest-evalmany>=0.1.0,<0.2",
-        "evalmany>=0.1.0,<0.2",
-        "evalmany-judge>=0.1.0,<0.2",
-        "evalmany-replay>=0.1.0,<0.2",
+        f"pytest-evalmany{RANGE}",
+        f"evalmany{RANGE}",
+        f"evalmany-judge{RANGE}",
+        f"evalmany-replay{RANGE}",
     ]
 
 
@@ -450,9 +451,9 @@ def test_a_live_model_needs_evalmany_judge_and_no_recording_tools(tmp_path: Path
 
     requirements = tomllib.loads(read(tmp_path, "pyproject.toml"))["dependency-groups"]["dev"]
     assert requirements == [
-        "pytest-evalmany>=0.1.0,<0.2",
-        "evalmany>=0.1.0,<0.2",
-        "evalmany-judge>=0.1.0,<0.2",
+        f"pytest-evalmany{RANGE}",
+        f"evalmany{RANGE}",
+        f"evalmany-judge{RANGE}",
     ]
 
 
@@ -460,7 +461,7 @@ def test_the_fake_model_needs_only_the_plugin_and_ignores_no_replay(tmp_path: Pa
     run(tmp_path, "--yes", "--no-replay")
 
     requirements = tomllib.loads(read(tmp_path, "pyproject.toml"))["dependency-groups"]["dev"]
-    assert requirements == ["pytest-evalmany>=0.1.0,<0.2", "evalmany>=0.1.0,<0.2"]
+    assert requirements == [f"pytest-evalmany{RANGE}", f"evalmany{RANGE}"]
     assert (tmp_path / WORKFLOW).exists()
 
 
@@ -477,7 +478,7 @@ def test_adds_to_the_dev_group_of_a_project_and_keeps_the_rest(tmp_path: Path) -
     assert read(tmp_path, "pyproject.toml") == (
         '[project]\r\nname = "x"\r\nversion = "1"\r\n\r\n[dependency-groups]\r\n'
         'dev = [\r\n\t"pytest>=9",  # tests\r\n\t"ruff",\r\n'
-        '\t"pytest-evalmany>=0.1.0,<0.2",\r\n\t"evalmany>=0.1.0,<0.2"\r\n]\r\n'
+        f'\t"pytest-evalmany{RANGE}",\r\n\t"evalmany{RANGE}"\r\n]\r\n'
         "\r\n[tool.ruff]\r\nline-length = 100"
     )
 
@@ -806,7 +807,7 @@ def test_the_workflow_pins_its_actions_replays_before_the_base_and_gates_on_comp
     names = [step.get("name") for step in compare]
     assert names.index("Replay the head evals") < names.index("Replay the base evals")
     assert any(
-        "uvx evalmany@0.1.0 _compare-workflow" in step.get("run", "")
+        f"uvx evalmany@{_version.VERSION} _compare-workflow" in step.get("run", "")
         and "--fail-on-regression" in step["run"]
         for step in compare
     )
@@ -816,7 +817,9 @@ def test_the_workflow_pins_its_actions_replays_before_the_base_and_gates_on_comp
     )
     assert all(not step.get("uses", "").startswith("actions/checkout") for step in comment)
     assert comment[-1]["uses"] == f"evalmany/evalmany/action@{SHA}"
-    assert f"evalmany/evalmany/action@{SHA} # v0.1.0\n" in text
+    package = Path(__file__).resolve().parents[3] / "packages/cli/package.json"
+    npm_cli = json.loads(package.read_text("utf-8"))
+    assert f"evalmany/evalmany/action@{SHA} # v{npm_cli['version']}\n" in text
     assert "pull_request_target" not in text
     assert "API_KEY" not in text
     assert "secrets." not in text

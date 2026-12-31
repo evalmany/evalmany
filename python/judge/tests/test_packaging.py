@@ -9,6 +9,7 @@ from python.core.tests.support import (
     assert_wheel_requirements,
     built_wheel,
     wheel_files,
+    wheel_release_range,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -23,10 +24,11 @@ def test_judge_wheel_contents_and_requirements(tmp_path: Path) -> None:
         } == expected
         assert "evalmany/__init__.py" not in names
         # The only other requirement is the extra that read_template needs.
+        release = wheel_release_range(metadata)
         assert_wheel_requirements(
             metadata,
-            "evalmany-core>=0.1.0,<0.2",
-            'evalmany-cases[yaml]>=0.1.0,<0.2; extra == "yaml"',
+            f"evalmany-core{release}",
+            f'evalmany-cases[yaml]{release}; extra == "yaml"',
         )
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)

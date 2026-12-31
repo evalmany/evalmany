@@ -11,7 +11,7 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from python.core.tests.support import assert_wheel_license, wheel_files
+from python.core.tests.support import assert_wheel_license, wheel_files, wheel_release_range
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -56,11 +56,12 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
             )
             for requirement in map(Requirement, metadata.get_all("Requires-Dist", []))
         }
+        release = set(wheel_release_range(metadata).split(","))
         assert requirements == {
-            "evalmany-core": ({">=0.1.0", "<0.2"}, "None"),
+            "evalmany-core": (release, "None"),
             "httpx": ({">=0.28.1", "<0.29"}, 'extra == "httpx"'),
             "httpx2": ({">=2.12", "<3"}, 'extra == "httpx2"'),
-            "evalmany-judge": ({">=0.1.0", "<0.2"}, 'extra == "judge"'),
+            "evalmany-judge": (release, 'extra == "judge"'),
         }
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)

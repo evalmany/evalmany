@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from packaging.requirements import Requirement
 
-from python.core.tests.support import assert_wheel_license
+from python.core.tests.support import assert_wheel_license, wheel_release_range
 
 ROOT = Path(__file__).resolve().parents[3]
 PIN = re.compile(r'ACTION_COMMIT = "([a-f0-9]{40})"')
@@ -181,7 +181,9 @@ def test_wheel_and_sdist_embed_release_commit(tmp_path: Path, *, cache_marker: b
         requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
         assert len(requirements) == 1
         assert requirements[0].name == "evalmany-core"
-        assert {str(part) for part in requirements[0].specifier} == {">=0.1.0", "<0.2"}
+        assert {str(part) for part in requirements[0].specifier} == set(
+            wheel_release_range(metadata).split(",")
+        )
         (entry_name,) = [name for name in names if name.endswith(".dist-info/entry_points.txt")]
         assert "evalmany = evalmany.cli:main" in archive.read(entry_name).decode()
         match = PIN.search(archive.read("evalmany/cli/_version.py").decode())

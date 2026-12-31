@@ -89,6 +89,14 @@ def wheel_files(src: Path, package: str) -> set[str]:
     }
 
 
+def wheel_release_range(metadata: Message) -> str:
+    """Expected bounds for a dependency on another wheel of the same release."""
+    version = metadata["Version"]
+    major, minor, _ = version.split(".", 2)
+    upper = f"0.{int(minor) + 1}" if major == "0" else str(int(major) + 1)
+    return f">={version},<{upper}"
+
+
 def assert_wheel_requirements(metadata: Message, *expected: str) -> None:
     """Compare normalized requirements without dropping duplicates or requiring a header order."""
     assert Counter(map(Requirement, metadata.get_all("Requires-Dist", []))) == Counter(

@@ -209,6 +209,7 @@ def workflow(p: Project, path: Path, sha: str) -> str:
     identity = workflow_file.rsplit("/", 1)[-1].removesuffix(".yml")
     install = _install(p)
     evalmany = f"uvx {BRAND}@{VERSION}"
+    release_tag = f"v{VERSION.replace('a', '-alpha.')}"
 
     def evals(side: str) -> str:
         return f'uv run pytest evals --maxfail=0 --junitxml="$RUNNER_TEMP/{side}-replay.xml"'
@@ -222,7 +223,7 @@ def workflow(p: Project, path: Path, sha: str) -> str:
             "workflow_file": _quote(workflow_file),
             "marker": _quote(f"<!-- {identity}-compare -->"),
             "brand": BRAND,
-            "action": f"{ACTION_REPOSITORY}@{sha} # v{VERSION}",
+            "action": f"{ACTION_REPOSITORY}@{sha} # {release_tag}",
             "evalmany": evalmany,
             "setup": (
                 f"- uses: {_SETUP_UV}\n        with:\n          version: {_quote(UV_VERSION)}\n"
