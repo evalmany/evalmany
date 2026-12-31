@@ -18,7 +18,7 @@ from typing import Literal
 
 from evalmany.cli._init.branding import ACTION_REPOSITORY, BRAND
 from evalmany.cli._init.detect import Project, read_text
-from evalmany.cli._version import VERSION
+from evalmany.cli._version import VERSION, release_tag
 
 # The actions of the shared template are pinned by full commit SHA; this one is pinned here, with
 # the version in a comment. The pin is the one of the workflows of this repository, which Dependabot
@@ -209,7 +209,6 @@ def workflow(p: Project, path: Path, sha: str) -> str:
     identity = workflow_file.rsplit("/", 1)[-1].removesuffix(".yml")
     install = _install(p)
     evalmany = f"uvx {BRAND}@{VERSION}"
-    release_tag = f"v{VERSION.replace('a', '-alpha.')}"
 
     def evals(side: str) -> str:
         return f'uv run pytest evals --maxfail=0 --junitxml="$RUNNER_TEMP/{side}-replay.xml"'
@@ -223,7 +222,7 @@ def workflow(p: Project, path: Path, sha: str) -> str:
             "workflow_file": _quote(workflow_file),
             "marker": _quote(f"<!-- {identity}-compare -->"),
             "brand": BRAND,
-            "action": f"{ACTION_REPOSITORY}@{sha} # {release_tag}",
+            "action": f"{ACTION_REPOSITORY}@{sha} # {release_tag(VERSION)}",
             "evalmany": evalmany,
             "setup": (
                 f"- uses: {_SETUP_UV}\n        with:\n          version: {_quote(UV_VERSION)}\n"

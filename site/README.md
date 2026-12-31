@@ -104,6 +104,6 @@ The live site is <https://evalmany.com/>: a Cloudflare Pages project (`evalmany`
 1. At the root of the repository, run `pnpm install && pnpm build`, then `pnpm --filter site build`.
 2. Run `npx wrangler pages deploy site/dist --project-name evalmany --branch main`.
 
-Hosted `site.yml` builds each pull request and each push to `main`. It does not deploy. Cloudflare Pages reads `public/_redirects` from the build output and redirects `/before-the-first-release/` to `/requirements-and-install/`.
+Hosted `site.yml` builds each pull request and each push to `main`. It does not deploy. Cloudflare Pages reads `public/_redirects` from the build output and redirects the old `/before-the-first-release/` page and its Markdown copy to their `/requirements-and-install/` counterparts.
 
 To move the site to another address, change `SITE_URL` and `BASE` in `scripts/repo.mjs`, add the old address to `RETIRED_ADDRESSES`, and run `pnpm docs:comparison`. The build then fails for each link to the old address in the Markdown of the repository, with its file and line: replace each one.

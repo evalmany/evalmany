@@ -13,6 +13,7 @@ import {
   loadLine,
   noModelSdks,
   packedManifestProblems,
+  readVitestQuickstart,
 } from '../install-test.mjs';
 import { moduleName, moduleReferences, moduleSourceReader } from '../module-references.mjs';
 import { scratchFolders, writeFiles } from './helpers.mjs';
@@ -21,6 +22,15 @@ import { scratchFolders, writeFiles } from './helpers.mjs';
 // would otherwise show only when a real violation landed.
 
 const scratch = scratchFolders();
+
+it('names the README install command that cannot be mapped to release tarballs', () => {
+  const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+  const command = 'npm install --save-dev @evalmany/vitest@next';
+  const invalid = readme.replace(/^(npm install --save-dev .+)$/m, command);
+  expect(() => readVitestQuickstart(invalid)).toThrow(
+    `cannot map README Vitest install to tarballs: ${command}`,
+  );
+});
 
 it('loads each packed entry and only excuses a known absent peer', () => {
   const dir = scratch('install-entry-load-');

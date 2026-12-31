@@ -296,7 +296,7 @@ test('the home page has the words of the README', () => {
   assert.ok(!pages.has('before-the-first-release.md'));
   assert.match(
     readFileSync(join(REPO, 'site/public/_redirects'), 'utf8'),
-    /^\/before-the-first-release\/ \/requirements-and-install\/ 301$/m,
+    /^\/before-the-first-release\/ \/requirements-and-install\/ 301\n\/before-the-first-release\/index\.md \/requirements-and-install\/index\.md 301$/m,
   );
   for (const note of ['earlyStop', 'labels', 'regression', 'watch mode', 'eval-results/']) {
     assert.ok(landing.caption.includes(note), `the landing page retains ${note}`);

@@ -521,7 +521,8 @@ function checkDistinctNodeRuns(results) {
 function vitestQuickstartLine(dir, packed, problems) {
   const label = 'Vitest README quickstart';
   try {
-    const quickstart = readVitestQuickstart();
+    const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8');
+    const quickstart = readVitestQuickstart(readme);
     installVitestQuickstart(dir, quickstart.install, packed);
     runVitestQuickstart(dir, quickstart);
     return `${label}: install ✓, first eval ✓, first report ✓, CI selection ✓`;
@@ -532,8 +533,7 @@ function vitestQuickstartLine(dir, packed, problems) {
 }
 
 /** Read the checked-in procedure, not a separate copy of its eval or command arguments. The README owns it; the guide links there. */
-function readVitestQuickstart() {
-  const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8');
+export function readVitestQuickstart(readme) {
   const source = codeBlocks(readme, ['ts'])[0]?.code;
   const file = /^\/\/ ((?:[\w-]+\/)*[\w.-]+\.test\.ts)\n/.exec(source ?? '')?.[1];
   if (!file) throw new Error('the README must open with a Vitest starter that names its test path');
@@ -541,7 +541,7 @@ function readVitestQuickstart() {
   const commands = codeBlocks(readme, ['sh']).flatMap(({ code }) => code.split('\n'));
   const { install: command, outputTitle: run } = readLanding(readme, (_file, url) => url);
   const install = /^npm install --save-dev ([-@\w/]+(?: [-@\w/]+)*)$/.exec(command)?.[1].split(' ');
-  if (!install) throw new Error('the README must open with an npm install command for Vitest');
+  if (!install) throw new Error(`cannot map README Vitest install to tarballs: ${command}`);
   const reportPattern = /^npx evalmany report eval-results --out (eval-results\/[\w.-]+\.html)$/;
   const report = commands.find((line) => reportPattern.test(line));
   if (!report) throw new Error('the README must show how to report eval-results as HTML');
