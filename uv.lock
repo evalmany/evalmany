@@ -521,7 +521,7 @@ wheels = [
 
 [[package]]
 name = "evalmany"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/cli" }
 dependencies = [
     { name = "evalmany-core" },
@@ -532,7 +532,7 @@ requires-dist = [{ name = "evalmany-core", editable = "python/core" }]
 
 [[package]]
 name = "evalmany-cases"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/cases" }
 dependencies = [
     { name = "evalmany-core" },
@@ -552,12 +552,12 @@ provides-extras = ["yaml"]
 
 [[package]]
 name = "evalmany-core"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/core" }
 
 [[package]]
 name = "evalmany-judge"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/judge" }
 dependencies = [
     { name = "evalmany-core" },
@@ -577,7 +577,7 @@ provides-extras = ["yaml"]
 
 [[package]]
 name = "evalmany-redteam"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/redteam" }
 dependencies = [
     { name = "evalmany-core" },
@@ -588,7 +588,7 @@ requires-dist = [{ name = "evalmany-core", editable = "python/core" }]
 
 [[package]]
 name = "evalmany-replay"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/replay" }
 dependencies = [
     { name = "evalmany-core" },
@@ -651,7 +651,7 @@ replay-httpx2-floor = [
 
 [[package]]
 name = "evalmany-report-mlflow"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/report-mlflow" }
 dependencies = [
     { name = "evalmany-core" },
@@ -662,7 +662,7 @@ requires-dist = [{ name = "evalmany-core", editable = "python/core" }]
 
 [[package]]
 name = "evalmany-report-otel"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/report-otel" }
 dependencies = [
     { name = "evalmany-core" },
@@ -677,7 +677,7 @@ requires-dist = [
 
 [[package]]
 name = "evalmany-scorers"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/scorers" }
 dependencies = [
     { name = "evalmany-core" },
@@ -1656,7 +1656,7 @@ wheels = [
 
 [[package]]
 name = "pytest-evalmany"
-version = "0.1.0"
+version = "0.1.0a1"
 source = { editable = "python/pytest" }
 dependencies = [
     { name = "evalmany-core" },

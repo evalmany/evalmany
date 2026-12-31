@@ -1,12 +1,12 @@
 [project]
 name = "evalmany-report-otel"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "Send evalmany eval runs as OpenTelemetry spans through your app's own tracer provider."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["evalmany-core>=0.1.0,<0.2", "opentelemetry-api>=1.45.2,<2"]
+dependencies = ["evalmany-core>=0.1.0a1,<0.2", "opentelemetry-api>=1.45.2,<2"]
 keywords = ["eval", "evals", "llm", "opentelemetry", "tracing", "reporter", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",

@@ -1,6 +1,6 @@
 [project]
 name = "evalmany-core"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "LLM evals as repeated trials with a verdict per case, errors kept apart from wrong answers, and the same JSON Lines record as @evalmany/core. No dependencies."
 readme = "README.md"
 requires-python = ">=3.11"

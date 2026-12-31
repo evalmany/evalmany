@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/judge",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "LLM-as-judge scorers with versioned prompts, strict reply parsing and calibration; OpenAI-compatible and AI SDK model clients; a one-call generator of eval cases for review.",
   "keywords": [
     "evalmany",

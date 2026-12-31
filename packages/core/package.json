@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/core",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "LLM evals as repeated trials with a verdict per case, errors kept apart from wrong answers, and a JSON Lines record. No dependencies.",
   "keywords": [
     "evalmany",
