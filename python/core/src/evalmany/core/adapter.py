@@ -218,6 +218,7 @@ class _SuiteBase:
         self._start = functools.partial(begin_run, checked, options, in_suite=True)
         self._test_targets: dict[str, RunnerTest] | None = None
         self._dataset = checked.selected
+        self._queue: Sequence[EvalCase[Any, Any]] = self._dataset
         self._needs = required_passes(checked.policy)
         self._token_budget = options.token_budget
         self._run: Run[Any, Any] | None = None
@@ -251,8 +252,17 @@ class _SuiteBase:
         """The case IDs without a declared skip mark, in dataset order."""
         return tuple(case.id for case in self._dataset if case.skip is None)
 
-    async def close(self) -> list[str]:
+    def select(self, names: Sequence[str]) -> None:
+        """Supplies the selected test names before the first test. Unselected cases never start."""
+        if self._run is None:
+            by_id = self._checked.selected_by_id
+            self._queue = [by_id[name] for name in names if name in by_id]
+
+    async def close(self, *, interrupted: bool = False) -> list[str]:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
+
+        Pass `interrupted=True` if the runner was interrupted. A selected case left unfinished
+        stops the run by `signal`. Closing alone does not count as an interruption.
 
         Call it once, from a hook that runs after the tests. Each reporter has at most the greater
         of the trial timeout and 120 seconds to deliver its events and close. The lines are, in
@@ -285,7 +295,9 @@ class _SuiteBase:
         active = tuple(self._active_cases)
         reason = SuiteEnded("the suite ended") if active else None
         for task in active:
-            task.cancel(reason)
+            # A second cancellation during trial cleanup would replace the caller's reason.
+            if not task.cancelling():
+                task.cancel(reason)
         await asyncio.gather(*active, return_exceptions=True)
         # An initializing test owns a run before `_start_run` has assigned `_run`.
         starting = self._started._pending
@@ -293,6 +305,10 @@ class _SuiteBase:
             await asyncio.gather(asyncio.shield(starting), return_exceptions=True)
         if self._run is None:
             return []
+        if interrupted and any(
+            case.skip is None and case.id not in self._run._results for case in self._queue
+        ):
+            self._run._stop("signal")
         return problems(
             await self._run._finish_reported(),
             self._token_budget,
@@ -378,8 +394,6 @@ class Suite(_SuiteBase):
         super().__init__(name, checked, options)
         self._limit = concurrency
         self._slots = asyncio.Semaphore(int(min(concurrency, len(self._dataset))))
-        self._queue: Sequence[EvalCase[Any, Any]] = self._dataset
-        self._by_id = checked.selected_by_id
         self._pending: dict[str, _ScheduledCase] = {}
         self._scheduled = 0
         self._next = 0
@@ -398,11 +412,6 @@ class Suite(_SuiteBase):
         """
         options = _with_reporters(self._options, (reporter,))
         return Suite(self.name, self._checked, options, 1 if serial else self._limit)
-
-    def select(self, names: Sequence[str]) -> None:
-        """Supplies the selected test names before the first test. Unselected cases never start."""
-        if self._run is None and self._limit != 1:
-            self._queue = [self._by_id[name] for name in names if name in self._by_id]
 
     def _look_ahead(self, run: Run[Any, Any], requested: str) -> None:
         while self._scheduled < self._limit and self._next < len(self._queue):
@@ -465,11 +474,14 @@ class Suite(_SuiteBase):
         )
         return await super()._run_checks()
 
-    async def close(self) -> list[str]:
-        """Reports failures not delivered by a look-ahead test, then other close problems."""
+    async def close(self, *, interrupted: bool = False) -> list[str]:
+        """Reports unreported look-ahead failures and close problems.
+
+        Pass `interrupted=True` if the runner was interrupted before all selected cases finished.
+        """
         __tracebackhide__ = True
         self._aborted = True
-        lines = await super().close()
+        lines = await super().close(interrupted=interrupted)
         await asyncio.gather(
             *(entry.task for entry in self._pending.values()), return_exceptions=True
         )

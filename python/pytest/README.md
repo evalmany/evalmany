@@ -366,7 +366,7 @@ A session hook finishes every started run, even after `-x`, Ctrl+C, or a deselec
 - Each eval gets its own asyncio loop, closed when the session ends.
 - For `eval_suite` with `concurrency > 1`, the loop runs in a background thread between tests so look-ahead trials continue during pytest fixtures and hooks.
 - With `pytest-asyncio`, an async fixture can belong to a different loop than the eval body: create loop-bound objects inside the test or task.
-- Ctrl+C cancels the running case and closes the run as stopped by `signal`.
+- Ctrl+C cancels the running case. If the session ends with pytest's interrupted status, an unfinished selected case stops the run by `signal` unless another cause stopped it first. Each xdist worker sees its own session status.
 
 ## pytest-xdist
 

@@ -67,6 +67,8 @@ function startDeadline({
   timeoutMs,
   origin: { clock, started },
   onCut,
+  onCaseCut,
+  evalCase,
   observeCaller,
   expireRun,
 }: TrialInput<unknown, unknown>): Deadline {
@@ -85,6 +87,7 @@ function startDeadline({
       controller.abort(signal.reason);
     } else {
       localCut = 'case';
+      onCaseCut?.(evalCase.id);
       controller.abort(source.reason);
     }
   };
