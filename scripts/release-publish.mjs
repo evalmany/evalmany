@@ -126,37 +126,47 @@ function receipt(name, text) {
 }
 
 async function stage(env, manifest, bases) {
+  const restage = `gh workflow run release.yml --ref v${manifest.version} -f restage=true`;
   if (
-    env.CREATED === env.GITHUB_RUN_ATTEMPT ||
-    (env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.RESTAGE === 'true')
+    env.CREATED !== env.GITHUB_RUN_ATTEMPT &&
+    !(env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.RESTAGE === 'true')
   ) {
-    const { submit } = plan(manifest, await registryState(manifest, bases, true));
-    const flags = [
-      '--access',
-      'public',
-      '--tag',
-      'latest',
-      '--ignore-scripts',
-      '--provenance',
-      '--json',
-    ];
-    for (const pkg of manifest.packages) {
-      const {
-        name,
-        files: [{ file }],
-      } = pkg;
-      if (!submit.includes(file)) continue;
-      let result;
-      try {
-        const args = ['stage', 'publish', resolve(dir, file), ...flags];
-        result = execFile('npm', args, { encoding: 'utf8' });
-      } catch (error) {
-        report(env, `${name} stage failed: ${formatChildFailure(error)}`);
-        continue;
-      }
-      report(env, `${name}@${manifest.version}: ${receipt(name, result)}`);
-    }
+    return report(
+      env,
+      `No packages staged: the GitHub release already exists and restage was not requested. Approve matching versions in Staged Packages on npmjs.com with 2FA. If Staged Packages is empty and versions are still missing, run \`${restage}\`.`,
+    );
   }
+  const { submit } = plan(manifest, await registryState(manifest, bases, true));
+  const flags = [
+    '--access',
+    'public',
+    '--tag',
+    'latest',
+    '--ignore-scripts',
+    '--provenance',
+    '--json',
+  ];
+  const failed = [];
+  for (const {
+    name,
+    files: [{ file }],
+  } of manifest.packages) {
+    if (!submit.includes(file)) continue;
+    let result;
+    try {
+      const args = ['stage', 'publish', resolve(dir, file), ...flags];
+      result = execFile('npm', args, { encoding: 'utf8' });
+    } catch (error) {
+      failed.push(name);
+      report(env, `${name} stage failed: ${formatChildFailure(error)}`);
+      continue;
+    }
+    report(env, `${name}@${manifest.version}: ${receipt(name, result)}`);
+  }
+  if (failed.length)
+    throw new Error(
+      `npm staging failed for ${failed.join(', ')}. Fix each failure (for a permission error, fix that package's trusted publisher). Approve matching versions in Staged Packages on npmjs.com with 2FA, then run \`${restage}\`. This stages only versions that are not public.`,
+    );
   report(
     env,
     'Review the matching versions in Staged Packages on npmjs.com. Approve the batch with 2FA.',

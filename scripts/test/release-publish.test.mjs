@@ -85,7 +85,10 @@ const has = s => args.includes(s);
 const output = obj => console.log(JSON.stringify(obj));
 const read = f => JSON.parse(fs.readFileSync(f));
 fs.appendFileSync('calls', [cmd,...args].join(' ')+'\\n');
-if (fs.existsSync('fail') && args.some(arg=>require('node:path').basename(arg)===read('fail'))) process.exit(2);
+if (fs.existsSync('fail') && args.some(arg=>[read('fail')].flat().includes(require('node:path').basename(arg)))) {
+  if (cmd==='stage') console.error('E403: trusted publisher not configured');
+  process.exit(2);
+}
 if(cmd==='rev-parse') console.log(read('commit'));
 if(cmd==='merge-base' && fs.existsSync('off-main')) process.exit(1);
 if(cmd==='api') {
@@ -345,8 +348,11 @@ it('stages nothing if a name is missing; normal recovery never restages or runs 
     // An earlier approval can still be scanning. A resume must reach the poll loop.
     s.status = 202;
     await run('npm', env, bases);
+    writeFileSync('summary', '');
     await run('npm', { ...env, CREATED: '1', GITHUB_RUN_ATTEMPT: '2' }, bases);
-    expect(read('summary')).toMatch(/Staged Packages/);
+    expect(read('summary')).toMatch(
+      /no packages staged.*release already exists[\s\S]*Staged Packages[\s\S]*empty[\s\S]*gh workflow run release.yml --ref v0.1.0-alpha.1 -f restage=true/i,
+    );
     expect(read('calls')).not.toContain('stage publish');
     expect(read('calls')).not.toContain('release create');
   });
@@ -368,9 +374,10 @@ it.each(['not JSON', '{}'])(
 it('reports a stage failure, continues in order and restages only the missing version', async () => {
   await registry(async (s, bases) => {
     write('fail', 'core.tgz');
-    await run('npm', { ...env, CREATED: '1' }, bases);
-    expect(read('summary')).toMatch(/@evalmany\/core.*failed[\s\S]*receipt-cli.tgz/i);
-    expect(read('summary')).toMatch(/npm stage publish .*core.tgz.*exited with 2/);
+    await expect(run('npm', { ...env, CREATED: '1' }, bases)).rejects.toThrow(
+      /@evalmany\/core.*fix.*trusted publisher.*approve.*Staged Packages on npmjs.com.*gh workflow run release.yml --ref v0.1.0-alpha.1 -f restage=true.*not public/i,
+    );
+    expect(read('summary')).toMatch(/@evalmany\/core.*failed[\s\S]*E403[\s\S]*receipt-cli.tgz/i);
     expect(read('calls')).toMatch(/stage publish .*core.tgz[\s\S]*stage publish .*cli.tgz/);
     rmSync('fail');
     s.visible.add('evalmany');
@@ -381,6 +388,14 @@ it('reports a stage failure, continues in order and restages only the missing ve
         .split('\n')
         .filter((line) => line.startsWith('stage publish')),
     ).toEqual([expect.stringContaining('core.tgz')]);
+  });
+});
+it('names every failed package when nothing stages', async () => {
+  await registry(async (_s, bases) => {
+    write('fail', ['core.tgz', 'cli.tgz']);
+    await expect(run('npm', { ...env, CREATED: '1' }, bases)).rejects.toThrow(
+      /@evalmany\/core, evalmany/,
+    );
   });
 });
 it('uses the public versions, packuments and latest, even after a partial batch', async () => {
