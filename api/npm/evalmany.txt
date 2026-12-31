@@ -19,7 +19,7 @@ import type { CompareOptions, Comparison } from './types.js';
 import { type HistoryRun } from '../read/types.js';
 import { type RunSelection } from './config.js';
 export declare function compareRuns(base: readonly HistoryRun[], head: readonly HistoryRun[], options?: CompareOptions, ...extra: []): Comparison;
-export declare function compareSelected(base: RunSelection, head: RunSelection, options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>, requireCompleteEvidence?: boolean): Comparison;
+export declare function compareSelected(base: RunSelection, head: RunSelection, options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>, evidence?: 'regression' | 'cost'): Comparison;
 
 === dist/esm/model/config.d.ts ===
 export {};
