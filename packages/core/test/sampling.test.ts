@@ -103,7 +103,10 @@ describe('sampling', () => {
 
   it('keeps tags for an unsampled case that skips before it starts', async () => {
     const reporter = memoryReporter();
-    await runEval(definition, { filter: ({ id }) => id !== 'a', reporters: [reporter] });
+    await runEval(definition, {
+      filter: ({ id }) => id !== 'a' && id !== 'i',
+      reporters: [reporter],
+    });
     const skipped = reporter.events.find(
       (event) => event.type === 'CaseCompleted' && event.caseId === 'a',
     );
@@ -111,9 +114,11 @@ describe('sampling', () => {
       outcome: 'skip',
       tags: cases.find(({ id }) => id === 'a')?.tags,
     });
-    expect(
-      reporter.events.find((event) => event.type === 'CaseCompleted' && event.caseId === 'i'),
-    ).not.toHaveProperty('tags');
+    for (const id of ['i', 'k']) {
+      expect(
+        reporter.events.find((event) => event.type === 'CaseCompleted' && event.caseId === id),
+      ).not.toHaveProperty('tags');
+    }
     assertValidEvent(skipped);
   });
 

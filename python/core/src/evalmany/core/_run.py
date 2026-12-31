@@ -266,7 +266,9 @@ class Run(Generic[InputT, ExpectedT]):
         except RunnerExit:
             self._stop("error")
             raise
-        except Exception as error:
+        except (GeneratorExit, KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as error:
             # A callback (`filter`) raised, so the case has no result: the run did not run
             # everything. A trial never gets here, because its errors end in its result. The caller
             # gets the error.
@@ -276,7 +278,7 @@ class Run(Generic[InputT, ExpectedT]):
             shown = self._redacted_error(error)
         raise shown from None
 
-    def _redacted_error(self, error: Exception) -> BaseException:
+    def _redacted_error(self, error: BaseException) -> BaseException:
         """The error of `filter` as a runner may see it: its text after the hook, with its class."""
         assert self._redact is not None
         diagnostic = self._redact.record(
