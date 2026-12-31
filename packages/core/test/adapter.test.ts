@@ -989,7 +989,10 @@ describe('createSuite: mistakes in the use of evalmany', () => {
     }
     expect(executed.error).toBeInstanceOf(TypeError);
     expect(messageOf(executed.error)).toBe(
-      '0/0 trials passed, 1 error, needs 1; TypeError: fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())',
+      'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())',
     );
+    expect((await execute(suite, 'second')).error).toBe(executed.error);
+    expect((await execute(suite, 'set checks')).error).toBe(executed.error);
+    await suite.close();
   });
 });

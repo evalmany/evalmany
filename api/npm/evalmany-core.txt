@@ -1222,6 +1222,7 @@ export interface TrialInput<I, E> {
         started: number;
     };
     onCut?: () => void;
+    onCaseCut?: (caseId: string) => void;
     observeCaller?: () => void;
     expireRun?: (now: number, noLaterThan: number) => void;
 }
@@ -2751,6 +2752,7 @@ export interface TrialInput<I, E> {
         started: number;
     };
     onCut?: () => void;
+    onCaseCut?: (caseId: string) => void;
     observeCaller?: () => void;
     expireRun?: (now: number, noLaterThan: number) => void;
 }

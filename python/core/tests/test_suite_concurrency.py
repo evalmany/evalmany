@@ -10,10 +10,11 @@ from typing import Any
 import pytest
 
 from evalmany.core import Dataset, EvalCase, EvalDefinition, TrialContext
-from evalmany.core.adapter import create_suite
+from evalmany.core.adapter import CaseMarks, create_eval_suite, create_suite, eval_settings
 from python.core.tests.support import SPEC, MemoryReporter, asynctest, equals
 
 _CAPACITY = json.loads((SPEC / "fixtures/suite-close.json").read_text("utf-8"))
+_ABORT = json.loads((SPEC / "fixtures/abort-origin.json").read_text("utf-8"))
 
 
 @pytest.mark.parametrize("row", _CAPACITY["requestedCases"])
@@ -173,11 +174,121 @@ async def test_concurrent_budget_is_a_bound_and_preserves_early_stop() -> None:
     assert reporter.events[-1]["summary"]["usage"]["inputTokens"] == len(calls)
 
 
+@pytest.mark.parametrize("form", ["definition", "test"])
+@pytest.mark.parametrize("remaining", [False, True])
+@asynctest
+async def test_session_interrupt_only_stops_unfinished_selection(
+    form: str, *, remaining: bool
+) -> None:
+    reporter = MemoryReporter()
+    selected = ["a", "b"] if remaining else ["a"]
+    if form == "definition":
+        suite = create_suite(
+            EvalDefinition(
+                "interrupted",
+                Dataset(cases=[EvalCase(id=i, input=i, expected=i) for i in "ab"]),
+                lambda value: value,
+                [equals],
+            ),
+            reporters=[reporter],
+        )
+        suite.select(selected)
+        await suite.tests[0].run()
+        problems = await suite.close(interrupted=True)
+    else:
+        body_suite = create_eval_suite(
+            eval_settings("interrupted", task=lambda value: value, reporters=[reporter]),
+            [(i, CaseMarks()) for i in "ab"],
+        )
+        body_suite.select(selected)
+        await body_suite.cases[0].run(lambda _: None)
+        problems = await body_suite.close(interrupted=True)
+    summary = reporter.events[-1]["summary"]
+    assert summary["ok"] is not remaining
+    assert summary.get("stoppedBy") == ("signal" if remaining else None)
+    assert bool(problems) is remaining
+
+
+@asynctest
+async def test_interrupted_worker_still_owns_started_lookahead() -> None:
+    reporter = MemoryReporter()
+    started = asyncio.Event()
+
+    async def task(value: str) -> str:
+        if value == "b":
+            started.set()
+            await asyncio.Event().wait()
+        await started.wait()
+        return value
+
+    suite = create_suite(
+        EvalDefinition(
+            "lookahead",
+            Dataset(cases=[EvalCase(id=i, input=i, expected=i) for i in "ab"]),
+            task,
+            [equals],
+        ),
+        concurrency=2,
+        reporters=[reporter],
+    )
+    await suite.tests[0].run()
+    await suite.close(interrupted=True, owned={"a"})
+    assert reporter.events[-1]["summary"]["stoppedBy"] == "signal"
+
+
+@pytest.mark.parametrize("concurrency", _ABORT["closeDuringCancellation"])
+@asynctest
+async def test_close_preserves_cancellation_during_cleanup(concurrency: int) -> None:
+    entered = asyncio.Event()
+    cleaning = asyncio.Event()
+    release = asyncio.Event()
+    reporter = MemoryReporter()
+    first, second = _ABORT["caseIds"]
+
+    async def task(value: str) -> str:
+        if value == second:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaning.set()
+                await release.wait()
+        return value
+
+    suite = create_suite(
+        EvalDefinition(
+            "interrupted",
+            Dataset(cases=[EvalCase(id=i, input=i, expected=i) for i in (first, second)]),
+            task,
+            [equals],
+        ),
+        concurrency=concurrency,
+        reporters=[reporter],
+    )
+    await suite.tests[0].run()
+    owner = asyncio.create_task(suite.tests[1].run())
+    await entered.wait()
+    # With look-ahead the trial may already be running before the runner joins it.
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    owner.cancel(_ABORT["reason"])
+    await cleaning.wait()
+    asyncio.get_running_loop().call_soon(release.set)
+    problems = await suite.close()
+    with pytest.raises(asyncio.CancelledError) as caught:
+        await owner
+    summary = reporter.events[-1]["summary"]
+    assert summary["ok"] is _ABORT["caller"]["ok"]
+    assert summary["stoppedBy"] == _ABORT["caller"]["stoppedBy"]
+    assert caught.value.args == (_ABORT["reason"],)
+    assert any("run stopped early by signal" in line for line in problems)
+
+
 @pytest.mark.parametrize("action", ["close", "caller"])
 @pytest.mark.parametrize("error_retries", [0, 1])
 @asynctest
 async def test_concurrent_abort_origin(action: str, error_retries: int) -> None:
-    contract = json.loads((SPEC / "fixtures/abort-origin.json").read_text("utf-8"))
+    contract = _ABORT
     entered = asyncio.Event()
     release = asyncio.Event()
     reporter = MemoryReporter()

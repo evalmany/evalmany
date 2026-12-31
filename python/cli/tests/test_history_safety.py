@@ -208,6 +208,23 @@ def test_gate_evidence(
                     **event,
                     "runId": run_id,
                     **(
+                        {"evalName": "removed"}
+                        if event["type"] == "RunStarted" and run_id == "removed"
+                        else {}
+                    ),
+                    **(
+                        {"evalName": "new"}
+                        if event["type"] == "RunStarted"
+                        and run_id == "head"
+                        and row.get("extra") == "added"
+                        else {}
+                    ),
+                    **(
+                        {"time": "2026-11-02T10:00:00Z"}
+                        if run_id == "other" and row.get("extra") == "incomplete"
+                        else {}
+                    ),
+                    **(
                         {"time": "2026-10-31T10:00:00Z"}
                         if run_id == "other" and row.get("extra") == "worker"
                         else {}
@@ -229,11 +246,18 @@ def test_gate_evidence(
     extra = lines("other")
     if row.get("extra") == "interleaved":
         run = [line for pair in zip(run, extra, strict=True) for line in pair]
-    elif row.get("extra") == "serial":
+    elif row.get("extra") in ("serial", "added"):
         run += extra
+    elif row.get("extra") == "incomplete":
+        run += extra[:-1]
     elif row.get("extra") == "orphan":
         run += ['{"type":"RunStarted",', extra[-1]]
-    base.write_text("\n".join(lines("base", row.get("baseSummary"))) + "\n", encoding="utf-8")
+    baseline = lines("base", row.get("baseSummary"))
+    if row.get("extra") == "removed":
+        baseline.extend(
+            line for line in lines("removed", row["baseSummary"]) if "CaseCompleted" not in line
+        )
+    base.write_text("\n".join(baseline) + "\n", encoding="utf-8")
     (head_dir / "head.jsonl").write_text(
         "\n".join(filter(None, [row.get("prefix"), *run, row.get("tail")])) + "\n",
         encoding="utf-8",
@@ -245,15 +269,19 @@ def test_gate_evidence(
     if row.get("empty"):
         (head_dir / "empty.jsonl").touch()
     compare = ["compare", str(base), str(head_dir), "--by="]
-    code = main([*compare, "--fail-on-regression"])
+    if row.get("extra") == "first":
+        compare[1] = str(tmp_path / "missing.jsonl")
+        compare.append("--allow-missing-base")
+    code = main([*compare, *row.get("gate", ["--fail-on-regression"])])
     captured = capsys.readouterr()
     assert code == (1 if row.get("diagnostic") else 0), captured.err
     if row.get("diagnostic"):
         assert row["diagnostic"] in captured.err
         assert captured.out == ""
-    for argv in (compare, ["report", str(head_dir)]):
-        assert main(argv) == 0
+    for argv in (compare, ["report", str(head_dir), "--format", "json"]):
+        assert main(argv) == (row.get("informationalExit", 0) if argv is compare else 0)
         informational = capsys.readouterr()
+        assert informational.out
         if row.get("warning"):
             assert row["warning"] in informational.err
     assert main(["report", str(base)]) == 0

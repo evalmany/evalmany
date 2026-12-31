@@ -261,13 +261,13 @@ Check failures and definition-form case failures use the declaration stack.
 
 ## Runner features that do not combine with trials
 
-| Feature                                                                        | Rule                                                                                                                    |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| A failed `expect.soft`, `expect.assertions`, `expect.hasAssertions`, snapshots | Refused; the case ends in `error`.                                                                                      |
-| Fake timers                                                                    | Clock-marked fake timers are refused; use `vi.useRealTimers()`. A call-through spy on the real `setTimeout` is allowed. |
-| `beforeEach`, `afterEach`, `test.extend`                                       | Run once per test; trials share fixture state. Create per-trial state in the body.                                      |
-| Retries, repeats, runner timeout                                               | Disabled; trial policy and `trialTimeoutMs` control attempts and time.                                                  |
-| `it.concurrent`, `it.fails`                                                    | Not provided. Set suite option `concurrent: true` or mark a case `xfail`.                                               |
+| Feature                                                                        | Rule                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A failed `expect.soft`, `expect.assertions`, `expect.hasAssertions`, snapshots | Refused; the case ends in `error`.                                                                                                                                                                                                          |
+| Fake timers                                                                    | A detected fake `performance` or `setTimeout` at startup fails every test of the suite without writing history. At a later trial it ends the case in `error`. Use `vi.useRealTimers()`. A call-through spy on real `setTimeout` is allowed. |
+| `beforeEach`, `afterEach`, `test.extend`                                       | Run once per test; trials share fixture state. Create per-trial state in the body.                                                                                                                                                          |
+| Retries, repeats, runner timeout                                               | Disabled; trial policy and `trialTimeoutMs` control attempts and time.                                                                                                                                                                      |
+| `it.concurrent`, `it.fails`                                                    | Not provided. Set suite option `concurrent: true` or mark a case `xfail`.                                                                                                                                                                   |
 
 With `concurrent: true`, global `expect.assertions()` and `expect.hasAssertions()` are not checked; use `testExpect(expect)`.
 

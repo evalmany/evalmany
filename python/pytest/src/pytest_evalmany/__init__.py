@@ -280,6 +280,16 @@ def pytest_collection_finish(session: pytest.Session) -> Generator[None, None, N
 
 
 @pytest.hookimpl(tryfirst=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> None:
+    """The current and next test are assigned to this worker, not merely collected by it."""
+    assigned = item.config.stash[REGISTRY].assigned
+    if assigned is not None:
+        assigned.add(item.nodeid)
+        if nextitem is not None:
+            assigned.add(nextitem.nodeid)
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Refuse native xfail before pytest starts fixtures."""
     __tracebackhide__ = True
@@ -376,7 +386,7 @@ def pytest_report_teststatus(
 def pytest_sessionfinish(session: pytest.Session) -> None:
     """Ends the runs, and fails a session that passed when a run has a problem."""
     registry = session.config.stash[REGISTRY]
-    registry.close()
+    registry.close(interrupted=session.exitstatus == pytest.ExitCode.INTERRUPTED)
     # A pytest-xdist worker is a session of its own, and the controller does not take its exit
     # status. The worker gives the problems to the controller, which fails its own session.
     worker_output = getattr(session.config, "workeroutput", None)

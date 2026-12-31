@@ -1198,6 +1198,14 @@ export const suites = {
   },
   formIdentity: formDuplicate,
 
+  /** Even the second case, after the runner restores real timers, must fail the same start. */
+  fakeStart(describeEval: DescribeEval, expect: Expect): void {
+    describeEval('fake start', { task, reporters }, (it) => {
+      it('first case', rightAnswer(expect, ['right']));
+      it('restored', rightAnswer(expect, ['right']));
+    });
+  },
+
   lifecycle(
     describeEval: DescribeEval,
     expect: Expect,

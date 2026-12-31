@@ -698,18 +698,14 @@ describe.each(forms)('%s span recording', (form) => {
     const timeoutMs = 1;
     let resumed = false;
     let reads = 0;
-    // Hold the clock until the task starts. The test form requires a real wake timer.
-    vi.useFakeTimers({ toFake: ['performance'] });
-    onTestFinished(() => {
-      // Let an outstanding trial expire even if it never entered the task.
-      vi.advanceTimersByTime(timeoutMs + 1);
-      vi.useRealTimers();
-    });
+    // Hold the clock until the task starts, without replacing the run's timer APIs.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    onTestFinished(() => clock.mockRestore());
     await record(
       form,
       async (_input, ctx) => {
         ctx.span(span());
-        vi.advanceTimersByTime(timeoutMs + 1);
+        clock.mockReturnValue(timeoutMs + 1);
         await release.promise;
         ctx.span({
           get name() {
