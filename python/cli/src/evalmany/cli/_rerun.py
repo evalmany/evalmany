@@ -132,7 +132,7 @@ def _command(target: RunnerTest, names: Iterable[str]) -> str:
         prefix = file + "::"
         if any(not name.startswith(prefix) or len(name) == len(prefix) for name in names):
             return ""
-        return "pytest " + " ".join(_posix(_argument_path(name)) for name in names)
+        return "python -m pytest " + " ".join(_posix(_argument_path(name)) for name in names)
     alternatives = "|".join(_REGEX_META.sub(lambda match: "\\" + match[0], name) for name in names)
     pattern = _posix(rf"^(?:{alternatives})$")
     if runner == "vitest":

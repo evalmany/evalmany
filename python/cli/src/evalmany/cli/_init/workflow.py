@@ -211,7 +211,9 @@ def workflow(p: Project, path: Path, sha: str) -> str:
     evalmany = f"uvx {BRAND}@{VERSION}"
 
     def evals(side: str) -> str:
-        return f'uv run pytest evals --maxfail=0 --junitxml="$RUNNER_TEMP/{side}-replay.xml"'
+        return (
+            f'uv run python -m pytest evals --maxfail=0 --junitxml="$RUNNER_TEMP/{side}-replay.xml"'
+        )
 
     content = fill(
         _TEMPLATE,

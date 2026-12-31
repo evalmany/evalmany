@@ -185,7 +185,7 @@ Most projects need a runner adapter with `@evalmany/core`, plus `evalmany` for r
 
 <!-- comparison:start -->
 
-Documented features and package footprint, retrieved 2026-11-03 to 2026-12-17. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. evalmany shows npm, then PyPI; a Python-only tool shows PyPI. [Versions, methods and evidence](https://evalmany.com/comparison/).
+Documented features and package footprint, retrieved 2026-11-03 to 2026-12-17. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. evalmany shows npm, then PyPI; a Python-only tool shows PyPI. The evalmany counts exclude the CLI. [Versions, methods and evidence](https://evalmany.com/comparison/).
 
 | Tool                                                                   | Runs in                                  | Repeats                          | Error / fail           | Results / service                            | deps / installed  |
 | ---------------------------------------------------------------------- | ---------------------------------------- | -------------------------------- | ---------------------- | -------------------------------------------- | ----------------- |

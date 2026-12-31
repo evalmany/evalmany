@@ -154,9 +154,9 @@ describe('the tools of CI', () => {
     expect(pythonFloor('pyproject.toml', 'ruamel.yaml')).toBe(yaml);
     expect(matrixJob.strategy.matrix.runtime.filter((entry) => entry.lowest)).toHaveLength(1);
     for (const command of [
-      `uv run --with pytest==${pytest} pytest python/pytest`,
-      `uv run --with ruamel.yaml==${yaml} pytest python/cases`,
-      `uv run --with httpx==${httpx} pytest python/replay python/pytest/tests/test_replay.py`,
+      `uv run --with pytest==${pytest} python -m pytest python/pytest`,
+      `uv run --with ruamel.yaml==${yaml} python -m pytest python/cases`,
+      `uv run --with httpx==${httpx} python -m pytest python/replay python/pytest/tests/test_replay.py`,
     ]) {
       const run = `node scripts/run-offline.mjs "${command}"`;
       expect(checkJob.steps.filter((step) => step.run === run).map((step) => step.if)).toEqual([
@@ -244,7 +244,7 @@ describe('the check and the manual matrix', () => {
       command('uv run mypy'),
       command('pnpm test:replay-sdks'),
       steps.find((entry) =>
-        entry.run?.startsWith('node scripts/run-offline.mjs "uv run pytest -n'),
+        entry.run?.startsWith('node scripts/run-offline.mjs "uv run python -m pytest -n'),
       ),
     ]) {
       expect(step?.if).toBe(pyLane);

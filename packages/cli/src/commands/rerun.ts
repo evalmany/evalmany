@@ -105,7 +105,7 @@ function runnerCommand(
       if (!name.startsWith(prefix) || name.length <= prefix.length) return '';
       args.push(posix(argumentPath(name)));
     }
-    return `pytest ${args.join(' ')}`;
+    return `python -m pytest ${args.join(' ')}`;
   }
   const alternatives = Array.from(names, (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const pattern = posix(`^(?:${alternatives.join('|')})$`);

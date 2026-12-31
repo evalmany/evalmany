@@ -45,7 +45,7 @@ _PROVIDERS = {
 _FAKE = '''\
 """An example eval with a fake model: it runs offline and needs no key.
 
-Run it with `pytest evals`. Each run writes JSON Lines to `eval-results/`.
+Run it with `python -m pytest evals`. Each run writes JSON Lines to `eval-results/`.
 Replace `classify` with the function that your app evaluates.
 """
 
@@ -73,7 +73,7 @@ pytestmark = describe_eval(
 
 
 @eval_case(tags=["regression"])
-def test_double_charge(eval_run: RunFixture) -> None:
+def test_routes_billing(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 '''
 
@@ -88,7 +88,7 @@ async def classify(ticket: str) -> str:
 
 _TEST = '''\
 @eval_case(tags=["regression"])
-def test_double_charge(eval_run: RunFixture) -> None:
+def test_routes_billing(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"'''
 
 _TOP = "\n\n"  # between the parts that start the file: the docstring, the imports, the setup
@@ -126,14 +126,14 @@ def _docstring(provider: _Provider, *, replay: bool) -> str:
     if replay:
         use = (
             "An example eval of a model call. It replays recorded replies and needs no key.\n\n"
-            f"Run `pytest evals`. With {provider.key} set, EVALMANY_RECORD=auto adds\n"
+            f"Run `python -m pytest evals`. With {provider.key} set, EVALMANY_RECORD=auto adds\n"
             "missing replies (paid misses). EVALMANY_RECORD=1 refreshes requests in this run.\n"
             "Every real call can cost money on every run. Review `evals/cassette.json`.\n"
         )
     else:
         use = (
             "An example eval of a model call. Every run calls the model, which costs money.\n\n"
-            f"Run it with `pytest evals` and {provider.key} set.\n"
+            f"Run it with `python -m pytest evals` and {provider.key} set.\n"
         )
     return f'"""{use}Replace `classify` with the function that your app evaluates.\n"""'
 

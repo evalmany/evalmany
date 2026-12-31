@@ -107,8 +107,8 @@ jobs:
         timeout-minutes: 30
       # The full check uses the locked versions. The lowest-runtime jobs also exercise the floors.
       - if: matrix.runtime.lowest
-        run: node scripts/run-offline.mjs "uv run --with pytest==9.0.3 pytest python/pytest"
+        run: node scripts/run-offline.mjs "uv run --with pytest==9.0.3 python -m pytest python/pytest"
       - if: matrix.runtime.lowest
-        run: node scripts/run-offline.mjs "uv run --with ruamel.yaml==0.17.11 pytest python/cases"
+        run: node scripts/run-offline.mjs "uv run --with ruamel.yaml==0.17.11 python -m pytest python/cases"
       - if: matrix.runtime.lowest
-        run: node scripts/run-offline.mjs "uv run --with httpx==0.28.1 pytest python/replay python/pytest/tests/test_replay.py"
+        run: node scripts/run-offline.mjs "uv run --with httpx==0.28.1 python -m pytest python/replay python/pytest/tests/test_replay.py"

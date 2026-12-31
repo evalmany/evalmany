@@ -5,7 +5,7 @@ A pytest eval of a support-message router. Each case repeats, the verdict is a m
 From the repository root, after `uv sync`:
 
 ```sh
-uv run pytest examples/quickstart-pytest -v
+uv run python -m pytest examples/quickstart-pytest -v
 ```
 
 After `uv sync`, run `pnpm test -v` from `examples/quickstart-pytest` to use the root Python environment without syncing it again. `pnpm typecheck` checks the app, the fake and the tests with `mypy --strict`. The router tests print:

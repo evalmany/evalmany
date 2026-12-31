@@ -54,18 +54,20 @@ The TypeScript CLI detects runners from declared runner dependencies, runner con
 
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
+Python init exits 1 before writing when a project declares `[project]` and a setuptools `[build-system]`, and flat-layout discovery would include both `evals/` and another top-level package. It skips this check when `[tool.uv]` sets `package = false`, when package discovery is configured explicitly, when `setup.py` exists, or when it cannot read `setup.cfg`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. It does not edit packaging settings.
+
 ## Plan
 
 Init builds the text of each file, reads the file on disk and gives it one action. Reading keeps the bytes as they are: no line ending changes.
 
-| Action      | Meaning                                                                                                                |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `create`    | The file does not exist. Init writes it                                                                                |
-| `unchanged` | The file holds the text that init would write                                                                          |
-| `update`    | The file differs. Init writes the new text                                                                             |
-| `kept`      | The example eval exists with another text. It is the user's, so init leaves it                                         |
-| `conflict`  | The file differs, and init does not replace it                                                                         |
-| `remove`    | With `--force`, remove an intact owned workflow that init no longer needs, or a recognized obsolete TypeScript example |
+| Action      | Meaning                                                                        |
+| ----------- | ------------------------------------------------------------------------------ |
+| `create`    | The file does not exist. Init writes it                                        |
+| `unchanged` | The file holds the text that init would write                                  |
+| `update`    | The file differs. Init writes the new text                                     |
+| `kept`      | The example eval exists with another text. It is the user's, so init leaves it |
+| `conflict`  | The file differs, and init does not replace it                                 |
+| `remove`    | With `--force`, remove an intact owned workflow that init no longer needs      |
 
 There are two kinds of file:
 
@@ -75,7 +77,7 @@ There are two kinds of file:
 
 A row has a path, an action and, for a conflict, a detail that says why.
 
-- The rows list the example eval, any obsolete TypeScript examples, the workflow (or its removal), `.gitignore`, then the manifest.
+- The rows list the example eval, the workflow (or its removal), `.gitignore`, then the manifest.
 - Paths are relative to the Git root, or to the project folder if there is no Git root.
 - The separator is `/`.
 
@@ -84,12 +86,7 @@ One conflict stops everything: nothing is written, nothing is removed, and the e
 - A second run after a successful run, and after its install, gives `unchanged` for every row and exit code 0.
 - [plan-states.json](fixtures/init/plan-states.json) pins the actions.
 
-### Retiring example variants
-
-- When the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants.
-- A variant is recognized only if its bytes match a current generated template for its extension.
-- An edited or unrecognized variant is a manual conflict even with `--force`.
-- After migration, the runner must discover exactly one generated example.
+Init plans only the example path for the selected runner and syntax. Jest examples use `.js` for JavaScript so that Jest 29 finds them with its default configuration. The project module type selects CommonJS or ESM.
 
 ## Output
 
@@ -103,9 +100,11 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 6. `Docs for coding agents: https://evalmany.com/llms.txt`, the same text in both CLIs ([agent-docs.json](fixtures/init/agent-docs.json)).
 7. With `--dry-run`: the diff of each row that is not `unchanged`, then `Dry run: nothing written.`. A conflict of a workflow that the user must remove by hand has no diff.
 8. After the files are written: `removed   <path>` for each removed file.
-9. When the run wrote nothing to install (no `--install`, and no answer `yes`): `Next: run the install command above, then ` and the command that runs the evals (`<pm> run eval`; Python: `uv run pytest evals` with uv, else `pytest evals`). A dry run and a conflict do not print it.
+9. When the run wrote nothing to install (no `--install`, and no answer `yes`): `Next: run the install command above, then ` and the command that runs the evals (`<pm> run eval`; Python: `uv run python -m pytest evals` with uv, else `python -m pytest evals`). A dry run and a conflict do not print it.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
+
+When init plans a workflow for a Python project with `[project]` and `requirements.txt`, it warns on stderr if neither project dependencies nor any dependency group that uv syncs by default declares a dependency. It suggests `uv add -r requirements.txt`.
 
 A **diff** has one hunk. Find the common prefix, then the common suffix of the remaining lines. If all lines match, print nothing. Otherwise keep at most three lines of the prefix nearest the change and three lines of the suffix nearest the change.
 
@@ -129,7 +128,7 @@ Init changes nothing until it has the new text of every file. It writes in this 
 
 1. Init stages each new text in its target folder, creating missing folders as needed. It creates the temporary file `.<name>.<random>.tmp` exclusively, then writes and closes it.
 2. Before changing destinations, init checks that each file still has the planned UTF-8 bytes, or that its path has no entry if the file was absent. A directory or dangling link is an entry. A conflict stops all destination changes, even with `--force`.
-   Both CLIs report a changed file as `<path> changed since planning; rerun evalmany init`. The path identifies the workflow or the obsolete example, not a separate class of stale-plan error.
+   Both CLIs report a changed file as `<path> changed since planning; rerun evalmany init`.
 3. Init rechecks each removal and update just before unlinking or replacing it. It processes removals before writes. For a create, init hard-links the closed draft to the destination without replacing any entry that appeared. If the filesystem does not support the hard link, init fails instead of falling back to a replacing or partial write.
 
 Init cleans up only drafts it created that a rename did not consume.
@@ -218,7 +217,7 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 - The job `compare` checks out the head without credentials, installs it and replays its evals, then does the same for the base in `.evalmany-base`. A base without this workflow is the first run; only that case allows a missing baseline.
 - After installation and before each replay, `eval-results` must be absent or an empty real directory. The workflow refuses a nonempty directory, a link or another entry without deleting its contents. Compare never reads a side that did not complete this preparation and report its runner exit. A first run does not read the base checkout's results.
 - Each replay keeps its native report and eval history. Native replay verification requires a recorded case for exit 0, and a recorded case or set check with outcome `fail` plus native failure evidence for exit 1. A terminal `error` in a case or set check fails verification on either side, even beside a quality failure. A recovered trial error does not. Missing, truncated or incomplete reports, interrupted runs and incomplete histories fail verification. Unreadable history files, invalid records and duplicate case or set-check results fail it even if the run recorded `RunCompleted`. Missing or invalid optional trace spans do not.
-- Generated pytest replays use `--maxfail=0` on both checkouts. A quality failure must not stop the runner before it records the remaining selected evals.
+- Generated pytest replays use `uv run python -m pytest evals --maxfail=0` on both checkouts. The module invocation puts the project folder on the import path. A quality failure must not stop the runner before it records the remaining selected evals.
 - Pytest requires parseable JUnit XML with `testsuite` totals and zero errors. Exit 0 requires a positive test count and zero failures. Exit 1 requires a positive failure count; the test count is not used for this exit. Setup, teardown and collection errors fail verification even beside recorded quality failures. A replay notice for a terminal eval error says whether a case or set check ended in error. Evalmany uses the suite totals without counting testcase elements. A failing ordinary test in `evals/` can go undetected when an eval also records a quality failure because the check does not match individual testcases to evals.
 - Vitest and Jest write JSON; node:test writes TAP. Their replay checks reconcile native totals with recording totals, not individual tests. Run ordinary tests outside the generated eval selection: an ordinary pass can conceal an unrecorded eval. The checker cannot see files the runner never loaded. A recorded `xpass` is a native pass with a warning, not a native failure.
 - Vitest and Jest must report exactly one failure message for each failed test; more than one means a second native failure, such as a teardown hook, that the recorded verdict cannot explain. The node:test check rejects a TAP `hookFailed` diagnostic, even beside a recorded quality failure.
@@ -273,7 +272,7 @@ Else init appends `eval-results/`:
 
 ## The example eval
 
-The eval file is a plain test of the runner, one case with the tag `regression`, with the same policy in both languages: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
+The eval file is a plain test of the runner with one case, `routes-billing` (`test_routes_billing` in Python), tagged `regression`. Both languages use the same policy: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
 
 - The model `fake` cycles through canned replies. It needs no key, no network and no recording, and its label is `fake:example`.
 - A real model with replay runs offline unless the user sets `EVALMANY_RECORD=auto` (add missing replies; only misses can cost money) or `EVALMANY_RECORD=1` (refresh the requests of this run; every call can cost money on every run). Both need the provider key. A key alone never records. A replay miss is an error, not a failed case. Prefix the model label with `replay:` for replay and `auto:` for a run that can mix saved and live replies. Only fresh calls use the unprefixed label.
@@ -314,6 +313,8 @@ The manifest rows differ in what an addition is and in what init cannot edit:
 ### Install commands
 
 For Python with pip, the `install` row is `pip install` and each requirement that init manages, not `--group dev`: the pip of a new virtual environment can be older than 25.1. A part with `<` or `>` prints in double quotes.
+
+In a Jest project that uses CommonJS, `--model ai-sdk` installs `ai@^6.0.214` if `ai` is not declared. AI SDK 7 is ESM-only. For a declared `ai` dependency, init refuses a range that excludes compatible AI SDK 6 releases or an incompatible installed version and names the alternatives.
 
 For TypeScript, the `install` row uses the detected or selected package manager:
 

@@ -17,12 +17,13 @@ vi.mock('node:child_process', async (original) => ({
   spawn: vi.fn(),
 }));
 
-const { runs, why, hint, regexHints, vitestFiles, commandByteLimits } = JSON.parse(
+const { runs, why, hint, alsoIn, regexHints, vitestFiles, commandByteLimits } = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/cli/triage.json', import.meta.url), 'utf8'),
 ) as {
   runs: { id: string; eval: string; time: string; events: Record<string, unknown>[] }[];
   why: { trials: Record<string, unknown>[] };
   hint: string;
+  alsoIn: string;
   regexHints: [string, string][];
   vitestFiles: { file: string; name: string; hint: boolean }[];
   commandByteLimits: { character: string; repeat: number; hint: boolean }[];
@@ -94,6 +95,26 @@ it('explains the latest run containing the case without including attachment val
     const unknown = await cli('why', 'ticket-3', path);
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toMatch(/ticket-2.*ticket-10/s);
+  });
+});
+
+it('names older evals that contain the same case without changing the selected verdict', async () => {
+  await withTempDir('evalmany-why-evals-', async (folder) => {
+    const newer = join(folder, 'a.jsonl');
+    await record(newer, 'failed');
+    await record(join(folder, 'b.jsonl'), 'earlier');
+    await record(join(folder, 'z.jsonl'), 'archive-started');
+    const both = await cli('why', 'refund', folder);
+    expect(both.stdout.split('\n')).toContain(alsoIn);
+    expect(both.stdout).toContain('"refund": fail');
+    for (const filter of [
+      ['--eval', 'legacy'],
+      ['--run', 'earlier'],
+    ]) {
+      const selected = await cli('why', 'refund', folder, ...filter);
+      expect(selected.stdout).toContain('"refund": pass');
+      expect(selected.stdout).not.toContain(alsoIn);
+    }
   });
 });
 

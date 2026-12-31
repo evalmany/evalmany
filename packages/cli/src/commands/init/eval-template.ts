@@ -23,12 +23,17 @@ function compareImports(first: [string, string], second: [string, string]): numb
   return 0;
 }
 
-function imports(options: TemplateOptions): string {
-  const { runner, model, replay, syntax, moduleType } = options;
-  const commonjs =
+export function usesCommonJs(runner: Runner, syntax: Syntax, moduleType: unknown): boolean {
+  return (
     syntax === 'cjs' ||
     syntax === 'cts' ||
-    ((syntax === 'js' || syntax === 'ts') && moduleType !== 'module' && runner !== 'vitest');
+    ((syntax === 'js' || syntax === 'ts') && moduleType !== 'module' && runner !== 'vitest')
+  );
+}
+
+function imports(options: TemplateOptions): string {
+  const { runner, model, replay, syntax, moduleType } = options;
+  const commonjs = usesCommonJs(runner, syntax, moduleType);
   const lines: [string, string][] = [[`{ describeEval }`, `@${BRAND}/${runner}`]];
   const records = model !== 'fake' && replay;
   const testNames = records ? '{ afterAll, expect }' : '{ expect }';
@@ -139,5 +144,5 @@ export function evalTemplate(options: TemplateOptions): string {
       ? "assert.equal(await run('I was charged twice.'), 'billing');"
       : "expect(await run('I was charged twice.')).toBe('billing');";
   const input = typed ? 'ticket: string' : 'ticket';
-  return `${imports(options)}\n\n${task}\n\ndescribeEval(\n  'example',\n  {\n    task: (${input}, { signal }) => classify(ticket, signal),\n    trials: 3,\n    verdict: 'majority',\n    earlyStop: false,\n    labels: { model: ${modelLabel} },\n  },\n  (it) => {\n    it('double-charge', { tags: ['regression'] }, async ({ run }) => {\n      ${assertion}\n    });\n  },\n);\n`;
+  return `${imports(options)}\n\n${task}\n\ndescribeEval(\n  'example',\n  {\n    task: (${input}, { signal }) => classify(ticket, signal),\n    trials: 3,\n    verdict: 'majority',\n    earlyStop: false,\n    labels: { model: ${modelLabel} },\n  },\n  (it) => {\n    it('routes-billing', { tags: ['regression'] }, async ({ run }) => {\n      ${assertion}\n    });\n  },\n);\n`;
 }
