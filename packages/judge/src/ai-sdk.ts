@@ -190,7 +190,7 @@ function toReply(
       );
     }
     if (trimText(text) === '') throw infrastructureError(`${id}: the reply has no text content`);
-    const reply: ModelReply = { text, model: modelId ?? requestedModel };
+    const reply: ModelReply = { text, model: modelId || requestedModel };
     if (tokens) reply.usage = tokens;
     return reply;
   } catch (cause) {

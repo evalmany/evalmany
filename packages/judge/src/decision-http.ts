@@ -236,7 +236,7 @@ export function decisionHttp(provider: Provider, options: DecisionHttpOptions): 
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);
-  const endpoint = `${baseURL.replace(/\/+$/u, '')}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
+  const endpoint = `${baseURL.trim().replace(/\/+$/u, '')}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
   const id = `${provider}:${model}`;
   return {
     id,

@@ -190,6 +190,12 @@ export function describeAiSdkModel(title: string, mock: MockFactory): void {
       expect(reply.model).toBe('mock-model');
     });
 
+    it('uses the requested model when the provider reports an empty id', async () => {
+      const { model } = mock(() => textResult('ok', { response: { modelId: '' } }));
+      const reply = await aiSdkModel({ model, id: 'test:mock' }).generate({ messages });
+      expect(reply.model).toBe('mock-model');
+    });
+
     it('leaves usage out when the provider reports no token counts', async () => {
       const { model } = mock(() =>
         textResult('ok', {
