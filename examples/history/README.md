@@ -2,6 +2,8 @@
 
 Generate real JSON Lines from a deterministic ticket router, then run `evalmany report` and `evalmany compare` on them, as a pull-request gate does. No model, API key, or network call.
 
+Older example histories show `@trialkit/core` in the library field because they were recorded before the project became evalmany.
+
 Run `pnpm install && pnpm build` once at the repository root: the example imports the built packages. Then run these in `examples/history` (Node.js 22.23.4 or later).
 
 ```sh

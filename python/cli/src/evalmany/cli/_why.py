@@ -64,7 +64,7 @@ def why(args: Arguments, warn: Callable[[str], None]) -> int:
         if warning_count <= 10:
             warn(_shown(_clip(message))[1:-1])
 
-    selected, ids = _search(args, on_warning)
+    selected, ids, names = _search(args, on_warning)
     if warning_count > 10:
         warn(f"{warning_count - 10} more history warnings omitted")
     if selected is None:
@@ -80,18 +80,25 @@ def why(args: Arguments, warn: Callable[[str], None]) -> int:
         )
         return 1
     result = _explain(selected, args.case_id)
+    if names is not None:
+        names.discard(selected.started.eval_name)
     text = (
         to_json(result)
         if args.format == "json"
-        else _render(result) + rerun_hint(selected.cases.values())
+        else _render(result, names) + rerun_hint(selected.cases.values())
     )
     _write(sys.stdout, text)
     return 0
 
 
-def _search(args: Arguments, warn: Callable[[str], None]) -> tuple[_Selection | None, set[str]]:
+def _search(
+    args: Arguments, warn: Callable[[str], None]
+) -> tuple[_Selection | None, set[str], set[str] | None]:
     selected: _Selection | None = None
     ids: set[str] = set()
+    names: set[str] | None = (
+        set() if args.format != "json" and args.eval_name is None and args.run_id is None else None
+    )
     for found, projected in projected_files(
         args.paths,
         run_ids=None if args.run_id is None else [args.run_id],
@@ -106,14 +113,32 @@ def _search(args: Arguments, warn: Callable[[str], None]) -> tuple[_Selection | 
             ):
                 continue
             if selected is not None and _older(started, selected.started):
+                if (
+                    names is not None
+                    and started.eval_name not in names
+                    and _case_appears(run, projected, args.case_id)
+                ):
+                    names.add(started.eval_name)
                 continue
             evidence = _collect(
                 run, projected, started, args.case_id, ids if selected is None else None
             )
             if evidence is not None:
+                if names is not None:
+                    names.add(started.eval_name)
                 selected = evidence
                 ids.clear()
-    return selected, ids
+    return selected, ids, names
+
+
+def _case_appears(run: ReadRun, projected: dict[int, DecodedEvent], case_id: str) -> bool:
+    for event in run.events:
+        decoded = projected.get(id(event))
+        if isinstance(decoded, CaseStartedEvent) and decoded.case_id == case_id:
+            return True
+        if isinstance(decoded, CaseCompletedEvent) and decoded.record["caseId"] == case_id:
+            return True
+    return False
 
 
 def _older(a: StartedEvent, b: StartedEvent) -> bool:
@@ -229,11 +254,14 @@ def _score(score: TrialScore) -> dict[str, Any]:
     return result
 
 
-def _render(result: dict[str, Any]) -> str:
+def _render(result: dict[str, Any], other_evals: set[str] | None) -> str:
     lines = [
         f"{_shown(result['caseId'])}: {result['outcome'] or 'no completion recorded'}",
         f"Eval {_shown(result['evalName'])}, run {_shown(result['runId'])}",
     ]
+    if other_evals:
+        names = ", ".join(_shown(_clip(name)) for name in sorted(other_evals, key=names_order))
+        lines.append(f"Case also appears in {names}; use --eval to select an eval.")
     verdict = result["verdict"]
     lines.append(
         f"Verdict: {verdict}"

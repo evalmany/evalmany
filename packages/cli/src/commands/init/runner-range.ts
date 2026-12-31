@@ -43,8 +43,8 @@ function boundsOf(operator: string | undefined, bound: Release, parts: number): 
   }
 }
 
-/** Refuse only if every alternative is known and disjoint from the adapter's supported majors. */
-export function excludesRunner(range: string, floors: readonly Release[]): boolean {
+/** Refuse only if every alternative is known and disjoint from the supported releases. */
+export function excludesSupportedReleases(range: string, floors: readonly Release[]): boolean {
   return range.split('||').every((alternative) => {
     let low = FIRST;
     let high: Release | undefined;

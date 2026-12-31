@@ -206,10 +206,10 @@ def test_the_fake_eval_runs_offline_with_pytest_and_two_runs_compare(
         "errorRetries": 0,
     }
     assert [(case["caseId"], case["outcome"], case["passes"]) for case in cases] == [
-        ("test_double_charge", "pass", 3)
+        ("test_routes_billing", "pass", 3)
     ]
     assert [(case["caseId"], case["tags"]) for case in of_type(events, "CaseStarted")] == [
-        ("test_double_charge", ["regression"])
+        ("test_routes_billing", ["regression"])
     ]
     assert of_type(events, "RunCompleted")[0]["summary"]["ok"] is True
 

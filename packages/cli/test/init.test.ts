@@ -1128,6 +1128,33 @@ it.each([
   expect(readFileSync(join(root, 'evals', name), 'utf8')).toBe('// My example\n');
 });
 
+it.each([
+  ['commonjs', '^7.0.4', undefined, 1],
+  ['commonjs', '^6.0.214 || ^7.0.4', '7.0.4', 1],
+  ['commonjs', '^6.0.214', '6.0.214', 0],
+  ['module', '^7.0.4', '7.0.4', 0],
+] as const)(
+  'checks the AI SDK in a %s Jest project (%s, installed=%s)',
+  async (type, ai, installed, status) => {
+    const root = scratch();
+    const manifest = JSON.stringify({ type, devDependencies: { jest: '^29.7.0', ai } });
+    put(root, 'package.json', manifest);
+    if (installed)
+      put(root, 'node_modules/ai/package.json', JSON.stringify({ version: installed }));
+    const before = files(root);
+    const result = await run(root, ['--yes', '--model', 'ai-sdk']);
+    expect(result.code, result.stderr).toBe(status);
+    if (status === 1) {
+      expect(result.stderr).toContain('ai@^6.0.214');
+      expect(result.stderr).toContain('--model openai');
+      expect(files(root)).toEqual(before);
+    } else {
+      expect(existsSync(join(root, 'evals/example.eval.test.js'))).toBe(true);
+      expect(result.stdout.match(/^install +.*$/m)?.[0]).not.toMatch(/\bai@/);
+    }
+  },
+);
+
 describe('what a new project does after init', () => {
   it.each(['npm', 'pnpm', 'yarn', 'bun'] as const)(
     'gives unchanged for every row after the install of %s wrote a lockfile, and still installs',

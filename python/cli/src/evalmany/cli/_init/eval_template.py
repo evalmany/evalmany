@@ -73,7 +73,7 @@ pytestmark = describe_eval(
 
 
 @eval_case(tags=["regression"])
-def test_double_charge(eval_run: RunFixture) -> None:
+def test_routes_billing(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 '''
 
@@ -88,7 +88,7 @@ async def classify(ticket: str) -> str:
 
 _TEST = '''\
 @eval_case(tags=["regression"])
-def test_double_charge(eval_run: RunFixture) -> None:
+def test_routes_billing(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"'''
 
 _TOP = "\n\n"  # between the parts that start the file: the docstring, the imports, the setup

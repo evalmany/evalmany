@@ -57,7 +57,7 @@ function assertPassingRun(root: string, prefix: string): void {
   expect(events).toContainEqual(
     expect.objectContaining({
       type: 'CaseCompleted',
-      caseId: 'double-charge',
+      caseId: 'routes-billing',
       outcome: 'pass',
       passes: 3,
     }),

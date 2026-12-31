@@ -3,7 +3,7 @@ create    evals/example.eval.test.js
 create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/jest@^0.1.0 evalmany@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0 @evalmany/replay@^0.1.0 @evalmany/judge@^0.1.0 ai@^7.0.4
+install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/jest@^0.1.0 evalmany@^0.1.0 jest@^30.0.0 @jest/globals@^30.0.0 @evalmany/replay@^0.1.0 @evalmany/judge@^0.1.0 ai@^6.0.214
 Replay is offline. With AI_GATEWAY_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).
 Docs for coding agents: https://evalmany.com/llms.txt
 Next: run the install command above, then npm run eval

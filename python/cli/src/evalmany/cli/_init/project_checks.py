@@ -10,7 +10,9 @@ from pathlib import Path
 from evalmany.cli._init.detect import Project, read_text
 
 SETUPTOOLS_EVALS = "setuptools flat-layout discovery would include evals/ and another package"
-SETUPTOOLS_FIND = "[tool.setuptools.packages.find]"
+_SETUPTOOLS_FIND = "[tool.setuptools.packages.find]"
+REQUIREMENTS_CI = "generated CI installs dependencies from pyproject.toml, not requirements.txt"
+REQUIREMENTS_FIX = "uv add -r requirements.txt"
 
 _PACKAGE_OPTIONS = {"packages", "py_modules", "package_dir"}
 # Setuptools' flat-layout finder ignores these top-level names, and private and hidden folders.
@@ -51,6 +53,17 @@ _FLAT_EXCLUDES = {
     "htmlcov",
     "evals",
 }
+
+
+def requirements_missing_from_manifest(p: Project) -> bool:
+    if not (p.dir / "requirements.txt").is_file():
+        return False
+    metadata = p.manifest.get("project")
+    if not isinstance(metadata, dict):
+        return True
+    dependencies = metadata.get("dependencies")
+    dynamic = metadata.get("dynamic")
+    return not dependencies and not (isinstance(dynamic, list) and "dependencies" in dynamic)
 
 
 def _explicit_setup_cfg(path: Path) -> bool:
@@ -100,8 +113,7 @@ def _explicit_setup_py(path: Path) -> bool:
     return False
 
 
-def setuptools_evals_include(p: Project) -> str | None:
-    """The package filter to add when flat discovery would include the new eval directory."""
+def _flat_packages(p: Project) -> list[str] | None:
     setup_py = p.dir / "setup.py"
     if p.manifest_text is None and not setup_py.is_file():
         return None
@@ -127,4 +139,29 @@ def setuptools_evals_include(p: Project) -> str | None:
     )
     if not packages or _explicit_setup_cfg(p.dir / "setup.cfg") or _explicit_setup_py(setup_py):
         return None
-    return f"include = {json.dumps([name + '*' for name in packages], ensure_ascii=False)}"
+    return packages
+
+
+def setuptools_evals_fix(p: Project, *, multiline: bool = False) -> str | None:
+    """The package filter to add when flat discovery would include the new eval directory."""
+    packages = _flat_packages(p)
+    if packages is None:
+        return None
+    patterns = [f"{name}*" for name in packages]
+    filters = json.dumps(patterns, ensure_ascii=False)
+    if "project" in p.manifest:
+        if multiline:
+            return f"Add to pyproject.toml:\n{_SETUPTOOLS_FIND}\ninclude = {filters}"
+        return f"add include = {filters} under {_SETUPTOOLS_FIND} in pyproject.toml"
+    filters_cfg = ", ".join(patterns)
+    if multiline:
+        return (
+            "Add to setup.cfg:\n[options]\npackages = find_namespace:\n"
+            f"[options.packages.find]\ninclude = {filters_cfg}\n"
+            "With [project] metadata in pyproject.toml, use:\n"
+            f"{_SETUPTOOLS_FIND}\ninclude = {filters}"
+        )
+    return (
+        f"in setup.cfg, set packages = find_namespace: under [options] "
+        f"and include = {filters_cfg} under [options.packages.find]"
+    )

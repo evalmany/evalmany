@@ -106,6 +106,20 @@ def test_doctor_fails_on_setuptools_discovering_evals(
     assert 'include = ["billing*"]' in checks["packaging"]["fix"]
 
 
+def test_doctor_warns_about_requirements_not_installed_in_ci(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, {"requirements.txt": "slugify\n"})
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert checks["requirements"]["status"] == "warn"
+    assert "pyproject.toml" in checks["requirements"]["message"]
+    assert "uv add -r requirements.txt" in checks["requirements"]["fix"]
+
+    _write(tmp_path, {"pyproject.toml": '[project]\ndependencies = ["slugify"]\n'})
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "requirements" not in checks
+
+
 def _dist(name: str, version: str, *requires: str) -> Distribution:
     return Distribution(name, version, requires)
 

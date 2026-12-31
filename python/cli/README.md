@@ -103,7 +103,7 @@ The report shows candidate, baseline, and tie counts and rates for `preference@`
 | `--run <id>`        | Latest run with the case | Search one run.         |
 | `--format <format>` | `text`                   | `text` or `json`.       |
 
-An unknown id exits `1` with suggestions. Text prints a POSIX shell rerun command when the recorded selectors are sufficient. Run it from the original working directory (the project root for pytest). See the [rerun rules and Vitest limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#rerun-command).
+An unknown id exits `1` with suggestions. If another eval has the same case id, text lists it and suggests `--eval`. Text prints a POSIX shell rerun command when the recorded selectors are sufficient. Run it from the original working directory (the project root for pytest). See the [rerun rules and Vitest limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#rerun-command).
 
 ## Compare
 
@@ -166,6 +166,8 @@ A covered baseline verdict fails coverage if head omits the case or records `ski
 - **Run:** Init adds `pytest-evalmany`, `evalmany` and the model or replay dependencies. It refuses unsupported declared pytest ranges (needs 9.0.3 through 9.x). After installing dependencies, run `uv run python -m pytest evals` with uv, else `python -m pytest evals`. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md).
 - **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `ANTHROPIC_API_KEY` for `anthropic`. Use `EVALMANY_RECORD=auto` to add missing replies (only misses can cost money) or `EVALMANY_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/evalmany/evalmany/blob/main/python/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
 - **PRs:** Use a published release to run the workflow unchanged. Keep saved histories outside `eval-results/` and ordinary tests outside `evals/`. The [workflow contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md#content) defines the JUnit evidence and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
+
+Generated CI installs dependencies from `pyproject.toml`; if you use `requirements.txt`, run `uv add -r requirements.txt` to declare them there.
 
 ## Doctor
 

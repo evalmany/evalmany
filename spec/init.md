@@ -54,7 +54,7 @@ The TypeScript CLI detects runners from declared runner dependencies, runner con
 
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
-Python init exits 1 before writing when setuptools would discover both a package in the project root and `evals/` in a flat layout. This includes the default setuptools backend when a project has no declared build backend. Init checks explicit package and layout settings in `pyproject.toml`, `setup.cfg` and `setup.py` without running `setup.py`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. It does not edit packaging settings.
+Python init exits 1 before writing when setuptools would discover both a package in the project root and `evals/` in a flat layout. This includes the default setuptools backend when a project has no declared build backend. Init checks explicit package and layout settings in `pyproject.toml`, `setup.cfg` and `setup.py` without running `setup.py`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. Without `[project]` metadata, it also gives a `setup.cfg` filter that needs no metadata change. It does not edit packaging settings.
 
 ## Plan
 
@@ -110,6 +110,8 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 9. When the run wrote nothing to install (no `--install`, and no answer `yes`): `Next: run the install command above, then ` and the command that runs the evals (`<pm> run eval`; Python: `uv run python -m pytest evals` with uv, else `python -m pytest evals`). A dry run and a conflict do not print it.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
+
+When a Python project has `requirements.txt` but no project dependencies in `pyproject.toml`, init warns once on stderr that the generated CI install uses `pyproject.toml` and suggests `uv add -r requirements.txt`.
 
 A **diff** has one hunk. Find the common prefix, then the common suffix of the remaining lines. If all lines match, print nothing. Otherwise keep at most three lines of the prefix nearest the change and three lines of the suffix nearest the change.
 
@@ -277,7 +279,7 @@ Else init appends `eval-results/`:
 
 ## The example eval
 
-The eval file is a plain test of the runner, one case with the tag `regression`, with the same policy in both languages: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
+The eval file is a plain test of the runner with one case, `routes-billing` (`test_routes_billing` in Python), tagged `regression`. Both languages use the same policy: `trials` 3, the verdict `majority` and early stop off, so that the rates of two runs compare.
 
 - The model `fake` cycles through canned replies. It needs no key, no network and no recording, and its label is `fake:example`.
 - A real model with replay runs offline unless the user sets `EVALMANY_RECORD=auto` (add missing replies; only misses can cost money) or `EVALMANY_RECORD=1` (refresh the requests of this run; every call can cost money on every run). Both need the provider key. A key alone never records. A replay miss is an error, not a failed case. Prefix the model label with `replay:` for replay and `auto:` for a run that can mix saved and live replies. Only fresh calls use the unprefixed label.
@@ -318,6 +320,8 @@ The manifest rows differ in what an addition is and in what init cannot edit:
 ### Install commands
 
 For Python with pip, the `install` row is `pip install` and each requirement that init manages, not `--group dev`: the pip of a new virtual environment can be older than 25.1. A part with `<` or `>` prints in double quotes.
+
+In a Jest project that uses CommonJS, `--model ai-sdk` installs `ai@^6.0.214` if `ai` is not declared. AI SDK 7 is ESM-only. For a declared `ai` dependency, init refuses a range that excludes compatible AI SDK 6 releases or an incompatible installed version and names the alternatives.
 
 For TypeScript, the `install` row uses the detected or selected package manager:
 

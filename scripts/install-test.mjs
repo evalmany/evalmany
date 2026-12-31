@@ -834,7 +834,7 @@ export function checkInitEvents(results, runner) {
 }
 
 function checkInitTranscripts(results, runner, names) {
-  return checkTranscripts(results, runner, names, 'double-charge', 3, 'pass');
+  return checkTranscripts(results, runner, names, 'routes-billing', 3, 'pass');
 }
 
 function consumerCommand(dir, runner, file, reporter) {

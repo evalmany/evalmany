@@ -73,5 +73,5 @@ pytestmark = describe_eval(
 
 
 @eval_case(tags=["regression"])
-def test_double_charge(eval_run: RunFixture) -> None:
+def test_routes_billing(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"

@@ -23,9 +23,11 @@ from evalmany.cli._doctor.results import check_gitignore, check_results
 from evalmany.cli._doctor.workflow import check_workflow
 from evalmany.cli._init.detect import project
 from evalmany.cli._init.project_checks import (
+    REQUIREMENTS_CI,
+    REQUIREMENTS_FIX,
     SETUPTOOLS_EVALS,
-    SETUPTOOLS_FIND,
-    setuptools_evals_include,
+    requirements_missing_from_manifest,
+    setuptools_evals_fix,
 )
 from evalmany.cli._output import _write
 
@@ -61,15 +63,10 @@ def _doctor(args: DoctorArgs) -> int:
         check_workflow(p, args.dir),
     ]
     checks = [check for check in found if check is not None]
-    if (p.dir / "evals").is_dir() and (include := setuptools_evals_include(p)) is not None:
-        checks.append(
-            problem(
-                "fail",
-                "packaging",
-                SETUPTOOLS_EVALS,
-                f"add {include} under {SETUPTOOLS_FIND} in pyproject.toml",
-            )
-        )
+    if (p.dir / "evals").is_dir() and (packaging_fix := setuptools_evals_fix(p)) is not None:
+        checks.append(problem("fail", "packaging", SETUPTOOLS_EVALS, packaging_fix))
+    if requirements_missing_from_manifest(p):
+        checks.append(problem("warn", "requirements", REQUIREMENTS_CI, f"run {REQUIREMENTS_FIX}"))
     _write(sys.stdout, checks_json(checks) if args.format == "json" else render_checks(checks))
     return 1 if worst(checks) == "fail" else 0
 

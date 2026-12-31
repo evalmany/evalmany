@@ -374,7 +374,7 @@ export function renderComparison(data) {
   const keys = ['runner', 'languages', 'repeat', 'outcome', 'history', 'hosted'];
   return formatWithBiome(
     [
-      `Documented features and package footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. evalmany shows npm, then PyPI; a Python-only tool shows PyPI. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
+      `Documented features and package footprint, retrieved ${dates(data, keys)}. **?** means not established by the source, not absent. Counts are direct dependencies / packages that a fresh install adds to a project that already has its runner (Vitest for npm, pytest for PyPI). A tool that brings its own runner was measured in an empty project. evalmany shows npm, then PyPI; a Python-only tool shows PyPI. The evalmany counts exclude the CLI. [Versions, methods and evidence](${pageUrl(comparisonRoute)}).`,
       '',
       table(
         ['Tool', 'Runs in', 'Repeats', 'Error / fail', 'Results / service', 'deps / installed'],

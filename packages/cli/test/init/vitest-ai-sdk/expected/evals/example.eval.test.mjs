@@ -44,7 +44,7 @@ describeEval(
     labels: { model: `${prefix}gateway:${MODEL}` },
   },
   (it) => {
-    it('double-charge', { tags: ['regression'] }, async ({ run }) => {
+    it('routes-billing', { tags: ['regression'] }, async ({ run }) => {
       expect(await run('I was charged twice.')).toBe('billing');
     });
   },

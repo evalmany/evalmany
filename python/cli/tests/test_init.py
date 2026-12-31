@@ -186,9 +186,35 @@ def test_flat_setuptools_discovery(
         assert "setuptools flat-layout" in err
         assert "evals/" in err
         assert '[tool.setuptools.packages.find]\ninclude = ["demo_pkg*"]' in err
+        if _MANIFEST not in contents:
+            assert "setup.cfg" in err
+            assert "[options]\npackages = find_namespace:" in err
+            assert "[options.packages.find]\ninclude = demo_pkg*" in err
         assert files(tmp_path) == contents
     else:
         assert (tmp_path / EVAL).is_file()
+
+
+@pytest.mark.parametrize(
+    ("metadata", "warning_count"),
+    [
+        ("", 1),
+        ("dependencies = []\n", 1),
+        ('dependencies = ["slugify"]\n', 0),
+        ('dynamic = ["dependencies"]\n', 0),
+    ],
+)
+def test_init_warns_about_requirements_not_installed_in_ci(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], metadata: str, warning_count: int
+) -> None:
+    put(tmp_path, "pyproject.toml", _PROJECT + metadata)
+    put(tmp_path, "requirements.txt", "slugify\n")
+    assert main(["init", "--dir", str(tmp_path), "--yes"]) == 0
+    warning = capsys.readouterr().err
+    assert warning.count("uv add -r requirements.txt") == warning_count
+    if warning_count:
+        assert "pyproject.toml" in warning
+        assert "CI" in warning
 
 
 def test_alpha_install_includes_its_own_release() -> None:
