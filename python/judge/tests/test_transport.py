@@ -215,6 +215,38 @@ def test_judge_owns_network_retries_and_unreadable_reply_policy(
     assert len(calls) == 3
 
 
+@pytest.mark.parametrize("deadline_reached", [False, True])
+def test_transport_timeout_distinguishes_socket_failure_from_deadline(
+    monkeypatch: pytest.MonkeyPatch, *, deadline_reached: bool
+) -> None:
+    now = 10.0
+    requests: list[HttpRequest] = []
+    delays: list[float] = []
+    reset = ConnectionResetError("peer reset")
+    socket_timeout = TimeoutError("socket timed out")
+
+    async def no_wait(delay: float) -> None:
+        delays.append(delay)
+
+    def upstream(request: HttpRequest) -> HttpResponse:
+        nonlocal now
+        requests.append(request)
+        if deadline_reached:
+            if len(requests) == 1:
+                raise reset
+            now = 11.0
+        raise socket_timeout
+
+    monkeypatch.setattr("evalmany.judge._http.time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr("evalmany.judge._http.asyncio.sleep", no_wait)
+    message = "no reply in 1000 ms" if deadline_reached else "socket timed out"
+    with pytest.raises(InfrastructureError, match=message) as caught:
+        asyncio.run(client(upstream, timeout=1000).generate(ModelRequest(messages=[])))
+    assert caught.value.__cause__ is (reset if deadline_reached else socket_timeout)
+    assert len(requests) == (2 if deadline_reached else 3)
+    assert len(delays) == (1 if deadline_reached else 2)
+
+
 def test_custom_error_body_is_still_bounded() -> None:
     body = b'{"error":{"message":"' + b"a" * (64 * 1024) + b'"}}'
 

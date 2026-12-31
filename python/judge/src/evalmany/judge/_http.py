@@ -82,6 +82,8 @@ class Transport:
             task = asyncio.current_task()
             if task is not None and task.cancelling():
                 raise asyncio.CancelledError
+            if time.monotonic() >= deadline:
+                raise TimeoutError("model request timed out")
             return reply
         except TimeoutError as error:
             cause = failures[-1] if failures else error
@@ -99,25 +101,33 @@ class Transport:
         deadline: float,
     ) -> Any:
         attempt = 0
-        while True:
+        while time.monotonic() < deadline:
             try:
                 return await call_in_thread(lambda: self._post(body, cancelled, deadline))
             except OSError as error:
+                if time.monotonic() >= deadline:
+                    if isinstance(error, urllib.error.HTTPError):
+                        error.close()
+                    if isinstance(error, TimeoutError):
+                        raise
+                    raise TimeoutError("model request timed out") from error
                 if not isinstance(error, urllib.error.HTTPError):
                     failures.append(error)
                 if attempt >= 2 or cancelled.is_set() or not _retryable(error):
                     if isinstance(error, urllib.error.HTTPError):
                         raise await _rejection(self.id, error, self.base_url) from error
-                    if isinstance(error, TimeoutError):
-                        raise
                     raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
                 delay = _retry_delay(error, attempt)
                 if isinstance(error, urllib.error.HTTPError):
                     error.close()
-                await asyncio.sleep(delay)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                await asyncio.sleep(min(delay, remaining))
                 attempt += 1
             except http.client.HTTPException as error:
                 raise InfrastructureError(f"{self.id}: {error_message(error)}") from error
+        raise TimeoutError("model request timed out")
 
     def _post(
         self, body: Mapping[str, Any] | bytes, cancelled: threading.Event, deadline: float
