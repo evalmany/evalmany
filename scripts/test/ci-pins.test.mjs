@@ -116,6 +116,16 @@ wheels = [{upload-time = "${date}"}]`,
     expect(run(`${exception}\nconstraint-dependencies = ["demo==2.1.1"]`).status).toBe(1);
     expect(run(`${exception}\nconstraint-dependencies = ["demo==2.1.0"]`).status).toBe(0);
   });
+  it('treats a date-only exception as midnight UTC', () => {
+    const dir = scratch('release-age-');
+    const cutoff = uploaded(12).slice(0, 10);
+    const config = `${policy}\nexclude-newer-package = { demo = "${cutoff}" }\nconstraint-dependencies = ["demo==2.1.0"]`;
+    const before = checkWheel(dir, `${cutoff}T00:00:00Z`, config);
+    expect(before.status, before.stderr).toBe(0);
+    const after = checkWheel(dir, `${cutoff}T00:00:00.001Z`, config);
+    expect(after.status).toBe(1);
+    expect(after.stderr).toMatch(/demo==2\.1\.0: use a UTC cutoff/);
+  });
 });
 describe('the tools of CI', () => {
   it('holds back releases for a week and allows only exact npm exceptions', () => {

@@ -37,8 +37,16 @@ for package in lock["package"]:
     # A uv package cutoff alone would exempt every version up to that date.
     if name in exceptions and pin in constraints:
         reviewed.add(name)
-        if newest <= datetime.fromisoformat(exceptions[name]) <= now:
-            continue
+        value = exceptions[name]
+        try:
+            cutoff = datetime.fromisoformat(value)
+        except (TypeError, ValueError):
+            cutoff = None
+        if cutoff is not None:
+            if cutoff.tzinfo is None and len(value) == 10:
+                cutoff = cutoff.replace(tzinfo=UTC)
+            if cutoff.tzinfo is not None and newest <= cutoff <= now:
+                continue
         errors.append(f"{pin}: use a UTC cutoff between {newest.isoformat()} and now.")
     age = now - newest
     if age < timedelta(days=7):
