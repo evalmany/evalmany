@@ -1,5 +1,5 @@
 {
-  "snapshot": "2026-12-24",
+  "snapshot": "2026-12-31",
   "notes": [
     "A documentation snapshot, not a head-to-head benchmark. Unverified means the cited source did not establish the claim or it was not rechecked; it does not mean the feature is absent.",
     "The footprint counts describe the named package: the npm package of a tool that has one, the PyPI package of a Python-only tool, and both for evalmany; not every optional integration. Install counts include the target package, default optional packages and automatically resolved non-optional peers (npm) or required dependencies (PyPI); they vary with platform, registry state and npm or uv version.",
@@ -3977,8 +3977,8 @@
         },
         "evalmany": {
           "value": "evalmany-core has no dependencies. pytest-evalmany requires evalmany-core and pytest (0.1.0a0)",
-          "source": "https://pypi.org/project/evalmany-core/0.1.0a0/",
-          "also": ["https://pypi.org/project/pytest-evalmany/0.1.0a0/"],
+          "source": "https://github.com/evalmany/evalmany/blob/main/python/core/pyproject.toml",
+          "also": ["https://github.com/evalmany/evalmany/blob/main/python/pytest/pyproject.toml"],
           "retrieved": "2026-12-31",
           "method": "Read dependency metadata in the wheels from the PyPI install",
           "verified": true
