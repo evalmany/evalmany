@@ -121,12 +121,6 @@ _MANIFEST = "pyproject.toml"
     ("contents", "exit_code"),
     [
         pytest.param({_MANIFEST: _SETUPTOOLS, _PACKAGE: ""}, 1, id="flat"),
-        pytest.param({_MANIFEST: _PROJECT, _PACKAGE: ""}, 0, id="no-build-system"),
-        pytest.param(
-            {_MANIFEST: _PROJECT + "\n[tool.uv]\npackage = true\n", _PACKAGE: ""},
-            0,
-            id="no-build-system-with-uv-package-override",
-        ),
         pytest.param({_MANIFEST: _BUILD, _PACKAGE: ""}, 0, id="no-project"),
         pytest.param({_MANIFEST: "[tool.ruff]\n", _PACKAGE: ""}, 0, id="tool-settings-only"),
         pytest.param(
@@ -142,7 +136,19 @@ _MANIFEST = "pyproject.toml"
         ),
         pytest.param({_PACKAGE: ""}, 0, id="no-build"),
         pytest.param({_MANIFEST: _SETUPTOOLS, f"src/{_PACKAGE}": ""}, 0, id="src"),
-        pytest.param({_MANIFEST: _SETUPTOOLS, "demo.py": ""}, 0, id="module"),
+        pytest.param(
+            {_MANIFEST: _SETUPTOOLS, "conftest.py": "", "_local.py": "", "SConstruct.py": ""},
+            0,
+            id="modules-excluded",
+        ),
+        pytest.param(
+            {
+                _MANIFEST: _SETUPTOOLS + '\n[tool.setuptools]\npy-modules = ["demo"]\n',
+                "demo.py": "",
+            },
+            0,
+            id="explicit-module",
+        ),
         pytest.param({_MANIFEST: _SETUPTOOLS, "tests/__init__.py": ""}, 0, id="tests-excluded"),
         pytest.param(
             {_MANIFEST: _SETUPTOOLS, "setup.cfg": b"\xff", _PACKAGE: ""}, 0, id="cfg-not-utf8"
@@ -222,10 +228,75 @@ def test_flat_setuptools_discovery(
 
 
 @pytest.mark.parametrize(
+    "backend",
+    [
+        (_BUILD, "fail"),
+        ('[build-system]\nrequires = ["setuptools"]\n', "fail"),
+        ("", "warn"),
+    ],
+    ids=["setuptools", "implicit-backend", "no-build-system"],
+)
+@pytest.mark.parametrize(
+    "layout",
+    [
+        (
+            {_PACKAGE: ""},
+            "[tool.setuptools.packages.find]",
+            'include = ["demo_pkg*"]',
+            "would fail",
+        ),
+        (
+            {"billing.py": "", "app.py": "", "conftest.py": ""},
+            "[tool.setuptools]",
+            'py-modules = ["app", "billing"]',
+            "would omit",
+        ),
+    ],
+    ids=["packages", "modules"],
+)
+def test_init_and_doctor_show_setuptools_fix(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    backend: tuple[str, str],
+    layout: tuple[dict[str, str], str, str, str],
+) -> None:
+    settings, severity = backend
+    app, header, setting, pip_risk = layout
+    for path, text in {_MANIFEST: settings + _PROJECT, **app}.items():
+        put(tmp_path, path, text)
+    before = files(tmp_path)
+    code = main(["init", "--dir", str(tmp_path), "--yes"])
+    err = capsys.readouterr().err
+    assert f"{header}\n{setting}" in err
+    if severity == "fail":
+        assert code == 1
+        assert files(tmp_path) == before
+        put(tmp_path, EVAL, "")
+    else:
+        assert code == 0
+        assert (tmp_path / EVAL).is_file()
+        assert err.count(f"note: pip install . {pip_risk}") == 1
+
+    main(["doctor", "--dir", str(tmp_path), "--format", "json"])
+    checks = json.loads(capsys.readouterr().out)["checks"]
+    (packaging,) = [check for check in checks if check["name"] == "packaging"]
+    assert packaging["status"] == severity
+    assert header in packaging["fix"]
+    assert setting in packaging["fix"]
+    if severity == "warn":
+        assert f"pip install . {pip_risk}" in packaging["message"]
+
+    put(tmp_path, _MANIFEST, read(tmp_path, _MANIFEST) + f"\n{header}\n{setting}\n")
+    assert main(["init", "--dir", str(tmp_path), "--yes"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize(
     ("metadata", "cli_args", "warning_count"),
     [
         (_PROJECT, [], 1),
         (_PROJECT + "dependencies = []\n", [], 1),
+        (_PROJECT, ["--dry-run"], 1),
         (_PROJECT + 'dependencies = ["slugify"]\n', [], 0),
         (_PROJECT + 'dynamic = ["dependencies"]\n', [], 0),
         (_PROJECT, ["--ci", "none"], 0),
@@ -270,6 +341,23 @@ def test_init_warns_about_requirements_not_installed_in_ci(
     if warning_count:
         assert "pyproject.toml" in warning
         assert "CI" in warning
+
+
+def test_init_warns_after_creating_the_manifest_for_requirements(tmp_path: Path) -> None:
+    put(tmp_path, "requirements.txt", "slugify\n")
+    messages: list[str] = []
+
+    def stderr(message: str) -> None:
+        assert "dependency-groups" in tomllib.loads(read(tmp_path, _MANIFEST))
+        messages.append(message)
+
+    io = Io(stdout=lambda _: None, stderr=stderr, install=lambda *_: None)
+    args = ["--yes", "--dir", str(tmp_path)]
+    assert init(parse_init([*args, "--dry-run"]), io) == 0
+    assert not (tmp_path / _MANIFEST).exists()
+    assert init(parse_init(args), io) == 0
+    (message,) = messages
+    assert "uv add --dev -r requirements.txt" in message
 
 
 def test_alpha_install_includes_its_own_release() -> None:
