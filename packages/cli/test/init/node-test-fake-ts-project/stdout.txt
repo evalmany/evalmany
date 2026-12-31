@@ -3,6 +3,6 @@ create    evals/example.eval.test.ts
 create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json
-install   npm install --save-dev @evalmany/core@^0.1.0 @evalmany/node-test@^0.1.0 evalmany@^0.1.0
+install   npm install --save-dev @evalmany/core@^0.1.0-alpha.1 @evalmany/node-test@^0.1.0-alpha.1 evalmany@^0.1.0-alpha.1
 Docs for coding agents: https://evalmany.com/llms.txt
 Next: run the install command above, then npm run eval
