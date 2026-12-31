@@ -11,7 +11,7 @@ from evalmany.cli._history.decode import projected_files
 from evalmany.cli._history.read import _file_warnings
 from evalmany.cli._init.detect import Project
 
-_RUN_EVALS = "run your evals, for example pytest evals"
+_RUN_EVALS = "run your evals, for example python -m pytest evals"
 
 
 def check_results(p: Project) -> Check:

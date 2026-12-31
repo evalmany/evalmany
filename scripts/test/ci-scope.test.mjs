@@ -287,7 +287,7 @@ describe('local affected check', () => {
       ['uv', 'run', '--no-sync', 'ruff', 'check', `./${path}`],
       ['uv', 'run', '--no-sync', 'ruff', 'format', '--check', `./${path}`],
       ['uv', 'run', '--no-sync', 'mypy', 'python/cli/tests'],
-      ['uv', 'run', '--no-sync', 'pytest', '-p', 'no:xdist', 'python/cli/tests'],
+      ['uv', 'run', '--no-sync', 'python', '-m', 'pytest', '-p', 'no:xdist', 'python/cli/tests'],
     ]);
   });
 

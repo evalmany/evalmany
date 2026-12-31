@@ -233,7 +233,7 @@ it.each([false, true])(
       },
     });
     expect(replay.status, replay.stdout + replay.stderr).toBe(posteval ? 1 : 0);
-    expect(replay.stdout).toContain('double-charge');
+    expect(replay.stdout).toContain('routes-billing');
     expect(replay.stdout).not.toContain('TAP version 13');
     const report = join(dir, 'eval-results/node-test.tap');
     expect(readFileSync(report, 'utf8')).toContain('# fail 0');

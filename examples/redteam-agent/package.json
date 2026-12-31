@@ -5,7 +5,7 @@
   "description": "Example: red-team a tool-using agent. A scripted model that obeys an order in a tool result, an MCP-style email poisoned with poisonResult, a canary in the system prompt, a forbidden tool call and an unsafe image, graded by canaryLeak, toolPolicy and unsafeMarkup with a set check for each tag, in TypeScript and Python. Offline: no model, key or network call.",
   "type": "module",
   "scripts": {
-    "test": "vitest run --maxWorkers=8 && uv run --project ../.. --no-sync pytest -c pyproject.toml",
+    "test": "vitest run --maxWorkers=8 && uv run --project ../.. --no-sync python -m pytest -c pyproject.toml",
     "typecheck": "tsc -p tsconfig.json --noEmit && uv run --project ../.. --no-sync mypy --strict --no-explicit-package-bases py"
   },
   "devDependencies": {

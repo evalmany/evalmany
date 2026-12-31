@@ -187,17 +187,17 @@ jobs:
         run: |
           node scripts/run-offline.mjs "pnpm --filter=./examples/quickstart-pytest test"
           cd examples/redteam
-          node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml"
+          node ../../scripts/run-offline.mjs "uv run --project ../.. python -m pytest -c pyproject.toml"
           cd ../redteam-agent
-          node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml"
+          node ../../scripts/run-offline.mjs "uv run --project ../.. python -m pytest -c pyproject.toml"
           cd ../metric-recipes
-          node ../../scripts/run-offline.mjs "uv run --project ../.. pytest -c pyproject.toml -n auto --maxprocesses=8"
+          node ../../scripts/run-offline.mjs "uv run --project ../.. python -m pytest -c pyproject.toml -n auto --maxprocesses=8"
       - name: Run pytest
         if: steps.scope.outputs.python == 'true'
         timeout-minutes: 15
         run: |
-          node scripts/run-offline.mjs "uv run pytest -n auto --maxprocesses=8 --ignore=python/pytest/tests --ignore=python/core/tests/test_boundary_regressions.py --ignore=python/cli/tests/test_init_e2e.py"
-          node scripts/run-offline.mjs "uv run pytest python/pytest/tests python/core/tests/test_boundary_regressions.py python/cli/tests/test_init_e2e.py"
+          node scripts/run-offline.mjs "uv run python -m pytest -n auto --maxprocesses=8 --ignore=python/pytest/tests --ignore=python/core/tests/test_boundary_regressions.py --ignore=python/cli/tests/test_init_e2e.py"
+          node scripts/run-offline.mjs "uv run python -m pytest python/pytest/tests python/core/tests/test_boundary_regressions.py python/cli/tests/test_init_e2e.py"
       - name: Test the Python replay SDKs
         if: steps.scope.outputs.python == 'true'
         timeout-minutes: 10
@@ -205,15 +205,15 @@ jobs:
       - name: Test the pytest floor
         if: steps.scope.outputs.python == 'true'
         timeout-minutes: 10
-        run: node scripts/run-offline.mjs "uv run --with pytest==9.0.3 pytest python/pytest"
+        run: node scripts/run-offline.mjs "uv run --with pytest==9.0.3 python -m pytest python/pytest"
       - name: Test the ruamel.yaml floor
         if: steps.scope.outputs.python == 'true'
         timeout-minutes: 10
-        run: node scripts/run-offline.mjs "uv run --with ruamel.yaml==0.17.11 pytest python/cases"
+        run: node scripts/run-offline.mjs "uv run --with ruamel.yaml==0.17.11 python -m pytest python/cases"
       - name: Test the httpx floor
         if: steps.scope.outputs.python == 'true'
         timeout-minutes: 10
-        run: node scripts/run-offline.mjs "uv run --with httpx==0.28.1 pytest python/replay python/pytest/tests/test_replay.py"
+        run: node scripts/run-offline.mjs "uv run --with httpx==0.28.1 python -m pytest python/replay python/pytest/tests/test_replay.py"
       - name: Verify packages and packed consumers
         if: steps.scope.outputs.typescript == 'true'
         timeout-minutes: 10

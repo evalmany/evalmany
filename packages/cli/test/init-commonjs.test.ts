@@ -73,7 +73,7 @@ it.each(['cjs', 'cts'])(
     expect(events).toContainEqual(
       expect.objectContaining({
         type: 'CaseCompleted',
-        caseId: 'double-charge',
+        caseId: 'routes-billing',
         outcome: 'pass',
         passes: 3,
       }),

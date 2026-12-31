@@ -1022,8 +1022,7 @@ class TestARunWithNoVerdict:
 
     @asynctest
     async def test_says_nothing_when_the_runner_selected_the_set_checks_test_only(self) -> None:
-        # `pytest -k "set checks"` runs no case. Nobody ran an eval wrongly: the selection is the
-        # reason, and the set checks skip.
+        # `python -m pytest -k "set checks"` selects no case, so the set checks skip.
         suite = create_suite(PASSING)
 
         report = (await execute(suite, "set checks")).report

@@ -39,7 +39,7 @@ The cassette models are `openrouter:z-ai/glm-5.3-flash`, `openrouter:anthropic/c
 
 ## Output
 
-`history-sample/` holds 18 real runs: 3 models, prompt versions v1 to v3, 2 runs each. They were recorded before the judge, so they have `category` and `priority` scores only. `pnpm report:sample --format markdown` prints:
+`history-sample/` holds 18 real runs: 3 models, prompt versions v1 to v3, 2 runs each. The files name `@trialkit/core` because they were recorded before the project became evalmany. They were recorded before the judge, so they have `category` and `priority` scores only. `pnpm report:sample --format markdown` prints:
 
 <!-- report:start support-triage -->
 

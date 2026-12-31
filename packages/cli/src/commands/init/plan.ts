@@ -17,7 +17,7 @@ import { BRAND } from './branding.js';
 import { decodeInitText, type Project, readInitText, workflowPath } from './detect.js';
 import { evalTemplate } from './eval-template.js';
 import { updateGitignore } from './gitignore.js';
-import { type Model, type PackageManager, type Runner, SYNTAXES, type Syntax } from './options.js';
+import type { Model, PackageManager, Runner, Syntax } from './options.js';
 import { packageScripts } from './package-json.js';
 import { ownsWorkflow, workflow, workflowStatus } from './workflow.js';
 
@@ -116,41 +116,6 @@ export function scripts(
   };
 }
 
-function generatedExample(text: string, syntax: Syntax): boolean {
-  return (['vitest', 'jest', 'node-test'] as const).some((runner) =>
-    (['fake', 'openai', 'ai-sdk'] as const).some((model) =>
-      [true, false].some((replay) =>
-        ['module', undefined].some(
-          (moduleType) => text === evalTemplate({ runner, model, replay, syntax, moduleType }),
-        ),
-      ),
-    ),
-  );
-}
-
-function oldExamples(p: Project, settings: Settings): FilePlan[] {
-  const rows: FilePlan[] = [];
-  for (const syntax of SYNTAXES) {
-    if (syntax === settings.syntax) continue;
-    const path = join(p.dir, 'evals', `example.eval.test.${syntax}`);
-    const before = readInitText(path);
-    if (before === undefined) continue;
-    const generated = generatedExample(before, syntax);
-    rows.push({
-      path,
-      display: relative(p.root, path).split(sep).join('/'),
-      action: generated && settings.force ? 'remove' : 'conflict',
-      before,
-      after: '',
-      detail: generated
-        ? 'retire the old generated example with --force'
-        : 'old example is edited or unrecognized; remove or edit it manually',
-      manual: !generated,
-    });
-  }
-  return rows;
-}
-
 export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const evalPath = join(p.dir, 'evals', `example.eval.test.${settings.syntax}`);
   const evalFile = exampleEval(
@@ -158,7 +123,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
     evalPath,
     evalTemplate({ ...settings, moduleType: p.packageJson['type'] }),
   );
-  const files = [evalFile, ...oldExamples(p, settings)];
+  const files = [evalFile];
   if (settings.ci === 'github' && (settings.model === 'fake' || settings.replay)) {
     const path = workflowPath(p);
     const before = readInitText(path);
