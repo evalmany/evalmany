@@ -32,7 +32,7 @@ from evalmany.core import InfrastructureError
 from evalmany.core.internal import call_in_thread, redact_diagnostic, redact_error
 from evalmany.core.util import describe_value, error_message
 
-from ._reply import loads_strict, wire_int
+from ._reply import cancellation_baseline, check_cancelled, loads_strict, wire_int
 from ._text import escape_surrogates
 from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect, _read_error_body
 
@@ -72,6 +72,7 @@ class Transport:
         raise failure
 
     async def _send(self, body: Mapping[str, Any] | bytes) -> Any:
+        before = await cancellation_baseline()
         cancelled = threading.Event()
         failures: list[OSError] = []
         deadline = time.monotonic() + self.timeout
@@ -79,9 +80,7 @@ class Transport:
             reply = await asyncio.wait_for(
                 self._request(body, cancelled, failures, deadline), timeout=self.timeout
             )
-            task = asyncio.current_task()
-            if task is not None and task.cancelling():
-                raise asyncio.CancelledError
+            check_cancelled(before)
             if time.monotonic() >= deadline:
                 raise TimeoutError("model request timed out")
             return reply

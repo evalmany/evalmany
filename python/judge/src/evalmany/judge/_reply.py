@@ -40,10 +40,20 @@ def is_model_client(model: object) -> bool:
     )
 
 
-def check_cancelled() -> None:
+async def cancellation_baseline() -> int:
+    """Deliver pending cancellation without treating an already handled one as pending."""
+    task = asyncio.current_task()
+    count = task.cancelling() if task is not None else 0
+    if count:
+        # On Python 3.11 and 3.12, a recovered TaskGroup failure can leave the count nonzero.
+        await asyncio.sleep(0)
+    return count
+
+
+def check_cancelled(before: int = 0) -> None:
     """Reject a reply or a new call even if the client suppressed cancellation."""
     task = asyncio.current_task()
-    if task is not None and task.cancelling():
+    if task is not None and task.cancelling() > before:
         raise asyncio.CancelledError
 
 

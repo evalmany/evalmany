@@ -17,10 +17,15 @@ from evalmany.core import (
     TrialContext,
 )
 from evalmany.core.adapter import misuse
-from evalmany.core.internal import MeteredResponseError, finite_number, record_reply_usage
+from evalmany.core.internal import (
+    MeteredResponseError,
+    check_trial_dispatch,
+    finite_number,
+    record_reply_usage,
+)
 from evalmany.core.util import describe_value, error_message
 
-from ._reply import check_cancelled, reply_unreadable
+from ._reply import cancellation_baseline, check_cancelled, reply_unreadable
 
 _DISTRIBUTION_SUM_TOLERANCE = 1e-6
 
@@ -138,7 +143,9 @@ async def ask_decisions(
 ) -> tuple[dict[str, DecisionAnswer], str]:
     """Send one bounded request, account its usage and validate every answer."""
     request = DecisionRequest(state, deepcopy(questions))
-    check_cancelled()
+    before = await cancellation_baseline()
+    if before:
+        check_trial_dispatch(ctx)
     try:
         reply = await client.decide(request)
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
@@ -146,7 +153,7 @@ async def ask_decisions(
     except BaseException as error:
         if isinstance(error, MeteredResponseError):
             record_reply_usage(ctx, error.usage, "decision judge")
-        check_cancelled()
+        check_cancelled(before)
         raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
     try:
         usage = reply.usage if isinstance(reply, DecisionReply) else None
@@ -155,7 +162,7 @@ async def ask_decisions(
     except BaseException as error:
         raise reply_unreadable("decision judge", "invalid usage") from error
     record_reply_usage(ctx, usage, "decision judge")
-    check_cancelled()
+    check_cancelled(before)
     try:
         validated = _validate(reply, questions)
     except _ReplyProblem as problem:
@@ -166,5 +173,5 @@ async def ask_decisions(
         raise InfrastructureError(
             "decision judge reply unreadable: cannot read model or answers"
         ) from error
-    check_cancelled()
+    check_cancelled(before)
     return validated

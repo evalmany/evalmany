@@ -32,7 +32,6 @@ export async function askTextModel<Request>(
       // The envelope error takes precedence over invalid usage, not a failed ledger update.
       if (!isInfrastructureError(usageError)) throw usageError;
     }
-    ctx.signal.throwIfAborted();
     throw error;
   }
   recordReplyUsage(reply, ctx, subject);

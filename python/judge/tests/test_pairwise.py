@@ -155,6 +155,20 @@ def _score(
     return asyncio.run(_score_async(judge, output, ctx))
 
 
+def test_pending_cancellation_prevents_the_first_call() -> None:
+    model, requests = _scripted(_reply("tie"))
+
+    async def check() -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await _score_async(_judge(model))
+
+    asyncio.run(check())
+    assert requests == []
+
+
 def test_a_cancelled_first_call_cannot_start_the_second_and_keeps_usage() -> None:
     calls: list[ModelRequest] = []
     usage = TokenUsage(input_tokens=7, output_tokens=0)
