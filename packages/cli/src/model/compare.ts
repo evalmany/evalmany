@@ -222,7 +222,7 @@ export function compareSelected(
   base: RunSelection,
   head: RunSelection,
   options: Omit<CompareOptions, 'baseConfig' | 'headConfig'>,
-  requireCompleteEvidence = false,
+  evidence?: 'regression' | 'cost',
 ): Comparison {
   rejectRunErrors(base.selected, 'base');
   rejectRunErrors(head.selected, 'head');
@@ -243,13 +243,24 @@ export function compareSelected(
   const fisher = new WeakSet<CaseFlip>();
   for (const pairing of pairings) {
     try {
-      const result = compareSeries(pairing, gate, k, budget, fisher, requireCompleteEvidence);
+      const baseLatest = latestCompleted(pairing.base);
+      const result = compareSeries(
+        pairing,
+        baseLatest,
+        gate,
+        k,
+        budget,
+        fisher,
+        evidence !== undefined,
+      );
       if ('failure' in result) evals.push(result);
       else {
-        if (removalAllowed(result, allowedNames, headNames)) {
-          result.allowedRemoval = true;
-          result.coverage.accepted = true;
-        }
+        applyRemovalRule(
+          result,
+          allowedNames,
+          headNames,
+          evidence === 'regression' ? baseLatest : undefined,
+        );
         result.failureCategories = unpairedCategories(result);
         notCompared.push(result);
       }
@@ -307,18 +318,20 @@ function allowedRemovals(value: unknown): Set<string> {
   return new Set(value);
 }
 
-function removalAllowed(
+function applyRemovalRule(
   series: NotCompared,
   allowed: Set<string>,
   headNames: Set<string>,
-): boolean {
-  return (
-    series.base === 'completed' &&
-    series.head === 'none' &&
-    series.baseStoppedBy === undefined &&
-    allowed.has(series.name) &&
-    !headNames.has(series.name)
-  );
+  gatedBase: Latest | undefined,
+): void {
+  if (series.base !== 'completed' || series.head !== 'none' || series.baseStoppedBy !== undefined)
+    return;
+  if (allowed.has(series.name) && !headNames.has(series.name)) {
+    series.allowedRemoval = true;
+    series.coverage.accepted = true;
+  } else if (series.baseNoVerdicts && gatedBase?.run.missingEvidence === 'cases') {
+    rejectMissingEvidence('base', gatedBase.run);
+  }
 }
 
 /** The runs of both sides, grouped by eval and series (see `groupSeries`), sorted by eval, then key. */
@@ -401,16 +414,18 @@ function rejectMissingEvidence(side: 'base' | 'head', run: HistoryRun): void {
 /** The comparison of one series, or why it cannot be compared. */
 function compareSeries(
   pairing: Pairing,
+  baseLatest: Latest | undefined,
   gate: GateRule,
   k: readonly number[] | undefined,
   budget: PassKBudget,
   fisher: WeakSet<CaseFlip>,
   requireCompleteEvidence: boolean,
 ): EvalComparison | NotCompared {
-  const { name, key, base, head } = pairing;
-  const baseLatest = latestCompleted(base);
+  const { name, key, head } = pairing;
   const headLatest = latestHead(head);
-  if (!(baseLatest && headLatest)) return unpairedSeries(pairing, baseLatest, headLatest, gate, k);
+  if (!(baseLatest && headLatest)) {
+    return unpairedSeries(pairing, baseLatest, headLatest, gate, k, requireCompleteEvidence);
+  }
   if (baseLatest.run.runId === headLatest.run.runId) {
     throw new Error(
       `cannot compare eval "${name}": base and head chose the same run id ${baseLatest.run.runId}; choose two different runs`,
@@ -461,9 +476,11 @@ function unpairedSeries(
   headLatest: Latest | undefined,
   gate: GateRule,
   k: readonly number[] | undefined,
+  requireCompleteEvidence: boolean,
 ): NotCompared {
   const newestHead = newestRun(head);
   const completedHead = headLatest ?? latestCompleted(head);
+  checkUnpairedHead(completedHead, headLatest, gate, requireCompleteEvidence);
   const cost = unpairedCost(head, completedHead, gate.maxCost);
   const { headPartial, coverage, errors, sample } = unpairedEvidence(
     baseLatest?.run,
@@ -504,6 +521,17 @@ function unpairedSeries(
     ...runStops(baseLatest, headLatest),
     ...(headPartial && { headPartial }),
   };
+}
+
+function checkUnpairedHead(
+  completed: Latest | undefined,
+  newest: Latest | undefined,
+  gate: GateRule,
+  required: boolean,
+): void {
+  // Only the cost gate uses an older completion behind an incomplete head.
+  if (required && completed && (newest || gate.maxCost !== undefined))
+    rejectMissingEvidence('head', completed.run);
 }
 
 function unpairedEvidence(

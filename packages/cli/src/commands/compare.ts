@@ -36,11 +36,12 @@ export async function compare(
     for (const problem of problems) io.stderr(`evalmany: ${problem}\n`);
     return 1;
   }
+  const costGate = options.maxCost !== undefined ? 'cost' : undefined;
   const comparison = compareSelected(
     before,
     after,
     options,
-    failOnRegression || options.maxCost !== undefined,
+    failOnRegression ? 'regression' : costGate,
   );
   if (noBase !== undefined) missingBaseNotice(noBase, comparison, options, failOnRegression, io);
   warnAboutGateTags(options, [before.selected, after.selected], io);

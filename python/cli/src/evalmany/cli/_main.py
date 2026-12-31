@@ -365,7 +365,11 @@ def _compare(args: Arguments, *, report_completion: bool = False) -> int:
         before,
         after,
         args.compare,
-        require_complete_evidence=args.fail_on_regression or args.compare.max_cost is not None,
+        evidence="regression"
+        if args.fail_on_regression
+        else "cost"
+        if args.compare.max_cost is not None
+        else None,
     )
     _notices(args, comparison, before.selected, after.selected, no_base)
     from evalmany.cli._render.comparison import render_comparison
