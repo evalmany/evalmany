@@ -197,18 +197,15 @@ function bundleOf(language, copies) {
 /** About how many tokens a text is: a quarter of its UTF-8 bytes. */
 const thousands = (text) => Math.round(Buffer.byteLength(text) / 4000);
 
-function indexOf({ readme, pages, sectionRoutes, sidebar, bundles }) {
+function indexOf({ readme, pages, sidebar, bundles }) {
   const { tagline, intro, status } = summaryOf(readme);
   const copy = (route) => address(copyPath(route));
-  const install = sectionRoutes.includes('before-the-first-release')
-    ? ` [Build the packages from a clone](${copy('before-the-first-release')}).`
-    : '';
   const lines = [
     '# evalmany',
     '',
     `> ${tagline} ${intro}`,
     '',
-    `- ${status}${install}`,
+    `- ${status}`,
     '- Pick one language: TypeScript (Vitest, Jest or `node:test`) or Python (pytest). Both write the same JSON Lines results, and each has the `evalmany` CLI for reports, `init` and pull request gates.',
     ...runnersOf(readme),
     '- Each link below is a Markdown page. Read the pages that you need.',
@@ -249,7 +246,7 @@ export function llmsFiles({ root, readme, pages, sectionRoutes }) {
   }));
   const sidebar = sidebarOf(root);
   return new Map([
-    ['llms.txt', indexOf({ readme, pages, sectionRoutes, sidebar, bundles })],
+    ['llms.txt', indexOf({ readme, pages, sidebar, bundles })],
     ...bundles.map(({ file, text }) => [file, text]),
     ...[...copies].map(([route, text]) => [copyPath(route), text]),
   ]);

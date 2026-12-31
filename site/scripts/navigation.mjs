@@ -6,7 +6,7 @@ export const sidebarOf = (root) => [
     label: 'Start',
     collapsed: false,
     items: [
-      { slug: 'before-the-first-release', label: 'Install' },
+      { slug: 'requirements-and-install', label: 'Requirements and install' },
       { slug: 'guide', label: 'First eval' },
       { slug: 'reports-and-ci', label: 'First report' },
       { slug: 'guide/gate-a-pull-request', label: 'CI gate' },
@@ -95,7 +95,6 @@ export const sidebarOf = (root) => [
     label: 'Reference',
     collapsed: false,
     items: [
-      { slug: 'requirements-and-install', label: 'Requirements and package install' },
       { slug: 'reference', label: 'Packages' },
       {
         label: 'TypeScript',

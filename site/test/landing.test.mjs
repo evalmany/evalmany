@@ -8,7 +8,7 @@ const readme = `# evalmany
 
 The first paragraph, with \`code\`, **bold** text, and [a link](docs/guide.md).
 
-> Pre-release: nothing is public yet.
+> Early alpha: names and formats can change.
 
 \`\`\`sh
 npm install evalmany
@@ -53,7 +53,7 @@ test('the landing page reads each part of the README by its shape', () => {
     page.intro,
     'The first paragraph, with <code>code</code>, <strong>bold</strong> text, and <a href="RESOLVED(README.md,docs/guide.md)">a link</a>.',
   );
-  assert.equal(page.prerelease, 'Pre-release: nothing is public yet.');
+  assert.equal(page.alpha, 'Early alpha: names and formats can change.');
   assert.equal(page.install, 'npm install evalmany');
   assert.deepEqual(page.example, { title: 'example.test.ts', code: 'const x = 1 < 2;' });
   assert.equal(
@@ -86,7 +86,7 @@ test('a README that lacks a part fails with a message that names it', () => {
     () =>
       readLanding(readme.replace(from, to), resolve);
   assert.throws(change('**The tagline.**\n\n'), /needs a bold tagline after the title/);
-  assert.throws(change('> Pre-release: nothing is public yet.\n\n'), /needs a pre-release note/);
+  assert.throws(change('> Early alpha: names and formats can change.\n\n'), /needs an alpha note/);
   assert.throws(change('```sh\nnpm install evalmany\n```\n\n'), /needs a ```sh block/);
   assert.throws(
     change('```sh\nnpx vitest run evals --reporter=verbose\n```\n\n'),

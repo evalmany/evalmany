@@ -287,23 +287,17 @@ test('the home page has the words of the README', () => {
     '';
   assert.equal(landing.why.length, why.split('\n').filter((line) => line.startsWith('- ')).length);
   assert.ok(landing.why.length > 0);
-  assert.ok(landing.install.startsWith('git clone'));
-  assert.match(landing.install, /^pnpm install && pnpm build$/m);
-  assert.match(
+  assert.equal(
     landing.install,
-    /^node \.\.\/\.\.\/scripts\/run-offline\.mjs "pnpm test"\s+# offline:/m,
+    'npm install --save-dev @evalmany/core @evalmany/vitest vitest evalmany',
   );
-  assert.doesNotMatch(landing.install, /\bcorepack\b/);
-  assert.ok(landing.prerelease.includes(`href="${siteUrl('before-the-first-release')}"`));
-  assert.ok(pages.has('before-the-first-release.md'));
-  for (const setup of [
-    'Node.js 22.23.4–24',
-    '<code>corepack enable pnpm</code>',
-    'Node.js 25 or later',
-    '<code>npm install --global pnpm@12.16.1</code>',
-  ]) {
-    assert.ok(landing.prerelease.includes(setup), `the landing page retains ${setup}`);
-  }
+  assert.match(landing.alpha, /Early alpha:.*href="[^"]*\/CHANGELOG\.md"/);
+  assert.ok(pages.has('requirements-and-install.md'));
+  assert.ok(!pages.has('before-the-first-release.md'));
+  assert.match(
+    readFileSync(join(REPO, 'site/public/_redirects'), 'utf8'),
+    /^\/before-the-first-release\/ \/requirements-and-install\/ 301$/m,
+  );
   for (const note of ['earlyStop', 'labels', 'regression', 'watch mode', 'eval-results/']) {
     assert.ok(landing.caption.includes(note), `the landing page retains ${note}`);
   }

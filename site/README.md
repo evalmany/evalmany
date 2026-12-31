@@ -35,7 +35,7 @@ The pages of the docs are not written in `site/`. `scripts/` makes them from the
 | `python/*/README.md`                              | `/reference/python/<name>/` (`judge` split by `##`)                                            |
 | `examples/*/README.md`                            | `/examples/<name>/`, and `/examples/`, an index of them                                        |
 | `README.md`, the `## Packages` section            | `/reference/`: the lead-in and the tables, grouped by language in README order                 |
-| `README.md`, four `##` sections                   | requirements, the pre-release build, reports, and when to use something else                   |
+| `README.md`, three `##` sections                  | requirements and install, reports, and when to use something else                              |
 | `README.md`, its top                              | the home page (`src/pages/index.astro`), see below                                             |
 
 A page is its source, except that the `# Title` heading becomes the page title, the headings of a page that comes from a `##` section rise one level, each link gets the address that it needs on the site, and a report block gets a box and a frame (see [The reports](#the-reports)).
@@ -43,7 +43,7 @@ A page is its source, except that the `# Title` heading becomes the page title, 
 - A link to a source that has a page goes to that page. A link to a heading goes to the page that has the heading, with its id there. An address of this repository on GitHub (`https://github.com/evalmany/evalmany/blob/main/docs/design.md`, as the package READMEs write it) follows the same rule.
 - A page that no repository file holds, such as `/comparison/`, is linked by its public address (`SITE_URL`, `BASE` and the route), so the link also works on GitHub. On the site it becomes a link of the site, and a page or a heading that does not exist fails the build.
 - The comparison pages have no Markdown file. `scripts/comparison.mjs` at the root renders their Markdown from `docs/comparison.json` each time the pages are made, and the edit link of both pages goes to the JSON. `pnpm docs:comparison` writes only the comparison block of the root `README.md`.
-- A link to a heading of the root README stays on the site when that heading has a page: `Why evalmany` and `Start here` on the home page, `Packages` (and `TypeScript` and `Python`) on `/reference/`, and `Requirements and install`, `Before the first release`, `Reports and CI` and `Use something else when` on their own pages. Any other README heading goes to GitHub.
+- A link to a heading of the root README stays on the site when that heading has a page: `Why evalmany` and `Start here` on the home page, `Packages` (and `TypeScript` and `Python`) on `/reference/`, and `Requirements and install`, `Reports and CI` and `Use something else when` on their own pages. Any other README heading goes to GitHub.
 - A link to the folder `examples/` goes to the examples index, which the generator writes from the READMEs: one row for each example, with the start of its README and its folder. The sidebar labels an example by its title, without the `Example: ` lead.
 - A link to any other file or folder of the repository goes to that file or folder on GitHub.
 - A link whose file or heading does not exist fails the build, with the file and the line. So does a link to an address that the site left (`RETIRED_ADDRESSES` in `scripts/repo.mjs`). A relative image fails it too: use an absolute address.
@@ -57,7 +57,7 @@ A page is its source, except that the `# Title` heading becomes the page title, 
 
 `scripts/landing.mjs` extracts home page copy from the top of the root `README.md` by Markdown structure and fails the build if a required block is missing:
 
-- Bold tagline under `# evalmany`, opening paragraph, and `Pre-release` blockquote.
+- Bold tagline under `# evalmany`, opening paragraph, and the alpha note in a blockquote.
 - First `sh` block (install command), first `ts` block (example; leading `// file.ts` sets its title), caption paragraph (first inline code titles the terminal), and `text` block (output).
 - Lists under `## Why evalmany` and `## Start here`. The "See the examples" button links to `/examples/minimal/`.
 
@@ -74,11 +74,11 @@ Change the history, then run `pnpm docs:reports`. `pnpm check` fails when a bloc
 
 `scripts/llms.mjs` makes the edition of the site for coding agents ([llmstxt.org](https://llmstxt.org/)) from the same pages, each time the pages are made. `astro build` writes it into `site/dist` at the end, and fails when a built page does not link its copy. `astro dev` does not serve these files.
 
-| File                                       | What it holds                                                                                              |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `/<route>/index.md`                        | The Markdown copy of the docs page at `/<route>/`: its title and its source text, without report frames    |
-| `/llms.txt`                                | A summary of the README, and a link to each copy with a note, in the groups of the sidebar                 |
-| `/llms-typescript.txt`, `/llms-python.txt` | One file for one language: the four README pages, the guide and the package reference (no private package) |
+| File                                       | What it holds                                                                                                  |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `/<route>/index.md`                        | The Markdown copy of the docs page at `/<route>/`: its title and its source text, without report frames        |
+| `/llms.txt`                                | A summary of the README, and a link to each copy with a note, in the groups of the sidebar                     |
+| `/llms-typescript.txt`, `/llms-python.txt` | One file for one language: the three README sections, the guide and the package reference (no private package) |
 
 - A link in a copy is an absolute address: the copy of a page, or the public address of what has no copy (the home page, a report).
 - A bundle leaves out a guide page that is about the other language: a page whose title is that language, or that has its code and never names this one.
@@ -104,6 +104,6 @@ The live site is <https://evalmany.com/>: a Cloudflare Pages project (`evalmany`
 1. At the root of the repository, run `pnpm install && pnpm build`, then `pnpm --filter site build`.
 2. Run `npx wrangler pages deploy site/dist --project-name evalmany --branch main`.
 
-Hosted `site.yml` builds each pull request and each push to `main`. It does not deploy.
+Hosted `site.yml` builds each pull request and each push to `main`. It does not deploy. Cloudflare Pages reads `public/_redirects` from the build output and redirects `/before-the-first-release/` to `/requirements-and-install/`.
 
 To move the site to another address, change `SITE_URL` and `BASE` in `scripts/repo.mjs`, add the old address to `RETIRED_ADDRESSES`, and run `pnpm docs:comparison`. The build then fails for each link to the old address in the Markdown of the repository, with its file and line: replace each one.
