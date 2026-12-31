@@ -22,7 +22,7 @@ Names, options and file formats can still change before 0.1.0. The `0.1.0-alpha.
 - Python 3.11 or later.
 - Vitest `^4.1.12 || ^5.0.3`, Jest `^29.0.0 || ^30.0.0`, pytest `>=9.0.3,<10`.
 
-CI runs on Linux and Windows. No hosted check runs on macOS.
+Every change is checked on Linux. The full checks also ran on Windows for this release. Nothing is tested on macOS.
 
 ### Limits
 
