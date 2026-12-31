@@ -132,7 +132,7 @@ async function npmFile({ name, version, files: [{ file, sha256 }] }, base, stagi
     get(new URL(`${path}/${version}`, base)),
   ]);
   if (!pack) unknown.push(name);
-  const listed = pack?.versions[version];
+  const listed = pack?.versions?.[version];
   const data = detail ?? listed;
   if (!data) return null;
   assert(data.name === name && data.version === version, `Wrong npm identity for ${name}`);
@@ -141,7 +141,7 @@ async function npmFile({ name, version, files: [{ file, sha256 }] }, base, stagi
   const hash = await get(data.dist.tarball, true);
   assert.equal(hash, sha256, `${file} already exists with different bytes`);
   if (!staging) {
-    if (!(listed && detail) || pack['dist-tags'].latest !== version) return null;
+    if (!(listed && detail) || pack['dist-tags']?.latest !== version) return null;
     const url = data.dist.attestations?.url;
     const proof = url && (await get(url));
     if (!proof) return null;

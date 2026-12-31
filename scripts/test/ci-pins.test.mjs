@@ -52,6 +52,39 @@ describe('Python release age', () => {
   });
   const policy = 'exclude-newer = "7 days"';
   const uploaded = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+  it('skips only workspace members whose editable or virtual paths stay inside the repository', () => {
+    const dir = scratch('release-age-');
+    const local = [
+      ['local-editable', 'editable', 'python/member'],
+      ['local-virtual', 'virtual', '.'],
+    ];
+    const outside = [
+      ['external-editable', 'editable', '../other'],
+      ['external-virtual', 'virtual', '../other'],
+    ];
+    const disallowed = [
+      ...outside,
+      ['direct-url', 'url', 'https://example.invalid/demo.whl'],
+      ['direct-git', 'git', 'https://example.invalid/demo.git'],
+      ['external-path', 'path', '../other'],
+      ['not-a-member', 'editable', 'other'],
+    ];
+    writeFiles(dir, {
+      'pyproject.toml': `[tool.uv]\n${policy}\n`,
+      'uv.lock': `[manifest]\nmembers = ${JSON.stringify(
+        [...local, ...outside].map(([name]) => name),
+      )}\n${[...local, ...disallowed]
+        .map(
+          ([name, kind, source]) =>
+            `[[package]]\nname = "${name}"\nversion = "1.0.0"\nsource = { ${kind} = "${source}" }\n`,
+        )
+        .join('\n')}`,
+    });
+    const result = checkAge(dir);
+    expect(result.status, result.stderr).toBe(1);
+    for (const [name] of disallowed) expect(result.stderr).toContain(`${name}==1.0.0`);
+    for (const [name] of local) expect(result.stderr).not.toContain(name);
+  });
   function checkWheel(dir, date, config = policy) {
     writeFiles(dir, {
       'pyproject.toml': `[tool.uv]\n${config}\n`,
@@ -82,6 +115,16 @@ wheels = [{upload-time = "${date}"}]`,
     expect(run(exception).status).toBe(1);
     expect(run(`${exception}\nconstraint-dependencies = ["demo==2.1.1"]`).status).toBe(1);
     expect(run(`${exception}\nconstraint-dependencies = ["demo==2.1.0"]`).status).toBe(0);
+  });
+  it('treats a date-only exception as midnight UTC', () => {
+    const dir = scratch('release-age-');
+    const cutoff = uploaded(12).slice(0, 10);
+    const config = `${policy}\nexclude-newer-package = { demo = "${cutoff}" }\nconstraint-dependencies = ["demo==2.1.0"]`;
+    const before = checkWheel(dir, `${cutoff}T00:00:00Z`, config);
+    expect(before.status, before.stderr).toBe(0);
+    const after = checkWheel(dir, `${cutoff}T00:00:00.001Z`, config);
+    expect(after.status).toBe(1);
+    expect(after.stderr).toMatch(/demo==2\.1\.0: use a UTC cutoff/);
   });
 });
 describe('the tools of CI', () => {
