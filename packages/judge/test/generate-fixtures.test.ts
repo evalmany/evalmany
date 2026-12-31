@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ModelReply, TokenUsage } from '@evalmany/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type GenerateCasesOptions, type GeneratedCases, generateCases } from '../src/generate.js';
 import { casesV1 } from '../src/generation-templates.js';
 import { type FakeModel, fakeModel, rejection } from './helpers.js';
@@ -116,6 +116,14 @@ describe('options that are refused', () => {
 });
 
 describe('the request', () => {
+  // The clock stands still: a fixture limit of 1 ms cannot expire on a busy machine.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each(readFixture('requests.json'))('$why', async (row) => {
     const model = fakeModel(() => replyFor(undefined, row.options.count));
     const expected = expectedOf(row.request);
