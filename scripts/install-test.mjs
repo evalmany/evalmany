@@ -539,9 +539,9 @@ function readVitestQuickstart() {
   if (!file) throw new Error('the README must open with a Vitest starter that names its test path');
 
   const commands = codeBlocks(readme, ['sh']).flatMap(({ code }) => code.split('\n'));
-  const install = commands.find((line) => /^npm install .*\bEVALMANY_DIST\b/.test(line));
-  if (!install) throw new Error('the README must show how to install the packed Vitest packages');
-  const { outputTitle: run } = readLanding(readme, (_file, url) => url);
+  const { install: command, outputTitle: run } = readLanding(readme, (_file, url) => url);
+  const install = /^npm install --save-dev ([-@\w/]+(?: [-@\w/]+)*)$/.exec(command)?.[1].split(' ');
+  if (!install) throw new Error('the README must open with an npm install command for Vitest');
   const reportPattern = /^npx evalmany report eval-results --out (eval-results\/[\w.-]+\.html)$/;
   const report = commands.find((line) => reportPattern.test(line));
   if (!report) throw new Error('the README must show how to report eval-results as HTML');
@@ -566,22 +566,21 @@ function installVitestQuickstart(dir, install, packed) {
   writeFiles(dir, {
     'package.json': { private: true, name: 'consumer-npm-vitest', type: 'module' },
   });
-  // A space makes the published shell quotes necessary even on a host with a short temp path.
-  const dist = join(dir, '.packed tarballs');
-  mkdirSync(dist);
   const archives = new Map();
   for (const name of ['@evalmany/core', '@evalmany/vitest', CLI]) {
     const tarball = packed.get(name);
     if (!tarball) throw new Error(`the packed ${name} is missing`);
-    const copied = join(dist, basename(tarball));
-    copyFileSync(tarball, copied);
-    archives.set(name, copied);
+    archives.set(name, tarball);
   }
+  // Keep the README's package list, but install the evalmany names from this release's tarballs.
+  const packages = install.map((name) => {
+    const tarball = archives.get(name);
+    return tarball ? `'${tarball.replaceAll('\\', '/').replaceAll("'", "'\\''")}'` : name;
+  });
   runPublishedCommand(
     dir,
-    install,
+    `npm install --save-dev ${packages.join(' ')}`,
     {
-      EVALMANY_DIST: dist.replaceAll('\\', '/'),
       npm_config_audit: 'false',
       npm_config_fund: 'false',
       npm_config_ignore_scripts: 'true',
