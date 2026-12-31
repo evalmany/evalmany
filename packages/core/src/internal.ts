@@ -22,6 +22,7 @@ export { Html, html, raw } from './html.js';
 export {
   caseRowTooDeep,
   configText,
+  eventText,
   MAX_CASE_FILE_DEPTH,
   nestsTooDeep,
   parseJsonLine,

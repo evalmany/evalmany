@@ -7,7 +7,8 @@ from typing import Any
 
 from evalmany.core import EvalCase, Scorer, ScoreValue, Span, ToolCall, TrialContext, scorer
 from evalmany.core.adapter import misuse
-from evalmany.core.util import canonical_json, describe_value
+from evalmany.core.internal import json_text
+from evalmany.core.util import describe_value
 
 from ._common import check_integer, check_name, recorded_calls
 
@@ -93,8 +94,9 @@ def _violation(
             return f"call {index}: forbidden tool {describe_value(tool_name)}"
         if seen is None and loop is None:
             continue
-        identity = canonical_json(
-            [tool_name, call["arguments"]] if call["hasArguments"] else [tool_name]
+        identity = json_text(
+            [tool_name, call["arguments"]] if call["hasArguments"] else [tool_name],
+            sort_keys=True,
         )
         if seen is not None:
             if identity in seen:
