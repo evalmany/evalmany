@@ -5,4 +5,4 @@ create    .gitignore
 update    pyproject.toml
 install   pip install "pytest-evalmany>=0.1.0,<0.2" "evalmany>=0.1.0,<0.2"
 Docs for coding agents: https://evalmany.com/llms.txt
-Next: run the install command above, then pytest evals
+Next: run the install command above, then python -m pytest evals

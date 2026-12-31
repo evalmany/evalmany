@@ -275,7 +275,7 @@ At the end of a text `why` or Markdown `report`, print one POSIX shell command f
 - Pass a literal relative file path (`./…`) and anchor and escape the full test names.
 - Vitest uses a substring file filter; omit its hint if the selected run records a matching full name in another file whose path contains the target path, ignoring path case.
 - Tests with the same full name can still run if they are unrecorded or if a nested Vitest project root lets a shorter path match.
-- Jest requires a recorded check for case-insensitive name collisions. node:test requires recorded ancestor names, no matching bare test or suite names, no ambiguous name separator, and no glob characters in the file path. pytest uses exact node ids, prefixed with `./` if they start with `@` or `-`.
+- Jest requires a recorded check for case-insensitive name collisions. node:test requires recorded ancestor names, no matching bare test or suite names, no ambiguous name separator, and no glob characters in the file path. `python -m pytest` uses exact node ids, prefixed with `./` if they start with `@` or `-`.
 - If an emitted command can also select recorded tests, print `also reruns: N other recorded test(s) with the same name` before the command, excluding cases already requested.
 - Never execute the command.
 - Run it from the test runner's original working directory (pytest's root directory).

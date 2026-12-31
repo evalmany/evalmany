@@ -223,6 +223,59 @@ def test_the_fake_eval_runs_offline_with_pytest_and_two_runs_compare(
     assert code == 0, capsys.readouterr().err
 
 
+def test_printed_command_imports_a_project_root_module(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = make_project(tmp_path)
+    output = init_project(project, capsys, "--pm", "pip")
+    (project / "app.py").write_text('def classify(ticket):\n    return "billing"\n')
+    generated = project / "evals" / "test_example_eval.py"
+    text = generated.read_text(encoding="utf-8").replace(
+        "from evalmany.pytest import", "from app import classify\nfrom evalmany.pytest import", 1
+    )
+    # Use the app function in place of the generated fake.
+    generated.write_text(text.replace("def classify(", "def fake_classify("), encoding="utf-8")
+    args = shlex.split(output.split("Next: run the install command above, then ")[1])
+    env = environment(
+        PATH=os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]),
+        PYTEST_ADDOPTS="-p no:xdist -p no:asyncio",
+    )
+    env.pop("PYTHONPATH", None)
+    executable = shutil.which(args[0], path=env["PATH"])
+    assert executable is not None, args[0]
+    result = subprocess.run(
+        [executable, *args[1:]],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert of_type(runs(project)[0], "CaseCompleted")[0]["outcome"] == "pass"
+
+    (project / "eval-results").rename(project / "local-history")
+    workflow = YAML(typ="safe").load(project / ".github/workflows/evalmany.yml")
+    replay = next(
+        step for step in workflow["jobs"]["compare"]["steps"] if step.get("id") == "head_replay"
+    )
+    receipt = project / "github-output"
+    env.update(RUNNER_TEMP=project.as_posix(), GITHUB_OUTPUT=receipt.as_posix())
+    result = subprocess.run(
+        [shutil.which("bash") or "bash", "-c", 'uv() { shift; "$@"; }\n' + replay["run"]],
+        cwd=project / replay["working-directory"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert receipt.read_text(encoding="utf-8").strip() == "exit_code=0"
+    assert of_type(runs(project)[0], "CaseCompleted")[0]["outcome"] == "pass"
+
+
 def test_the_project_tests_and_the_eval_run_together(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

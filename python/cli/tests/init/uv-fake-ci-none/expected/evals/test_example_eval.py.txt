@@ -1,6 +1,6 @@
 """An example eval with a fake model: it runs offline and needs no key.
 
-Run it with `pytest evals`. Each run writes JSON Lines to `eval-results/`.
+Run it with `python -m pytest evals`. Each run writes JSON Lines to `eval-results/`.
 Replace `classify` with the function that your app evaluates.
 """
 

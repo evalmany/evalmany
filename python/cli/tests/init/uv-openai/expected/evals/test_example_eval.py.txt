@@ -1,6 +1,6 @@
 """An example eval of a model call. It replays recorded replies and needs no key.
 
-Run `pytest evals`. With OPENROUTER_API_KEY set, EVALMANY_RECORD=auto adds
+Run `python -m pytest evals`. With OPENROUTER_API_KEY set, EVALMANY_RECORD=auto adds
 missing replies (paid misses). EVALMANY_RECORD=1 refreshes requests in this run.
 Every real call can cost money on every run. Review `evals/cassette.json`.
 Replace `classify` with the function that your app evaluates.

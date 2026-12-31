@@ -156,7 +156,7 @@
     ],
     "omittedTrials": 0
   },
-  "hint": "pytest './@evals/test_app.py::test_refund[Bob'\"'\"'s $case]' './@evals/test_app.py::test_ticket[2]'",
+  "hint": "python -m pytest './@evals/test_app.py::test_refund[Bob'\"'\"'s $case]' './@evals/test_app.py::test_ticket[2]'",
   "regexHints": [
     [
       "vitest",

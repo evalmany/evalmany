@@ -277,7 +277,9 @@ def test_keeps_an_eval_that_the_user_edited(tmp_path: Path, force: list[str]) ->
     assert read(tmp_path, EVAL) == edited
 
 
-@pytest.mark.parametrize(("pm", "evals"), [("uv", "uv run pytest evals"), ("pip", "pytest evals")])
+@pytest.mark.parametrize(
+    ("pm", "evals"), [("uv", "uv run python -m pytest evals"), ("pip", "python -m pytest evals")]
+)
 def test_ends_with_the_next_command_when_it_installed_nothing(
     tmp_path: Path, pm: str, evals: str
 ) -> None:
@@ -917,7 +919,8 @@ def test_the_workflow_continues_after_failed_evals_and_lets_compare_decide(
     assert by_name["Replay the base evals"]["continue-on-error"] is True
     assert by_name["Compare with the base"].get("continue-on-error") is None
     assert (
-        'uv run pytest evals --maxfail=0 --junitxml="$RUNNER_TEMP/head-replay.xml" || status=$?'
+        "uv run python -m pytest evals --maxfail=0 "
+        '--junitxml="$RUNNER_TEMP/head-replay.xml" || status=$?'
         in by_name["Replay the head evals"]["run"]
     )
     assert installs(read(tmp_path, WORKFLOW), tmp_path)[0] == "uv sync"
@@ -973,13 +976,14 @@ def test_generated_pytest_replays_override_fail_fast_and_require_fresh_history(
     for root, results in ((base, (False, True)), (tmp_path, (True, False))):
         put(root, "pytest.ini", "[pytest]\naddopts = -x\n")
         first, second = results
+        put(root, "app.py", f"ANSWERS = {{'A': {first}, 'B': {second}}}\n")
         put(
             root,
             "evals/test_gate.py",
             "import os\n"
+            "from app import ANSWERS as answers\n"
             "from evalmany.core import jsonl_file\n"
             "from evalmany.pytest import describe_eval, eval_case\n"
-            f"answers = {{'A': {first}, 'B': {second}}}\n"
             "if os.getenv('EVALMANY_TEST_RECORDING') == 'old':\n"
             "    answers = {key: not value for key, value in answers.items()}\n"
             "reporters = [jsonl_file(dir='fresh')] if "
@@ -999,6 +1003,8 @@ def test_generated_pytest_replays_override_fail_fast_and_require_fresh_history(
     receipt = tmp_path / "github-output"
     env = {
         **os.environ,
+        "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]),
+        "PYTEST_ADDOPTS": "-p no:xdist",
         "EVALMANY_TEST_PYTHON": Path(sys.executable).as_posix(),
         "BASE": "success",
         "FIRST": "false",
@@ -1008,8 +1014,9 @@ def test_generated_pytest_replays_override_fail_fast_and_require_fresh_history(
         "GITHUB_OUTPUT": receipt.as_posix(),
         "GITHUB_STEP_SUMMARY": (tmp_path / "summary.md").as_posix(),
     }
+    env.pop("PYTHONPATH", None)
     launcher = """
-uv() { shift 2; "$EVALMANY_TEST_PYTHON" -m pytest -p no:xdist "$@"; }
+uv() { shift; "$@"; }
 uvx() {
     shift
     local script='import sys; from evalmany.cli import main; sys.exit(main(sys.argv[1:]))'

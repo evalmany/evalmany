@@ -1,6 +1,6 @@
 """An example eval of a model call. Every run calls the model, which costs money.
 
-Run it with `pytest evals` and OPENROUTER_API_KEY set.
+Run it with `python -m pytest evals` and OPENROUTER_API_KEY set.
 Replace `classify` with the function that your app evaluates.
 """
 

@@ -202,6 +202,7 @@ def init(args: InitArgs, io: Io) -> int:
     if choice.should_install:
         io.install(command, p.dir)
     else:
-        evals = "uv run pytest evals" if choice.pm.value == "uv" else "pytest evals"
+        prefix = "uv run " if choice.pm.value == "uv" else ""
+        evals = f"{prefix}python -m pytest evals"
         io.stdout(f"Next: run the install command above, then {evals}\n")
     return 0

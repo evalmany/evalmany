@@ -349,7 +349,7 @@ describe('the links and the home page that the site needs', () => {
     '',
     '| Runner | Install | Run |',
     '| --- | --- | --- |',
-    '| pytest | `pip install pytest-evalmany` | `pytest` |',
+    '| pytest | `pip install pytest-evalmany` | `python -m pytest` |',
     '',
     '## Packages',
     '',

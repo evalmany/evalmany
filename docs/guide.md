@@ -48,7 +48,7 @@ def test_refund(eval_run: RunFixture) -> None:
 python -m pytest evals -v
 ```
 
-Look for `test_refund` and `PASSED (1/1 trials passed)`.
+Look for `test_refund` and `PASSED (1/1 trials passed)`. Use `python -m pytest` to make project-root modules available to your evals.
 With flat-layout setuptools discovery, add `[tool.setuptools.packages.find]` and set `include` to your package name followed by `*`, so setuptools does not discover `evals/`.
 
 ### Set up by test runner

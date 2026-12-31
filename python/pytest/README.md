@@ -48,7 +48,7 @@ async def test_japan(eval_run: AsyncRunFixture) -> None:
 Run your evals and generate a report:
 
 ```sh
-pytest -v
+python -m pytest -v
 evalmany report eval-results --format markdown
 ```
 
@@ -126,7 +126,7 @@ With flat-layout setuptools discovery, add `[tool.setuptools.packages.find]` and
 
 ### Score with a judge
 
-With `evalmany-judge` installed, save as `test_refunds.py` and run `pytest test_refunds.py`. The fake judge checks the task output without a network call.
+With `evalmany-judge` installed, save as `test_refunds.py` and run `python -m pytest test_refunds.py`. The fake judge checks the task output without a network call.
 
 ```python
 import json
@@ -320,8 +320,8 @@ def test_double_charge(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Set `OPENAI_API_KEY` and run `EVALMANY_RECORD=auto pytest test_triage.py` to add missing replies. Only misses can cost money. Use `EVALMANY_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
-- Run `pytest test_triage.py` without the switch or key to replay. The example reads `EVALMANY_RECORD`, not the library. To generate a replay gate for CI, see [Python `evalmany init`](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md#init).
+- Set `OPENAI_API_KEY` and run `EVALMANY_RECORD=auto python -m pytest test_triage.py` to add missing replies. Only misses can cost money. Use `EVALMANY_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
+- Run `python -m pytest test_triage.py` without the switch or key to replay. The example reads `EVALMANY_RECORD`, not the library. To generate a replay gate for CI, see [Python `evalmany init`](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md#init).
 - Headers are ignored by default, so credentials are not saved. Bodies always count. The replay reference covers header matching and query redaction.
 - A changed request or more identical calls than were recorded returns 404. The model client makes it infrastructure `error`, not quality `fail`. The recipe is tested against a local server.
 
