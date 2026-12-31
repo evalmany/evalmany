@@ -244,14 +244,15 @@ function selectedSyntax(p: Project, runner: Runner, found: Syntax, source: strin
   if (runner === 'vitest') {
     value = ['ts', 'mts', 'cts'].includes(found) ? 'ts' : 'mjs';
     if (value !== found) note = '; Vitest uses ESM';
-  } else if (
-    runner === 'jest' &&
-    ['ts', 'mts', 'cts'].includes(found) &&
-    !jestHasConfiguration(p)
-  ) {
-    const esm = found === 'mts' || (found === 'ts' && p.packageJson['type'] === 'module');
-    value = esm ? 'mjs' : 'cjs';
-    note = '; Jest needs a TypeScript transformer';
+  } else if (runner === 'jest') {
+    if (['ts', 'mts', 'cts'].includes(found)) {
+      if (!jestHasConfiguration(p)) {
+        value = 'js';
+        note = '; Jest needs a TypeScript transformer';
+      }
+    } else {
+      value = 'js';
+    }
   }
   return { value, source: `${source}${note}` };
 }
@@ -262,7 +263,7 @@ export function syntax(p: Project, runner: Runner): { value: Syntax; source: str
     return selectedSyntax(p, runner, extname(test).slice(1) as Syntax, relative(p.dir, test));
   if (existsSync(join(p.dir, 'tsconfig.json')))
     return selectedSyntax(p, runner, 'ts', 'tsconfig.json');
-  return { value: runner === 'jest' ? 'cjs' : 'mjs', source: 'default' };
+  return { value: runner === 'jest' ? 'js' : 'mjs', source: 'default' };
 }
 
 export function workflowPath(p: Project): string {

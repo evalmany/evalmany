@@ -653,7 +653,7 @@ describe('detection', () => {
     const jest = scratch();
     put(jest, 'jest.config.cjs', '');
     expect((await run(jest, ['--yes'])).code).toBe(0);
-    expect(existsSync(join(jest, 'evals/example.eval.test.cjs'))).toBe(true);
+    expect(existsSync(join(jest, 'evals/example.eval.test.js'))).toBe(true);
   });
 });
 
@@ -1096,12 +1096,12 @@ it.each([false, true])(
   async (edited) => {
     const root = scratch();
     expect((await run(root, ['--yes', '--runner', 'jest'])).code).toBe(0);
-    const old = join(root, 'evals/example.eval.test.cjs');
+    const old = join(root, 'evals/example.eval.test.js');
     if (edited) writeFileSync(old, `${readFileSync(old, 'utf8')}\n// user edit\n`);
     const before = files(root);
     const result = await run(root, ['--yes', '--runner', 'vitest', '--force']);
     expect(result.code).toBe(edited ? 1 : 0);
-    expect(result.stdout).toContain('evals/example.eval.test.cjs');
+    expect(result.stdout).toContain('evals/example.eval.test.js');
     if (edited) {
       expect(result.stderr).toContain('manually');
       expect(files(root)).toEqual(before);
@@ -1111,6 +1111,22 @@ it.each([false, true])(
     }
   },
 );
+
+it.each([
+  ['commonjs', 'mjs'],
+  ['module', 'cjs'],
+])('keeps an older Jest example in a %s project (.%s)', async (type, suffix) => {
+  const root = scratch();
+  const name = `example.eval.test.${suffix}`;
+  put(root, 'package.json', JSON.stringify({ type, devDependencies: { jest: '^29.7.0' } }));
+  put(root, 'app.test.js', '// Existing test outside evals\n');
+  put(root, `evals/${name}`, '// My example\n');
+  const result = await run(root, ['--yes', '--force', '--ci', 'none']);
+  expect(result.code, result.stderr).toBe(0);
+  expect(result.stdout).toContain(`kept      evals/${name}`);
+  expect(readdirSync(join(root, 'evals'))).toEqual([name]);
+  expect(readFileSync(join(root, 'evals', name), 'utf8')).toBe('// My example\n');
+});
 
 describe('what a new project does after init', () => {
   it.each(['npm', 'pnpm', 'yarn', 'bun'] as const)(

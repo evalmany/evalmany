@@ -86,7 +86,9 @@ One conflict stops everything: nothing is written, nothing is removed, and the e
 
 ### Retiring example variants
 
-- When the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants.
+- Jest examples use `.js` for JavaScript so that Jest 29 finds them with its default configuration. The project module type selects CommonJS or ESM. TypeScript detection is unchanged.
+- With Jest selected, existing `.cjs` and `.mjs` examples are kept, even with `--force`. Init does not add a second example beside them. Rename the old example to `.js` and match the project module type to use Jest 29's default discovery.
+- In other cases, when the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants.
 - A variant is recognized only if its bytes match a current generated template for its extension.
 - An edited or unrecognized variant is a manual conflict even with `--force`.
 - After migration, the runner must discover exactly one generated example.

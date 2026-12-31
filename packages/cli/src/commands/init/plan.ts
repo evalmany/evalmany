@@ -9,7 +9,7 @@ import {
   rename,
   unlink,
 } from 'node:fs/promises';
-import { basename, dirname, join, sep } from 'node:path';
+import { basename, dirname, extname, join, sep } from 'node:path';
 import { relative } from '@evalmany/core/internal/node';
 import { errorMessage } from '@evalmany/core/util';
 import { NODE_TEST_TAP_FLAGS } from '../node-test-report.js';
@@ -135,6 +135,14 @@ function oldExamples(p: Project, settings: Settings): FilePlan[] {
     const path = join(p.dir, 'evals', `example.eval.test.${syntax}`);
     const before = readInitText(path);
     if (before === undefined) continue;
+    if (settings.runner === 'jest' && (syntax === 'cjs' || syntax === 'mjs')) {
+      rows.push({
+        ...planned(p, path, before, before, false, false),
+        action: 'kept',
+        detail: 'your file; rename it to .js for default Jest 29 discovery',
+      });
+      continue;
+    }
     const generated = generatedExample(before, syntax);
     rows.push({
       path,
@@ -158,7 +166,10 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
     evalPath,
     evalTemplate({ ...settings, moduleType: p.packageJson['type'] }),
   );
-  const files = [evalFile, ...oldExamples(p, settings)];
+  const variants = oldExamples(p, settings);
+  const kept = evalFile.action === 'create' && variants.find((row) => row.action === 'kept');
+  const files = kept ? variants : [evalFile, ...variants];
+  const scriptSyntax = kept ? (extname(kept.path).slice(1) as Syntax) : settings.syntax;
   if (settings.ci === 'github' && (settings.model === 'fake' || settings.replay)) {
     const path = workflowPath(p);
     const before = readInitText(path);
@@ -187,7 +198,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const packagePath = join(p.dir, 'package.json');
   const result = packageScripts(
     p.packageText,
-    scripts(settings.runner, settings.syntax, p.packageJson['type']),
+    scripts(settings.runner, scriptSyntax, p.packageJson['type']),
     settings.force,
   );
   const packageFile = planned(p, packagePath, p.packageText, result.text, true, settings.force);
