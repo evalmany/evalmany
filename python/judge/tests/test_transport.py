@@ -23,6 +23,7 @@ from evalmany.core import (
     run_eval,
     scorer,
 )
+from evalmany.core.internal import call_in_thread
 from evalmany.judge import (
     ModelClient,
     _http,
@@ -253,7 +254,6 @@ def test_exchange_completed_before_deadline_survives_delayed_handoff(
     status: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     now = 10.0
-    call_in_thread = _http.call_in_thread
     detail = b'{"error":{"type":"rejected","message":"provider detail"}}'
 
     async def delayed_handoff(function: Callable[[], Any]) -> Any:
