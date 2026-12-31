@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/replay",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Record and replay HTTP model calls, so LLM evals run in CI with no key, no network and no fees.",
   "keywords": [
     "evalmany",

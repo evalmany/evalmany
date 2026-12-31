@@ -21,6 +21,7 @@ import { ignoresResults, updateGitignore } from '../src/commands/init/gitignore.
 import { packageScripts } from '../src/commands/init/package-json.js';
 import { type FilePlan, writePlan } from '../src/commands/init/plan.js';
 import type { Io } from '../src/commands/output.js';
+import { VERSION } from '../src/version.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const APP_WORKFLOW = `.github/workflows/evalmany-demo-${createHash('sha256').update('apps/demo').digest('hex')}.yml`;
@@ -231,7 +232,7 @@ describe('evalmany init', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual([
       'yarn',
-      expect.arrayContaining(['add', '--dev', '@evalmany/node-test@^0.1.0']),
+      expect.arrayContaining(['add', '--dev', `@evalmany/node-test@^${VERSION}`]),
       root,
     ]);
     expect(existsSync(join(root, '.github'))).toBe(false);
@@ -261,9 +262,9 @@ describe('evalmany init', () => {
         expect(JSON.parse(readFileSync(capture, 'utf8'))).toEqual([
           'install',
           '--save-dev',
-          '@evalmany/core@^0.1.0',
-          '@evalmany/vitest@^0.1.0',
-          'evalmany@^0.1.0',
+          `@evalmany/core@^${VERSION}`,
+          `@evalmany/vitest@^${VERSION}`,
+          `evalmany@^${VERSION}`,
           'vitest@^5.0.3',
         ]);
       } finally {
@@ -487,7 +488,8 @@ describe('evalmany init', () => {
     expect(result.stdout).toContain(
       model === 'ai-sdk' ? 'AI_GATEWAY_API_KEY' : 'OPENROUTER_API_KEY',
     );
-    expect(result.stdout).toContain('@evalmany/replay@^0.1.0');
+    const install = result.stdout.split('\n').find((line) => line.startsWith('install '));
+    expect(install?.split(/\s+/)).toContain(`@evalmany/replay@^${VERSION}`);
     if (model === 'ai-sdk') {
       expect(example).toContain('AI_GATEWAY_API_KEY');
       expect(example).toContain('aiSdkModel({ model: gateway(MODEL) })');

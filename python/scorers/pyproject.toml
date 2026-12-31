@@ -1,12 +1,12 @@
 [project]
 name = "evalmany-scorers"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "Deterministic scorers for evalmany evals."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT AND Unicode-3.0"
 license-files = ["LICENSE", "UNICODE-LICENSE"]
-dependencies = ["evalmany-core>=0.1.0,<0.2"]
+dependencies = ["evalmany-core>=0.1.0a1,<0.2"]
 keywords = ["eval", "evals", "llm", "testing", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",

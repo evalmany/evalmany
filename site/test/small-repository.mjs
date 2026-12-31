@@ -12,7 +12,7 @@ export function smallRepository(root, source) {
     '',
     'The first paragraph.',
     '',
-    '> Pre-release: nothing is published yet.',
+    '> Early alpha: names and formats can change.',
     '',
     '```sh',
     'npm install evalmany',

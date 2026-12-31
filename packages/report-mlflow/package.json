@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/report-mlflow",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Send evalmany eval runs to MLflow (open source or Databricks): metrics, params and trace assessments.",
   "keywords": [
     "evalmany",

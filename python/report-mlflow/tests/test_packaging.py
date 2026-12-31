@@ -9,6 +9,7 @@ from python.core.tests.support import (
     assert_wheel_requirements,
     built_wheel,
     wheel_files,
+    wheel_release_range,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -22,6 +23,6 @@ def test_wheel_contents_and_metadata(tmp_path: Path) -> None:
         } == wheel_files(ROOT / "python/report-mlflow/src", "evalmany/report_mlflow")
         assert "evalmany/__init__.py" not in names
         assert metadata["Name"] == "evalmany-report-mlflow"
-        assert_wheel_requirements(metadata, "evalmany-core>=0.1.0,<0.2")
+        assert_wheel_requirements(metadata, f"evalmany-core{wheel_release_range(metadata)}")
         assert metadata["Requires-Python"] == ">=3.11"
         assert_wheel_license(archive, metadata)

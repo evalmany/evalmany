@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/cases",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Read evalmany eval cases from YAML and TOML files, and write draft cases to YAML or JSON Lines.",
   "keywords": [
     "evalmany",

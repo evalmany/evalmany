@@ -5,7 +5,7 @@
 //   # evalmany
 //   **The tagline.**
 //   The first paragraph.
-//   > Pre-release: ...            (a block quote)
+//   > Early alpha: ...            (a block quote)
 //   ```sh                          (the install command)
 //   ```ts                          (the example; a first line `// file.ts` names the file)
 //   A caption paragraph (optional), then ```sh (the example command), then ```text (its output)
@@ -94,12 +94,12 @@ export function taglineOf(source) {
 
 /**
  * What `llms.txt` says of the project, as plain text: the tagline, the paragraph after it, and the
- * first sentence of the pre-release note.
+ * first sentence of the alpha note.
  */
 export function summaryOf(source) {
   const nodes = parse(source).children;
   const head = headOf(nodes);
-  const note = indexFrom(nodes, head.next, (n) => n.type === 'blockquote', 'a pre-release note');
+  const note = indexFrom(nodes, head.next, (n) => n.type === 'blockquote', 'an alpha note');
   const [status] = toText(nodes[note])
     .replace(/\s+/g, ' ')
     .split(/(?<=[.!?]) /);
@@ -114,7 +114,7 @@ export function readLanding(source, resolve) {
   const nodes = parse(source).children;
   const html = (children) => inlineHtml(children, (url) => resolve(FILE, url));
   const head = headOf(nodes);
-  const note = indexFrom(nodes, head.next, (n) => n.type === 'blockquote', 'a pre-release note');
+  const note = indexFrom(nodes, head.next, (n) => n.type === 'blockquote', 'an alpha note');
   const example = indexFrom(nodes, note, isCode('ts'), 'a ```ts block with the example');
   const install = indexFrom(
     nodes.slice(0, example),
@@ -130,7 +130,7 @@ export function readLanding(source, resolve) {
   return {
     tagline: head.tagline,
     intro: html(head.intro.children),
-    prerelease: html(nodes[note].children.flatMap((paragraph) => paragraph.children ?? [])),
+    alpha: html(nodes[note].children.flatMap((paragraph) => paragraph.children ?? [])),
     install: nodes[install].value,
     example: exampleOf(nodes[example].value),
     caption: caption?.type === 'paragraph' ? html(caption.children) : '',

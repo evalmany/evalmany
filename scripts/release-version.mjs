@@ -92,7 +92,7 @@ function changes(root, projects, version, packages = publishedPackages(root)) {
 }
 /**
  * A package README is the page on npm or PyPI, and a published version keeps it. So it must not say
- * that the package is not released; the root README and the site say that.
+ * that the package is not released.
  */
 const UNRELEASED =
   /\b(?:until|before|after)\s+(?:(?:the\s+)?(?:first\s+)?release|publication)\b|#before-the-first-release\b|\bnot\s+(?:yet\s+)?(?:released|published)\b|\bpre-release:/i;

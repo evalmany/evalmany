@@ -9,8 +9,9 @@
 // - `error.stack`, including `cause.stack`: the trace names the files of the language that
 //   threw. The error name and message stay.
 // - `library.name`: it is the package name of that language (`@evalmany/core` or
-//   `evalmany-core`). The version stays. A name that is not the expected one is left in place,
-//   so the comparison fails.
+//   `evalmany-core`). An unexpected name stays in place so the comparison fails.
+// - `library.version`: convert a Python alpha spelling to its npm spelling. The version
+//   numbers still have to match.
 // Events of cases that run at the same time interleave, and that mix is not part of the
 // contract. That happens only when concurrency is above 1. Then a stable sort groups the events
 // by case, in dataset order. Events that share a case keep the order they were emitted in,
@@ -52,6 +53,14 @@ function deleteStacks(error) {
   if (isRecord(error.cause)) deleteStacks(error.cause);
 }
 
+function normalizeLibrary(library, libraryName) {
+  if (library?.name !== libraryName) return;
+  library.name = '<library>';
+  if (libraryName === 'evalmany-core' && typeof library.version === 'string') {
+    library.version = library.version.replace(/^(\d+\.\d+\.\d+)a(\d+)$/, '$1-alpha.$2');
+  }
+}
+
 /** One event with the fields that are allowed to differ replaced. */
 function normalizeEvent(event, libraryName) {
   // Each run generates its own id.
@@ -69,10 +78,7 @@ function normalizeEvent(event, libraryName) {
     // Elapsed time of the run.
     event.summary.durationMs = 0;
   }
-  if (event.type === 'RunStarted' && event.library?.name === libraryName) {
-    // The package name of this language. A different name is left as it is.
-    event.library.name = '<library>';
-  }
+  if (event.type === 'RunStarted') normalizeLibrary(event.library, libraryName);
   if (
     event.type === 'AttachmentAdded' &&
     event.name === LOG_ATTACHMENT &&

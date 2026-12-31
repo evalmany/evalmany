@@ -20,4 +20,4 @@ In scope:
 
 Out of scope: the example apps, and vulnerabilities in a dependency that evalmany does not expose (report those upstream).
 
-evalmany is pre-release (nothing is on npm or PyPI yet), so a fix lands on `main`.
+evalmany is available on npm and PyPI as an alpha. Fixes go into the next version. We support the latest version and `main`.

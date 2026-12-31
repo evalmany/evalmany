@@ -1243,7 +1243,7 @@ Preview the GitHub workflow before writing it with `init`:
 npx evalmany init --dry-run --yes
 ```
 
-In Python, use `evalmany init --dry-run --yes`. Remove `--dry-run` to write the files. Use a published release before running the generated workflow unchanged.
+In Python, use `evalmany init --dry-run --yes`. Remove `--dry-run` to write the files.
 
 Without `--model`, `init` writes a stub eval that needs no recording: go to step 4. If your evals call a model, do steps 1 to 3 in this order:
 

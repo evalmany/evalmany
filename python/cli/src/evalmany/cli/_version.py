@@ -4,10 +4,19 @@ import re
 import subprocess
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.1.0a1"
 
 # The release build replaces this placeholder with its own commit.
 ACTION_COMMIT = "__EVALMANY_ACTION_COMMIT__"
+
+
+def release_tag(version: str) -> str:
+    """The Git tag for the corresponding Python release."""
+    match = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)(?:a([0-9]+))?", version)
+    if match is None:
+        raise ValueError(f"invalid release version: {version!r}")
+    base, alpha = match.groups()
+    return f"v{base}" if alpha is None else f"v{base}-alpha.{alpha}"
 
 
 def action_commit() -> str:

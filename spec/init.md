@@ -206,7 +206,7 @@ Both CLIs write a workflow with these properties, and each tests them on every g
 #### Triggers, pins and checkouts
 
 - The workflow runs on `pull_request` with `types: [opened, synchronize, reopened, labeled, unlabeled]`, never on `pull_request_target`. Its top-level permissions are `contents: read`.
-- Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `evalmany/evalmany/action` is pinned to the commit of the release that wrote the workflow (the `# v<version>` comment is the version of the CLI). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
+- Every `uses:` names a full 40-digit commit SHA, with the version in a comment. The comment action `evalmany/evalmany/action` is pinned to the commit of the release that wrote the workflow. Both CLIs put its Git tag in the comment (for example, `# v0.1.0-alpha.1`). A build that has no such commit refuses to write a workflow: `the CLI build has no valid action commit`, exit 1.
 - In Python, an editable source checkout resolves the action commit from its Git checkout when a
   workflow is needed. If that is impossible, init refuses to write the workflow and says how to
   obtain a valid pin. A Python wheel or source distribution requires a verified commit containing

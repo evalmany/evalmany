@@ -24,7 +24,7 @@ test('the expanded Start path leads from install to the first report', () => {
   );
   assert.equal(sidebar[0].collapsed, false);
   assert.deepEqual(sidebar[0].items, [
-    { slug: 'before-the-first-release', label: 'Install' },
+    { slug: 'requirements-and-install', label: 'Requirements and install' },
     { slug: 'guide', label: 'First eval' },
     { slug: 'reports-and-ci', label: 'First report' },
     { slug: 'guide/gate-a-pull-request', label: 'CI gate' },

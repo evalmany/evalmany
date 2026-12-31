@@ -23,6 +23,25 @@ const started = event({
   configHash: 'sha256:cd',
 });
 
+it('compares alpha versions across registries without ignoring a different version', () => {
+  const ts = comparableEvents(
+    [{ ...started, library: { ...started.library, version: '0.1.0-alpha.10' } }],
+    [],
+    '@evalmany/core',
+  );
+  const python = (version) =>
+    comparableEvents(
+      [{ ...started, library: { name: 'evalmany-core', version } }],
+      [],
+      'evalmany-core',
+    );
+
+  expect(eventDifference(ts, python('0.1.0a10'))).toBeUndefined();
+  expect(eventDifference(ts, python('0.1.0a11'))).toContain(
+    '$.library.version: "0.1.0-alpha.10" !== "0.1.0-alpha.11"',
+  );
+});
+
 function trial(caseId, trialNumber, extra = {}) {
   return [
     event({ type: 'CaseStarted', caseId, tags: ['a'] }),

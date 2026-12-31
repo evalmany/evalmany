@@ -359,7 +359,8 @@ def test_a_golden_workflow_follows_the_rules_of_the_spec(path: Path) -> None:
             assert re.fullmatch(r"[\w./-]+@[a-f0-9]{40}", step["uses"]), step["uses"]
         if step.get("uses", "").startswith("actions/checkout@"):
             assert step["with"]["persist-credentials"] is False
-    assert f"evalmany/evalmany/action@{SHA} # v0.1.0\n" in text
+    npm_cli = json.loads((ROOT / "packages/cli/package.json").read_text("utf-8"))
+    assert f"evalmany/evalmany/action@{SHA} # v{npm_cli['version']}\n" in text
     assert re.search(r"API_KEY|pull_request_target|secrets\.", text) is None
 
 

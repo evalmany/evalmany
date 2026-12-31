@@ -1,12 +1,12 @@
 [project]
 name = "evalmany-report-mlflow"
-version = "0.1.0"
+version = "0.1.0a1"
 description = "Send evalmany eval runs to MLflow (open source or Databricks) with the standard library only."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["evalmany-core>=0.1.0,<0.2"]
+dependencies = ["evalmany-core>=0.1.0a1,<0.2"]
 keywords = ["eval", "evals", "llm", "mlflow", "databricks", "evalmany"]
 classifiers = [
   "Intended Audience :: Developers",

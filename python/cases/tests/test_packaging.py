@@ -12,6 +12,7 @@ from python.core.tests.support import (
     assert_wheel_requirements,
     built_wheel,
     wheel_files,
+    wheel_release_range,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -27,7 +28,7 @@ def test_cases_wheel_contents_and_requirements(tmp_path: Path) -> None:
         assert "evalmany/__init__.py" not in names
         assert_wheel_requirements(
             metadata,
-            "evalmany-core>=0.1.0,<0.2",
+            f"evalmany-core{wheel_release_range(metadata)}",
             'ruamel-yaml>=0.17.11,<0.20; extra == "yaml"',
         )
         assert metadata["Requires-Python"] == ">=3.11"

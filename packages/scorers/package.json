@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/scorers",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Deterministic scorers for LLM evals: exact, includes, regex, numeric, set match, edit distance, schema, tool calls.",
   "keywords": [
     "evalmany",

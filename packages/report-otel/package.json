@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/report-otel",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Send evalmany eval runs as OpenTelemetry spans through your app's own tracer provider.",
   "keywords": [
     "evalmany",

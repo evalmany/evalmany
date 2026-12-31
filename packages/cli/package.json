@@ -1,6 +1,6 @@
 {
   "name": "evalmany",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Pass-rate trends with 95% intervals, per-run drill-down and a pull request regression gate, from evalmany JSON Lines results.",
   "keywords": [
     "evalmany",

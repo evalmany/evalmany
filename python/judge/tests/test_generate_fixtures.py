@@ -118,8 +118,16 @@ def _load(name: str) -> list[dict[str, Any]]:
     return calls
 
 
+class _StoppedClock(asyncio.SelectorEventLoop):
+    """A loop whose time stands still: a fixture limit of 1 ms cannot expire on a busy machine."""
+
+    def time(self) -> float:
+        return 0.0
+
+
 def _run(fake: Fake, options: dict[str, Any]) -> Any:
-    return asyncio.run(generate_cases(model=fake.client(), **_keywords(options)))
+    with asyncio.Runner(loop_factory=_StoppedClock) as runner:
+        return runner.run(generate_cases(model=fake.client(), **_keywords(options)))
 
 
 def test_the_packaged_template_is_the_spec_file() -> None:

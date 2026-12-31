@@ -52,10 +52,12 @@ it('changes a clean checkout together, including internal extras, and refuses pa
     git('checkout', '--quiet', '--detach', 'HEAD');
     const path = join(root, 'packages/core/src/version.ts');
     const original = readFileSync(path, 'utf8');
+    const next = '0.91.0-alpha.77';
+    const pythonNext = '0.91.0a77';
     expect(() => setVersion(root, '1.2.0-INVALID')).toThrow(/version/);
     expect(git('status', '--porcelain')).toBe('');
     writeFileSync(path, `${original} `);
-    expect(() => setVersion(root, '0.1.0-alpha.1')).toThrow(/clean/);
+    expect(() => setVersion(root, next)).toThrow(/clean/);
     expect(() =>
       execFileSync(process.execPath, [join(process.cwd(), 'scripts/release.mjs')], {
         cwd: root,
@@ -102,7 +104,7 @@ it('changes a clean checkout together, including internal extras, and refuses pa
       ]);
     const before = snapshot();
     expect(() =>
-      setVersion(root, '0.1.0-alpha.1', (file, text) => {
+      setVersion(root, next, (file, text) => {
         if (!file.endsWith('uv.lock')) return writeFileSync(file, text);
         writeFileSync(file, 'partial lock');
         throw new Error('disk full');
@@ -112,22 +114,23 @@ it('changes a clean checkout together, including internal extras, and refuses pa
     expect(git('status', '--porcelain')).toBe('');
     const lock = join(root, 'uv.lock');
     const lines = readFileSync(lock, 'utf8').split('\n');
-    setVersion(root, '0.1.0-alpha.1');
-    expect(checkVersion(root)).toBe('0.1.0-alpha.1');
+    setVersion(root, next);
+    expect(checkVersion(root)).toBe(next);
     // Only the workspace projects move: a release must not upgrade a third-party package.
     const changed = readFileSync(lock, 'utf8')
       .split('\n')
       .flatMap((line, i) => (line === lines[i] ? [] : [`${lines[i - 1].trim()} ${line.trim()}`]));
     expect(changed.sort()).toEqual(
       readPythonProjects(root)
-        .map(({ name }) => `name = "${name}" version = "0.1.0a1"`)
+        .map(({ name }) => `name = "${name}" version = "${pythonNext}"`)
         .sort(),
     );
-    writeFileSync(lock, readFileSync(lock, 'utf8').replace('version = "0.1.0a1"', 'version = "0"'));
+    const locked = readFileSync(lock, 'utf8');
+    writeFileSync(lock, locked.replace(`version = "${pythonNext}"`, 'version = "0"'));
     expect(() => checkVersion(root)).toThrow(/uv\.lock/);
-    writeFileSync(lock, readFileSync(lock, 'utf8').replace('version = "0"', 'version = "0.1.0a1"'));
+    writeFileSync(lock, locked);
     expect(readFileSync(join(root, 'python/judge/pyproject.toml'), 'utf8')).toContain(
-      '[yaml]>=0.1.0a1,<0.2',
+      `[yaml]>=${pythonNext},<0.92`,
     );
     writeFileSync(path, original.replace(/'[^']+';/, "'99.0.0';"));
     expect(() => checkVersion(root)).toThrow(/version.ts/);

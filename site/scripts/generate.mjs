@@ -17,7 +17,7 @@
 //   python/*/README.md                        ->  reference/python/<name>  (`judge` split by `##`)
 //   examples/*/README.md                      ->  examples/<name>, and examples (their index)
 //   README.md, `## Packages`                  ->  reference (the package tables, with their lead-in)
-//   README sections                           ->  requirements, pre-release, reports, other tools
+//   README sections                           ->  requirements, reports, other tools
 //   README.md, its top                        ->  the landing page (see `landing.mjs`)
 import {
   existsSync,
@@ -65,7 +65,7 @@ const generatedPaths = [
   'comparison.md',
   'comparison',
   'requirements-and-install.md',
-  'before-the-first-release.md',
+  'before-the-first-release.md', // Remove the old generated page so it cannot shadow the redirect.
   'reports-and-ci.md',
   'use-something-else-when.md',
 ];
@@ -355,7 +355,6 @@ export function generate({ root = repoRoot, out = docsDir, landing = landingFile
 /** README sections that are their own pages. The slug is the GitHub id of the heading. */
 const README_PAGES = new Set([
   'requirements-and-install',
-  'before-the-first-release',
   'reports-and-ci',
   'use-something-else-when',
 ]);

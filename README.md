@@ -6,20 +6,17 @@
 
 evalmany runs repeated trials and records the results in the test runner you already use. Score each answer, then compare runs before you merge a change.
 
-> Pre-release: not published to npm or PyPI yet. Run the recorded example from a clone below, or [install built packages in your app](#before-the-first-release).
-> Node.js 22.23.4–24: run `corepack enable pnpm`.
-> Node.js 25 or later: run `npm install --global pnpm@12.16.1`.
+> Early alpha: names and formats can change before 0.1.0. See the [changelog](CHANGELOG.md).
 
-Try the recorded SDK example from a clone:
+In your Vitest project, install evalmany:
 
 ```sh
-git clone https://github.com/evalmany/evalmany && cd evalmany
-pnpm install && pnpm build
-cd examples/minimal
-node ../../scripts/run-offline.mjs "pnpm test"  # offline: replays recorded replies; no API key
+npm install --save-dev @evalmany/core @evalmany/vitest vitest evalmany
 ```
 
-In your own app, [install the packages](#requirements-and-install) and add this standalone eval:
+Run `npx evalmany init` for starter files and a PR workflow, or add the standalone eval below. For Jest, `node:test` or pytest, see [Requirements and install](#requirements-and-install).
+
+Add this file to your project:
 
 ```ts
 // evals/classify.eval.test.ts
@@ -69,6 +66,8 @@ npx vitest run evals --reporter=verbose
 
 ## Requirements and install
 
+Install evalmany in the project that runs your tests.
+
 | Runner                                      | Requirements                                                                                                                  | Install                                                                  | Run                                       |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- |
 | [Vitest](packages/vitest/README.md)         | Node.js 22.23.4+, TypeScript 5.4+, Vitest `^4.1.12 \|\| ^5.0.3`                                                               | `npm install --save-dev @evalmany/core @evalmany/vitest vitest evalmany` | `npx vitest run evals --reporter=verbose` |
@@ -82,39 +81,6 @@ npx vitest run evals --reporter=verbose
 - **Install problems:** `npm` installs into the nearest parent folder with a `package.json` ([check that folder first](packages/cli/README.md#install)). Upgrade from Vitest 3 before you install `@evalmany/vitest`. For `EBADENGINE` or a resolver error, see [Fix an install error](docs/guide.md#fix-an-install-error). For an Anthropic `temperature` error, see [Judges](docs/guide.md#judges-for-free-text-with-a-calibration).
 - **Your own runner adapter:** See [Runner adapters](packages/core/README.md#runner-adapters).
 
-## Before the first release
-
-[Set up Node.js and pnpm](CONTRIBUTING.md#development) before you build from a clone. Run these commands in a POSIX shell:
-
-```sh
-git clone https://github.com/evalmany/evalmany && cd evalmany
-pnpm install && pnpm build
-EVALMANY_DIST="$(mktemp -d)"
-pnpm --filter './packages/*' --filter '!@evalmany/studio' pack --pack-destination "$EVALMANY_DIST"
-```
-
-For Python, install [uv](https://docs.astral.sh/uv/) and build the wheels too:
-
-```sh
-uv build --all-packages --out-dir "$EVALMANY_DIST"
-```
-
-Switch to your app and install the tarballs or wheels. A Node.js project needs a `package.json` first ([Install](packages/cli/README.md#install)). For Vitest and the npm CLI:
-
-```sh
-npm install --save-dev "$EVALMANY_DIST"/evalmany-core-[0-9]*.tgz "$EVALMANY_DIST"/evalmany-vitest-[0-9]*.tgz "$EVALMANY_DIST"/evalmany-[0-9]*.tgz vitest
-```
-
-For pytest and the Python CLI:
-
-```sh
-python -m pip install "$EVALMANY_DIST"/evalmany_core-[0-9]*.whl "$EVALMANY_DIST"/pytest_evalmany-[0-9]*.whl "$EVALMANY_DIST"/evalmany-[0-9]*.whl
-```
-
-Use `ls "$EVALMANY_DIST"` to find the other archives. The fresh directory keeps each pattern above to one version.
-
-To run the [examples](examples) inside the clone, run `pnpm install && pnpm build` (TypeScript) or `uv sync` (Python) at its root first.
-
 ## Start here
 
 - Run a keyless eval first: [Vitest](examples/minimal) or [pytest](examples/quickstart-pytest). Write your own with the [guide](docs/guide.md).
@@ -123,20 +89,31 @@ To run the [examples](examples) inside the clone, run `pnpm install && pnpm buil
 - [Gate a pull request](docs/guide.md#gate-a-pull-request) with recorded replies. Browse all [examples](examples) or [migration notes](docs/migrating.md).
 - Using a coding agent? Point it at [llms.txt](https://evalmany.com/llms.txt), the index of the docs in Markdown.
 
+### Run the recorded SDK example
+
+[Set up Node.js and pnpm](CONTRIBUTING.md#development), then run the example from a clone. It replays saved replies without an API key.
+
+```sh
+git clone https://github.com/evalmany/evalmany && cd evalmany
+pnpm install && pnpm build
+cd examples/minimal
+node ../../scripts/run-offline.mjs "pnpm test"
+```
+
 ## Reports and CI
 
 Read `eval-results/` with the CLI installed in your app:
 
 ```sh
 npx evalmany report eval-results --out eval-results/report.html
-# Or, in the Python environment where you installed the wheels:
+# Or, in your Python environment:
 evalmany report eval-results --format markdown
 ```
 
 - In a synced Python clone, run `uv run --no-sync evalmany report eval-results --format markdown`.
 - Keep HTML reports private: they include case inputs and outputs.
 - Save a baseline to [compare runs](docs/guide.md#history-and-reports) for trends or gating.
-- Run `npx evalmany init` (TypeScript) or `evalmany init` (Python) to write a GitHub PR workflow. Wait for a published release before running it unchanged ([Gate a pull request](docs/guide.md#gate-a-pull-request)).
+- Run `npx evalmany init` (TypeScript) or `evalmany init` (Python) to write a [GitHub PR workflow](docs/guide.md#gate-a-pull-request).
 - Preview [what a reviewer sees](docs/guide.md#what-a-reviewer-sees-on-a-pull-request) for a regression, an outage, and a replay miss.
 
 ## Packages

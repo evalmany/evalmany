@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/vitest",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Run evalmany LLM evals as Vitest 4 and 5 tests: one test per case, a verdict from repeated trials.",
   "keywords": [
     "evalmany",

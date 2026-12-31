@@ -1,6 +1,6 @@
 # Support
 
-evalmany is pre-1.0 and pre-release: nothing is on npm or PyPI yet. The API can change between 0.x versions, and a fix lands on `main` rather than on an older line. Only the latest version and `main` are supported.
+evalmany is available on npm and PyPI as an alpha. The API can change between 0.x versions. Fixes go into the next version. We support the latest version and `main`.
 
 ## Where to ask
 

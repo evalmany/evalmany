@@ -133,6 +133,8 @@ test('llms.txt lists each docs page once, with a note, under a section', () => {
   const { pages, files } = here;
   const index = files.get('llms.txt');
   assert.match(index, /^# evalmany\n\n> /);
+  assert.match(index, /^- Early alpha:.*before 0\.1\.0\.$/m);
+  assert.doesNotMatch(index, /before-the-first-release/);
   const listed = [];
   let section;
   for (const line of index.split('\n')) {
@@ -219,12 +221,7 @@ test('a bundle holds the pages of its language and the shared pages, and says so
     return existsSync(manifest) && JSON.parse(readFileSync(manifest, 'utf8')).private === true;
   });
   assert.ok(unpublished.includes('studio'));
-  const sections = [
-    'requirements-and-install',
-    'before-the-first-release',
-    'reports-and-ci',
-    'use-something-else-when',
-  ];
+  const sections = ['requirements-and-install', 'reports-and-ci', 'use-something-else-when'];
   /** The guide pages that each bundle leaves out, because they are about the other language. */
   const leftOut = {
     typescript: ['guide/python'],

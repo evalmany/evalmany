@@ -105,13 +105,15 @@ async def write_sample(path: Path) -> None:
 
 
 def normalized(text: str) -> list[dict[str, Any]]:
-    """The events of a record, with the run id, the times and the durations replaced.
+    """The events with run IDs, times, durations and library versions replaced.
 
-    Those values differ in every run. The rest of the record must be the same.
+    Those fields can differ between a fresh run and the historical fixture.
     """
     events = [json.loads(line) for line in text.splitlines()]
     for event in events:
         event.update(runId="run", time="time")
+        if event["type"] == "RunStarted" and "version" in event["library"]:
+            event["library"]["version"] = "version"
         if "durationMs" in event:
             event["durationMs"] = 0
         if "summary" in event:

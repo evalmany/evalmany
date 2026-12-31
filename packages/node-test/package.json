@@ -1,6 +1,6 @@
 {
   "name": "@evalmany/node-test",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "description": "Run evalmany LLM evals as node:test tests: one test per case, a verdict from repeated trials.",
   "keywords": [
     "evalmany",
