@@ -50,22 +50,32 @@ describe('Python release age', () => {
     const result = checkAge(root);
     expect(result.status, result.stderr).toBe(0);
   });
-  it('rejects a younger wheel unless both the package and version are reviewed', () => {
-    const dir = scratch('release-age-');
-    const date = new Date(Date.now() - 3600000).toISOString();
-    const run = (config) => {
-      writeFiles(dir, {
-        'pyproject.toml': `[tool.uv]\n${config}\n`,
-        'uv.lock': `[[package]]
+  const policy = 'exclude-newer = "7 days"';
+  const uploaded = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+  function checkWheel(dir, date, config = policy) {
+    writeFiles(dir, {
+      'pyproject.toml': `[tool.uv]\n${config}\n`,
+      'uv.lock': `[[package]]
 name = "demo"
 version = "2.1.0"
 source = {registry = "https://pypi.org/simple"}
 sdist = {upload-time = "2020-01-01T00:00:00Z"}
 wheels = [{upload-time = "${date}"}]`,
-      });
-      return checkAge(dir);
-    };
-    const policy = 'exclude-newer = "7 days"';
+    });
+    return checkAge(dir);
+  }
+  it('checks the seven-day wheel age boundary without an exception', () => {
+    const dir = scratch('release-age-');
+    const young = checkWheel(dir, uploaded(167));
+    expect(young.status, young.stderr).toBe(1);
+    expect(young.stderr).toContain('demo==2.1.0');
+    const old = checkWheel(dir, uploaded(169));
+    expect(old.status, old.stderr).toBe(0);
+  });
+  it('rejects a younger wheel unless both the package and version are reviewed', () => {
+    const dir = scratch('release-age-');
+    const date = uploaded(1);
+    const run = (config) => checkWheel(dir, date, config);
     const exception = `${policy}\nexclude-newer-package = { demo = "${date}" }`;
     expect(run('exclude-newer = "6 days"').stderr).toMatch(/7 days/);
     expect(run(policy).stderr).toMatch(/demo==2\.1\.0.*hours.*exclude-newer-package/);
