@@ -505,26 +505,8 @@ def test_ctrl_c_between_lookahead_tests_stops_the_run(pytester: pytest.Pytester)
                     raise KeyboardInterrupt
         """,
     )
-    result = pytester.runpytest_subprocess(
-        "-v",
-        "-p",
-        "no:xdist",
-        "-p",
-        "no:timeout",
-        "-p",
-        "no:asyncio",
-        "-p",
-        "no:anyio",
-        "-p",
-        "no:hypothesis",
-        "-p",
-        "no:rerunfailures",
-        "-p",
-        "no:random_order",
-        "-p",
-        "no:cov",
-        timeout=60,
-    )
+    # pytest-asyncio's autouse fixture disables look-ahead, so the interrupt misses the second task.
+    result = pytester.runpytest_subprocess("-v", "-p", "no:asyncio", timeout=60)
     assert result.ret == pytest.ExitCode.INTERRUPTED
     run = read_run(pytester)
     assert run.summary["cases"]["pass"] == 1

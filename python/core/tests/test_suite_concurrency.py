@@ -209,6 +209,33 @@ async def test_session_interrupt_only_stops_unfinished_selection(
     assert bool(problems) is remaining
 
 
+@asynctest
+async def test_interrupted_worker_still_owns_started_lookahead() -> None:
+    reporter = MemoryReporter()
+    started = asyncio.Event()
+
+    async def task(value: str) -> str:
+        if value == "b":
+            started.set()
+            await asyncio.Event().wait()
+        await started.wait()
+        return value
+
+    suite = create_suite(
+        EvalDefinition(
+            "lookahead",
+            Dataset(cases=[EvalCase(id=i, input=i, expected=i) for i in "ab"]),
+            task,
+            [equals],
+        ),
+        concurrency=2,
+        reporters=[reporter],
+    )
+    await suite.tests[0].run()
+    await suite.close(interrupted=True, owned={"a"})
+    assert reporter.events[-1]["summary"]["stoppedBy"] == "signal"
+
+
 @pytest.mark.parametrize("concurrency", _ABORT["closeDuringCancellation"])
 @asynctest
 async def test_close_preserves_cancellation_during_cleanup(concurrency: int) -> None:

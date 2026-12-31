@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import TracebackType
 from typing import Any, Generic, NoReturn, TypeVar
@@ -258,11 +258,15 @@ class _SuiteBase:
             by_id = self._checked.selected_by_id
             self._queue = [by_id[name] for name in names if name in by_id]
 
-    async def close(self, *, interrupted: bool = False) -> list[str]:
+    async def close(
+        self, *, interrupted: bool = False, owned: Collection[str] | None = None
+    ) -> list[str]:
         """Ends the run, closes the reporters, and returns what fails the suite, one line each.
 
         Pass `interrupted=True` if the runner was interrupted. A selected case left unfinished
         stops the run by `signal`. Closing alone does not count as an interruption.
+        `owned` limits the selection to case IDs assigned to this session, excluding runner skips.
+        By default all selected cases count. A case the run started always counts.
 
         Call it once, from a hook that runs after the tests. Each reporter has at most the greater
         of the trial timeout and 120 seconds to deliver its events and close. The lines are, in
@@ -306,7 +310,10 @@ class _SuiteBase:
         if self._run is None:
             return []
         if interrupted and any(
-            case.skip is None and case.id not in self._run._results for case in self._queue
+            case.skip is None
+            and case.id not in self._run._results
+            and (owned is None or case.id in owned or case.id in self._run._started_ids)
+            for case in self._queue
         ):
             self._run._stop("signal")
         return problems(
@@ -474,14 +481,17 @@ class Suite(_SuiteBase):
         )
         return await super()._run_checks()
 
-    async def close(self, *, interrupted: bool = False) -> list[str]:
+    async def close(
+        self, *, interrupted: bool = False, owned: Collection[str] | None = None
+    ) -> list[str]:
         """Reports unreported look-ahead failures and close problems.
 
         Pass `interrupted=True` if the runner was interrupted before all selected cases finished.
+        `owned` limits unstarted cases to the IDs assigned to this session and not skipped.
         """
         __tracebackhide__ = True
         self._aborted = True
-        lines = await super().close(interrupted=interrupted)
+        lines = await super().close(interrupted=interrupted, owned=owned)
         await asyncio.gather(
             *(entry.task for entry in self._pending.values()), return_exceptions=True
         )

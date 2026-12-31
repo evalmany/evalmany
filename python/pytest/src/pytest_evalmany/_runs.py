@@ -294,7 +294,13 @@ class SuiteRun:
                 remaining -= size
         return "\n".join(lines)
 
-    def close(self, *, report_missing: bool = True, interrupted: bool = False) -> list[str]:
+    def close(
+        self,
+        *,
+        report_missing: bool = True,
+        interrupted: bool = False,
+        owned: set[str] | None = None,
+    ) -> list[str]:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.
 
         It returns nothing when no test ran. A worker may defer its missing-case line until the
@@ -304,13 +310,7 @@ class SuiteRun:
         if runner is None:
             return []
         try:
-            if interrupted and self._skipped:
-                interrupted = any(
-                    name not in self._skipped and name not in self._outcomes.cases
-                    for name in self._suite.unskipped_case_ids
-                    if self._selected is None or name in self._selected
-                )
-            lines = self._call(self._suite.close(interrupted=interrupted))
+            lines = self._call(self._suite.close(interrupted=interrupted, owned=owned))
             if self._worker:
                 self._partial_cases = self._call(self._suite.partial_cases())
             counted, missing = self.missing() if report_missing else ([], [])
@@ -396,6 +396,7 @@ class Registry:
         self.problems: list[str] = []
         self._worker = worker
         self._grouped_files = grouped_files
+        self.assigned: set[str] | None = set() if worker and not grouped_files else None
         self._selected: dict[Declaration, list[tuple[str, pytest.Item]]] = {}
         self._skipped: dict[Declaration, set[str]] = {}
         self.skipped_nodes: set[str] = set()
@@ -462,7 +463,17 @@ class Registry:
         runs, self.runs = self.runs, {}
         for declaration, run in runs.items():
             try:
-                lines = run.close(report_missing=not self._worker, interrupted=interrupted)
+                owned = None
+                if interrupted:
+                    owned = {
+                        name
+                        for name, item in self._selected.get(declaration, ())
+                        if item.nodeid not in self.skipped_nodes
+                        and (self.assigned is None or item.nodeid in self.assigned)
+                    }
+                lines = run.close(
+                    report_missing=not self._worker, interrupted=interrupted, owned=owned
+                )
                 if self._worker:
                     counted, missing = run.missing()
                     if missing:

@@ -280,6 +280,16 @@ def pytest_collection_finish(session: pytest.Session) -> Generator[None, None, N
 
 
 @pytest.hookimpl(tryfirst=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> None:
+    """The current and next test are assigned to this worker, not merely collected by it."""
+    assigned = item.config.stash[REGISTRY].assigned
+    if assigned is not None:
+        assigned.add(item.nodeid)
+        if nextitem is not None:
+            assigned.add(nextitem.nodeid)
+
+
+@pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item: pytest.Item) -> None:
     """Refuse native xfail before pytest starts fixtures."""
     __tracebackhide__ = True

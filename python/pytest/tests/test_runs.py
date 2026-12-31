@@ -498,7 +498,7 @@ class TestRegistry:
         broken = registry.run_of(declared("a"))
         registry.run_of(declared("b", reporters=[Failing()])).run_test("b")
 
-        def cannot_close(**_options: bool) -> list[str]:
+        def cannot_close(**_options: object) -> list[str]:
             raise error
 
         monkeypatch.setattr(broken, "close", cannot_close)
