@@ -1091,43 +1091,6 @@ it.each([
   expect(readFileSync(path, 'utf8')).toBe(before);
 });
 
-it.each([false, true])(
-  'retires only an unedited old runner example, edited: %s',
-  async (edited) => {
-    const root = scratch();
-    expect((await run(root, ['--yes', '--runner', 'jest'])).code).toBe(0);
-    const old = join(root, 'evals/example.eval.test.js');
-    if (edited) writeFileSync(old, `${readFileSync(old, 'utf8')}\n// user edit\n`);
-    const before = files(root);
-    const result = await run(root, ['--yes', '--runner', 'vitest', '--force']);
-    expect(result.code).toBe(edited ? 1 : 0);
-    expect(result.stdout).toContain('evals/example.eval.test.js');
-    if (edited) {
-      expect(result.stderr).toContain('manually');
-      expect(files(root)).toEqual(before);
-    } else {
-      expect(readdirSync(join(root, 'evals'))).toEqual(['example.eval.test.mjs']);
-      expect(readFileSync(join(root, 'package.json'), 'utf8')).toContain('vitest run evals');
-    }
-  },
-);
-
-it.each([
-  ['commonjs', 'mjs'],
-  ['module', 'cjs'],
-])('keeps an older Jest example in a %s project (.%s)', async (type, suffix) => {
-  const root = scratch();
-  const name = `example.eval.test.${suffix}`;
-  put(root, 'package.json', JSON.stringify({ type, devDependencies: { jest: '^29.7.0' } }));
-  put(root, 'app.test.js', '// Existing test outside evals\n');
-  put(root, `evals/${name}`, '// My example\n');
-  const result = await run(root, ['--yes', '--force', '--ci', 'none']);
-  expect(result.code, result.stderr).toBe(0);
-  expect(result.stdout).toContain(`kept      evals/${name}`);
-  expect(readdirSync(join(root, 'evals'))).toEqual([name]);
-  expect(readFileSync(join(root, 'evals', name), 'utf8')).toBe('// My example\n');
-});
-
 it.each([
   ['commonjs', '^7.0.4', undefined, 1],
   ['commonjs', '^6.0.214 || ^7.0.4', '7.0.4', 1],

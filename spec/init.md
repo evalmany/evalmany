@@ -54,20 +54,20 @@ The TypeScript CLI detects runners from declared runner dependencies, runner con
 
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
-Python init exits 1 before writing when setuptools would discover both a package in the project root and `evals/` in a flat layout. This includes the default setuptools backend when a project has no declared build backend. Init checks explicit package and layout settings in `pyproject.toml`, `setup.cfg` and `setup.py` without running `setup.py`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. Without `[project]` metadata, it also gives a `setup.cfg` filter that needs no metadata change. It does not edit packaging settings.
+Python init exits 1 before writing when a project declares `[project]` and a setuptools `[build-system]`, and flat-layout discovery would include both `evals/` and another top-level package. It skips this check when `[tool.uv]` sets `package = false`, when package discovery is configured explicitly, when `setup.py` exists, or when it cannot read `setup.cfg`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. It does not edit packaging settings.
 
 ## Plan
 
 Init builds the text of each file, reads the file on disk and gives it one action. Reading keeps the bytes as they are: no line ending changes.
 
-| Action      | Meaning                                                                                                                |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `create`    | The file does not exist. Init writes it                                                                                |
-| `unchanged` | The file holds the text that init would write                                                                          |
-| `update`    | The file differs. Init writes the new text                                                                             |
-| `kept`      | The example eval exists with another text. It is the user's, so init leaves it                                         |
-| `conflict`  | The file differs, and init does not replace it                                                                         |
-| `remove`    | With `--force`, remove an intact owned workflow that init no longer needs, or a recognized obsolete TypeScript example |
+| Action      | Meaning                                                                        |
+| ----------- | ------------------------------------------------------------------------------ |
+| `create`    | The file does not exist. Init writes it                                        |
+| `unchanged` | The file holds the text that init would write                                  |
+| `update`    | The file differs. Init writes the new text                                     |
+| `kept`      | The example eval exists with another text. It is the user's, so init leaves it |
+| `conflict`  | The file differs, and init does not replace it                                 |
+| `remove`    | With `--force`, remove an intact owned workflow that init no longer needs      |
 
 There are two kinds of file:
 
@@ -77,7 +77,7 @@ There are two kinds of file:
 
 A row has a path, an action and, for a conflict, a detail that says why.
 
-- The rows list the example eval, any obsolete TypeScript examples, the workflow (or its removal), `.gitignore`, then the manifest.
+- The rows list the example eval, the workflow (or its removal), `.gitignore`, then the manifest.
 - Paths are relative to the Git root, or to the project folder if there is no Git root.
 - The separator is `/`.
 
@@ -86,14 +86,7 @@ One conflict stops everything: nothing is written, nothing is removed, and the e
 - A second run after a successful run, and after its install, gives `unchanged` for every row and exit code 0.
 - [plan-states.json](fixtures/init/plan-states.json) pins the actions.
 
-### Retiring example variants
-
-- Jest examples use `.js` for JavaScript so that Jest 29 finds them with its default configuration. The project module type selects CommonJS or ESM. TypeScript detection is unchanged.
-- With Jest selected, existing `.cjs` and `.mjs` examples are kept, even with `--force`. Init does not add a second example beside them. Rename the old example to `.js` and match the project module type to use Jest 29's default discovery.
-- In other cases, when the TypeScript runner or syntax changes the example extension, init plans the retirement of other `example.eval.test.*` variants.
-- A variant is recognized only if its bytes match a current generated template for its extension.
-- An edited or unrecognized variant is a manual conflict even with `--force`.
-- After migration, the runner must discover exactly one generated example.
+Init plans only the example path for the selected runner and syntax. Jest examples use `.js` for JavaScript so that Jest 29 finds them with its default configuration. The project module type selects CommonJS or ESM.
 
 ## Output
 
@@ -111,7 +104,7 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
-When a Python project has `requirements.txt` but no project dependencies in `pyproject.toml`, init warns once on stderr that the generated CI install uses `pyproject.toml` and suggests `uv add -r requirements.txt`.
+When init plans a workflow for a Python project with `[project]` and `requirements.txt`, it warns on stderr if neither project dependencies nor any dependency group that uv syncs by default declares a dependency. It suggests `uv add -r requirements.txt`.
 
 A **diff** has one hunk. Find the common prefix, then the common suffix of the remaining lines. If all lines match, print nothing. Otherwise keep at most three lines of the prefix nearest the change and three lines of the suffix nearest the change.
 
@@ -135,7 +128,7 @@ Init changes nothing until it has the new text of every file. It writes in this 
 
 1. Init stages each new text in its target folder, creating missing folders as needed. It creates the temporary file `.<name>.<random>.tmp` exclusively, then writes and closes it.
 2. Before changing destinations, init checks that each file still has the planned UTF-8 bytes, or that its path has no entry if the file was absent. A directory or dangling link is an entry. A conflict stops all destination changes, even with `--force`.
-   Both CLIs report a changed file as `<path> changed since planning; rerun evalmany init`. The path identifies the workflow or the obsolete example, not a separate class of stale-plan error.
+   Both CLIs report a changed file as `<path> changed since planning; rerun evalmany init`.
 3. Init rechecks each removal and update just before unlinking or replacing it. It processes removals before writes. For a create, init hard-links the closed draft to the destination without replacing any entry that appeared. If the filesystem does not support the hard link, init fails instead of falling back to a replacing or partial write.
 
 Init cleans up only drafts it created that a rename did not consume.

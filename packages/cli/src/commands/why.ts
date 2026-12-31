@@ -114,11 +114,13 @@ function caseAppears(
   projected: WeakMap<ReadEvent, DecodedEvent>,
   caseId: string,
 ): boolean {
-  return run.events.some((event) => {
-    const decoded = projected.get(event);
-    if (decoded?.type === 'CaseStarted') return decoded.caseId === caseId;
-    return decoded?.type === 'CaseCompleted' && decoded.record.caseId === caseId;
-  });
+  return run.events.some((event) => recordedCaseId(projected.get(event)) === caseId);
+}
+
+function recordedCaseId(event: DecodedEvent | undefined): string | undefined {
+  if (event?.type === 'CaseStarted') return event.caseId;
+  if (event?.type === 'CaseCompleted') return event.record.caseId;
+  return undefined;
 }
 
 async function* candidates(
@@ -151,15 +153,11 @@ function collectCases(
   let found = false;
   for (const event of run.events) {
     const decoded = projected.get(event);
-    if (decoded?.type === 'CaseCompleted') {
-      const { record } = decoded;
-      cases.set(record.caseId, record);
-      ids?.add(record.caseId);
-      found ||= record.caseId === caseId;
-    } else if (decoded?.type === 'CaseStarted') {
-      ids?.add(decoded.caseId);
-      found ||= decoded.caseId === caseId;
-    }
+    const id = recordedCaseId(decoded);
+    if (id === undefined) continue;
+    if (decoded?.type === 'CaseCompleted') cases.set(id, decoded.record);
+    ids?.add(id);
+    found ||= id === caseId;
   }
   return found ? cases : undefined;
 }

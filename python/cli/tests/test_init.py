@@ -111,10 +111,8 @@ def temporary_files(root: Path) -> list[str]:
 
 
 _PROJECT = '[project]\nname = "demo"\nversion = "0.1.0"\n'
-_SETUPTOOLS = (
-    '[build-system]\nrequires = ["setuptools>=61"]\nbuild-backend = "setuptools.build_meta"\n'
-    + _PROJECT
-)
+_BUILD = '[build-system]\nrequires = ["setuptools>=61"]\nbuild-backend = "setuptools.build_meta"\n'
+_SETUPTOOLS = _BUILD + _PROJECT
 _PACKAGE = "demo_pkg/__init__.py"
 _MANIFEST = "pyproject.toml"
 
@@ -123,17 +121,35 @@ _MANIFEST = "pyproject.toml"
     ("contents", "exit_code"),
     [
         pytest.param({_MANIFEST: _SETUPTOOLS, _PACKAGE: ""}, 1, id="flat"),
-        pytest.param({_MANIFEST: _PROJECT, _PACKAGE: ""}, 1, id="default-backend"),
-        pytest.param({_MANIFEST: _PROJECT, "demo_pkg/client.py": ""}, 1, id="namespace"),
+        pytest.param({_MANIFEST: _PROJECT, _PACKAGE: ""}, 0, id="no-build-system"),
+        pytest.param(
+            {_MANIFEST: _PROJECT + "\n[tool.uv]\npackage = true\n", _PACKAGE: ""},
+            0,
+            id="no-build-system-with-uv-package-override",
+        ),
+        pytest.param({_MANIFEST: _BUILD, _PACKAGE: ""}, 0, id="no-project"),
+        pytest.param({_MANIFEST: "[tool.ruff]\n", _PACKAGE: ""}, 0, id="tool-settings-only"),
+        pytest.param(
+            {_MANIFEST: _SETUPTOOLS + "\n[tool.uv]\npackage = false\n", _PACKAGE: ""},
+            0,
+            id="uv-package-disabled",
+        ),
+        pytest.param({_MANIFEST: _SETUPTOOLS, "demo_pkg/client.py": ""}, 1, id="namespace"),
         pytest.param(
             {"setup.py": 'from setuptools import setup\nsetup(name="demo")\n', _PACKAGE: ""},
-            1,
-            id="legacy",
+            0,
+            id="setup-py-only",
         ),
         pytest.param({_PACKAGE: ""}, 0, id="no-build"),
         pytest.param({_MANIFEST: _SETUPTOOLS, f"src/{_PACKAGE}": ""}, 0, id="src"),
         pytest.param({_MANIFEST: _SETUPTOOLS, "demo.py": ""}, 0, id="module"),
         pytest.param({_MANIFEST: _SETUPTOOLS, "tests/__init__.py": ""}, 0, id="tests-excluded"),
+        pytest.param(
+            {_MANIFEST: _SETUPTOOLS, "setup.cfg": b"\xff", _PACKAGE: ""}, 0, id="cfg-not-utf8"
+        ),
+        pytest.param(
+            {_MANIFEST: _SETUPTOOLS, "setup.py": b"\xff", _PACKAGE: ""}, 0, id="setup-not-utf8"
+        ),
         *[
             pytest.param({_MANIFEST: _SETUPTOOLS + config, _PACKAGE: ""}, 0, id=name)
             for name, config in (
@@ -147,13 +163,16 @@ _MANIFEST = "pyproject.toml"
             for name, cfg in (
                 ("cfg-find", "[options]\npackages = find:\n"),
                 ("cfg-modules", "[options]\npy_modules = demo\n"),
+                ("cfg-malformed", "not INI"),
             )
         ],
         *[
-            pytest.param({"setup.py": code, _PACKAGE: ""}, 0, id=name)
+            pytest.param({_MANIFEST: _SETUPTOOLS, "setup.py": code, _PACKAGE: ""}, 0, id=name)
             for name, code in (
                 ("setup-packages", 'from setuptools import setup\nsetup(packages=["demo_pkg"])\n'),
                 ("setup-modules", 'import setuptools\nsetuptools.setup(py_modules=["demo"])\n'),
+                ("setup-without-arguments", "from setuptools import setup\nsetup()\n"),
+                ("setup-malformed", 'print "legacy"\n'),
             )
         ],
         pytest.param(
@@ -175,10 +194,16 @@ _MANIFEST = "pyproject.toml"
     ],
 )
 def test_flat_setuptools_discovery(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], contents: dict[str, str], exit_code: int
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    contents: dict[str, str | bytes],
+    exit_code: int,
 ) -> None:
     for path, text in contents.items():
-        put(tmp_path, path, text)
+        if isinstance(text, bytes):
+            (tmp_path / path).write_bytes(text)
+        else:
+            put(tmp_path, path, text)
     code = main(["init", "--dir", str(tmp_path), "--yes", "--force"])
     assert code == exit_code
     if exit_code == 1:
@@ -186,30 +211,60 @@ def test_flat_setuptools_discovery(
         assert "setuptools flat-layout" in err
         assert "evals/" in err
         assert '[tool.setuptools.packages.find]\ninclude = ["demo_pkg*"]' in err
-        if _MANIFEST not in contents:
-            assert "setup.cfg" in err
-            assert "[options]\npackages = find_namespace:" in err
-            assert "[options.packages.find]\ninclude = demo_pkg*" in err
         assert files(tmp_path) == contents
     else:
         assert (tmp_path / EVAL).is_file()
+    capsys.readouterr()
+    put(tmp_path, EVAL, "")
+    main(["doctor", "--dir", str(tmp_path), "--format", "json"])
+    checks = json.loads(capsys.readouterr().out)["checks"]
+    assert any(check["name"] == "packaging" for check in checks) == (exit_code == 1)
 
 
 @pytest.mark.parametrize(
-    ("metadata", "warning_count"),
+    ("metadata", "cli_args", "warning_count"),
     [
-        ("", 1),
-        ("dependencies = []\n", 1),
-        ('dependencies = ["slugify"]\n', 0),
-        ('dynamic = ["dependencies"]\n', 0),
+        (_PROJECT, [], 1),
+        (_PROJECT + "dependencies = []\n", [], 1),
+        (_PROJECT + 'dependencies = ["slugify"]\n', [], 0),
+        (_PROJECT + 'dynamic = ["dependencies"]\n', [], 0),
+        (_PROJECT, ["--ci", "none"], 0),
+        (_PROJECT, ["--model", "openai", "--no-replay"], 0),
+        ("[tool.ruff]\n", [], 0),
+        ('[tool.poetry.dependencies]\nslugify = "^8"\n', [], 0),
+        (_PROJECT + '\n[dependency-groups]\ndev = ["slugify"]\n', [], 0),
+        (_PROJECT + '\n[dependency-groups]\nextra = ["slugify"]\n', [], 1),
+        (
+            _PROJECT + '\n[tool.uv]\ndefault-groups = "all"\n'
+            '\n[dependency-groups]\nextra = ["slugify"]\n',
+            [],
+            0,
+        ),
+        (
+            _PROJECT + '\n[tool.uv]\ndefault-groups = ["qa"]\n'
+            '\n[dependency-groups]\nqa = [{include-group = "extra"}]\nextra = ["slugify"]\n',
+            [],
+            0,
+        ),
+        (
+            _PROJECT + "\n[tool.uv]\ndefault-groups = []\n"
+            '\n[dependency-groups]\ndev = ["slugify"]\n',
+            [],
+            1,
+        ),
+        (_PROJECT + '\n[tool.uv]\ndev-dependencies = ["slugify"]\n', [], 0),
     ],
 )
 def test_init_warns_about_requirements_not_installed_in_ci(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], metadata: str, warning_count: int
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    metadata: str,
+    cli_args: list[str],
+    warning_count: int,
 ) -> None:
-    put(tmp_path, "pyproject.toml", _PROJECT + metadata)
+    put(tmp_path, "pyproject.toml", metadata)
     put(tmp_path, "requirements.txt", "slugify\n")
-    assert main(["init", "--dir", str(tmp_path), "--yes"]) == 0
+    assert main(["init", "--dir", str(tmp_path), "--yes", *cli_args]) == 0
     warning = capsys.readouterr().err
     assert warning.count("uv add -r requirements.txt") == warning_count
     if warning_count:

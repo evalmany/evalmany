@@ -132,13 +132,15 @@ def _search(
 
 
 def _case_appears(run: ReadRun, projected: dict[int, DecodedEvent], case_id: str) -> bool:
-    for event in run.events:
-        decoded = projected.get(id(event))
-        if isinstance(decoded, CaseStartedEvent) and decoded.case_id == case_id:
-            return True
-        if isinstance(decoded, CaseCompletedEvent) and decoded.record["caseId"] == case_id:
-            return True
-    return False
+    return any(_recorded_case_id(projected.get(id(event))) == case_id for event in run.events)
+
+
+def _recorded_case_id(event: DecodedEvent | None) -> str | None:
+    if isinstance(event, CaseStartedEvent):
+        return event.case_id
+    if isinstance(event, CaseCompletedEvent):
+        return str(event.record["caseId"])
+    return None
 
 
 def _older(a: StartedEvent, b: StartedEvent) -> bool:
@@ -160,14 +162,12 @@ def _collect(
     found = False
     for event in run.events:
         decoded = projected.get(id(event))
-        if isinstance(decoded, CaseCompletedEvent):
-            name = decoded.record["caseId"]
-            cases[name] = decoded.record
-        elif isinstance(decoded, CaseStartedEvent):
-            name = decoded.case_id
-        else:
+        name = _recorded_case_id(decoded)
+        if name is None:
             _add_trial(event, decoded, case_id, trials)
             continue
+        if isinstance(decoded, CaseCompletedEvent):
+            cases[name] = decoded.record
         if ids is not None:
             ids.add(name)
         found = found or name == case_id

@@ -105,7 +105,7 @@ The studio makes live model calls. The offline launcher rejects those calls, but
 
 ## The result
 
-Run this report command from the repository root.
+Run this report command from the repository root. Older files in `history/` name `@trialkit/core` because they were recorded before the project became evalmany.
 
 <!-- report:start config-from-db -->
 

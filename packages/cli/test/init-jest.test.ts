@@ -67,6 +67,24 @@ function runJest(root: string, extra: NodeJS.ProcessEnv = {}): void {
   expect(result.stderr).toMatch(/Tests:\s+1 passed/);
 }
 
+it('runs a Jest example after switching from Vitest without removing the Vitest file', async () => {
+  await jestProject('commonjs', async (root) => {
+    const args = ['init', '--dir', root, '--ci', 'none', '--yes'];
+    const io = {
+      stdout: () => {},
+      stderr: (text: string) => {
+        throw new Error(text);
+      },
+    };
+    expect(await main([...args, '--runner', 'vitest'], io)).toBe(0);
+    const original = join(root, 'evals/example.eval.test.mjs');
+    const vitest = readFileSync(original, 'utf8');
+    expect(await main([...args, '--runner', 'jest', '--force'], io)).toBe(0);
+    expect(readFileSync(original, 'utf8')).toBe(vitest);
+    runJest(root);
+  });
+}, 150_000);
+
 it.each(['commonjs', 'module'])(
   'runs the generated Eval script on Jest 29 (%s)',
   async (type) => {

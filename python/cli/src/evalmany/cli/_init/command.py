@@ -14,7 +14,14 @@ from typing import NamedTuple, TypeVar
 from evalmany.cli import _version
 from evalmany.cli._args import UsageError
 from evalmany.cli._init.branding import BRAND
-from evalmany.cli._init.detect import Detected, Project, check_pytest, package_manager, project
+from evalmany.cli._init.detect import (
+    Detected,
+    Project,
+    check_pytest,
+    package_manager,
+    project,
+    workflow_path,
+)
 from evalmany.cli._init.eval_template import cost_notice
 from evalmany.cli._init.options import (
     CIS,
@@ -192,10 +199,15 @@ def init(args: InitArgs, io: Io) -> int:
     if packaging_fix is not None:
         raise ValueError(f"{SETUPTOOLS_EVALS}. {packaging_fix}")
     choice, files, command = plan_init(p, args, io)
-    if requirements_missing_from_manifest(p):
-        io.stderr(f"{BRAND}: warning: {REQUIREMENTS_CI}; run {REQUIREMENTS_FIX}\n")
     status = _print_plan(io, choice, files, command, dry_run=args.dry_run)
-    if status != 0 or args.dry_run:
+    if status != 0:
+        return status
+    path = workflow_path(p)
+    if any(
+        row.path == path and row.action != "remove" for row in files
+    ) and requirements_missing_from_manifest(p):
+        io.stderr(f"{BRAND}: warning: {REQUIREMENTS_CI}; run {REQUIREMENTS_FIX}\n")
+    if args.dry_run:
         return status
     write_plan(files)
     for file in files:

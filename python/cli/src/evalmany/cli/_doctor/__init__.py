@@ -60,12 +60,12 @@ def _doctor(args: DoctorArgs) -> int:
         check_results(p),
         check_gitignore(p),
         None if cassettes is None else check_cassettes(cassettes),
-        check_workflow(p, args.dir),
+        (workflow := check_workflow(p, args.dir)),
     ]
     checks = [check for check in found if check is not None]
     if (p.dir / "evals").is_dir() and (packaging_fix := setuptools_evals_fix(p)) is not None:
         checks.append(problem("fail", "packaging", SETUPTOOLS_EVALS, packaging_fix))
-    if requirements_missing_from_manifest(p):
+    if workflow is not None and requirements_missing_from_manifest(p):
         checks.append(problem("warn", "requirements", REQUIREMENTS_CI, f"run {REQUIREMENTS_FIX}"))
     _write(sys.stdout, checks_json(checks) if args.format == "json" else render_checks(checks))
     return 1 if worst(checks) == "fail" else 0

@@ -9,7 +9,7 @@ import {
   rename,
   unlink,
 } from 'node:fs/promises';
-import { basename, dirname, extname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { relative } from '@evalmany/core/internal/node';
 import { errorMessage } from '@evalmany/core/util';
 import { NODE_TEST_TAP_FLAGS } from '../node-test-report.js';
@@ -17,7 +17,7 @@ import { BRAND } from './branding.js';
 import { decodeInitText, type Project, readInitText, workflowPath } from './detect.js';
 import { evalTemplate } from './eval-template.js';
 import { updateGitignore } from './gitignore.js';
-import { type Model, type PackageManager, type Runner, SYNTAXES, type Syntax } from './options.js';
+import type { Model, PackageManager, Runner, Syntax } from './options.js';
 import { packageScripts } from './package-json.js';
 import { ownsWorkflow, workflow, workflowStatus } from './workflow.js';
 
@@ -116,49 +116,6 @@ export function scripts(
   };
 }
 
-function generatedExample(text: string, syntax: Syntax): boolean {
-  return (['vitest', 'jest', 'node-test'] as const).some((runner) =>
-    (['fake', 'openai', 'ai-sdk'] as const).some((model) =>
-      [true, false].some((replay) =>
-        ['module', undefined].some(
-          (moduleType) => text === evalTemplate({ runner, model, replay, syntax, moduleType }),
-        ),
-      ),
-    ),
-  );
-}
-
-function oldExamples(p: Project, settings: Settings): FilePlan[] {
-  const rows: FilePlan[] = [];
-  for (const syntax of SYNTAXES) {
-    if (syntax === settings.syntax) continue;
-    const path = join(p.dir, 'evals', `example.eval.test.${syntax}`);
-    const before = readInitText(path);
-    if (before === undefined) continue;
-    if (settings.runner === 'jest' && (syntax === 'cjs' || syntax === 'mjs')) {
-      rows.push({
-        ...planned(p, path, before, before, false, false),
-        action: 'kept',
-        detail: 'your file; rename it to .js for default Jest 29 discovery',
-      });
-      continue;
-    }
-    const generated = generatedExample(before, syntax);
-    rows.push({
-      path,
-      display: relative(p.root, path).split(sep).join('/'),
-      action: generated && settings.force ? 'remove' : 'conflict',
-      before,
-      after: '',
-      detail: generated
-        ? 'retire the old generated example with --force'
-        : 'old example is edited or unrecognized; remove or edit it manually',
-      manual: !generated,
-    });
-  }
-  return rows;
-}
-
 export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const evalPath = join(p.dir, 'evals', `example.eval.test.${settings.syntax}`);
   const evalFile = exampleEval(
@@ -166,10 +123,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
     evalPath,
     evalTemplate({ ...settings, moduleType: p.packageJson['type'] }),
   );
-  const variants = oldExamples(p, settings);
-  const kept = evalFile.action === 'create' && variants.find((row) => row.action === 'kept');
-  const files = kept ? variants : [evalFile, ...variants];
-  const scriptSyntax = kept ? (extname(kept.path).slice(1) as Syntax) : settings.syntax;
+  const files = [evalFile];
   if (settings.ci === 'github' && (settings.model === 'fake' || settings.replay)) {
     const path = workflowPath(p);
     const before = readInitText(path);
@@ -198,7 +152,7 @@ export function filePlan(p: Project, settings: Settings): FilePlan[] {
   const packagePath = join(p.dir, 'package.json');
   const result = packageScripts(
     p.packageText,
-    scripts(settings.runner, scriptSyntax, p.packageJson['type']),
+    scripts(settings.runner, settings.syntax, p.packageJson['type']),
     settings.force,
   );
   const packageFile = planned(p, packagePath, p.packageText, result.text, true, settings.force);

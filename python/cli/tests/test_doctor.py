@@ -88,7 +88,11 @@ def test_doctor_fails_on_setuptools_discovering_evals(
     _write(
         tmp_path,
         {
-            "pyproject.toml": '[project]\nname = "demo"\nversion = "0.1.0"\n',
+            "pyproject.toml": (
+                '[build-system]\nrequires = ["setuptools"]\n'
+                'build-backend = "setuptools.build_meta"\n'
+                '[project]\nname = "demo"\nversion = "0.1.0"\n'
+            ),
             "billing/__init__.py": "",
         },
     )
@@ -109,7 +113,15 @@ def test_doctor_fails_on_setuptools_discovering_evals(
 def test_doctor_warns_about_requirements_not_installed_in_ci(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _write(tmp_path, {"requirements.txt": "slugify\n"})
+    metadata = '[project]\nname = "demo"\nversion = "0.1.0"\n'
+    _write(tmp_path, {"requirements.txt": "slugify\n", "pyproject.toml": metadata})
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "requirements" not in checks
+    assert main(["init", "--dir", str(tmp_path), "--yes", "--pm", "uv"]) == 0
+    capsys.readouterr()
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "requirements" not in checks  # Init added dependencies to the default dev group.
+    _write(tmp_path, {"pyproject.toml": metadata})
     _, checks, _ = _doctor(capsys, tmp_path)
     assert checks["requirements"]["status"] == "warn"
     assert "pyproject.toml" in checks["requirements"]["message"]

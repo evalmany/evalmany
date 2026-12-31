@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import ast
 import configparser
 import json
+import re
 from pathlib import Path
 
 from evalmany.cli._init.detect import Project, read_text
@@ -15,7 +15,7 @@ REQUIREMENTS_CI = "generated CI installs dependencies from pyproject.toml, not r
 REQUIREMENTS_FIX = "uv add -r requirements.txt"
 
 _PACKAGE_OPTIONS = {"packages", "py_modules", "package_dir"}
-# Setuptools' flat-layout finder ignores these top-level names, and private and hidden folders.
+# Match setuptools' flat-layout exclusions, plus evals/ itself: it is the new discovery.
 _FLAT_EXCLUDES = {
     "ci",
     "bin",
@@ -55,113 +55,110 @@ _FLAT_EXCLUDES = {
 }
 
 
-def requirements_missing_from_manifest(p: Project) -> bool:
-    if not (p.dir / "requirements.txt").is_file():
-        return False
-    metadata = p.manifest.get("project")
-    if not isinstance(metadata, dict):
-        return True
-    dependencies = metadata.get("dependencies")
-    dynamic = metadata.get("dynamic")
-    return not dependencies and not (isinstance(dynamic, list) and "dependencies" in dynamic)
+def _table(value: object) -> dict[str, object]:
+    return value if isinstance(value, dict) else {}
 
 
-def _explicit_setup_cfg(path: Path) -> bool:
-    text = read_text(path)
-    if text is None:
-        return False
-    cfg = configparser.ConfigParser(interpolation=None)
-    try:
-        cfg.read_string(text, source=str(path))
-    except configparser.Error as error:
-        raise ValueError(f"{path}: not valid INI ({error})") from error
-    return cfg.has_section("options.packages.find") or (
-        cfg.has_section("options")
-        and any(name.replace("-", "_") in _PACKAGE_OPTIONS for name in cfg["options"])
-    )
+def _uv_settings(p: Project) -> dict[str, object]:
+    return _table(_table(p.manifest.get("tool")).get("uv"))
 
 
-def _explicit_setup_py(path: Path) -> bool:
-    text = read_text(path)
-    if text is None:
-        return False
-    try:
-        tree = ast.parse(text, filename=str(path))
-    except SyntaxError as error:
-        raise ValueError(f"{path}: not valid Python ({error.msg})") from error
-    for call in ast.walk(tree):
-        if not isinstance(call, ast.Call):
+def _group_name(value: str) -> str:
+    return re.sub(r"[-_.]+", "-", value).lower()
+
+
+def _syncs_group_dependencies(p: Project) -> bool:
+    uv = _uv_settings(p)
+    groups = {
+        _group_name(name): items
+        for name, items in _table(p.manifest.get("dependency-groups")).items()
+    }
+    defaults = uv.get("default-groups")
+    if defaults == "all":
+        pending = [*groups, "dev"]
+    elif isinstance(defaults, list):
+        pending = [_group_name(name) for name in defaults if isinstance(name, str)]
+    else:
+        pending = ["dev"]
+    seen: set[str] = set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
             continue
-        name = call.func
-        if not (
-            (isinstance(name, ast.Name) and name.id == "setup")
-            or (isinstance(name, ast.Attribute) and name.attr == "setup")
-        ):
+        seen.add(name)
+        if name == "dev" and uv.get("dev-dependencies"):
+            return True
+        entries = groups.get(name)
+        if not isinstance(entries, list):
             continue
-        for keyword in call.keywords:
-            if keyword.arg in _PACKAGE_OPTIONS:
+        for entry in entries:
+            if isinstance(entry, str):
                 return True
-            if (
-                keyword.arg is None
-                and isinstance(keyword.value, ast.Dict)
-                and any(
-                    isinstance(key, ast.Constant) and key.value in _PACKAGE_OPTIONS
-                    for key in keyword.value.keys
-                )
-            ):
-                return True
+            if isinstance(entry, dict) and isinstance(included := entry.get("include-group"), str):
+                pending.append(_group_name(included))
     return False
 
 
-def _flat_packages(p: Project) -> list[str] | None:
-    setup_py = p.dir / "setup.py"
-    if p.manifest_text is None and not setup_py.is_file():
-        return None
-    build = p.manifest.get("build-system")
-    backend = build.get("build-backend") if isinstance(build, dict) else None
-    if backend not in (None, "setuptools.build_meta", "setuptools.build_meta:__legacy__"):
-        return None
-    tool = p.manifest.get("tool")
-    settings = tool.get("setuptools") if isinstance(tool, dict) else None
-    if isinstance(settings, dict) and (
-        "packages" in settings or "py-modules" in settings or settings.get("package-dir")
+def requirements_missing_from_manifest(p: Project) -> bool:
+    metadata = p.manifest.get("project")
+    if not isinstance(metadata, dict) or not (p.dir / "requirements.txt").is_file():
+        return False
+    dynamic = metadata.get("dynamic")
+    return (
+        not metadata.get("dependencies")
+        and not (isinstance(dynamic, list) and "dependencies" in dynamic)
+        and not _syncs_group_dependencies(p)
+    )
+
+
+def _allows_flat_discovery(path: Path) -> bool:
+    cfg = configparser.ConfigParser(interpolation=None)
+    try:
+        text = read_text(path)
+        if text is None:
+            return True
+        cfg.read_string(text, source=str(path))
+    except (OSError, ValueError, configparser.Error):
+        return False
+    return not (
+        cfg.has_section("options.packages.find")
+        or (
+            cfg.has_section("options")
+            and any(name.replace("-", "_") in _PACKAGE_OPTIONS for name in cfg["options"])
+        )
+    )
+
+
+def setuptools_evals_fix(p: Project, *, multiline: bool = False) -> str | None:
+    """The package filter to add when flat discovery would include the new eval directory."""
+    backend = _table(p.manifest.get("build-system")).get("build-backend")
+    if not isinstance(p.manifest.get("project"), dict) or backend not in (
+        "setuptools.build_meta",
+        "setuptools.build_meta:__legacy__",
     ):
         return None
-    if (p.dir / "src").is_dir():
+    if _uv_settings(p).get("package") is False or (p.dir / "setup.py").exists():
         return None
-    packages = sorted(
-        folder.name
+    settings = _table(_table(p.manifest.get("tool")).get("setuptools"))
+    if (
+        "packages" in settings
+        or "py-modules" in settings
+        or settings.get("package-dir")
+        or (p.dir / "src").is_dir()
+        or not _allows_flat_discovery(p.dir / "setup.cfg")
+    ):
+        return None
+    patterns = sorted(
+        f"{folder.name}*"
         for folder in p.dir.iterdir()
         if folder.name.isidentifier()
         and not folder.name.startswith("_")
         and folder.name not in _FLAT_EXCLUDES
         and folder.is_dir()
     )
-    if not packages or _explicit_setup_cfg(p.dir / "setup.cfg") or _explicit_setup_py(setup_py):
+    if not patterns:
         return None
-    return packages
-
-
-def setuptools_evals_fix(p: Project, *, multiline: bool = False) -> str | None:
-    """The package filter to add when flat discovery would include the new eval directory."""
-    packages = _flat_packages(p)
-    if packages is None:
-        return None
-    patterns = [f"{name}*" for name in packages]
-    filters = json.dumps(patterns, ensure_ascii=False)
-    if "project" in p.manifest:
-        if multiline:
-            return f"Add to pyproject.toml:\n{_SETUPTOOLS_FIND}\ninclude = {filters}"
-        return f"add include = {filters} under {_SETUPTOOLS_FIND} in pyproject.toml"
-    filters_cfg = ", ".join(patterns)
+    include = f"include = {json.dumps(patterns, ensure_ascii=False)}"
     if multiline:
-        return (
-            "Add to setup.cfg:\n[options]\npackages = find_namespace:\n"
-            f"[options.packages.find]\ninclude = {filters_cfg}\n"
-            "With [project] metadata in pyproject.toml, use:\n"
-            f"{_SETUPTOOLS_FIND}\ninclude = {filters}"
-        )
-    return (
-        f"in setup.cfg, set packages = find_namespace: under [options] "
-        f"and include = {filters_cfg} under [options.packages.find]"
-    )
+        return f"Add to pyproject.toml:\n{_SETUPTOOLS_FIND}\n{include}"
+    return f"add {include} under {_SETUPTOOLS_FIND} in pyproject.toml"
