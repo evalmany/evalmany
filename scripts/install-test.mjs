@@ -540,8 +540,10 @@ export function readVitestQuickstart(readme) {
 
   const commands = codeBlocks(readme, ['sh']).flatMap(({ code }) => code.split('\n'));
   const { install: command, outputTitle: run } = readLanding(readme, (_file, url) => url);
-  const install = /^npm install --save-dev ([-@\w/]+(?: [-@\w/]+)*)$/.exec(command)?.[1].split(' ');
-  if (!install) throw new Error(`cannot map README Vitest install to tarballs: ${command}`);
+  const install = /^npm install --save-dev (.+)$/.exec(command)?.[1].split(' ');
+  if (!install?.every((name) => /^(?:@[a-z0-9][-\w]*\/)?[a-z0-9][-\w]*$/.test(name))) {
+    throw new Error(`cannot map README Vitest install to tarballs: ${command}`);
+  }
   const reportPattern = /^npx evalmany report eval-results --out (eval-results\/[\w.-]+\.html)$/;
   const report = commands.find((line) => reportPattern.test(line));
   if (!report) throw new Error('the README must show how to report eval-results as HTML');
