@@ -150,9 +150,8 @@ function httpRejection(id: string, response: Response, baseURL: string, raw?: un
 async function successJson(
   response: Response,
   { id, maxReplyBytes }: Options,
-  controller: AbortController,
+  signal: AbortSignal,
 ): Promise<unknown> {
-  const { signal } = controller;
   let raw: unknown;
   try {
     raw =
@@ -164,11 +163,6 @@ async function successJson(
     throw infrastructureError(`${id}: the reply is not JSON`, { cause: error });
   }
   signal.throwIfAborted();
-  if (raw === OVER_CAP) {
-    const error = infrastructureError(`${id}: the reply exceeds ${maxReplyBytes} bytes`);
-    controller.abort(error);
-    throw error;
-  }
   return raw;
 }
 
@@ -229,13 +223,14 @@ export async function decisionPost(options: Options): Promise<unknown> {
   const abort = () => controller.abort(signal?.reason);
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
-  const timer = setTimeout(() => {
+  const deadline = performance.now() + timeoutMs;
+  const expire = () =>
     controller.abort(
       infrastructureError(`${id}: no reply in ${timeoutMs} ms`, {
         cause: lastFailure ?? new DOMException('model request timed out', 'TimeoutError'),
       }),
     );
-  }, timeoutMs);
+  const timer = setTimeout(expire, timeoutMs);
 
   async function sendAttempt(attempt: number): Promise<Response | undefined> {
     try {
@@ -263,6 +258,24 @@ export async function decisionPost(options: Options): Promise<unknown> {
     }
   }
 
+  async function readSuccess(response: Response): Promise<unknown> {
+    let reply: unknown;
+    try {
+      reply = await successJson(response, options, controller.signal);
+      if (reply === OVER_CAP)
+        throw infrastructureError(`${id}: the reply exceeds ${options.maxReplyBytes} bytes`);
+    } catch (error) {
+      controller.signal.throwIfAborted();
+      lastFailure = error;
+      if (performance.now() >= deadline) expire();
+      else if (reply === OVER_CAP) controller.abort(error);
+      controller.signal.throwIfAborted();
+      throw error;
+    }
+    redactReplyErrors(reply, apiKey);
+    return reply;
+  }
+
   async function request(): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
       controller.signal.throwIfAborted();
@@ -278,9 +291,7 @@ export async function decisionPost(options: Options): Promise<unknown> {
         await pause(delay, controller.signal);
         continue;
       }
-      const reply = await successJson(response, options, controller);
-      redactReplyErrors(reply, apiKey);
-      return reply;
+      return readSuccess(response);
     }
   }
 

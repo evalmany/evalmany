@@ -10,7 +10,7 @@ import {
 import { describeValue, isPlainObject, misuseError, trimText } from '@evalmany/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenUsage } from './model-reply.js';
-import { checkOpenaiKey, describeRedacted } from './openai-connection.js';
+import { checkOpenaiKey, describeRedacted, normalizedOpenaiBaseUrl } from './openai-connection.js';
 import { modelCallFailed, replyUnreadable } from './reply.js';
 
 export type { Scorer } from '@evalmany/core';
@@ -132,12 +132,14 @@ function wireReply(raw: unknown, count: number, id: string): EmbeddingReply {
 
 function embeddingBaseUrl(who: string, value: string): string {
   const base = typeof value === 'string' ? value.trim() : '';
-  const url = /^https?:\/\/[^/]/iu.test(base) ? URL.parse(base) : null;
-  if (!url || /^[^:]+:\/\/[^/?#]*@/u.test(base) || /[^!-~]|[?#\\]/u.test(base))
-    throw new TypeError(
-      `${who}: baseURL must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
-    );
-  return base.replace(/\/+$/u, '');
+  const normalized =
+    /^https?:\/\/[^/]/iu.test(base) && !/[^!-~]|[?#\\]/u.test(base)
+      ? normalizedOpenaiBaseUrl(base)
+      : undefined;
+  if (normalized !== undefined) return normalized;
+  throw new TypeError(
+    `${who}: baseURL must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
+  );
 }
 
 /** Creates a client for an OpenAI-compatible embeddings endpoint. */

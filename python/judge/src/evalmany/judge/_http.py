@@ -40,8 +40,9 @@ from .http import HttpRequest, HttpResponse, HttpTransport, _NoRedirect, _read_e
 
 @dataclass(slots=True)
 class _Exchange:
-    # The worker publishes a terminal outcome before the event loop regains control.
-    terminal: tuple[float, Any, Exception | None] | None = None
+    # The worker sets this last, once the terminal reply or failure is ready.
+    finished_at: float | None = None
+    reply: Any = None
     failure: Exception | None = None
 
 
@@ -90,18 +91,25 @@ class Transport:
                     self._request(body, cancelled, state, deadline), timeout=self.timeout
                 )
             check_cancelled(before)
-            terminal = state.terminal
-            if terminal is not None and terminal[0] < deadline:
-                _, reply, error = terminal
-                if error is not None:
-                    raise error
-                return reply
-            cause = state.failure
-            if cause is None:
-                cause = TimeoutError("model request timed out")
+            finished_at = state.finished_at
+            failure = state.failure
+            if isinstance(failure, urllib.error.HTTPError):
+                rejection = _rejection(
+                    self.id, failure, self.base_url, state.reply if finished_at is not None else b""
+                )
+                rejection.__cause__ = failure
+                failure = rejection
+            if finished_at is not None and finished_at < deadline:
+                if failure is None:
+                    return state.reply
+                if isinstance(failure, InfrastructureError):
+                    raise failure
+                raise InfrastructureError(f"{self.id}: {error_message(failure)}") from failure
+            if failure is None:
+                failure = TimeoutError("model request timed out")
             raise InfrastructureError(
                 f"{self.id}: no reply in {describe_value(self.timeout * 1000)} ms"
-            ) from cause
+            ) from failure
         finally:
             cancelled.set()
 
@@ -137,24 +145,22 @@ class Transport:
         failure: Exception | None = None
         try:
             reply = self._post(body, cancelled, deadline)
-        except urllib.error.HTTPError as error:
-            state.failure = _rejection(self.id, error, self.base_url)
-            with error:
-                if attempt < 2 and _retryable(error):
-                    return _retry_delay(error, attempt)
-                failure = _rejection(self.id, error, self.base_url, _read_error_body(error))
-                failure.__cause__ = error
-        except (OSError, http.client.HTTPException) as error:
-            if isinstance(error, TimeoutError) and time.monotonic() >= deadline:
-                return None
-            state.failure = error
-            if isinstance(error, OSError) and attempt < 2 and _retryable(error):
-                return _retry_delay(error, attempt)
-            failure = InfrastructureError(f"{self.id}: {error_message(error)}")
-            failure.__cause__ = error
-        except InfrastructureError as error:
+        except (OSError, http.client.HTTPException, InfrastructureError) as error:
             failure = error
-        state.terminal = time.monotonic(), reply, failure
+        finished_at = time.monotonic()
+        if finished_at >= deadline and (failure is None or isinstance(failure, TimeoutError)):
+            return None
+        state.failure = failure
+        if isinstance(failure, urllib.error.HTTPError):
+            with failure:
+                if attempt < 2 and _retryable(failure):
+                    return _retry_delay(failure, attempt)
+                reply = _read_error_body(failure)
+            finished_at = time.monotonic()
+        elif isinstance(failure, OSError) and attempt < 2 and _retryable(failure):
+            return _retry_delay(failure, attempt)
+        state.reply = reply
+        state.finished_at = finished_at
         return None
 
     def _post(

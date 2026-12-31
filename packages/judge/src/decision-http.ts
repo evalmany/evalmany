@@ -233,7 +233,6 @@ export function decisionHttp(provider: Provider, options: DecisionHttpOptions): 
     who,
     options.baseURL ??
       (provider === 'typesafe' ? 'https://api.typesafe.ai/v1' : 'https://api.openai.com/v1'),
-    'preserve',
   );
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')

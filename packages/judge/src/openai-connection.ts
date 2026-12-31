@@ -5,7 +5,7 @@ export function describeRedacted(value: unknown, label: string): string {
   return value == null || value === '' ? describeValue(value) : label;
 }
 
-export function openaiBaseUrl(who: string, value: string, path?: 'preserve'): string {
+export function normalizedOpenaiBaseUrl(value: string): string | undefined {
   const base = typeof value === 'string' ? value.trim().replace(/[\t\n\r]/gu, '') : '';
   const url = URL.parse(base);
   if (
@@ -18,10 +18,16 @@ export function openaiBaseUrl(who: string, value: string, path?: 'preserve'): st
     /^[^:]*:[/\\]*:?@/u.test(base) ||
     /[?#]/u.test(url.href)
   )
-    throw misuseError(
-      `${who}: baseURL must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
-    );
-  return (path === 'preserve' ? base : url.href).replace(/\/+$/u, '');
+    return undefined;
+  return url.href.replace(/\/+$/u, '');
+}
+
+export function openaiBaseUrl(who: string, value: string): string {
+  const base = normalizedOpenaiBaseUrl(value);
+  if (base !== undefined) return base;
+  throw misuseError(
+    `${who}: baseURL must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
+  );
 }
 
 export function checkOpenaiKey(who: string, apiKey: string): void {

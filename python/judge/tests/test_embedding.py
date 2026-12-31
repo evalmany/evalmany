@@ -8,6 +8,7 @@ import urllib.request
 from collections.abc import Iterator, Sequence
 from contextlib import nullcontext, suppress
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, assert_type
 
 import pytest
@@ -356,13 +357,26 @@ def test_bounds_vector_work(count: int, dimensions: int, error: str) -> None:
         asyncio.run(client.embed(["x"] * count))
 
 
-def test_rejects_oversized_success_before_json_parsing() -> None:
+@pytest.mark.parametrize("late", [False, True])
+def test_rejects_oversized_success_before_json_parsing(
+    monkeypatch: pytest.MonkeyPatch, *, late: bool
+) -> None:
+    now = 0.0
+
     def send(_: HttpRequest) -> HttpResponse:
+        nonlocal now
+        if late:
+            now = 120.0
         return HttpResponse(200, {}, b" " * (8 * 1024 * 1024 + 1))
 
+    monkeypatch.setattr("evalmany.judge._http.time", SimpleNamespace(monotonic=lambda: now))
     client = openai_embedding(base_url=_BASE, model="fake", api_key="fake-key", transport=send)
-    with pytest.raises(InfrastructureError, match="reply exceeds 8388608 bytes"):
+    size = "the reply exceeds 8388608 bytes"
+    expected = "no reply in 120000 ms" if late else size
+    with pytest.raises(InfrastructureError, match=expected) as caught:
         asyncio.run(client.embed(_TEXTS))
+    if late:
+        assert size in str(caught.value.__cause__)
 
 
 def test_default_urllib_transport_sends_embeddings_to_local_server() -> None:

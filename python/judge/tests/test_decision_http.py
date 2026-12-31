@@ -80,6 +80,7 @@ def test_shared_http_policy(
     body = json.dumps(WIRE[provider + "Reply"]).encode()
 
     def send(request: HttpRequest) -> HttpResponse:
+        nonlocal now
         step = row["steps"][len(calls)]
         calls.append(request)
         failure = _transport_failure(step.get("exception"), provider)
@@ -88,7 +89,10 @@ def test_shared_http_policy(
             raise failure
         if step.get("stall"):
             release.wait()
-        return HttpResponse(step.get("status", 200), step.get("headers", {}), body)
+        if "endsAtMs" in step:
+            now = step["endsAtMs"] / 1000
+        content = step["body"].encode() if "body" in step else body
+        return HttpResponse(step.get("status", 200), step.get("headers", {}), content)
 
     async def sleep(delay: float) -> None:
         nonlocal now
@@ -112,6 +116,8 @@ def test_shared_http_policy(
                 asyncio.run(model.decide(REQUEST))
             if "httpCause" in row:
                 assert f"HTTP {row['httpCause']}" in str(caught.value.__cause__)
+            elif "failureCause" in row:
+                assert row["failureCause"] in str(caught.value.__cause__)
             elif row.get("timeoutCause"):
                 assert isinstance(caught.value.__cause__, TimeoutError)
             elif failures:

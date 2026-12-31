@@ -278,12 +278,26 @@ it.each([
   },
 );
 
-it('rejects an oversized success body before JSON parsing', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(
-    async () => new Response(new Uint8Array(8 * 1024 * 1024 + 1)),
-  );
-  const client = openaiEmbedding({ ...connection, fetch });
-  await expect(client.embed(texts)).rejects.toThrow(/reply exceeds 8388608 bytes/);
+it.each([false, true])('rejects an oversized success body (deadline reached: %s)', async (late) => {
+  const timeout = 120_000;
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+  try {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      if (late) clock.mockReturnValue(timeout);
+      return new Response(new Uint8Array(8 * 1024 * 1024 + 1));
+    });
+    const client = openaiEmbedding({ ...connection, fetch, requestTimeoutMs: timeout });
+    const error = await rejection(client.embed(texts));
+    const size = 'the reply exceeds 8388608 bytes';
+    if (late) {
+      expect(error.message).toContain(`no reply in ${timeout} ms`);
+      expect(error).toHaveProperty('cause.message', expect.stringContaining(size));
+    } else {
+      expect(error.message).toContain(size);
+    }
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it.each(['getter', 'iteration', 'usage'])(

@@ -231,6 +231,14 @@
       "timeoutCause": true
     },
     {
+      "id": "deadline-keeps-invalid-json-error",
+      "timeoutMs": 100,
+      "steps": [{ "body": "not JSON", "endsAtMs": 100 }],
+      "calls": 1,
+      "error": "no reply in 100 ms",
+      "failureCause": "the reply is not JSON"
+    },
+    {
       "id": "deadline-after-first-http-rejection",
       "timeoutMs": 100,
       "steps": [{ "status": 429, "headers": { "retry-after-ms": "1000" } }],

@@ -24,6 +24,8 @@ interface Step {
     | 'syntax-error'
     | 'infrastructure-error';
   stall?: boolean;
+  body?: string;
+  endsAtMs?: number;
 }
 interface Row {
   id: string;
@@ -34,6 +36,7 @@ interface Row {
   error?: string;
   httpCause?: number;
   timeoutCause?: boolean;
+  failureCause?: string;
 }
 const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/decisions/http.json', import.meta.url), 'utf8'),
@@ -72,6 +75,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function expectHttpFailure(error: unknown, row: Row, provider: string, failure?: Error): void {
+  if (!(error instanceof Error && isInfrastructureError(error)))
+    throw new Error('expected HTTP infrastructure error');
+  expect(String(error)).toContain(row.error);
+  expect(error.message).toMatch(new RegExp(`^${provider}:m: `));
+  if (row.httpCause !== undefined)
+    expect(error.cause).toHaveProperty('message', expect.stringContaining(`HTTP ${row.httpCause}`));
+  else if (row.failureCause)
+    expect(error.cause).toHaveProperty('message', expect.stringContaining(row.failureCause));
+  else if (row.timeoutCause) expect(error.cause).toHaveProperty('name', 'TimeoutError');
+  else if (row.steps[0]?.exception === 'infrastructure-error') expect(error).toBe(failure);
+  else if (failure) expect(error.cause).toBe(failure);
+}
+
 for (const provider of ['openai', 'typesafe'] as const) {
   const make = provider === 'openai' ? openaiDecisions : typesafeDecisions;
   for (const row of [...fixture.cases, ...typescriptOnlyCases]) {
@@ -82,6 +99,8 @@ for (const provider of ['openai', 'typesafe'] as const) {
       vi.spyOn(Math, 'random').mockReturnValue(0);
       const times: number[] = [];
       const failures: Error[] = [];
+      let elapsed = 0;
+      if (row.failureCause) vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
       const client = make({
         apiKey: 'fake',
         model: 'm',
@@ -165,10 +184,19 @@ for (const provider of ['openai', 'typesafe'] as const) {
             throw failure;
           }
           if (step.stall) return Promise.withResolvers<Response>().promise;
-          return new Response(JSON.stringify(wire[`${provider}Reply`]), {
+          const response = new Response(step.body ?? JSON.stringify(wire[`${provider}Reply`]), {
             status: step.status ?? 200,
             ...(step.headers && { headers: step.headers }),
           });
+          const { endsAtMs } = step;
+          if (endsAtMs !== undefined) {
+            const json = response.json.bind(response);
+            vi.spyOn(response, 'json').mockImplementation(() => {
+              elapsed = endsAtMs; // Parsing finishes before the timer callback can run.
+              return json();
+            });
+          }
+          return response;
         },
       });
       const pending = client.decide(wire.request).then(
@@ -178,19 +206,8 @@ for (const provider of ['openai', 'typesafe'] as const) {
       await vi.advanceTimersByTimeAsync(row.timeoutMs ?? 5000);
       const outcome = await pending;
       if (row.error) {
-        expect('error' in outcome).toBe(true);
         if (!('error' in outcome)) throw new Error('expected HTTP failure');
-        expect(isInfrastructureError(outcome.error)).toBe(true);
-        expect(String(outcome.error)).toContain(row.error);
-        expect((outcome.error as Error).message).toMatch(new RegExp(`^${provider}:m: `));
-        const failure = failures.at(-1);
-        const cause = (outcome.error as Error).cause;
-        if (row.httpCause !== undefined)
-          expect(cause).toHaveProperty('message', expect.stringContaining(`HTTP ${row.httpCause}`));
-        else if (row.timeoutCause) expect(cause).toHaveProperty('name', 'TimeoutError');
-        else if (row.steps[0]?.exception === 'infrastructure-error')
-          expect(outcome.error).toBe(failure);
-        else if (failure) expect(cause).toBe(failure);
+        expectHttpFailure(outcome.error, row, provider, failures.at(-1));
       } else {
         expect(outcome).toHaveProperty('reply.model', 'snapshot');
       }
