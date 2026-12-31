@@ -501,6 +501,22 @@ it.each(['before reply', 'after metering'])(
   },
 );
 
+it('propagates a caller abort when the model rejects with its own abort error', async () => {
+  const controller = new AbortController();
+  const reason = new Error('caller stopped grading');
+  const model = fakeModel(() => {
+    controller.abort(reason);
+    throw new Error('model aborted');
+  });
+  await expect(
+    rubricJudge({ model, rubric: 'Correct?' }).score({
+      evalCase: aCase('case', 'x'),
+      output: 'y',
+      ctx: { ...fakeContext(), signal: controller.signal },
+    }),
+  ).rejects.toBe(reason);
+});
+
 it('starts no second pairwise call after cancellation, preserving its reason', async () => {
   for (const mode of ['direct', 'calibration']) {
     const controller = new AbortController();

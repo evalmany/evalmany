@@ -32,6 +32,8 @@ interface Row {
   timeoutMs?: number;
   calls: number;
   error?: string;
+  httpCause?: number;
+  timeoutCause?: boolean;
 }
 const fixture = JSON.parse(
   readFileSync(new URL('../../../spec/fixtures/decisions/http.json', import.meta.url), 'utf8'),
@@ -182,8 +184,13 @@ for (const provider of ['openai', 'typesafe'] as const) {
         expect(String(outcome.error)).toContain(row.error);
         expect((outcome.error as Error).message).toMatch(new RegExp(`^${provider}:m: `));
         const failure = failures.at(-1);
-        if (row.steps[0]?.exception === 'infrastructure-error') expect(outcome.error).toBe(failure);
-        else if (failure) expect((outcome.error as Error).cause === failure).toBe(true);
+        const cause = (outcome.error as Error).cause;
+        if (row.httpCause !== undefined)
+          expect(cause).toHaveProperty('message', expect.stringContaining(`HTTP ${row.httpCause}`));
+        else if (row.timeoutCause) expect(cause).toHaveProperty('name', 'TimeoutError');
+        else if (row.steps[0]?.exception === 'infrastructure-error')
+          expect(outcome.error).toBe(failure);
+        else if (failure) expect(cause).toBe(failure);
       } else {
         expect(outcome).toHaveProperty('reply.model', 'snapshot');
       }
@@ -305,7 +312,9 @@ it.each([200, 400])('includes a stalled HTTP %s body in the request deadline', a
   });
   const pending = client.decide(wire.request).catch((error: unknown) => error);
   await vi.advanceTimersByTimeAsync(20);
-  expect(String(await pending)).toContain('openai:m: no reply in 20 ms');
+  const deadline = await pending;
+  expect(String(deadline)).toContain('openai:m: no reply in 20 ms');
+  if (status === 400) expect(deadline).toHaveProperty('cause.message', 'openai:m: HTTP 400');
   expect(seen?.aborted).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
 });

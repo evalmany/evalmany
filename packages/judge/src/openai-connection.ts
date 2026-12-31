@@ -5,12 +5,9 @@ export function describeRedacted(value: unknown, label: string): string {
   return value == null || value === '' ? describeValue(value) : label;
 }
 
-export function openaiBaseUrl(who: string, value: string): string {
-  return parseOpenaiBaseUrl(who, value).href.replace(/\/+$/u, '');
-}
-
-export function parseOpenaiBaseUrl(who: string, value: string): URL {
-  const url = typeof value === 'string' ? URL.parse(value) : null;
+export function openaiBaseUrl(who: string, value: string, path?: 'preserve'): string {
+  const base = typeof value === 'string' ? value.trim().replace(/[\t\n\r]/gu, '') : '';
+  const url = URL.parse(base);
   if (
     !url ||
     (url.protocol !== 'http:' && url.protocol !== 'https:') ||
@@ -18,13 +15,13 @@ export function parseOpenaiBaseUrl(who: string, value: string): URL {
     url.username ||
     url.password ||
     // WHATWG URL drops a userinfo delimiter when both credentials are empty.
-    /^[^:]*:[/\\]*:?@/u.test(value.replace(/[\t\n\r]/gu, '')) ||
+    /^[^:]*:[/\\]*:?@/u.test(base) ||
     /[?#]/u.test(url.href)
   )
     throw misuseError(
       `${who}: baseURL must be an HTTP(S) URL with a host and without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
     );
-  return url;
+  return (path === 'preserve' ? base : url.href).replace(/\/+$/u, '');
 }
 
 export function checkOpenaiKey(who: string, apiKey: string): void {

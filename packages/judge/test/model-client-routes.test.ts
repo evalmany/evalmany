@@ -88,19 +88,6 @@ for (const { client, path, defaultBase } of routes.filter(({ pythonOnly }) => !p
   });
 }
 
-it.each([
-  ['openai-decisions', 'decisions'],
-  ['typesafe-decisions', 'systemone'],
-])('trims surrounding whitespace before appending the %s endpoint', async (client, path) => {
-  const sent: string[] = [];
-  const fetch: typeof globalThis.fetch = async (url) => {
-    sent.push(String(url));
-    return jsonResponse({ error: { message: detail } }, 404);
-  };
-  await rejection(invoke(client, ' https://provider.invalid/v1/ \t', fetch));
-  expect(sent).toEqual([`https://provider.invalid/v1/${path}`]);
-});
-
 it.each([openaiEmbedding, openaiDecisions, typesafeDecisions])(
   'names the baseURL option for %s',
   (make) => {

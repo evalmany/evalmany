@@ -227,14 +227,44 @@
       "timeoutMs": 20,
       "steps": [{ "stall": true }],
       "calls": 1,
-      "error": "no reply in 20 ms"
+      "error": "no reply in 20 ms",
+      "timeoutCause": true
     },
     {
-      "id": "deadline-during-backoff",
-      "timeoutMs": 20,
-      "steps": [{ "status": 429, "headers": { "retry-after-ms": "100" } }],
+      "id": "deadline-after-first-http-rejection",
+      "timeoutMs": 100,
+      "steps": [{ "status": 429, "headers": { "retry-after-ms": "1000" } }],
       "calls": 1,
-      "error": "no reply in 20 ms"
+      "error": "no reply in 100 ms",
+      "httpCause": 429
+    },
+    {
+      "id": "deadline-after-first-connection-failure",
+      "timeoutMs": 100,
+      "steps": [{ "exception": "connection-reset" }],
+      "calls": 1,
+      "error": "no reply in 100 ms"
+    },
+    {
+      "id": "deadline-keeps-http-failure-after-connection-failure",
+      "timeoutMs": 650,
+      "steps": [
+        { "exception": "connection-reset" },
+        { "status": 503, "headers": { "retry-after-ms": "1000" } }
+      ],
+      "calls": 2,
+      "error": "no reply in 650 ms",
+      "httpCause": 503
+    },
+    {
+      "id": "deadline-keeps-connection-failure-after-http-failure",
+      "timeoutMs": 100,
+      "steps": [
+        { "status": 429, "headers": { "retry-after-ms": "1" } },
+        { "exception": "connection-reset" }
+      ],
+      "calls": 2,
+      "error": "no reply in 100 ms"
     }
   ],
   "invalidEnvelopeConstants": ["NaN", "Infinity", "-Infinity"],

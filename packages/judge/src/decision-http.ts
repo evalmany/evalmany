@@ -12,7 +12,7 @@ import { MeteredResponseError, rejectUnknownKeys } from '@evalmany/core/internal
 import { canonicalJson, describeValue, isPlainObject } from '@evalmany/core/util';
 import { decisionPost } from './decision-transport.js';
 import { tokenCount, tokenUsage } from './model-reply.js';
-import { parseOpenaiBaseUrl } from './openai-connection.js';
+import { openaiBaseUrl } from './openai-connection.js';
 
 export interface DecisionHttpOptions {
   apiKey: string;
@@ -229,14 +229,16 @@ export function decisionHttp(provider: Provider, options: DecisionHttpOptions): 
     throw new TypeError(`${who}: apiKey must be a non-empty string`);
   if (typeof model !== 'string' || model === '')
     throw new TypeError(`${who}: model must be a non-empty string, got ${describeValue(model)}`);
-  const baseURL =
+  const baseURL = openaiBaseUrl(
+    who,
     options.baseURL ??
-    (provider === 'typesafe' ? 'https://api.typesafe.ai/v1' : 'https://api.openai.com/v1');
-  parseOpenaiBaseUrl(who, baseURL);
+      (provider === 'typesafe' ? 'https://api.typesafe.ai/v1' : 'https://api.openai.com/v1'),
+    'preserve',
+  );
   const send = options.fetch ?? globalThis.fetch;
   if (typeof send !== 'function')
     throw new TypeError(`${who}: fetch must be a function, got ${describeValue(send)}`);
-  const endpoint = `${baseURL.trim().replace(/\/+$/u, '')}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
+  const endpoint = `${baseURL}/${provider === 'typesafe' ? 'systemone' : 'decisions'}`;
   const id = `${provider}:${model}`;
   return {
     id,

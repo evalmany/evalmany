@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import struct
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -21,7 +20,7 @@ from evalmany.core.internal import (
 
 from ._dialects import _tokens
 from ._http import Transport
-from ._reply import reply_unreadable
+from ._reply import cancellation_baseline, check_cancelled, reply_unreadable
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,17 +30,14 @@ class OpenAITranscription:
     transport: Transport
 
     async def transcribe(self, value: Pcm16, /) -> TranscriptionReply:
-        task = asyncio.current_task()
-        if task is not None and task.cancelling():
-            raise asyncio.CancelledError
+        before = await cancellation_baseline()
         clip = read_pcm16(value)
         body, content_type = _multipart(clip, self.model)
         transport = replace(
             self.transport, headers={**self.transport.headers, "Content-Type": content_type}
         )
         raw = await transport.post(body)
-        if task is not None and task.cancelling():
-            raise asyncio.CancelledError
+        check_cancelled(before)
         return _reply(raw, self.id, pcm_duration_ms(clip))
 
 

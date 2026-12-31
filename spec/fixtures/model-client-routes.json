@@ -27,6 +27,12 @@
   ],
   "responses": [
     {
+      "baseURL": " https://provider.invalid/v1/ \t",
+      "expectedBase": "https://provider.invalid/v1",
+      "status": 404,
+      "hint": false
+    },
+    {
       "baseURL": "https://provider.invalid/gateway/v2///",
       "expectedBase": "https://provider.invalid/gateway/v2",
       "status": 404,

@@ -20,6 +20,7 @@ export async function askTextModel<Request>(
     reply = await model.generate(request, ctx.signal);
   } catch (cause) {
     if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
+    ctx.signal.throwIfAborted();
     throw modelCallFailed(subject, cause);
   }
   let checked: ModelReply;

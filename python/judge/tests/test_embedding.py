@@ -6,7 +6,7 @@ import json
 import threading
 import urllib.request
 from collections.abc import Iterator, Sequence
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from typing import Any, assert_type
 
@@ -89,6 +89,26 @@ def test_scores_one_batch(row: dict[str, Any]) -> None:
         assert result.passed is row["pass"]
     assert calls == [_TEXTS]
     assert ctx.usage is None
+
+
+def test_embedding_can_follow_handled_cancellation() -> None:
+    class Model:
+        id = "fake:embedding"
+
+        async def embed(self, texts: Sequence[str], /) -> EmbeddingReply:
+            return EmbeddingReply([[1], [1]])
+
+    async def check() -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await asyncio.sleep(0)
+        judge: Scorer[object, str, str] = embedding_similarity(model=Model(), threshold=0.5)
+        result = judge.score(EvalCase("case", "prompt", "expected"), "actual", trial_context())
+        assert (await result if inspect.isawaitable(result) else result).passed
+
+    asyncio.run(check())
 
 
 def test_embedding_reply_after_cancel_counts_usage_but_does_not_score() -> None:

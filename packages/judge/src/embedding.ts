@@ -130,29 +130,23 @@ function wireReply(raw: unknown, count: number, id: string): EmbeddingReply {
   }
 }
 
-function embeddingEndpoint(who: string, baseURL: string): string {
-  const url =
-    typeof baseURL === 'string' && /^https?:\/\/[^/]/iu.test(baseURL) ? URL.parse(baseURL) : null;
-  const credentials = typeof baseURL === 'string' && /^[^:]+:\/\/[^/?#]*@/u.test(baseURL);
-  if (!url || credentials || /[^!-~]|[?#\\]/u.test(baseURL))
+function embeddingBaseUrl(who: string, value: string): string {
+  const base = typeof value === 'string' ? value.trim() : '';
+  const url = /^https?:\/\/[^/]/iu.test(base) ? URL.parse(base) : null;
+  if (!url || /^[^:]+:\/\/[^/?#]*@/u.test(base) || /[^!-~]|[?#\\]/u.test(base))
     throw new TypeError(
-      `${who}: baseURL must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(baseURL, 'a redacted URL')}`,
+      `${who}: baseURL must be an ASCII HTTP(S) URL without credentials, query or fragment, got ${describeRedacted(value, 'a redacted URL')}`,
     );
-  return `${baseURL.replace(/\/+$/u, '')}/embeddings`;
+  return base.replace(/\/+$/u, '');
 }
 
 /** Creates a client for an OpenAI-compatible embeddings endpoint. */
 export function openaiEmbedding(options: OpenAIEmbeddingOptions): EmbeddingClient {
   const who = 'openaiEmbedding';
   rejectUnknownKeys(who, options, ['apiKey', 'baseURL', 'fetch', 'model', 'requestTimeoutMs']);
-  const {
-    apiKey,
-    baseURL,
-    model,
-    fetch: send = globalThis.fetch,
-    requestTimeoutMs = 120_000,
-  } = options;
-  const endpoint = embeddingEndpoint(who, baseURL);
+  const { apiKey, model, fetch: send = globalThis.fetch, requestTimeoutMs = 120_000 } = options;
+  const baseURL = embeddingBaseUrl(who, options.baseURL);
+  const endpoint = `${baseURL}/embeddings`;
   if (!nonblank(model))
     throw new TypeError(`${who}: model must be a nonblank string, got ${describeValue(model)}`);
   checkOpenaiKey(who, apiKey);

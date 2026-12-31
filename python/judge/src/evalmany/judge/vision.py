@@ -15,6 +15,7 @@ from evalmany.core.internal import MeteredResponseError, finite_number, is_well_
 from evalmany.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 from ._reply import (
+    cancellation_baseline,
     check_cancelled,
     fields_problem,
     is_model_client,
@@ -287,7 +288,7 @@ def image_metric_judge(
         def invalid(place: str, rule: str) -> Never:
             raise misuse(TypeError(f"{_WHO}: {key} {place} must be {rule} for case {case.id}"))
 
-        check_cancelled()
+        before = await cancellation_baseline(ctx)
         requests = _select_requests(kind, evidence(case, output), invalid)
         assessments = []
         reply_models = []
@@ -300,7 +301,7 @@ def image_metric_judge(
             reply_models.append(snapshot)
             reasons.append(reason)
             aggregate = aggregate + minimum if kind == "contextual" else aggregate * minimum
-        check_cancelled()
+        check_cancelled(before)
         count = len(requests)
         value = (
             0.0

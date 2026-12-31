@@ -19,7 +19,6 @@ from evalmany.core import (
 from evalmany.core.adapter import misuse
 from evalmany.core.internal import (
     MeteredResponseError,
-    check_trial_dispatch,
     finite_number,
     record_reply_usage,
 )
@@ -143,9 +142,7 @@ async def ask_decisions(
 ) -> tuple[dict[str, DecisionAnswer], str]:
     """Send one bounded request, account its usage and validate every answer."""
     request = DecisionRequest(state, deepcopy(questions))
-    before = await cancellation_baseline()
-    if before:
-        check_trial_dispatch(ctx)
+    before = await cancellation_baseline(ctx)
     try:
         reply = await client.decide(request)
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):

@@ -29,6 +29,7 @@ from ._judge import read_choice
 from ._judge_options import check_function, check_model, check_name, choices_text
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
 from ._reply import (
+    cancellation_baseline,
     check_cancelled,
     check_temperature,
     fields_problem,
@@ -373,6 +374,7 @@ def _create(
     @scorer(name=options.name, version="dag@1:reply" if reads_text_reply else "dag@1")
     async def evaluate(case: EvalCase[Any, Any], output: Any, ctx: TrialContext) -> ScoreValue:
         nonlocal identity
+        before = await cancellation_baseline(ctx)
         selected = select(output)
         default_input = case.input if window is None else selected["text"]
         evidence = {
@@ -392,11 +394,11 @@ def _create(
         node_id, label, reply_model = graph.root, None, None
         decision_reply_models: dict[str, str] | None = {} if options.decisions is not None else None
         while True:
-            check_cancelled()
+            check_cancelled(before)
             node = graph.nodes[node_id]
             if node["kind"] == "verdict":
                 result = await _verdict(node, options, case, output, ctx)
-                check_cancelled()
+                check_cancelled(before)
                 if identity is None:
                     identity = _identity(options, graph, window)
                 judge = {

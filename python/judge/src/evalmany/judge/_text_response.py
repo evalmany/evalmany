@@ -7,7 +7,7 @@ from contextlib import suppress
 from typing import Protocol, TypeVar
 
 from evalmany.core import InfrastructureError, ModelReply, TrialContext
-from evalmany.core.internal import MeteredResponseError, check_trial_dispatch, record_reply_usage
+from evalmany.core.internal import MeteredResponseError, record_reply_usage
 from evalmany.core.util import error_message
 
 from ._reply import cancellation_baseline, check_cancelled, read_reply_field, read_text_envelope
@@ -25,9 +25,7 @@ async def ask_text_model(
     ctx: TrialContext,
     subject: str,
 ) -> ModelReply:
-    before = await cancellation_baseline()
-    if before:
-        check_trial_dispatch(ctx)
+    before = await cancellation_baseline(ctx)
     try:
         reply = await model.generate(request)
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
