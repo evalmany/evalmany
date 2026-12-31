@@ -303,28 +303,30 @@ class EvalTestContext:
     def run_from_thread(self, input: Any) -> Any:
         """`run` for a body that is a plain function: it blocks its thread until it is done."""
         __tracebackhide__ = True
-        return self._call_from_thread(self._run_awaited(input), "run")
+        return self._call_from_thread(self._await_call(self.run, input), "run")
 
     def score_from_thread(
         self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any = None
     ) -> Score:
         """`score` for a body that is a plain function: it blocks its thread until it is done."""
         __tracebackhide__ = True
-        score: Score = self._call_from_thread(self._scored(scorer, output, expected), "score")
+        score: Score = self._call_from_thread(
+            self._await_call(self.score, scorer, output, expected), "score"
+        )
         return score
 
     def skip(self, reason: str) -> NoReturn:
         """Ends the case with the outcome `skip`, for example when its setup failed."""
         raise SkipSignal(reason)
 
-    async def _run_awaited(self, input: Any) -> Any:
-        # The call is made, and awaited, on the event loop.
+    @staticmethod
+    async def _await_call(call: Callable[..., Coroutine[Any, Any, Any]], *args: Any) -> Any:
         __tracebackhide__ = True
-        return await self.run(input)
-
-    async def _scored(self, scorer: Scorer[Any, Any, Any], output: Any, expected: Any) -> Score:
-        __tracebackhide__ = True
-        return await self.score(scorer, output, expected)
+        try:
+            return await call(*args)
+        except asyncio.CancelledError as error:
+            # run_coroutine_threadsafe would cancel its Future and lose the original exception.
+            return _CancelledCall(error)
 
     def _scorer_done(self, task: asyncio.Task[Scored]) -> None:
         if (call := self._scoring.get(task)) is not None:
@@ -471,12 +473,18 @@ class EvalTestContext:
         try:
             # `exception` does not raise the error, so that the frames of `concurrent.futures` are
             # not in its traceback. The error that the call raised is the error that the body gets.
-            error = future.exception()
+            try:
+                error = future.exception()
+            except concurrent.futures.CancelledError:
+                raise misuse(
+                    RuntimeError("the trial has ended, so the call was cancelled")
+                ) from None
             if error is not None:
                 raise error
-            return future.result()
-        except concurrent.futures.CancelledError:
-            raise misuse(RuntimeError("the trial has ended, so the call was cancelled")) from None
+            result = future.result()
+            if isinstance(result, _CancelledCall):
+                raise result.error
+            return result
         finally:
             with self._lock:
                 self._blocking.discard(future)
@@ -573,6 +581,10 @@ def _pin_scorer(scorer: object) -> Scorer[Any, Any, Any]:
 
 def _shown(value: object) -> str:
     return "undefined" if value is None else describe_value(value)
+
+
+class _CancelledCall(NamedTuple):
+    error: asyncio.CancelledError
 
 
 class _Call(NamedTuple):

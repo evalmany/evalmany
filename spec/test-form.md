@@ -102,6 +102,7 @@ A step is one of these:
 - An unawaited or unsettled `run` or `score` ends the trial in `error` with `TypeError: run() was not awaited` or `TypeError: score() was not awaited`, even if the body threw afterward.
 - In TypeScript, `.then()` counts as consuming the original promise. Core still refuses an unsettled call at body return, but cannot tell whether the body waited for a discarded downstream chain. Return or await the chain.
 - Both forms use the [same retry policy](scenarios.md).
+- In Python, a task that raises `asyncio.CancelledError` during a trial raises it in both plain and async test bodies. `except Exception` does not catch it. If it leaves the body, the trial ends in `error` (infrastructure).
 - In Python, only a scorer that finishes with a score and no outstanding cancellation supplies a score.
 - A cancelled scorer ends the trial in `error` even if its waiter times out or the body shields the await or catches cancellation. The first sticky problem remains the trial error, and unfinished scorer siblings stop without waiting for the trial timeout.
 - Caller or suite cancellation still propagates through the owner.
