@@ -1,7 +1,7 @@
 import { type CheckCoverage, type CloseCoverage, evaluateCheck } from './checks.js';
 import { errorFrom, isInfrastructureError, isMisuse, toErrorInfo } from './errors.js';
 import { type CaseCompleted, EventBus, type EventInput } from './events.js';
-import { refusedForFakeTimers } from './fake-timers.js';
+import { checkSuiteTimers, refusedForFakeTimers } from './fake-timers.js';
 import { type Guards, startGuards } from './guards.js';
 import { canonicalCases, recordedConfig, sha256Hex } from './hash.js';
 import { canonicalText, copyInput, freezeRecorded } from './json.js';
@@ -209,6 +209,7 @@ export async function openRun<I, E>(
   const casesText = canonicalCases({ cases: spec.datasetCases });
   const hash = `sha256:${await sha256Hex(casesText)}`;
   const config = spec.configText === undefined ? undefined : await recordedConfig(spec.configText);
+  checkSuiteTimers(spec.inSuite);
   const usage = new UsageTotals();
   const bus = new EventBus(runId, options.reporters ?? []);
   const { clock } = bus;

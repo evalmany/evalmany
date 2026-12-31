@@ -181,7 +181,9 @@ JavaScript adapters must pass a `SuiteScope` to `testsFor(scope)`. The adapter o
 
 Pytest collection and session or worker runs use the definition-form case IDs and marks captured at declaration. Each run owns its state for cases and reporter delivery. The adapter reads the selected items' marks when the first admitted test starts the run, after collection hooks finish.
 
-Use real timers. node:test `mock.timers` is not detected and can hold a trial deadline until the clock advances. Before Node.js 24, `--test-timeout` also limits the test file. The adapter can turn off test and hook timeouts, not that file deadline.
+Use real timers. If the adapter detects a fake `performance` or `setTimeout` when the run opens, every test of the suite fails with the same `TypeError`, even after restoring real timers. No run starts or writes history. If a later trial starts with fake timers, the case ends in `error` and the run records it.
+
+node:test `mock.timers` is not detected and can hold a trial deadline until the clock advances. Before Node.js 24, `--test-timeout` also limits the test file. The adapter can turn off test and hook timeouts, not that file deadline.
 
 ### Dispatch
 

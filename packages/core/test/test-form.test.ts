@@ -1188,25 +1188,56 @@ describe('createTestSuite: fake timers', () => {
   const FAKE_TIMERS =
     'TypeError: fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
 
-  it('ends the case in error, without running the body, when a trial starts with fake timers', async () => {
+  it('refuses to open a run with fake timers, without running the body or writing history', async () => {
+    const reporter = memoryReporter();
     let calls = 0;
-    const suite = suiteOf((evalIt) =>
-      evalIt('hangs', async () => {
-        calls += 1;
-        await Promise.withResolvers<void>().promise;
-      }),
+    const suite = suiteOf(
+      (evalIt) =>
+        evalIt('hangs', async () => {
+          calls += 1;
+          await Promise.withResolvers<void>().promise;
+        }),
+      { reporters: [reporter] },
     );
     vi.useFakeTimers();
-    let report: TestReport;
     try {
-      report = await execute(suite, 'hangs');
+      await expect(execute(suite, 'hangs')).rejects.toThrow(TypeError);
     } finally {
       vi.useRealTimers();
     }
+    await suite.close();
     expect(calls).toBe(0);
-    expect(errorOfReport(report)).toBeInstanceOf(TypeError);
-    expect(errorOfReport(report).message).toBe(
-      `0/0 trials passed, 1 error, needs 1; ${FAKE_TIMERS}`,
+    expect(reporter.events).toEqual([]);
+  });
+
+  it('records a refusal when only performance is fake after startup', async () => {
+    const reporter = memoryReporter();
+    const suite = suiteOf(
+      (evalIt) => {
+        evalIt('real', () => {});
+        evalIt('fake', () => {});
+      },
+      { reporters: [reporter] },
+    );
+    await execute(suite, 'real');
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      await execute(suite, 'fake');
+    } finally {
+      vi.useRealTimers();
+    }
+    await suite.close();
+    expect(reporter.events).toContainEqual(
+      expect.objectContaining({
+        type: 'TrialCompleted',
+        caseId: 'fake',
+        outcome: 'error',
+        errorClass: 'misuse',
+        error: expect.objectContaining({
+          name: 'TypeError',
+          message: expect.stringContaining('use real timers'),
+        }),
+      }),
     );
   });
 

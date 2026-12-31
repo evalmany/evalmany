@@ -2,16 +2,16 @@ import { misuse } from './brands.js';
 import { toErrorInfo } from './errors.js';
 import type { TrialEnd } from './trial-types.js';
 
-/** Why a trial of a runner adapter does not run when `setTimeout` is fake (`refusedForFakeTimers`). */
+/** A runner adapter turns off the runner's timeout, leaving only the trial deadline. */
 const FAKE_TIMERS =
   'fake timers do not work in an eval test: they stop the time limit of each trial (trialTimeoutMs), the only limit of the test; use real timers in the file of the eval (vi.useRealTimers(), jest.useRealTimers())';
 
-/**
- * The end of a trial of a runner adapter that would start with fake timers, or `undefined` when
- * `setTimeout` is real. The adapter turned the runner's timeout off, so the time limit of the trial
- * is the only one, and fake timers would stop it: the trial does not run, and its case ends in
- * `error`. The error has no frame, so the test error gets those of the call that declared the suite.
- */
+/** The run keeps its clock and reporter timers even when a later case restores real timers. */
+export function checkSuiteTimers(inSuite: boolean | undefined): void {
+  if (inSuite && fakeTimers()) throw new TypeError(FAKE_TIMERS);
+}
+
+/** After startup a refusal ends the case in `error`, with the suite declaration as its frame. */
 export function refusedForFakeTimers(trial: number): TrialEnd | undefined {
   if (!fakeTimers()) return undefined;
   const error = toErrorInfo(misuse(new TypeError(FAKE_TIMERS), ''));
@@ -49,7 +49,7 @@ const CLOCK_SOURCES = [
 function fakeTimers(): boolean {
   try {
     const timer = globalThis.setTimeout;
-    if (hasClock(timer)) return true;
+    if (hasClock(timer) || hasClock(globalThis.performance)) return true;
     if (!('_isMockFunction' in timer) || timer._isMockFunction !== true) return false;
     const getImplementation =
       'getMockImplementation' in timer ? timer.getMockImplementation : undefined;
