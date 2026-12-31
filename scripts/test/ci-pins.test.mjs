@@ -52,6 +52,39 @@ describe('Python release age', () => {
   });
   const policy = 'exclude-newer = "7 days"';
   const uploaded = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+  it('skips only workspace members whose editable or virtual paths stay inside the repository', () => {
+    const dir = scratch('release-age-');
+    const local = [
+      ['local-editable', 'editable', 'python/member'],
+      ['local-virtual', 'virtual', '.'],
+    ];
+    const outside = [
+      ['external-editable', 'editable', '../other'],
+      ['external-virtual', 'virtual', '../other'],
+    ];
+    const disallowed = [
+      ...outside,
+      ['direct-url', 'url', 'https://example.invalid/demo.whl'],
+      ['direct-git', 'git', 'https://example.invalid/demo.git'],
+      ['external-path', 'path', '../other'],
+      ['not-a-member', 'editable', 'other'],
+    ];
+    writeFiles(dir, {
+      'pyproject.toml': `[tool.uv]\n${policy}\n`,
+      'uv.lock': `[manifest]\nmembers = ${JSON.stringify(
+        [...local, ...outside].map(([name]) => name),
+      )}\n${[...local, ...disallowed]
+        .map(
+          ([name, kind, source]) =>
+            `[[package]]\nname = "${name}"\nversion = "1.0.0"\nsource = { ${kind} = "${source}" }\n`,
+        )
+        .join('\n')}`,
+    });
+    const result = checkAge(dir);
+    expect(result.status, result.stderr).toBe(1);
+    for (const [name] of disallowed) expect(result.stderr).toContain(`${name}==1.0.0`);
+    for (const [name] of local) expect(result.stderr).not.toContain(name);
+  });
   function checkWheel(dir, date, config = policy) {
     writeFiles(dir, {
       'pyproject.toml': `[tool.uv]\n${config}\n`,

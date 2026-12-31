@@ -13,17 +13,26 @@ exceptions = policy.get("exclude-newer-package", {})
 constraints = policy.get("constraint-dependencies", [])
 reviewed = set()
 errors = []
-for package in tomllib.loads(Path("uv.lock").read_text("utf8"))["package"]:
-    if "registry" not in package["source"]:
-        continue
+root = Path.cwd().resolve()
+lock = tomllib.loads(Path("uv.lock").read_text("utf8"))
+members = set(lock.get("manifest", {}).get("members", []))
+for package in lock["package"]:
     name = package["name"]
     pin = f"{name}=={package['version']}"
+    source = package["source"]
+    if "registry" not in source:
+        local = source.get("editable", source.get("virtual"))
+        if name in members and local is not None and (root / local).resolve().is_relative_to(root):
+            continue
+        errors.append(f"{pin}: cannot check release age for a non-registry dependency.")
+        continue
     files = list(package.get("wheels", []))
     if "sdist" in package:
         files.append(package["sdist"])
     if not files or any("upload-time" not in file for file in files):
         errors.append(f"{pin}: missing upload-time; regenerate uv.lock.")
         continue
+    # Trust the lockfile's upload times: only Dependabot updates qualify for auto-merge.
     newest = max(datetime.fromisoformat(file["upload-time"]) for file in files)
     # A uv package cutoff alone would exempt every version up to that date.
     if name in exceptions and pin in constraints:
