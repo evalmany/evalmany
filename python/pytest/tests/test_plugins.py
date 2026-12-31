@@ -67,6 +67,34 @@ def test_xdist_gives_the_problems_of_each_worker_to_the_controller(
     assert "demo: reporter error: OSError: disk full" in result.stdout.str()
 
 
+@pytest.mark.parametrize("distribution", ["load", "loadfile", "loadscope"])
+def test_interrupted_worker_counts_only_its_own_cases(
+    pytester: pytest.Pytester, distribution: str
+) -> None:
+    pytest.importorskip("xdist")
+    write_module(
+        pytester,
+        'test_pair = eval_suite(define(case("a"), case("b")), reporters=[RECORD])',
+        conftest="""
+            def pytest_runtest_teardown(item):
+                if item.name == "test_pair[a]":
+                    raise KeyboardInterrupt
+        """,
+    )
+
+    # Only load splits this pair. With loadscope, b is the interrupted worker's next item.
+    result = pytester.runpytest_subprocess("-n", "2", "--dist", distribution, timeout=120)
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    (interrupted,) = [
+        run
+        for run in read_runs(pytester)
+        if any(case["caseId"] == "a" for case in run.of_type("CaseCompleted"))
+    ]
+    assert interrupted.case("a")["outcome"] == "pass"
+    assert interrupted.summary["ok"] is (distribution == "load")
+    assert interrupted.summary.get("stoppedBy") == (None if distribution == "load" else "signal")
+
+
 def test_xdist_with_one_file_for_each_worker_runs_each_eval_once(pytester: pytest.Pytester) -> None:
     pytest.importorskip("xdist")
     write_module(

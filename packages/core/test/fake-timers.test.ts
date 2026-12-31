@@ -38,7 +38,7 @@ describe('fake timer detection', () => {
 
   it('allows a mock that directly uses the real timeout even if other methods are fake', () => {
     const real = globalThis.setTimeout;
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const fake = globalThis.setTimeout;
     globalThis.setTimeout = vi.fn(real) as typeof setTimeout;
     try {

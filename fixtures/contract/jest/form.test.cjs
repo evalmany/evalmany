@@ -1,5 +1,5 @@
 // The module wrapper of Jest declares `jest`, so the runner's object has another name here.
-const { afterEach, expect, jest: runner, test } = require('@jest/globals');
+const { afterEach, beforeEach, describe, expect, jest: runner, test } = require('@jest/globals');
 const { describeEval, evalMatchers } = require('@evalmany/jest');
 const { matchers, suites } = require('../definitions.ts');
 
@@ -25,6 +25,15 @@ suites.refusals(describeEval, expect, {
   },
   legacyTimers: () => runner.useFakeTimers({ legacyFakeTimers: true }),
   realTimers: () => runner.useRealTimers(),
+});
+describe('timers', () => {
+  let first = true;
+  beforeEach(() => {
+    if (first) runner.useFakeTimers({ doNotFake: ['performance'] });
+    else runner.useRealTimers();
+    first = false;
+  });
+  suites.fakeStart(describeEval, expect);
 });
 // The test of fake timers leaves them on: the next test runs on real timers again.
 afterEach(() => {

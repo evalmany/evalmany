@@ -35,6 +35,45 @@
     "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
   },
   {
+    "name": "lost check on a new eval beside a passing pair",
+    "extra": "added",
+    "headSummary": { "ok": false, "checks": { "error": 1 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost check with no base on the first run",
+    "extra": "first",
+    "headSummary": { "ok": false, "checks": { "error": 1 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost case on the first run with only a cost cap",
+    "extra": "first",
+    "gate": ["--max-cost", "1"],
+    "headSummary": { "cases": { "pass": 2 }, "usage": { "cost": 0 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.cases does not match"
+  },
+  {
+    "name": "lost check on the completed head used for cost behind an incomplete run",
+    "extra": "incomplete",
+    "informationalExit": 1,
+    "gate": ["--max-cost", "1"],
+    "headSummary": { "checks": { "error": 1 }, "usage": { "cost": 0 } },
+    "diagnostic": "head: coverage: RunCompleted.summary.checks does not match"
+  },
+  {
+    "name": "lost last verdict would hide a removed eval",
+    "extra": "removed",
+    "baseSummary": { "cases": { "pass": 1 } },
+    "diagnostic": "base: coverage: RunCompleted.summary.cases does not match"
+  },
+  {
+    "name": "lost last verdict of an allowed removal",
+    "extra": "removed",
+    "gate": ["--fail-on-regression", "--allow-removed", "removed"],
+    "baseSummary": { "cases": { "pass": 1 } }
+  },
+  {
     "name": "lost base set check",
     "baseSummary": { "ok": false, "checks": { "pass": 0, "fail": 0, "error": 1, "skip": 0 } },
     "diagnostic": "base: coverage: RunCompleted.summary.checks does not match"

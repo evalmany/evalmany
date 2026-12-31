@@ -1,5 +1,5 @@
 import { describeEval, evalMatchers } from '@evalmany/vitest';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { matchers, suites } from '../definitions.js';
 
 expect.extend(matchers);
@@ -21,6 +21,15 @@ suites.refusals(describeEval, expect, {
     vi.useFakeTimers();
     vi.spyOn(globalThis, 'setTimeout');
   },
+});
+describe('timers', () => {
+  let first = true;
+  beforeEach(() => {
+    if (first) vi.useFakeTimers({ toFake: ['performance'] });
+    else vi.useRealTimers();
+    first = false;
+  });
+  suites.fakeStart(describeEval, expect);
 });
 // The test of fake timers leaves them on: the next test runs on real timers again.
 afterEach(() => {

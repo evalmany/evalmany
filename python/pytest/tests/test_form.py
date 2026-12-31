@@ -764,6 +764,39 @@ def test_a_task_error_fails_its_test_and_records_the_error(
         result.stdout.no_fnmatch_line(frame_of)
 
 
+def test_task_cancellation_crosses_the_plain_body_thread(pytester: pytest.Pytester) -> None:
+    result = run_form(
+        pytester,
+        """
+        async def cancel(text):
+            raise asyncio.CancelledError("upstream cancelled")
+
+        pytestmark = describe_eval("cancel", task=cancel, reporters=[RECORD])
+
+        def test_uncaught(eval_run):
+            eval_run("x")
+
+        def test_except_exception(eval_run):
+            try:
+                eval_run("x")
+            except Exception:
+                pass
+
+        def test_handled(eval_run):
+            with pytest.raises(asyncio.CancelledError, match="upstream cancelled"):
+                eval_run("x")
+        """,
+    )
+    result.assert_outcomes(failed=2, passed=1)
+    run = read_run(pytester)
+    assert run.case("test_handled")["outcome"] == "pass"
+    for trial in run.of_type("TrialCompleted"):
+        if trial["caseId"] != "test_handled":
+            assert trial["outcome"] == "error"
+            assert trial["errorClass"] == "infrastructure"
+            assert trial["error"]["name"] == "CancelledError"
+
+
 def test_a_task_error_that_is_no_infrastructure_problem_fails_its_test_with_its_message(
     pytester: pytest.Pytester,
 ) -> None:

@@ -111,17 +111,18 @@ Vitest uses its own `vitest` module augmentation, which differs between versions
 
 ## Jest behavior
 
-| Feature                | Rule                                                                                                                                          |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Filtering              | `jest -t <case id>` matches suite + space + test name; matching the suite selects all. `it.only` and `it.skip` use Jest modes.                |
-| Output                 | `console.info` prints `<suite> > <case>: <outcome>, <counts>` once (`--silent` hides it). See output details below.                           |
-| Skips and warnings     | Jest cannot skip a running test: skip/xfail passes with `skipped (<reason>)`. Xpass and partial checks call `console.warn`.                   |
-| Refused                | `expect.assertions`, `expect.hasAssertions`, snapshots, and detected modern fake timers end the case in `error`. No `expect.soft`.            |
-| Lifecycle              | `beforeEach`/`afterEach` run once per test. `it.concurrent` and `it.failing` are unavailable; `jest.retryTimes` does not rerun trials.        |
-| Timeout / cancellation | Tests and hook use 2147483647 ms (`testTimeout` ignored; `trialTimeoutMs` limits trials). No runner abort signal; hook aborts running trials. |
-| Order / sharding       | Do not use `--randomize` (`set checks` must run last). Jest shards by file: keep checks and their cases in the same file.                     |
-| Hooks                  | `describeEval` calls `declare` outside `describe`, so hooks apply to the file. A failing `afterAll` fails the file.                           |
-| Globals / workers      | Uses `@jest/globals` (even with `injectGlobals: false`). Workers run separate files; use `{ dir }` for custom file reporters.                 |
+| Feature                | Rule                                                                                                                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Filtering              | `jest -t <case id>` matches suite + space + test name; matching the suite selects all. `it.only` and `it.skip` use Jest modes.                                                            |
+| Output                 | `console.info` prints `<suite> > <case>: <outcome>, <counts>` once (`--silent` hides it). See output details below.                                                                       |
+| Skips and warnings     | Jest cannot skip a running test: skip/xfail passes with `skipped (<reason>)`. Xpass and partial checks call `console.warn`.                                                               |
+| Refused                | `expect.assertions`, `expect.hasAssertions` and snapshots end the case in `error`. No `expect.soft`.                                                                                      |
+| Fake timers            | A detected fake `performance` or `setTimeout` at startup fails every test of the suite without writing history. At a later trial it ends the case in `error`. Use `jest.useRealTimers()`. |
+| Lifecycle              | `beforeEach`/`afterEach` run once per test. `it.concurrent` and `it.failing` are unavailable; `jest.retryTimes` does not rerun trials.                                                    |
+| Timeout / cancellation | Tests and hook use 2147483647 ms (`testTimeout` ignored; `trialTimeoutMs` limits trials). No runner abort signal; hook aborts running trials.                                             |
+| Order / sharding       | Do not use `--randomize` (`set checks` must run last). Jest shards by file: keep checks and their cases in the same file.                                                                 |
+| Hooks                  | `describeEval` calls `declare` outside `describe`, so hooks apply to the file. A failing `afterAll` fails the file.                                                                       |
+| Globals / workers      | Uses `@jest/globals` (even with `injectGlobals: false`). Workers run separate files; use `{ dir }` for custom file reporters.                                                             |
 
 A body that keeps running after its trial times out can still touch Jest's global `expect`; stop work on `ctx.signal`.
 
