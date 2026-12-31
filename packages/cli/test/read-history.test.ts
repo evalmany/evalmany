@@ -150,7 +150,7 @@ describe('readHistory', () => {
     ]);
   });
 
-  it('ignores non-judge score data and gives cases without a start no tags', async () => {
+  it('ignores non-judge score data and retains tags of cases that skip before starting', async () => {
     const scorer = (name: string, data: unknown): Scorer<string, string, unknown> => ({
       name,
       version: '1',
@@ -180,7 +180,7 @@ describe('readHistory', () => {
     const [run] = (await readHistory([odd])).runs;
     expect(run?.cases.map((c) => [c.caseId, c.outcome, c.tags])).toEqual([
       ['tagged', 'pass', ['t1', 't2']],
-      ['skipped', 'skip', []],
+      ['skipped', 'skip', ['t3']],
     ]);
     expect(run?.scorers).toEqual([
       { name: 'none', versions: ['1'], judge: NO_JUDGE },

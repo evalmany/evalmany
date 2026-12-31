@@ -234,16 +234,18 @@ async def test_close_does_not_raise_a_native_failure_already_delivered(concurren
         def close(self) -> None:
             raise RuntimeError("reporter close failed")
 
+    recorder = Recorder()
     suite = create_suite(
         EvalDefinition("native failure", Dataset(cases=[EvalCase("a", "a")]), task, [passing]),
         concurrency=concurrency,
         filter=pick,
-        reporters=[Recorder()],
+        reporters=[recorder],
     )
     with pytest.raises(pytest.fail.Exception) as caught:
         await suite.tests[0].run()
     assert caught.value is failure
-    assert await suite.close() == ["reporter error: RuntimeError: reporter close failed"]
+    assert "reporter error: RuntimeError: reporter close failed" in await suite.close()
+    assert recorder.events[-1]["summary"]["stoppedBy"] == "error"
     assert calls == []
 
 
