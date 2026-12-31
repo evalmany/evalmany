@@ -245,7 +245,7 @@ class Vault:
 
 class TestTheTokenIsNotInTheRepr:
     """The checked options appear in a log, in a failed `assert` and in a traceback with its
-    locals (`pytest -l`). The token must not."""
+    locals (`python -m pytest -l`). The token must not."""
 
     @staticmethod
     def connection(token: Any) -> Connection:

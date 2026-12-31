@@ -102,6 +102,12 @@
       ]
     },
     {
+      "id": "archive-started",
+      "eval": "archive",
+      "time": "2025-12-31T00:00:00Z",
+      "events": [{ "type": "CaseStarted", "caseId": "refund", "tags": [] }]
+    },
+    {
       "id": "latest",
       "eval": "triage",
       "time": "2026-01-01T00:02:00Z",
@@ -156,7 +162,8 @@
     ],
     "omittedTrials": 0
   },
-  "hint": "pytest './@evals/test_app.py::test_refund[Bob'\"'\"'s $case]' './@evals/test_app.py::test_ticket[2]'",
+  "hint": "python -m pytest './@evals/test_app.py::test_refund[Bob'\"'\"'s $case]' './@evals/test_app.py::test_ticket[2]'",
+  "alsoIn": "Case also appears in \"archive\", \"legacy\"; use --eval to select an eval.",
   "regexHints": [
     [
       "vitest",

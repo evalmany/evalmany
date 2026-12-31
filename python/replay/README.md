@@ -81,7 +81,7 @@ def test_reply() -> None:
         assert text is not None and "billing" in text.lower()
 ```
 
-Run `pytest test_model.py` offline. With `OPENAI_API_KEY` set, use `EVALMANY_RECORD=auto` to add missing replies or `EVALMANY_RECORD=1` to refresh every request. Each real call can cost money. The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/evalmany/evalmany/blob/main/docs/guide.md#record-and-replay-model-replies).
+Run `python -m pytest test_model.py` offline. With `OPENAI_API_KEY` set, use `EVALMANY_RECORD=auto` to add missing replies or `EVALMANY_RECORD=1` to refresh every request. Each real call can cost money. The example reads the switch, not the library. Keep the base URL the same and [label replayed runs separately](https://github.com/evalmany/evalmany/blob/main/docs/guide.md#record-and-replay-model-replies).
 
 ### Classic httpx
 

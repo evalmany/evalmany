@@ -619,7 +619,8 @@ function runVitestQuickstart(dir, quickstart) {
   // npx must use the executables installed above, not fetch new ones.
   const local = { npm_config_offline: 'true', npm_config_yes: 'false' };
   const output = runPublishedCommand(dir, quickstart.run, local);
-  checkInitTranscripts(results, 'vitest', ['classify']);
+  const readme = { classify: 'double-charge' };
+  checkTranscripts(results, 'vitest', readme, 3, 'pass');
   if (![/\bclassify\b(?!\.)/, /\bdouble-charge\b/, /\b3\/3\b/].every((fact) => fact.test(output)))
     throw new Error(
       `the published Vitest command did not show classify, double-charge and 3/3:\n${output}`,
@@ -636,12 +637,12 @@ function runVitestQuickstart(dir, quickstart) {
     'unrelated.test.mjs':
       "import { test } from 'vitest';\ntest('outside evals', () => { throw new Error('not an eval'); });\n",
   });
-  const names = ['classify', 'example'];
+  const cases = { ...readme, example: 'routes-billing' };
   runPublishedCommand(dir, quickstart.run, local);
-  checkInitTranscripts(results, 'vitest', names);
+  checkTranscripts(results, 'vitest', cases, 3, 'pass');
   rmSync(results, { recursive: true });
   runGeneratedReplay(dir, cli, 'vitest');
-  checkInitTranscripts(results, 'vitest', names);
+  checkTranscripts(results, 'vitest', cases, 3, 'pass');
 }
 
 /** Keep the generated workflow inside the app, even under an enclosing checkout. */
@@ -814,7 +815,7 @@ function runCommonjsInit(dir, cli, runner, manager, runIds) {
       );
       let expected = extension;
       if (runner === 'vitest') expected = extension === 'cts' ? 'ts' : 'mjs';
-      if (runner === 'jest') expected = 'cjs';
+      if (runner === 'jest') expected = 'js';
       if (!existsSync(join(dir, 'evals', `example.eval.test.${expected}`)))
         throw new Error(`${runner} ${extension} project did not get a ${expected} eval`);
       exec(`${manager} run eval`, { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
@@ -831,11 +832,7 @@ function runCommonjsInit(dir, cli, runner, manager, runIds) {
 
 /** A passing command is insufficient: the generated eval must complete all three trials. */
 export function checkInitEvents(results, runner) {
-  return checkInitTranscripts(results, runner, ['example'])[0];
-}
-
-function checkInitTranscripts(results, runner, names) {
-  return checkTranscripts(results, runner, names, 'double-charge', 3, 'pass');
+  return checkTranscripts(results, runner, { example: 'routes-billing' }, 3, 'pass')[0];
 }
 
 function consumerCommand(dir, runner, file, reporter) {
@@ -937,21 +934,10 @@ export function checkConsumerReport(report, runner, verdict, suite, printed) {
 }
 
 export function checkConsumerEvents(results, runner, verdict) {
-  return checkTranscripts(results, runner, [`packed ${verdict}`], 'case', 1, verdict)[0];
+  return checkTranscripts(results, runner, { [`packed ${verdict}`]: 'case' }, 1, verdict)[0];
 }
 
-/** This verifier knows the whole scratch fixture, not the lifecycle of arbitrary evals. */
-function checkTranscripts(results, runner, evalNames, caseId, trials, outcome) {
-  // A generated node:test script also writes its TAP report there for the PR workflow.
-  const all = existsSync(results) ? readdirSync(results) : [];
-  const files = all.filter((file) => !(runner.startsWith('node-test') && file === 'node-test.tap'));
-  if (files.length !== evalNames.length || files.some((file) => !file.endsWith('.jsonl'))) {
-    const count = evalNames.length === 1 ? 'one run' : `${evalNames.length} runs`;
-    throw new Error(
-      `${runner} ${evalNames.join(', ')} wrote ${JSON.stringify(files)}, expected ${count}`,
-    );
-  }
-  const remaining = new Set(evalNames);
+function expectedTranscript(caseId, trials, outcome) {
   const pass = outcome === 'pass';
   const expected = [{ type: 'RunStarted' }, { type: 'CaseStarted', caseId }];
   for (let trial = 1; trial <= trials; trial++) {
@@ -971,6 +957,22 @@ function checkTranscripts(results, runner, evalNames, caseId, trials, outcome) {
     },
     { type: 'RunCompleted' },
   );
+  return expected;
+}
+
+/** This verifier knows the whole scratch fixture, not the lifecycle of arbitrary evals. */
+function checkTranscripts(results, runner, cases, trials, outcome) {
+  // A generated node:test script also writes its TAP report there for the PR workflow.
+  const all = existsSync(results) ? readdirSync(results) : [];
+  const files = all.filter((file) => !(runner.startsWith('node-test') && file === 'node-test.tap'));
+  const remaining = new Map(Object.entries(cases));
+  if (files.length !== remaining.size || files.some((file) => !file.endsWith('.jsonl'))) {
+    const count = remaining.size === 1 ? 'one run' : `${remaining.size} runs`;
+    throw new Error(
+      `${runner} ${Object.keys(cases).join(', ')} wrote ${JSON.stringify(files)}, expected ${count}`,
+    );
+  }
+  const pass = outcome === 'pass';
   return files.map((file) => {
     const events = readFileSync(join(results, file), 'utf8')
       .trim()
@@ -979,6 +981,7 @@ function checkTranscripts(results, runner, evalNames, caseId, trials, outcome) {
     const { runId, evalName } = events[0];
     const transcript = events.filter(({ type }) => type !== 'AttachmentAdded');
     const last = events.at(-1);
+    const expected = expectedTranscript(remaining.get(evalName), trials, outcome);
     if (
       !remaining.delete(evalName) ||
       typeof runId !== 'string' ||

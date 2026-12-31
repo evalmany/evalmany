@@ -82,6 +82,56 @@ def test_shared_rows(
         assert name not in checks
 
 
+def test_doctor_fails_on_setuptools_discovering_evals(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(
+        tmp_path,
+        {
+            "pyproject.toml": (
+                '[build-system]\nrequires = ["setuptools"]\n'
+                'build-backend = "setuptools.build_meta"\n'
+                '[project]\nname = "demo"\nversion = "0.1.0"\n'
+            ),
+            "billing/__init__.py": "",
+        },
+    )
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "packaging" not in checks
+
+    _write(tmp_path, {"evals/test_example_eval.py": ""})
+    code, checks, status = _doctor(capsys, tmp_path)
+    assert code == 1
+    assert status == "fail"
+    assert checks["packaging"]["status"] == "fail"
+    assert "flat-layout" in checks["packaging"]["message"]
+    assert "evals/" in checks["packaging"]["message"]
+    assert "[tool.setuptools.packages.find]" in checks["packaging"]["fix"]
+    assert 'include = ["billing*"]' in checks["packaging"]["fix"]
+
+
+def test_doctor_warns_about_requirements_not_installed_in_ci(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    metadata = '[project]\nname = "demo"\nversion = "0.1.0"\n'
+    _write(tmp_path, {"requirements.txt": "slugify\n", "pyproject.toml": metadata})
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "requirements" not in checks
+    assert main(["init", "--dir", str(tmp_path), "--yes", "--pm", "uv"]) == 0
+    capsys.readouterr()
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "requirements" not in checks  # Init added dependencies to the default dev group.
+    _write(tmp_path, {"pyproject.toml": metadata})
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert checks["requirements"]["status"] == "warn"
+    assert "pyproject.toml" in checks["requirements"]["message"]
+    assert "uv add -r requirements.txt" in checks["requirements"]["fix"]
+
+    _write(tmp_path, {"pyproject.toml": '[project]\ndependencies = ["slugify"]\n'})
+    _, checks, _ = _doctor(capsys, tmp_path)
+    assert "requirements" not in checks
+
+
 def _dist(name: str, version: str, *requires: str) -> Distribution:
     return Distribution(name, version, requires)
 

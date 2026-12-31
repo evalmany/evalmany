@@ -45,7 +45,7 @@ export function smallRepository(root, source) {
     '',
     '| Runner | Install | Run |',
     '| --- | --- | --- |',
-    '| pytest | `pip install pytest-evalmany` | `pytest` |',
+    '| pytest | `pip install pytest-evalmany` | `python -m pytest` |',
     '',
     '## Packages',
     '',

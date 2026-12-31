@@ -2,9 +2,18 @@ import { VERSION } from '../version.js';
 import { UsageError } from './args.js';
 import { ACTION_COMMIT } from './init/action-commit.js';
 import { BRAND } from './init/branding.js';
-import type { Project } from './init/detect.js';
-import { installedRunner, packageManager, project, runners, syntax } from './init/detect.js';
-import { costNotice } from './init/eval-template.js';
+import {
+  installedManifest,
+  installedRunner,
+  object,
+  type Project,
+  packageManager,
+  project,
+  readJsonFile,
+  runners,
+  syntax,
+} from './init/detect.js';
+import { costNotice, usesCommonJs } from './init/eval-template.js';
 import {
   INIT_USAGE,
   type InitArgs,
@@ -15,6 +24,7 @@ import {
   type Syntax,
 } from './init/options.js';
 import { diff, type FilePlan, filePlan, writePlan } from './init/plan.js';
+import { excludesSupportedReleases } from './init/runner-range.js';
 import type { Io } from './output.js';
 import { runManager } from './package-manager.js';
 
@@ -77,38 +87,56 @@ function runnerDependencies(
   if (!Object.hasOwn(declared, '@jest/globals')) result.push(`@jest/globals@^${major}.0.0`);
 }
 
+const AI_SDK_COMMONJS_FLOORS = [[6, 0, 214]] as const;
+const AI_SDK_COMMONJS_RANGE = `^${AI_SDK_COMMONJS_FLOORS[0].join('.')}`;
+
+function commonJsAiSdk(p: Project, declared: unknown): void {
+  const installed = installedManifest(p, 'ai');
+  const version = installed === undefined ? undefined : object(readJsonFile(installed))['version'];
+  const unsupported = [declared, version].find(
+    (range) =>
+      typeof range === 'string' && excludesSupportedReleases(range, AI_SDK_COMMONJS_FLOORS),
+  );
+  if (unsupported !== undefined)
+    throw new Error(
+      `Jest CommonJS cannot use ai ${unsupported}; use ai@${AI_SDK_COMMONJS_RANGE}, switch to ESM, or select --model openai`,
+    );
+}
+
 function modelDependencies(
   declared: object,
   model: Model,
   replay: boolean,
+  commonJsJest: boolean,
   result: string[],
 ): void {
   if (model !== 'fake' && replay) result.push(`@${BRAND}/replay@^${VERSION}`);
   if (model === 'openai' && !Object.hasOwn(declared, 'openai')) result.push('openai@^7.0.0');
   if (model === 'ai-sdk') {
     result.push(`@${BRAND}/judge@^${VERSION}`);
-    if (!Object.hasOwn(declared, 'ai')) result.push('ai@^7.0.4');
+    if (!Object.hasOwn(declared, 'ai'))
+      result.push(`ai@${commonJsJest ? AI_SDK_COMMONJS_RANGE : '^7.0.4'}`);
   }
 }
 
-function dependencies(
-  p: Project,
-  runner: Runner,
-  version: string | undefined,
-  model: Model,
-  replay: boolean,
-): string[] {
+function dependencies(p: Project, choice: Selections): string[] {
+  const { runner, version, model, replay, detectedSyntax } = choice;
   const result = [
     `@${BRAND}/core@^${VERSION}`,
     `@${BRAND}/${runner}@^${VERSION}`,
     `${BRAND}@^${VERSION}`,
   ];
   const declared = {
-    ...((p.packageJson['dependencies'] as object) ?? {}),
-    ...((p.packageJson['devDependencies'] as object) ?? {}),
+    ...object(p.packageJson['dependencies']),
+    ...object(p.packageJson['devDependencies']),
   };
+  const commonJsJest =
+    runner === 'jest' && usesCommonJs(runner, detectedSyntax.value, p.packageJson['type']);
+  if (model === 'ai-sdk' && commonJsJest && Object.hasOwn(declared, 'ai')) {
+    commonJsAiSdk(p, declared['ai']);
+  }
   runnerDependencies(declared, runner, version, result);
-  modelDependencies(declared, model, replay, result);
+  modelDependencies(declared, model, replay, commonJsJest, result);
   return result;
 }
 
@@ -214,7 +242,7 @@ export async function planInit(p: Project, args: InitArgs, supplied: Io) {
   const io: Io = { ...supplied };
   if (args.yes) delete io.prompt;
   const choice = await selections(p, args, io);
-  const { runner, version, model, replay, pm, ci, detectedSyntax } = choice;
+  const { runner, model, replay, pm, ci, detectedSyntax } = choice;
   const files = filePlan(p, {
     runner,
     model,
@@ -225,7 +253,7 @@ export async function planInit(p: Project, args: InitArgs, supplied: Io) {
     force: args.force,
     sha: io.actionCommit ?? ACTION_COMMIT,
   });
-  const commandArgs = installArgs(pm.value, dependencies(p, runner, version, model, replay));
+  const commandArgs = installArgs(pm.value, dependencies(p, choice));
   return { choice, files, commandArgs };
 }
 

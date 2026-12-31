@@ -10,7 +10,7 @@ from pathlib import Path
 
 from evalmany.cli._args import UsageError
 from evalmany.cli._doctor.cassettes import check_cassettes
-from evalmany.cli._doctor.check import Check, checks_json, render_checks, worst
+from evalmany.cli._doctor.check import Check, checks_json, problem, render_checks, worst
 from evalmany.cli._doctor.environment import (
     check_adapter,
     check_environment,
@@ -22,6 +22,13 @@ from evalmany.cli._doctor.options import DOCTOR_USAGE, DoctorArgs, parse_doctor
 from evalmany.cli._doctor.results import check_gitignore, check_results
 from evalmany.cli._doctor.workflow import check_workflow
 from evalmany.cli._init.detect import project
+from evalmany.cli._init.project_checks import (
+    REQUIREMENTS_CI,
+    REQUIREMENTS_FIX,
+    SETUPTOOLS_EVALS,
+    requirements_missing_from_manifest,
+    setuptools_evals_fix,
+)
 from evalmany.cli._output import _write
 
 __all__ = ["run_doctor"]
@@ -53,9 +60,13 @@ def _doctor(args: DoctorArgs) -> int:
         check_results(p),
         check_gitignore(p),
         None if cassettes is None else check_cassettes(cassettes),
-        check_workflow(p, args.dir),
+        (workflow := check_workflow(p, args.dir)),
     ]
     checks = [check for check in found if check is not None]
+    if (p.dir / "evals").is_dir() and (packaging_fix := setuptools_evals_fix(p)) is not None:
+        checks.append(problem("fail", "packaging", SETUPTOOLS_EVALS, packaging_fix))
+    if workflow is not None and requirements_missing_from_manifest(p):
+        checks.append(problem("warn", "requirements", REQUIREMENTS_CI, f"run {REQUIREMENTS_FIX}"))
     _write(sys.stdout, checks_json(checks) if args.format == "json" else render_checks(checks))
     return 1 if worst(checks) == "fail" else 0
 

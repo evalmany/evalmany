@@ -14,7 +14,14 @@ from typing import NamedTuple, TypeVar
 from evalmany.cli import _version
 from evalmany.cli._args import UsageError
 from evalmany.cli._init.branding import BRAND
-from evalmany.cli._init.detect import Detected, Project, check_pytest, package_manager, project
+from evalmany.cli._init.detect import (
+    Detected,
+    Project,
+    check_pytest,
+    package_manager,
+    project,
+    workflow_path,
+)
 from evalmany.cli._init.eval_template import cost_notice
 from evalmany.cli._init.options import (
     CIS,
@@ -32,6 +39,13 @@ from evalmany.cli._init.plan import (
     file_plan,
     requirements,
     write_plan,
+)
+from evalmany.cli._init.project_checks import (
+    REQUIREMENTS_CI,
+    REQUIREMENTS_FIX,
+    SETUPTOOLS_EVALS,
+    requirements_missing_from_manifest,
+    setuptools_evals_fix,
 )
 
 _T = TypeVar("_T", bound=str)
@@ -181,9 +195,19 @@ def plan_init(p: Project, args: InitArgs, supplied: Io) -> Plan:
 def init(args: InitArgs, io: Io) -> int:
     """Plans, prints, writes and installs. Returns the exit code: 0, or 1 for a conflict."""
     p = project(args.dir)
+    packaging_fix = setuptools_evals_fix(p, multiline=True)
+    if packaging_fix is not None:
+        raise ValueError(f"{SETUPTOOLS_EVALS}. {packaging_fix}")
     choice, files, command = plan_init(p, args, io)
     status = _print_plan(io, choice, files, command, dry_run=args.dry_run)
-    if status != 0 or args.dry_run:
+    if status != 0:
+        return status
+    path = workflow_path(p)
+    if any(
+        row.path == path and row.action != "remove" for row in files
+    ) and requirements_missing_from_manifest(p):
+        io.stderr(f"{BRAND}: warning: {REQUIREMENTS_CI}; run {REQUIREMENTS_FIX}\n")
+    if args.dry_run:
         return status
     write_plan(files)
     for file in files:
@@ -192,6 +216,7 @@ def init(args: InitArgs, io: Io) -> int:
     if choice.should_install:
         io.install(command, p.dir)
     else:
-        evals = "uv run pytest evals" if choice.pm.value == "uv" else "pytest evals"
+        prefix = "uv run " if choice.pm.value == "uv" else ""
+        evals = f"{prefix}python -m pytest evals"
         io.stdout(f"Next: run the install command above, then {evals}\n")
     return 0

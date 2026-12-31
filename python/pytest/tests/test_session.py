@@ -481,6 +481,39 @@ def test_ctrl_c_stops_the_session_and_the_run_still_ends(pytester: pytest.Pytest
     assert run.summary["ok"] is False
 
 
+def test_ctrl_c_between_lookahead_tests_stops_the_run(pytester: pytest.Pytester) -> None:
+    write_module(
+        pytester,
+        """
+        started = asyncio.Event()
+
+        async def task(text):
+            if text == "hang":
+                started.set()
+                await asyncio.Event().wait()
+            await started.wait()
+            return text
+
+        test_interrupt = eval_suite(
+            define(case("first"), case("second", input="hang")),
+            reporters=[RECORD], concurrency=2, trial_timeout_ms=10_000,
+        )
+        """,
+        conftest="""
+            def pytest_runtest_logreport(report):
+                if report.when == "call" and report.passed:
+                    raise KeyboardInterrupt
+        """,
+    )
+    # pytest-asyncio's autouse fixture disables look-ahead, so the interrupt misses the second task.
+    result = pytester.runpytest_subprocess("-v", "-p", "no:asyncio", timeout=60)
+    assert result.ret == pytest.ExitCode.INTERRUPTED
+    run = read_run(pytester)
+    assert run.summary["cases"]["pass"] == 1
+    assert run.summary["ok"] is False
+    assert run.summary["stoppedBy"] == "signal"
+
+
 def test_a_second_session_in_one_process_runs_the_eval_again(pytester: pytest.Pytester) -> None:
     # `pytest.main()` twice in a script, a daemon or a notebook. The test module stays imported, so
     # `eval_suite` does not run again. The declaration must hold no run that the first session

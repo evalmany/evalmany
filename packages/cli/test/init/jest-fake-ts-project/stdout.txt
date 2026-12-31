@@ -1,5 +1,5 @@
-Detected: npm (--pm), jest, cjs (existing.test.ts; Jest needs a TypeScript transformer)
-create    evals/example.eval.test.cjs
+Detected: npm (--pm), jest, js (existing.test.ts; Jest needs a TypeScript transformer)
+create    evals/example.eval.test.js
 create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json

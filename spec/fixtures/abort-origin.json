@@ -2,6 +2,7 @@
   "description": "A caller abort that cuts a running trial records signal even on trial one with no retries. Closing a suite is a distinct internal cause, including while concurrency-two look-ahead work settles. Matching the text of the internal close reason does not turn caller cancellation into suite close.",
   "caseIds": ["a", "b"],
   "concurrency": 2,
+  "closeDuringCancellation": [1, 2],
   "trials": 1,
   "errorRetries": [0, 1],
   "reason": "the suite ended",

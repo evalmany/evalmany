@@ -102,6 +102,7 @@ A step is one of these:
 - An unawaited or unsettled `run` or `score` ends the trial in `error` with `TypeError: run() was not awaited` or `TypeError: score() was not awaited`, even if the body threw afterward.
 - In TypeScript, `.then()` counts as consuming the original promise. Core still refuses an unsettled call at body return, but cannot tell whether the body waited for a discarded downstream chain. Return or await the chain.
 - Both forms use the [same retry policy](scenarios.md).
+- In Python, a task that raises `asyncio.CancelledError` during a trial raises it in both plain and async test bodies. `except Exception` does not catch it. If it leaves the body, the trial ends in `error` (infrastructure).
 - In Python, only a scorer that finishes with a score and no outstanding cancellation supplies a score.
 - A cancelled scorer ends the trial in `error` even if its waiter times out or the body shields the await or catches cancellation. The first sticky problem remains the trial error, and unfinished scorer siblings stop without waiting for the trial timeout.
 - Caller or suite cancellation still propagates through the owner.
@@ -180,7 +181,9 @@ JavaScript adapters must pass a `SuiteScope` to `testsFor(scope)`. The adapter o
 
 Pytest collection and session or worker runs use the definition-form case IDs and marks captured at declaration. Each run owns its state for cases and reporter delivery. The adapter reads the selected items' marks when the first admitted test starts the run, after collection hooks finish.
 
-Use real timers. node:test `mock.timers` is not detected and can hold a trial deadline until the clock advances. Before Node.js 24, `--test-timeout` also limits the test file. The adapter can turn off test and hook timeouts, not that file deadline.
+Use real timers. If the adapter detects a fake `performance` or `setTimeout` when the run opens, every test of the suite fails with the same `TypeError`, even after restoring real timers. No run starts or writes history. If a later trial starts with fake timers, the case ends in `error` and the run records it.
+
+node:test `mock.timers` is not detected and can hold a trial deadline until the clock advances. Before Node.js 24, `--test-timeout` also limits the test file. The adapter can turn off test and hook timeouts, not that file deadline.
 
 ### Dispatch
 
@@ -206,7 +209,8 @@ Vitest and Jest clear refused assertion state when a trial ends, including at it
 
 `close()` stops admitting look-ahead cases and stops active cases in both forms, including a serial definition case. Python cancels each active case and waits for bounded trial cleanup before finishing reporters. TypeScript aborts the suite signal. No task or body starts after closing. `Run.finish()` alone does not cancel an active case.
 
-- Closing does not add `stoppedBy: "signal"`. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases have no completion events. Python records neither case nor trial completion for interrupted work. [suite-close.json](fixtures/suite-close.json) pins serial events and [abort-origin.json](fixtures/abort-origin.json) distinguishes closing from caller cancellation.
+- Closing alone does not add `stoppedBy: "signal"`. If a caller canceled a running trial first and close would omit its case result, the run records `signal` and `ok: false`. TypeScript look-ahead cases settle in `error` before `RunCompleted`; unfinished serial cases have no completion events. Python records neither case nor trial completion for interrupted work. [suite-close.json](fixtures/suite-close.json) pins serial events and [abort-origin.json](fixtures/abort-origin.json) distinguishes closing from caller cancellation.
+- Python runners pass `interrupted=True` to `close()` when the session was interrupted. A selected case left unfinished stops the run by `signal` unless another cause stopped it first. `owned` restricts the selection to cases assigned to this session, excluding runner skips. Cases the run started always count. Completed runs keep their results.
 - If a TypeScript serial filter closes its suite, the admitted test fails with `the suite ended` regardless of the filter's return value. It records neither trial nor case completion.
 - A fresh case or set-check test skips without opening a run. If a test already began initializing the run, `close()` joins initialization, waits for its reporters and reports its problems.
 - In TypeScript, each serial runner signal stops only its own case. A request waiting for capacity does not call its filter or task after a cutoff. Core records the same skipped case and reason as for a case blocked before its first trial. Set checks count that skip as missing evidence, not deselection. A run-wide cutoff counts in `stoppedBy` even if the suite closes before the case gets a slot. Close alone skips the runner test without recording a case or adding a stop cause. [suite-close.json](fixtures/suite-close.json) pins these rules.

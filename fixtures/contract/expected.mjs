@@ -691,6 +691,12 @@ export function refusalTables(features) {
   );
   const retry = { state: 'passed', annotations: counts('1/1 trials passed, 1 error') };
   const hasAssertionCounts = features.includes('expect.assertions');
+  const failedStart = {
+    state: 'failed',
+    errors: [
+      { name: 'TypeError', message: /^fake timers do not work in an eval test:.*use real timers/ },
+    ],
+  };
   const records = {
     ...Object.fromEntries(
       chosen.map(({ test, reason }) => [
@@ -714,6 +720,10 @@ export function refusalTables(features) {
       }),
     }),
     ...(fakeTimers && {
+      ...inSuite('timers > fake start', {
+        'first case': failedStart,
+        restored: failedStart,
+      }),
       'form fake timers > fake timers': coreError(
         counts('1/1 trials passed, 1 error'),
         /^1\/1 trials passed, 1 error, needs 2; TypeError: fake timers do not work in an eval test:/,

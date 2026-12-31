@@ -26,7 +26,7 @@ The run ids change in each run. The label `replay:` keeps a replayed run apart f
 
 ## The result
 
-Run each report command shown below from the repository root with `evalmany` available.
+Run each report command shown below from the repository root with `evalmany` available. Older files in `history/` name `@trialkit/core` because they were recorded before the project became evalmany.
 
 **Cassette costs (November 23).** The `replay:` rows track only judge usage. “100%” is the judge's share of **recorded** usage, not of all model calls. Each cassette includes 36 task replies and 36 judge replies:
 

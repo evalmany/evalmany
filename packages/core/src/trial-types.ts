@@ -19,6 +19,8 @@ export interface TrialInput<I, E> {
   origin: { clock: { now(): number }; started: number };
   /** Called when the run signal cuts unsettled trial work before any other cutoff. */
   onCut?: () => void;
+  /** Called when a case signal cuts unsettled trial work before any other cutoff. */
+  onCaseCut?: (caseId: string) => void;
   /** Observes the run's caller when a case abort is visible before run notification. */
   observeCaller?: () => void;
   /** Observes run cancellation and, in the same clock check, any earlier run deadline. */

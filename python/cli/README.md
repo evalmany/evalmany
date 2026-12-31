@@ -103,7 +103,7 @@ The report shows candidate, baseline, and tie counts and rates for `preference@`
 | `--run <id>`        | Latest run with the case | Search one run.         |
 | `--format <format>` | `text`                   | `text` or `json`.       |
 
-An unknown id exits `1` with suggestions. Text prints a POSIX shell rerun command when the recorded selectors are sufficient. Run it from the original working directory (the project root for pytest). See the [rerun rules and Vitest limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#rerun-command).
+An unknown id exits `1` with suggestions. If another eval has the same case id, text lists it and suggests `--eval`. Text prints a POSIX shell rerun command when the recorded selectors are sufficient. Run it from the original working directory (the project root for pytest). See the [rerun rules and Vitest limits](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#rerun-command).
 
 ## Compare
 
@@ -163,9 +163,11 @@ A covered baseline verdict fails coverage if head omits the case or records `ski
 | `--force`                 | Off                  | Replace eligible conflicts. An example eval that exists is kept.                                                          |
 | `--yes`                   | Off                  | Skip interactive questions.                                                                                               |
 
-- **Run:** Init adds `pytest-evalmany`, `evalmany` and the model or replay dependencies. It refuses unsupported declared pytest ranges (needs 9.0.3 through 9.x). After installing dependencies, run `uv run pytest evals` with uv, else `pytest evals`. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md).
+- **Run:** Init adds `pytest-evalmany`, `evalmany` and the model or replay dependencies. It refuses unsupported declared pytest ranges (needs 9.0.3 through 9.x). After installing dependencies, run `uv run python -m pytest evals` with uv, else `python -m pytest evals`. See the [init contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md).
 - **Replay:** A real model replays offline, even with a key. Set `OPENROUTER_API_KEY` for `openai` or `ANTHROPIC_API_KEY` for `anthropic`. Use `EVALMANY_RECORD=auto` to add missing replies (only misses can cost money) or `EVALMANY_RECORD=1` to refresh requests in this run (every call can cost money on every rerun). See [recording modes](https://github.com/evalmany/evalmany/blob/main/python/replay/README.md#recording-modes). Without replay, every run calls the provider and init writes no workflow for a real model.
 - **PRs:** Keep saved histories outside `eval-results/` and ordinary tests outside `evals/`. The [workflow contract](https://github.com/evalmany/evalmany/blob/main/spec/init.md#content) defines the JUnit evidence and explains **Replay failed — comparison is diagnostic.** and **Not compared**.
+
+Generated CI installs dependencies from `pyproject.toml`; if you use `requirements.txt`, run `uv add -r requirements.txt` to declare them there.
 
 ## Doctor
 
@@ -224,4 +226,4 @@ For OpenRouter, use `https://openrouter.ai/api/v1` and `--api-key-env OPENROUTER
 | `main(argv=None)`                | Run the CLI and return its exit code. Pass arguments without the program name, or omit them to use `sys.argv[1:]`.                  |
 | `read_comparison_history(paths)` | Read run histories for a gate. Returns runs, warnings, and `files` statuses. Malformed sample or case evidence raises `ValueError`. |
 
-`read_comparison_history` can return `unreadTail` on files and `missingEvidence` on runs. Informational reports do not use these fields. For a gate, reject required files with status `unreadable` or `unusable`, head files with `empty` status or `unreadTail`, and compared runs with `missingEvidence`. See [gate preparation](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#input-preparation).
+`read_comparison_history` can return `unreadTail` on files and `missingEvidence` on runs. Informational reports do not use these fields. For a gate, reject required files with status `unreadable` or `unusable`, head files with `empty` status or `unreadTail`, and `missingEvidence` on runs the gate uses, including unpaired heads. See [gate preparation](https://github.com/evalmany/evalmany/blob/main/spec/cli.md#input-preparation).

@@ -48,7 +48,7 @@ async def test_japan(eval_run: AsyncRunFixture) -> None:
 Run your evals and generate a report:
 
 ```sh
-pytest -v
+python -m pytest -v
 evalmany report eval-results --format markdown
 ```
 
@@ -61,6 +61,8 @@ test_capital_cities.py::set checks PASSED
 - **Fixtures:** `eval_run` and `eval_score` need no asyncio plugin. See [fixture types](#the-fixtures-eval_run-and-eval_score) and [scoring with a judge](#score-with-a-judge).
 - **Files and `.gitignore`:** The default reporter writes a JSON Lines file to `eval-results/` with every input and output. Add `eval-results/` to `.gitignore`.
 - **Policy and series:** `early_stop=False` runs every trial. `labels` name the series that reports and comparisons group together.
+
+With flat-layout setuptools discovery, add `[tool.setuptools.packages.find]` and set `include` to your package name followed by `*`, so setuptools does not discover `evals/`.
 
 ## The test form: `describe_eval`
 
@@ -119,12 +121,13 @@ test_capital_cities.py::set checks PASSED
 - **Ordering:** Recorded scores follow call order even when async scorers finish out of order. A caught scorer skip leaves no score. The implicit `assert@1` score comes last (`assert` is reserved).
 - **Types and scope:** Fixtures work only inside a marked eval. Annotate with `RunFixture`/`ScoreFixture` in `def` tests and `AsyncRunFixture`/`AsyncScoreFixture` in `async def` tests (`mypy --strict` catches unawaited async calls). `eval_run` returns `Any`; [`eval_run.typed(task)`](#typed-results) gives it the types of your task. The `eval_` prefix prevents clashes with your own `run` or `score` fixtures.
 - **Pass, fail, error, and skip:** A returning body passes, including an assertion-only body that calls neither `eval_run` nor `eval_score`. Assertions, `pytest.fail()`, and non-infrastructure exceptions fail the trial; infrastructure exceptions end it in `error`. Catching a task error to test rejection works, but scorer infrastructure errors and evalmany misuse stay `error` even when caught. `pytest.skip()` skips the case unless the verdict is already decided. After a timeout, calls start no new work.
+- A task's `asyncio.CancelledError` reaches both `def` and `async def` bodies. `except Exception` does not catch it. If it leaves the body, the trial records an infrastructure error.
 - **Async and threads:** Await every `eval_run` and `eval_score` in `async def` tests (unawaited/unfinished calls and `def` tests returning awaitables end in `error`). `def` bodies run in a worker thread; `async def` bodies run on the eval's loop. Propagate context to spawned threads via `contextvars.copy_context().run(...)` or `asyncio.to_thread`.
 - **No `asyncio.run` with blocking fixtures:** Never call blocking fixtures inside `asyncio.run`; use an `async def` test with async fixtures instead (catching the refusal still ends the trial in `error`).
 
 ### Score with a judge
 
-With `evalmany-judge` installed, save as `test_refunds.py` and run `pytest test_refunds.py`. The fake judge checks the task output without a network call.
+With `evalmany-judge` installed, save as `test_refunds.py` and run `python -m pytest test_refunds.py`. The fake judge checks the task output without a network call.
 
 ```python
 import json
@@ -318,8 +321,8 @@ def test_double_charge(eval_run: RunFixture) -> None:
     assert eval_run("I was charged twice.") == "billing"
 ```
 
-- Set `OPENAI_API_KEY` and run `EVALMANY_RECORD=auto pytest test_triage.py` to add missing replies. Only misses can cost money. Use `EVALMANY_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
-- Run `pytest test_triage.py` without the switch or key to replay. The example reads `EVALMANY_RECORD`, not the library. To generate a replay gate for CI, see [Python `evalmany init`](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md#init).
+- Set `OPENAI_API_KEY` and run `EVALMANY_RECORD=auto python -m pytest test_triage.py` to add missing replies. Only misses can cost money. Use `EVALMANY_RECORD=1` to refresh the requests in this run. Every call can cost money on every rerun. Other requests keep their replies. Review `cassette.json` before committing it.
+- Run `python -m pytest test_triage.py` without the switch or key to replay. The example reads `EVALMANY_RECORD`, not the library. To generate a replay gate for CI, see [Python `evalmany init`](https://github.com/evalmany/evalmany/blob/main/python/cli/README.md#init).
 - Headers are ignored by default, so credentials are not saved. Bodies always count. The replay reference covers header matching and query redaction.
 - A changed request or more identical calls than were recorded returns 404. The model client makes it infrastructure `error`, not quality `fail`. The recipe is tested against a local server.
 
@@ -366,7 +369,7 @@ A session hook finishes every started run, even after `-x`, Ctrl+C, or a deselec
 - Each eval gets its own asyncio loop, closed when the session ends.
 - For `eval_suite` with `concurrency > 1`, the loop runs in a background thread between tests so look-ahead trials continue during pytest fixtures and hooks.
 - With `pytest-asyncio`, an async fixture can belong to a different loop than the eval body: create loop-bound objects inside the test or task.
-- Ctrl+C cancels the running case and closes the run as stopped by `signal`.
+- Ctrl+C cancels the running case. If the session ends with pytest's interrupted status, an unfinished selected case stops the run by `signal` unless another cause stopped it first. Each xdist worker counts only the cases it started or pytest assigned to it, excluding pytest skips.
 
 ## pytest-xdist
 

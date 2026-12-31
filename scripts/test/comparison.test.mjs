@@ -764,6 +764,7 @@ test('every install count is measured on one basis and the README says so', () =
   assert.match(summary, /already has its runner \(Vitest for npm, pytest for PyPI\)/);
   assert.match(summary, /brings its own runner was measured in an empty project/);
   assert.match(summary, /evalmany shows npm, then PyPI/);
+  assert.match(summary, /evalmany counts exclude the CLI/);
 
   const unverified = structuredClone(data);
   unverified.tools.find(({ name }) => name === 'LangSmith').facts.installPackages.verified = false;

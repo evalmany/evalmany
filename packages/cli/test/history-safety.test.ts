@@ -217,7 +217,17 @@ const evidence = JSON.parse(readFileSync(new URL('gate-evidence.json', root), 'u
   name: string;
   tail?: string;
   prefix?: string;
-  extra?: 'serial' | 'interleaved' | 'orphan' | 'worker';
+  extra?:
+    | 'serial'
+    | 'interleaved'
+    | 'orphan'
+    | 'worker'
+    | 'added'
+    | 'first'
+    | 'incomplete'
+    | 'removed';
+  gate?: string[];
+  informationalExit?: number;
   empty?: boolean;
   baseSummary?: object;
   headSummary?: object;
@@ -225,7 +235,7 @@ const evidence = JSON.parse(readFileSync(new URL('gate-evidence.json', root), 'u
   warning?: string;
 }[];
 
-it.for(evidence)('gate evidence: $name', async (row) => {
+function evidenceFiles(row: (typeof evidence)[number]) {
   const folder = mkdtempSync(join(tmpdir(), 'evalmany-gate-evidence-'));
   folders.push(folder);
   const base = join(folder, 'base.jsonl');
@@ -235,6 +245,11 @@ it.for(evidence)('gate evidence: $name', async (row) => {
     seed.map((event) =>
       JSON.stringify({
         ...event,
+        ...(event['type'] === 'RunStarted' && runId === 'removed' && { evalName: 'removed' }),
+        ...(event['type'] === 'RunStarted' &&
+          runId === 'head' &&
+          row.extra === 'added' && { evalName: 'new' }),
+        ...(runId === 'other' && row.extra === 'incomplete' && { time: '2026-11-02T10:00:00Z' }),
         ...(runId === 'other' && row.extra === 'worker' && { time: '2026-10-31T10:00:00Z' }),
         runId,
         ...(event['type'] === 'RunCompleted' && { summary: { ok: true, ...summary } }),
@@ -248,14 +263,25 @@ it.for(evidence)('gate evidence: $name', async (row) => {
       if (other === undefined) throw new Error('worker fixture has no matching event');
       return [line, other];
     });
-  } else if (row.extra === 'serial') run.push(...extra);
+  } else if (row.extra === 'serial' || row.extra === 'added') run.push(...extra);
+  else if (row.extra === 'incomplete') run.push(...extra.slice(0, -1));
   else if (row.extra === 'orphan') run.push('{"type":"RunStarted",', ...extra.slice(-1));
   mkdirSync(headDir);
-  writeFileSync(base, `${lines('base', row.baseSummary).join('\n')}\n`);
+  const baseline = lines('base', row.baseSummary);
+  if (row.extra === 'removed')
+    baseline.push(
+      ...lines('removed', row.baseSummary).filter((line) => !line.includes('CaseCompleted')),
+    );
+  writeFileSync(base, `${baseline.join('\n')}\n`);
   writeFileSync(head, `${[row.prefix, ...run, row.tail].filter(Boolean).join('\n')}\n`);
   if (row.extra === 'worker')
     writeFileSync(join(headDir, 'worker.jsonl'), [...extra.slice(0, -1), '{"type":'].join('\n'));
   if (row.empty) writeFileSync(join(headDir, 'empty.jsonl'), '');
+  return { folder, base, headDir };
+}
+
+it.for(evidence)('gate evidence: $name', async (row) => {
+  const { folder, base, headDir } = evidenceFiles(row);
   const capture = async (args: string[]) => {
     let stderr = '';
     let stdout = '';
@@ -270,15 +296,22 @@ it.for(evidence)('gate evidence: $name', async (row) => {
     return { code, stderr, stdout };
   };
   const compare = ['compare', base, headDir, '--by='];
-  const gated = await capture([...compare, '--fail-on-regression']);
+  if (row.extra === 'first') {
+    compare[1] = join(folder, 'missing.jsonl');
+    compare.push('--allow-missing-base');
+  }
+  const gated = await capture([...compare, ...(row.gate ?? ['--fail-on-regression'])]);
   expect(gated.code, gated.stderr).toBe(row.diagnostic ? 1 : 0);
   if (row.diagnostic) {
     expect(gated.stderr).toContain(row.diagnostic);
     expect(gated.stdout).toBe('');
   }
-  for (const argv of [compare, ['report', headDir]]) {
+  for (const argv of [compare, ['report', headDir, '--format', 'json']]) {
     const informational = await capture(argv);
-    expect(informational.code, informational.stderr).toBe(0);
+    expect(informational.code, informational.stderr).toBe(
+      argv === compare ? (row.informationalExit ?? 0) : 0,
+    );
+    expect(informational.stdout).not.toBe('');
     if (row.warning) expect(informational.stderr).toContain(row.warning);
   }
   expect((await capture(['report', base])).code).toBe(0);

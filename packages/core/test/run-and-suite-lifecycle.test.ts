@@ -903,6 +903,7 @@ it.each(['definition', 'body'])(
 
 interface AbortOrigin {
   caseIds: string[];
+  closeDuringCancellation: number[];
   concurrency: number;
   trials: number;
   errorRetries: number[];
@@ -912,6 +913,37 @@ interface AbortOrigin {
 }
 
 const abortOrigin = readSpec<AbortOrigin>('fixtures/abort-origin.json');
+
+it.each(abortOrigin.closeDuringCancellation)(
+  'keeps a caller abort when the suite closes before the case settles at concurrency %s',
+  async (concurrency) => {
+    const entered = Promise.withResolvers<void>();
+    const controller = new AbortController();
+    const events: EvalmanyEvent[] = [];
+    const suite = createSuite(
+      {
+        name: 'interrupted',
+        dataset: { cases: abortOrigin.caseIds.map((id) => ({ id, input: id })) },
+        task: async (value) => {
+          if (value === abortOrigin.caseIds[0]) return value;
+          entered.resolve();
+          return new Promise<string>(() => {});
+        },
+        scorers: [{ name: 'pass', version: '1', score: () => ({ value: 1, pass: true }) }],
+      },
+      { concurrency, reporters: [{ onEvent: (event) => void events.push(event) }] },
+    );
+    const [first, second] = isolatedTests(suite);
+    if (!(first && second)) throw new Error('missing cases');
+    await first.run();
+    const running = Promise.allSettled([second.run(controller.signal)]);
+    await entered.promise;
+    controller.abort(new Error(abortOrigin.reason));
+    await expect(suite.close()).rejects.toThrow('run stopped early by signal');
+    await running;
+    expect(events.at(-1)).toMatchObject({ type: 'RunCompleted', summary: abortOrigin.caller });
+  },
+);
 
 it.each([1, abortOrigin.concurrency])(
   'records a caller cut of trial one with no retries at concurrency %s',

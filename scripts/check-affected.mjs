@@ -57,7 +57,17 @@ function narrowSteps(dir, lane, base, root) {
     const folders = [`${dir}/src`, `${dir}/tests`].filter((path) => existsSync(join(root, path)));
     steps.push(['uv', 'run', '--no-sync', 'mypy', ...folders]);
     if (folders.includes(`${dir}/tests`)) {
-      steps.push(['uv', 'run', '--no-sync', 'pytest', '-p', 'no:xdist', `${dir}/tests`]);
+      steps.push([
+        'uv',
+        'run',
+        '--no-sync',
+        'python',
+        '-m',
+        'pytest',
+        '-p',
+        'no:xdist',
+        `${dir}/tests`,
+      ]);
     }
   }
   if (lane !== 'python') {

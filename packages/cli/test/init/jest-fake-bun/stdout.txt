@@ -1,5 +1,5 @@
-Detected: bun (--pm), jest, cjs (default)
-create    evals/example.eval.test.cjs
+Detected: bun (--pm), jest, js (default)
+create    evals/example.eval.test.js
 create    .github/workflows/evalmany.yml
 create    .gitignore
 update    package.json

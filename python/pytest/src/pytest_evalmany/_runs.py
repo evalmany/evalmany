@@ -233,13 +233,13 @@ class SuiteRun:
             factory = declaration.make_worker_suite
         self._background = declaration.look_ahead and factory is declaration.make_suite
         self._suite = factory(self._outcomes)
+        if selected is not None:
+            self._suite.select(tuple(selected))
         tests: tuple[EvalTest | SuiteTest, ...]
         if isinstance(self._suite, EvalSuite):
             checks = () if self._suite.checks is None else (self._suite.checks,)
             tests = (*self._suite.cases, *checks)
         else:
-            if selected is not None:
-                self._suite.select(tuple(selected))
             tests = self._suite.tests
         self._tests = {test.name: test for test in tests}
         self._runner: asyncio.Runner | None = None
@@ -294,7 +294,13 @@ class SuiteRun:
                 remaining -= size
         return "\n".join(lines)
 
-    def close(self, *, report_missing: bool = True) -> list[str]:
+    def close(
+        self,
+        *,
+        report_missing: bool = True,
+        interrupted: bool = False,
+        owned: set[str] | None = None,
+    ) -> list[str]:
         """Ends the run, closes the reporters and the event loop, and returns what fails the suite.
 
         It returns nothing when no test ran. A worker may defer its missing-case line until the
@@ -304,7 +310,7 @@ class SuiteRun:
         if runner is None:
             return []
         try:
-            lines = self._call(self._suite.close())
+            lines = self._call(self._suite.close(interrupted=interrupted, owned=owned))
             if self._worker:
                 self._partial_cases = self._call(self._suite.partial_cases())
             counted, missing = self.missing() if report_missing else ([], [])
@@ -390,6 +396,7 @@ class Registry:
         self.problems: list[str] = []
         self._worker = worker
         self._grouped_files = grouped_files
+        self.assigned: set[str] | None = set() if worker and not grouped_files else None
         self._selected: dict[Declaration, list[tuple[str, pytest.Item]]] = {}
         self._skipped: dict[Declaration, set[str]] = {}
         self.skipped_nodes: set[str] = set()
@@ -449,14 +456,24 @@ class Registry:
             run.set_test_targets(self._selected.get(declaration, ()))
         return run
 
-    def close(self) -> None:
+    def close(self, *, interrupted: bool = False) -> None:
         """Finishes every run, also a run whose `set checks` test did not run (for example after
         `-k` or `-x`), and records what fails each suite. A run that cannot close fails its suite.
         """
         runs, self.runs = self.runs, {}
         for declaration, run in runs.items():
             try:
-                lines = run.close(report_missing=False) if self._worker else run.close()
+                owned = None
+                if interrupted:
+                    owned = {
+                        name
+                        for name, item in self._selected.get(declaration, ())
+                        if item.nodeid not in self.skipped_nodes
+                        and (self.assigned is None or item.nodeid in self.assigned)
+                    }
+                lines = run.close(
+                    report_missing=not self._worker, interrupted=interrupted, owned=owned
+                )
                 if self._worker:
                     counted, missing = run.missing()
                     if missing:

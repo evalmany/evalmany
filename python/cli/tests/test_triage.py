@@ -90,6 +90,24 @@ def test_why(
     assert 0 <= err.index("ticket-2") < err.index("ticket-10")
 
 
+def test_why_names_older_evals_without_changing_the_verdict(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _record(tmp_path / "a.jsonl", "failed")
+    _record(tmp_path / "b.jsonl", "earlier")
+    _record(tmp_path / "z.jsonl", "archive-started")
+    args = ["why", "refund", str(tmp_path)]
+    assert main(args) == 0
+    text = capsys.readouterr().out
+    assert _FIXTURE["alsoIn"] in text.splitlines()
+    assert '"refund": fail' in text
+    for flag, value in (("--eval", "legacy"), ("--run", "earlier")):
+        assert main([*args, flag, value]) == 0
+        selected = capsys.readouterr().out
+        assert '"refund": pass' in selected
+        assert _FIXTURE["alsoIn"] not in selected
+
+
 def test_why_counts_omitted_evidence(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "history.jsonl"
     _record(path, "latest")

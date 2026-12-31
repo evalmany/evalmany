@@ -1,7 +1,7 @@
 import { type CheckCoverage, type CloseCoverage, evaluateCheck } from './checks.js';
 import { errorFrom, isInfrastructureError, isMisuse, toErrorInfo } from './errors.js';
 import { type CaseCompleted, EventBus, type EventInput } from './events.js';
-import { refusedForFakeTimers } from './fake-timers.js';
+import { checkSuiteTimers, refusedForFakeTimers } from './fake-timers.js';
 import { type Guards, startGuards } from './guards.js';
 import { canonicalCases, recordedConfig, sha256Hex } from './hash.js';
 import { canonicalText, copyInput, freezeRecorded } from './json.js';
@@ -187,6 +187,7 @@ interface RunState<I, E> {
   readonly recordedCases: Map<string, CaseResult> | undefined;
   readonly usage: UsageTotals;
   readonly openCaseIds: Set<string> | undefined;
+  onCaseCut(caseId: string): void;
   /** The time limit of each trial. */
   readonly timeoutMs: number;
   /** The clock of the start of the run: fake timers that a test installs later replace `performance`. */
@@ -208,6 +209,7 @@ export async function openRun<I, E>(
   const casesText = canonicalCases({ cases: spec.datasetCases });
   const hash = `sha256:${await sha256Hex(casesText)}`;
   const config = spec.configText === undefined ? undefined : await recordedConfig(spec.configText);
+  checkSuiteTimers(spec.inSuite);
   const usage = new UsageTotals();
   const bus = new EventBus(runId, options.reporters ?? []);
   const { clock } = bus;
@@ -232,6 +234,7 @@ export async function openRun<I, E>(
     bus.emit(redact?.record(event) ?? event);
   }
   let finished: Promise<RunResult> | undefined;
+  let interrupted: Set<string> | undefined;
   const state: RunState<I, E> = {
     runId,
     datasetHash: hash,
@@ -246,6 +249,11 @@ export async function openRun<I, E>(
     guards: startGuards(options, usage.all, clock, started),
     usage,
     openCaseIds: bus.hasReporters ? new Set() : undefined,
+    onCaseCut(caseId) {
+      if (!spec.inSuite) return;
+      interrupted ??= new Set();
+      interrupted.add(caseId);
+    },
     timeoutMs: options.trialTimeoutMs ?? DEFAULT_TRIAL_TIMEOUT_MS,
     clock,
     started,
@@ -262,6 +270,7 @@ export async function openRun<I, E>(
     const registered = claim(evalCase);
     try {
       const ran = await runClaimedCase(state, registered, caseSignal);
+      interrupted?.delete(registered.id);
       return recordCase(state, results, registered, ran);
     } catch (error) {
       // A callback (`filter`) threw, so the case has no result: the run did not run everything.
@@ -302,6 +311,8 @@ export async function openRun<I, E>(
       if (finished === undefined) {
         const { promise, resolve } = Promise.withResolvers<RunResult>();
         finished = promise;
+        // A local abort normally has a case result. Close can preempt that evidence.
+        if (interrupted?.size) state.guards.stop('signal');
         resolve(finishRun(state, results));
       }
       return finished;
@@ -581,6 +592,7 @@ function startTrial<I, E>(
       redact: state.redact,
       origin,
       onCut,
+      onCaseCut: state.onCaseCut,
       observeCaller: guards.observeCaller,
       expireRun: guards.expire,
     })

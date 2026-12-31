@@ -6,4 +6,4 @@ update    pyproject.toml
 install   pip install "pytest-evalmany>=0.1.0a1,<0.2" "evalmany>=0.1.0a1,<0.2" "evalmany-judge>=0.1.0a1,<0.2" "evalmany-replay>=0.1.0a1,<0.2"
 Replay is offline. With ANTHROPIC_API_KEY, EVALMANY_RECORD=auto adds missing replies (paid misses); EVALMANY_RECORD=1 refreshes requests in this run (every call can cost money on every run).
 Docs for coding agents: https://evalmany.com/llms.txt
-Next: run the install command above, then pytest evals
+Next: run the install command above, then python -m pytest evals

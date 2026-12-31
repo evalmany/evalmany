@@ -187,7 +187,7 @@ def compare_selected(
     head: RunSelection,
     options: ComparisonSettings,
     *,
-    require_complete_evidence: bool = False,
+    evidence: Literal["regression", "cost"] | None = None,
 ) -> Comparison:
     """CLI and model share pairing over prepared sides."""
     _reject_run_errors(base.selected, "base")
@@ -206,11 +206,13 @@ def compare_selected(
     fisher: set[int] = set()
     for pairing in pairings:
         try:
+            base_latest = _latest_completed(pairing.base)
             result = _compare_series(
                 pairing,
+                base_latest,
                 rule,
                 (options.k, budget, fisher),
-                require_complete_evidence=require_complete_evidence,
+                require_complete_evidence=evidence is not None,
             )
         except (UnsafeCountError, FisherLimitError, PassKLimitError) as error:
             if error.context is None:
@@ -229,6 +231,14 @@ def compare_selected(
             ):
                 series["allowedRemoval"] = True
                 series["coverage"]["accepted"] = True
+            elif (
+                evidence == "regression"
+                and series.get("baseNoVerdicts")
+                and "baseStoppedBy" not in series
+                and base_latest is not None
+                and base_latest.run.get("missingEvidence") == "cases"
+            ):
+                _reject_missing_evidence("base", base_latest.run)
             series["failureCategories"] = unpaired_categories(series)
             not_compared.append(series)
     _fill_fisher_p_values(evals, fisher)
@@ -348,16 +358,22 @@ def _reject_missing_evidence(side: str, run: HistoryRun) -> None:
 
 def _compare_series(
     pairing: _Pairing,
+    base_latest: _Latest | None,
     rule: GateRule,
     stats: tuple[Sequence[int] | None, PassKBudget, set[int]],
     *,
     require_complete_evidence: bool,
 ) -> dict[str, Any]:
     """The comparison of one series, or why it cannot be compared."""
-    base_latest = _latest_completed(pairing.base)
     head_latest = _latest_head(pairing.head)
     if base_latest is None or head_latest is None:
-        return _unpaired_series(pairing, base_latest, head_latest, rule, stats[0])
+        return _unpaired_series(
+            pairing,
+            (base_latest, head_latest),
+            rule,
+            stats[0],
+            require_complete_evidence=require_complete_evidence,
+        )
     if base_latest.run["runId"] == head_latest.run["runId"]:
         raise CompareError(
             f'cannot compare eval "{pairing.name}": base and head chose the same run id '
@@ -408,14 +424,22 @@ def _compare_series(
 
 def _unpaired_series(
     pairing: _Pairing,
-    base_latest: _Latest | None,
-    head_latest: _Latest | None,
+    runs: tuple[_Latest | None, _Latest | None],
     rule: GateRule,
     k: Sequence[int] | None,
+    *,
+    require_complete_evidence: bool,
 ) -> dict[str, Any]:
     """A series that lacks a completed run on one side: nothing is compared, but the head cost and
     stop still count."""
+    base_latest, head_latest = runs
     completed_head = head_latest or (_latest_completed(pairing.head) if pairing.head else None)
+    if (
+        require_complete_evidence
+        and completed_head is not None
+        and (head_latest is not None or "maxCost" in rule)
+    ):
+        _reject_missing_evidence("head", completed_head.run)
     cost = _unpaired_cost(pairing.head, completed_head, rule.get("maxCost"))
     latest = base_latest or head_latest
     reason = (

@@ -475,7 +475,7 @@ describe('the events of a packed runner', () => {
   };
 
   const pass = fixture('packed pass', 'case', 'pass', 1);
-  const init = fixture('example', 'double-charge', 'pass', 3);
+  const init = fixture('example', 'routes-billing', 'pass', 3);
 
   it('accepts complete fixtures, including a quality failure and incidental attachments', () => {
     expect(() => checkConsumerEvents(results(pass), 'node-test', 'pass')).not.toThrow();

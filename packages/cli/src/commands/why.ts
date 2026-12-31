@@ -67,7 +67,7 @@ export async function why(args: WhyArgs, io: Io): Promise<number> {
       );
   }
   let warnings = 0;
-  const { selected, ids } = await search(args, (warning) => {
+  const { selected, ids, names } = await search(args, (warning) => {
     if (warnings++ < WARNING_LIMIT) warn(io, shown(clipped(warning)).slice(1, -1));
   });
   if (warnings > WARNING_LIMIT)
@@ -81,22 +81,46 @@ export async function why(args: WhyArgs, io: Io): Promise<number> {
     return 1;
   }
   const result = explain(selected, caseId);
-  io.stdout(format === 'json' ? toJson(result) : render(result) + rerunHint(selected.cases));
+  names?.delete(selected.started.evalName);
+  io.stdout(format === 'json' ? toJson(result) : render(result, names) + rerunHint(selected.cases));
   return 0;
 }
 
 async function search(args: WhyArgs, onWarning: (message: string) => void) {
   let selected: Selection | undefined;
   const ids = new Set<string>();
+  const names =
+    args.format !== 'json' && args.evalName === undefined && args.runId === undefined
+      ? new Set<string>()
+      : undefined;
   for await (const { started, run, projected } of candidates(args, onWarning)) {
-    if (selected && byStartTime(started, selected.started) < 0) continue;
+    if (selected && byStartTime(started, selected.started) < 0) {
+      if (names && !names.has(started.evalName) && caseAppears(run, projected, args.caseId))
+        names.add(started.evalName);
+      continue;
+    }
     const cases = collectCases(run, projected, args.caseId, selected ? undefined : ids);
     if (cases) {
+      names?.add(started.evalName);
       selected = { started, cases, trials: collectTrials(run, projected, args.caseId) };
       ids.clear();
     }
   }
-  return { selected, ids };
+  return { selected, ids, names };
+}
+
+function caseAppears(
+  run: ReadRun,
+  projected: WeakMap<ReadEvent, DecodedEvent>,
+  caseId: string,
+): boolean {
+  return run.events.some((event) => recordedCaseId(projected.get(event)) === caseId);
+}
+
+function recordedCaseId(event: DecodedEvent | undefined): string | undefined {
+  if (event?.type === 'CaseStarted') return event.caseId;
+  if (event?.type === 'CaseCompleted') return event.record.caseId;
+  return undefined;
 }
 
 async function* candidates(
@@ -129,15 +153,11 @@ function collectCases(
   let found = false;
   for (const event of run.events) {
     const decoded = projected.get(event);
-    if (decoded?.type === 'CaseCompleted') {
-      const { record } = decoded;
-      cases.set(record.caseId, record);
-      ids?.add(record.caseId);
-      found ||= record.caseId === caseId;
-    } else if (decoded?.type === 'CaseStarted') {
-      ids?.add(decoded.caseId);
-      found ||= decoded.caseId === caseId;
-    }
+    const id = recordedCaseId(decoded);
+    if (id === undefined) continue;
+    if (decoded?.type === 'CaseCompleted') cases.set(id, decoded.record);
+    ids?.add(id);
+    found ||= id === caseId;
   }
   return found ? cases : undefined;
 }
@@ -233,12 +253,16 @@ function describeScore({ name, version, value, pass, reason, judge }: TrialScore
   };
 }
 
-function render(result: Explanation): string {
+function render(result: Explanation, otherEvals: Set<string> | undefined): string {
   const lines = [
     `${shown(result.caseId)}: ${result.outcome ?? 'no completion recorded'}`,
     `Eval ${shown(result.evalName)}, run ${shown(result.runId)}`,
-    `Verdict: ${verdictText(result.verdict)}`,
   ];
+  if (otherEvals?.size) {
+    const names = [...otherEvals].sort(compareNames).map((name) => shown(clipped(name)));
+    lines.push(`Case also appears in ${names.join(', ')}; use --eval to select an eval.`);
+  }
+  lines.push(`Verdict: ${verdictText(result.verdict)}`);
   if (result.reason !== undefined) lines.push(`Reason: ${shown(result.reason)}`);
   for (const trial of result.trials) renderTrial(trial, lines);
   if (result.omittedTrials) lines.push(`… ${result.omittedTrials} more trials`);
