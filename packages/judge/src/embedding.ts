@@ -263,16 +263,17 @@ export function embeddingSimilarity<O = unknown, E = unknown>(
       ];
       checkTexts(pair, name);
       let reply: EmbeddingReply;
+      ctx.signal.throwIfAborted();
       try {
         reply = await model.embed(pair, ctx.signal);
       } catch (cause) {
-        ctx.signal.throwIfAborted();
         if (isMeteredResponseError(cause)) recordReplyUsage(cause, ctx, subject);
+        ctx.signal.throwIfAborted();
         throw modelCallFailed(subject, cause);
       }
-      ctx.signal.throwIfAborted();
       const usage = readPortUsage(reply, subject, 'cause');
       if (usage !== undefined) ctx.addUsage(usage);
+      ctx.signal.throwIfAborted();
       const vectors = snapshotReplyVectors(reply, subject);
       ctx.signal.throwIfAborted();
       const value = cosine(vectors[0] as number[], vectors[1] as number[], subject);

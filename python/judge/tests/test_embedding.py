@@ -91,6 +91,68 @@ def test_scores_one_batch(row: dict[str, Any]) -> None:
     assert ctx.usage is None
 
 
+def test_embedding_reply_after_cancel_counts_usage_but_does_not_score() -> None:
+    ctx = trial_context()
+
+    async def check() -> None:
+        started = asyncio.Event()
+
+        class Model:
+            id = "fake:embedding"
+
+            async def embed(self, texts: Sequence[str], /) -> EmbeddingReply:
+                started.set()
+                try:
+                    await asyncio.Future[None]()
+                except asyncio.CancelledError:
+                    return EmbeddingReply([[1], [1]], usage=TokenUsage(input_tokens=7))
+                raise AssertionError("the transport should be cancelled")
+
+        async def grade() -> None:
+            judge: Scorer[object, str, str] = embedding_similarity(model=Model(), threshold=0.5)
+            result = judge.score(EvalCase("case", "prompt", "expected"), "actual", ctx)
+            if inspect.isawaitable(result):
+                await result
+
+        running = asyncio.create_task(grade())
+        await started.wait()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+
+    asyncio.run(check())
+    assert ctx.usage is not None
+    assert ctx.usage.input_tokens == 7
+
+
+@pytest.mark.parametrize("field", ["usage", "vectors"])
+@pytest.mark.parametrize(
+    "interrupt", [asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit]
+)
+def test_embedding_reply_reads_propagate_interrupts(
+    field: str, interrupt: type[BaseException]
+) -> None:
+    cause = interrupt("stop")
+
+    class Reply(EmbeddingReply):
+        def __getattribute__(self, name: str) -> Any:
+            if name == field:
+                raise cause
+            return super().__getattribute__(name)
+
+    class Model:
+        id = "fake:embedding"
+
+        async def embed(self, texts: Sequence[str], /) -> EmbeddingReply:
+            return Reply([[1], [1]])
+
+    with pytest.raises(interrupt) as caught:
+        score_judge(
+            embedding_similarity(model=Model(), threshold=0.5), output="actual", expected="expected"
+        )
+    assert caught.value is cause
+
+
 @pytest.mark.parametrize("malformed", [False, True])
 def test_charges_usage_and_stops_next_case(*, malformed: bool) -> None:
     requests: list[HttpRequest] = []

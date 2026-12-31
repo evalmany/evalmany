@@ -82,6 +82,7 @@ export function metricDecision(
       identity ??= sha256Hex(canonicalJson(settings)).then((digest) => `sha256:${digest}`);
       const settingsHash = await identity;
       const { rows, confidence, model, replyModel, questionsHash } = await run(args);
+      args.ctx.signal.throwIfAborted();
       let label: string | undefined;
       let value: number;
       let pass: boolean;

@@ -170,6 +170,9 @@ export function pairwiseJudge(
       const label = consistent ? side : 'tie';
       const summary = consistent ? `${label} in both orders.` : 'tie: the orders disagree.';
       const told = orders.map((order) => `A = ${order.a}: ${order.label}. ${order.reason}`);
+      // Both calls send the same system prompt; the first reply names the model.
+      const judge = await recordOf(first.system, first.replyModel);
+      ctx.signal.throwIfAborted();
       return {
         value: SIDE_SCORES.get(label) as number,
         pass: passByLabel[label],
@@ -179,8 +182,7 @@ export function pairwiseJudge(
           orderConsistent: consistent,
           orderFlipRate: Number(!consistent),
           orders,
-          // Both calls send the same system prompt; the first reply names the model.
-          judge: await recordOf(first.system, first.replyModel),
+          judge,
         },
       };
     },

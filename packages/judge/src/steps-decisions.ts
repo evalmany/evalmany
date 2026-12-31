@@ -113,6 +113,8 @@ export function decisionStepScorer<I, O, E>(
         : weighted;
       const pass = value >= threshold;
       const confidence = confidenceOf(answer);
+      const judge = { ...(await record()), replyModel: model };
+      ctx.signal.throwIfAborted();
       return {
         value,
         pass,
@@ -122,7 +124,7 @@ export function decisionStepScorer<I, O, E>(
           probabilities,
           confidence,
           ...(!strict && { threshold }),
-          judge: { ...(await record()), replyModel: model },
+          judge,
         },
       };
     },

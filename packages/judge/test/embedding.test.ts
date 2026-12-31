@@ -95,6 +95,24 @@ it.each(fixture.scores)('scores $id in one call', async (row) => {
   expect(ctx.usage).toEqual([]);
 });
 
+it('accounts for an embedding reply that arrives after abort without scoring it', async () => {
+  const controller = new AbortController();
+  const reason = new Error('cancel grading');
+  const ctx = { ...fakeContext(), signal: controller.signal };
+  const judge = embeddingSimilarity({
+    threshold: 0.5,
+    model: {
+      id: 'fake:embedding',
+      async embed() {
+        controller.abort(reason);
+        return { vectors: [[1], [1]], usage: { inputTokens: 7 } };
+      },
+    },
+  });
+  await expect(judge.score({ evalCase, output: 'actual', ctx })).rejects.toBe(reason);
+  expect(ctx.usage).toEqual([{ inputTokens: 7 }]);
+});
+
 it.each([false, true])(
   'charges usage and stops the next case (malformed=%s)',
   async (malformed) => {

@@ -13,9 +13,6 @@ export async function askTextModel<Request>(
   request: Request,
   ctx: Pick<TrialContext, 'signal' | 'addUsage'>,
   subject: string,
-  options?: {
-    beforePayload?: (ctx: Pick<TrialContext, 'signal'>) => void;
-  },
 ): Promise<ModelReply> {
   let reply: ModelReply;
   ctx.signal.throwIfAborted();
@@ -35,11 +32,13 @@ export async function askTextModel<Request>(
       // The envelope error takes precedence over invalid usage, not a failed ledger update.
       if (!isInfrastructureError(usageError)) throw usageError;
     }
+    ctx.signal.throwIfAborted();
     throw error;
   }
   recordReplyUsage(reply, ctx, subject);
-  options?.beforePayload?.(ctx);
+  ctx.signal.throwIfAborted();
   checked.json = readTextField(reply, 'json', subject);
+  ctx.signal.throwIfAborted();
   return checked;
 }
 

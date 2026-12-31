@@ -178,6 +178,7 @@ export async function askDecisions(options: {
     throw modelCallFailed('judge', error);
   }
   recordReplyUsage(reply, options, 'decision judge');
+  signal?.throwIfAborted();
   try {
     return validateReply(reply, questions);
   } catch (cause) {

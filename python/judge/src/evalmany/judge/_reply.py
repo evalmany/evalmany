@@ -40,6 +40,13 @@ def is_model_client(model: object) -> bool:
     )
 
 
+def check_cancelled() -> None:
+    """Reject a reply or a new call even if the client suppressed cancellation."""
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise asyncio.CancelledError
+
+
 def reply_unreadable(
     subject: str, detail: str, error_class: type[InfrastructureError] = InfrastructureError
 ) -> InfrastructureError:

@@ -472,6 +472,35 @@ describe('the other judges', () => {
   });
 });
 
+it.each(['before reply', 'after metering'])(
+  'does not score a text reply after an abort %s',
+  async (when) => {
+    const controller = new AbortController();
+    const reason = new Error('caller stopped grading');
+    const log = fakeContext();
+    const model = fakeModel(() => {
+      if (when === 'before reply') controller.abort(reason);
+      return { json: { pass: true, reason: 'correct' }, usage: { inputTokens: 7 } };
+    });
+    const ctx = {
+      ...log,
+      signal: controller.signal,
+      addUsage(usage: TokenUsage) {
+        log.addUsage(usage);
+        if (when === 'after metering') queueMicrotask(() => controller.abort(reason));
+      },
+    };
+    await expect(
+      rubricJudge({ model, rubric: 'Correct?' }).score({
+        evalCase: aCase('case', 'x'),
+        output: 'y',
+        ctx,
+      }),
+    ).rejects.toBe(reason);
+    expect(log.usage).toEqual([{ inputTokens: 7 }]);
+  },
+);
+
 it('starts no second pairwise call after cancellation, preserving its reason', async () => {
   for (const mode of ['direct', 'calibration']) {
     const controller = new AbortController();

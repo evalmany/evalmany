@@ -251,6 +251,7 @@ Valid reported usage survives a rejected text envelope, including refusals and u
 
 - The adapter carries it on the infrastructure error; the judge charges it once to that scorer before propagating the error.
 - Missing usage remains unknown.
+- A cancelled scoring judge starts no more model calls and gives no score from a late reply. It records valid usage reported by such a reply if the trial can still record usage.
 - `fixtures/text-refusals.json` pins metered refusals and both judge boundaries test an unmetered control.
 - A judge also charges valid usage from a model reply object with invalid text or an invalid model id. If the envelope and usage are both invalid, report the envelope error. A judge does not read the payload JSON of an invalid envelope.
 - `fixtures/text-envelope-usage.json` pins the usage and error of rejected model reply objects in both languages.

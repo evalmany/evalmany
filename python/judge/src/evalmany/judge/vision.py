@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from evalmany.core.internal import MeteredResponseError, finite_number, is_well_
 from evalmany.core.util import canonical_json, describe_value, sha256_hex, trim_text
 
 from ._reply import (
+    check_cancelled,
     fields_problem,
     is_model_client,
     read_object,
@@ -199,12 +199,6 @@ def _reply_schema(stage: _Stage) -> JsonSchema:
     }
 
 
-def _check_cancelled() -> None:
-    task = asyncio.current_task()
-    if task is not None and task.cancelling():
-        raise asyncio.CancelledError
-
-
 class _Assessment(TypedDict):
     stage: str
     grades: dict[str, int]
@@ -216,7 +210,6 @@ async def _assess(
     stage: _Stage,
     parts: Sequence[VisionPart],
 ) -> tuple[str, int, str, _Assessment]:
-    _check_cancelled()
     subject = f"image {stage['name']}"
     reply = await ask_text_model(
         model, VisionRequest(stage["system"], parts, _reply_schema(stage)), ctx, subject
@@ -294,7 +287,7 @@ def image_metric_judge(
         def invalid(place: str, rule: str) -> Never:
             raise misuse(TypeError(f"{_WHO}: {key} {place} must be {rule} for case {case.id}"))
 
-        _check_cancelled()
+        check_cancelled()
         requests = _select_requests(kind, evidence(case, output), invalid)
         assessments = []
         reply_models = []
@@ -307,7 +300,7 @@ def image_metric_judge(
             reply_models.append(snapshot)
             reasons.append(reason)
             aggregate = aggregate + minimum if kind == "contextual" else aggregate * minimum
-        _check_cancelled()
+        check_cancelled()
         count = len(requests)
         value = (
             0.0

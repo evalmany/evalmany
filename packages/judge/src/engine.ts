@@ -119,10 +119,12 @@ export function runJudge<I, O, E>(engine: Engine<I, O, E>): Scorer<I, O, E> {
       const prompt = render(evalCase, output, spans ?? ctx.spans);
       const reply = await askJudge(engine, prompt, ctx);
       const { label, matches, ...score } = readReply(reply, classifier, expected, prompt.selection);
+      const judge = await recordOf(prompt.system, reply.model);
+      ctx.signal.throwIfAborted();
       return {
         ...score,
         data: {
-          judge: await recordOf(prompt.system, reply.model),
+          judge,
           ...(label !== undefined && { label }),
           ...(matches !== undefined && { matches }),
           ...(expected !== undefined && { expectedLabels: expected }),

@@ -204,11 +204,13 @@ function stepScorer<I, O, E>(
       if (!gradeInBands(grade, bands))
         throw replyUnreadable('judge', `grade ${grade} is outside scoreBands`);
       const value = strict ? Number(grade === 10) : (grade - 1) / 9;
+      const judge = await record(prompt.system, reply.model);
+      ctx.signal.throwIfAborted();
       return {
         value,
         pass: value >= threshold,
         reason,
-        data: { grade, judge: await record(prompt.system, reply.model) },
+        data: { grade, judge },
       };
     },
   };

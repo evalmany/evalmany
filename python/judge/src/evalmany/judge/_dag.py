@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import json
 from collections.abc import Callable, Mapping, Sequence
@@ -29,7 +28,13 @@ from ._frozen import freeze
 from ._judge import read_choice
 from ._judge_options import check_function, check_model, check_name, choices_text
 from ._model import ModelClient, ModelMessage, ModelReply, ModelRequest
-from ._reply import check_temperature, fields_problem, read_object, reply_unreadable
+from ._reply import (
+    check_cancelled,
+    check_temperature,
+    fields_problem,
+    read_object,
+    reply_unreadable,
+)
 from ._snapshot import raise_refusal
 from ._templates import (
     GenerationTemplate,
@@ -85,12 +90,6 @@ class _Options:
 
 def _hash(value: object) -> str:
     return "sha256:" + sha256_hex(canonical_json(value))
-
-
-def _cancelled() -> None:
-    task = asyncio.current_task()
-    if task is not None and task.cancelling():
-        raise asyncio.CancelledError
 
 
 def _text(option: str, value: Any, *, picked: bool) -> str:
@@ -183,8 +182,7 @@ async def _ask(
     ctx: TrialContext,
 ) -> ModelReply:
     system, user = prompt
-    _cancelled()
-    reply = await ask_text_model(
+    return await ask_text_model(
         cast("ModelClient", options.model),
         ModelRequest(
             messages=(ModelMessage("system", system), ModelMessage("user", user)),
@@ -194,8 +192,6 @@ async def _ask(
         ctx,
         "dag_judge",
     )
-    _cancelled()
-    return reply
 
 
 def _reply_text(*, answer: str | bool, reason: str) -> tuple[str | bool, str]:
@@ -314,7 +310,6 @@ async def _decide(
     answers, model = await ask_decisions(
         client=client, state=json.loads(context), questions=[question], ctx=ctx
     )
-    _cancelled()
     reply = answers[node["id"]]
     answer: str | bool
     if reply["kind"] == "yesNo":
@@ -397,11 +392,11 @@ def _create(
         node_id, label, reply_model = graph.root, None, None
         decision_reply_models: dict[str, str] | None = {} if options.decisions is not None else None
         while True:
-            _cancelled()
+            check_cancelled()
             node = graph.nodes[node_id]
             if node["kind"] == "verdict":
                 result = await _verdict(node, options, case, output, ctx)
-                _cancelled()
+                check_cancelled()
                 if identity is None:
                     identity = _identity(options, graph, window)
                 judge = {

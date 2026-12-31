@@ -20,6 +20,8 @@ from evalmany.core.adapter import misuse
 from evalmany.core.internal import MeteredResponseError, finite_number, record_reply_usage
 from evalmany.core.util import describe_value, error_message
 
+from ._reply import check_cancelled, reply_unreadable
+
 _DISTRIBUTION_SUM_TOLERANCE = 1e-6
 
 
@@ -135,18 +137,27 @@ async def ask_decisions(
     *, client: DecisionClient, state: Any, questions: Sequence[DecisionQuestion], ctx: TrialContext
 ) -> tuple[dict[str, DecisionAnswer], str]:
     """Send one bounded request, account its usage and validate every answer."""
+    request = DecisionRequest(state, deepcopy(questions))
+    check_cancelled()
     try:
-        reply = await client.decide(DecisionRequest(state, deepcopy(questions)))
-        usage = reply.usage if isinstance(reply, DecisionReply) else None
+        reply = await client.decide(request)
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
         raise
     except BaseException as error:
         if isinstance(error, MeteredResponseError):
             record_reply_usage(ctx, error.usage, "decision judge")
+        check_cancelled()
         raise InfrastructureError(f"judge model call failed: {error_message(error)}") from error
-    record_reply_usage(ctx, usage, "decision judge")
     try:
-        return _validate(reply, questions)
+        usage = reply.usage if isinstance(reply, DecisionReply) else None
+    except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as error:
+        raise reply_unreadable("decision judge", "invalid usage") from error
+    record_reply_usage(ctx, usage, "decision judge")
+    check_cancelled()
+    try:
+        validated = _validate(reply, questions)
     except _ReplyProblem as problem:
         raise InfrastructureError(str(problem)) from None
     except (asyncio.CancelledError, GeneratorExit, KeyboardInterrupt, SystemExit):
@@ -155,3 +166,5 @@ async def ask_decisions(
         raise InfrastructureError(
             "decision judge reply unreadable: cannot read model or answers"
         ) from error
+    check_cancelled()
+    return validated
