@@ -24,9 +24,7 @@ from evalmany.cli._doctor.workflow import check_workflow
 from evalmany.cli._init.detect import project
 from evalmany.cli._init.project_checks import (
     REQUIREMENTS_CI,
-    REQUIREMENTS_FIX,
-    SETUPTOOLS_EVALS,
-    requirements_missing_from_manifest,
+    requirements_import_command,
     setuptools_evals_fix,
 )
 from evalmany.cli._output import _write
@@ -64,9 +62,16 @@ def _doctor(args: DoctorArgs) -> int:
     ]
     checks = [check for check in found if check is not None]
     if (p.dir / "evals").is_dir() and (packaging_fix := setuptools_evals_fix(p)) is not None:
-        checks.append(problem("fail", "packaging", SETUPTOOLS_EVALS, packaging_fix))
-    if workflow is not None and requirements_missing_from_manifest(p):
-        checks.append(problem("warn", "requirements", REQUIREMENTS_CI, f"run {REQUIREMENTS_FIX}"))
+        checks.append(
+            problem(
+                "warn" if packaging_fix.pip_only else "fail",
+                "packaging",
+                packaging_fix.message,
+                f"add {packaging_fix.setting} under {packaging_fix.header} in pyproject.toml",
+            )
+        )
+    if workflow is not None and (import_command := requirements_import_command(p)):
+        checks.append(problem("warn", "requirements", REQUIREMENTS_CI, f"run {import_command}"))
     _write(sys.stdout, checks_json(checks) if args.format == "json" else render_checks(checks))
     return 1 if worst(checks) == "fail" else 0
 

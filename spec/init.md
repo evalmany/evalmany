@@ -54,7 +54,9 @@ The TypeScript CLI detects runners from declared runner dependencies, runner con
 
 Before planning, init refuses a declared runner range that it can read and that excludes all supported releases, even when no runner is installed. It names the adapter's supported versions and writes nothing. It does not infer a version from local packages or from ranges it cannot read. [Runner range fixtures](fixtures/init/runner-ranges.json) cover both CLIs.
 
-Python init exits 1 before writing when a project declares `[project]` and a setuptools `[build-system]`, and flat-layout discovery would include both `evals/` and another top-level package. It skips this check when `[tool.uv]` sets `package = false`, when package discovery is configured explicitly, when `setup.py` exists, or when it cannot read `setup.cfg`. It names the cause and prints the `[tool.setuptools.packages.find]` header and `include` list for the existing packages. It does not edit packaging settings.
+Python init exits 1 before writing when a project declares `[project]` and a setuptools `[build-system]` and flat-layout discovery would include `evals/` alongside another package or pick `evals/` instead of the app's top-level modules. A `[build-system]` with no backend uses setuptools. Init prints the fix: `[tool.setuptools.packages.find]` with an `include` list for packages, or `[tool.setuptools]` with a `py-modules` list for modules. It does not edit packaging settings.
+
+If `[project]` exists without `[build-system]`, init gives the same fix as a note instead of stopping: `pip install .` uses setuptools by default and can fail or omit the app. The check skips source layouts, explicit package settings, projects with `setup.py`, and unreadable or invalid `setup.cfg`. A declared build system with `[tool.uv] package = false` does not trigger the check.
 
 ## Plan
 
@@ -104,7 +106,7 @@ Init writes these lines to stdout, in this order. A line ends with `\n`.
 
 When a row conflicts, init writes `evalmany: <n> conflict(s); nothing written. <hint>` to stderr and exits 1, also with `--dry-run`. The hint is `Remove or edit the workflow manually.` when a conflict is a workflow that `--force` cannot remove, `Edit <path> manually.` when a conflict is a manifest that `--force` cannot edit, and `Run again with --force to replace them.` otherwise.
 
-When init plans a workflow for a Python project with `[project]` and `requirements.txt`, it warns on stderr if neither project dependencies nor any dependency group that uv syncs by default declares a dependency. It suggests `uv add -r requirements.txt`.
+When init plans a Python workflow for a project with `[project]` and `requirements.txt`, it warns on stderr if the project declares no dependencies that uv syncs by default. It suggests `uv add -r requirements.txt`. When it creates `pyproject.toml` for a workflow, it warns after writing the manifest and suggests `uv add --dev -r requirements.txt` to add dependencies to the dev group. It does not warn for an existing manifest without `[project]`.
 
 A **diff** has one hunk. Find the common prefix, then the common suffix of the remaining lines. If all lines match, print nothing. Otherwise keep at most three lines of the prefix nearest the change and three lines of the suffix nearest the change.
 
